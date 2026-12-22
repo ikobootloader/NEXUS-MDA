@@ -699,6 +699,7 @@ Vue synthétique de pilotage :
 
 - L'export JSON (profil utilisateur) est chiffré par un mot de passe d'export saisi à l'export (PBKDF2-SHA256, 600 000 itérations, AES-256-GCM) : il contient toutes les données et les clés des projets partagés.
 - Sans ce mot de passe, la sauvegarde est irrécupérable. Les anciens exports en clair restent importables.
+- À l'import, un fichier dont le nombre d'itérations sort de la plage 100 000 – 1 000 000 est refusé (protection contre un fichier modifié qui monopoliserait le processeur).
 
 ### Confidentialité
 

@@ -1,5 +1,20 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (Ressources : itérations PBKDF2 à l'import, déverrouillage unique)
+
+Audit de l'effet des 600 000 itérations PBKDF2 sur les ressources : aucune saturation en usage normal. Une dérivation coûte environ 160 ms d'un cœur et une mémoire constante (< 1 Mo), et ne tourne qu'après une action manuelle ; la sauvegarde automatique vers le dossier partagé réutilise la clé de session. Deux cas limites corrigés (`js/taskmda-crypto.js`) :
+
+- Import d'une sauvegarde chiffrée (`decryptWithPassword`) :
+  - cause : le nombre d'itérations était lu dans le fichier sans plafond. Un fichier modifié pouvait demander jusqu'à ~4,3 milliards d'itérations, soit environ 24 min d'un cœur à 100 % (mesuré : 60 millions = 21,8 s), sans indicateur ni annulation possible ;
+  - correctif : un nombre d'itérations non entier, ou hors de la plage 100 000 – 1 000 000, est refusé avant toute dérivation (message « Mot de passe incorrect ou sauvegarde endommagée », base intacte). Les exports produits (600 000) et les fichiers sans champ `iterations` restent acceptés.
+- Écran de verrouillage (`submitPassword`) :
+  - cause : chaque clic lançait une nouvelle série de dérivations (7 sur mauvais mot de passe : 600 000 + anciennes valeurs). 5 clics produisaient 35 dérivations en parallèle. Sur un compte à migrer, deux soumissions simultanées pouvaient aussi lancer deux migrations de clé ;
+  - correctif : une seule soumission à la fois. Les clics suivants sont ignorés et le bouton `lockBtn` est désactivé pendant le calcul. Pas de style visuel dédié à l'état désactivé (absent du CSS).
+- Constat non modifié : au changement de clé (profil, récupération, migration), la nouvelle clé est enregistrée avant le rechiffrement d'IndexedDB. Si le rechiffrement échoue (quota, onglet fermé), les lignes restent chiffrées avec l'ancienne clé, qui n'est plus conservée.
+- Vérification :
+  - `node --check` OK ;
+  - test isolé sur le vrai module (faux DOM, compteur de dérivations) : 9 échecs avant correctif ; 14/14 OK après (aller-retour 600 000, mauvais mot de passe, ancien format sans itérations, 6 fichiers piégés refusés sans dérivation, 5 clics = 7 dérivations, bouton désactivé puis réactivé, erreur affichée, bon mot de passe ensuite avec un seul appel de succès).
+
 ## Mise à jour incrémentale - Décembre 2026 (Gestionnaires en ligne sûrs ; partage des thématiques entre postes)
 
 - Gestionnaires en ligne (`onclick`, `onchange`…), sécurité et bon fonctionnement :

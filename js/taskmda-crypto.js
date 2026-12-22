@@ -154,6 +154,10 @@
   // Sauvegardes exportées : chiffrées par un mot de passe d'export, indépendant de la session (lisibles sur un
   // poste neuf). PBKDF2-SHA256 (sel aléatoire) puis AES-256-GCM.
   const EXPORT_ITERATIONS = 600_000;
+  // Bornes du nombre d'itérations lu dans un fichier importé : sans plafond, un fichier modifié peut occuper
+  // un cœur processeur pendant des dizaines de minutes (jusqu'à ~4,3 milliards d'itérations).
+  const IMPORT_MIN_ITERATIONS = 100_000;
+  const IMPORT_MAX_ITERATIONS = 1_000_000;
 
   async function encryptWithPassword(data, password) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -163,7 +167,11 @@
   }
 
   async function decryptWithPassword(payload, password) {
-    const key = await deriveKey(String(password || ''), hexToBuf(payload?.saltHex), Number(payload?.iterations) || EXPORT_ITERATIONS);
+    const iterations = Number(payload?.iterations) || EXPORT_ITERATIONS;
+    if (!Number.isInteger(iterations) || iterations < IMPORT_MIN_ITERATIONS || iterations > IMPORT_MAX_ITERATIONS) {
+      throw new Error('Invalid backup iteration count');
+    }
+    const key = await deriveKey(String(password || ''), hexToBuf(payload?.saltHex), iterations);
     return decryptWithAesKey({ iv: payload?.iv, ct: payload?.ct }, key);
   }
 
@@ -394,7 +402,24 @@
     }
   }
 
+  // Une seule soumission à la fois : chaque clic lance des dérivations PBKDF2 coûteuses (jusqu'à 7 sur mauvais
+  // mot de passe), et deux soumissions simultanées pourraient lancer deux migrations de clé.
+  let passwordSubmissionRunning = false;
+
   async function submitPassword(onSuccess) {
+    if (passwordSubmissionRunning) return;
+    passwordSubmissionRunning = true;
+    const lockBtn = document.getElementById('lockBtn');
+    if (lockBtn) lockBtn.disabled = true;
+    try {
+      await processPasswordSubmission(onSuccess);
+    } finally {
+      passwordSubmissionRunning = false;
+      if (lockBtn) lockBtn.disabled = false;
+    }
+  }
+
+  async function processPasswordSubmission(onSuccess) {
     const lockError = document.getElementById('lockError');
     const lockPassword = document.getElementById('lockPassword');
     const lockConfirm = document.getElementById('lockConfirm');
