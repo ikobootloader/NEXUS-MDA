@@ -1,5 +1,30 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (Workflow : traduction des codes affichés ; postes par défaut en double)
+
+- Postes par défaut en double (`js/taskmda-workflow.js`, `loadCollections`) :
+  - cause : quand la liste des postes est vide, les 8 postes par défaut sont créés avec un identifiant aléatoire. Deux chargements simultanés à l'ouverture du Workflow les créaient deux fois (16 postes, constaté aussi dans la sauvegarde du 22/12/2026). Les postes étant partagés via le dossier commun, chaque poste de travail démarrant avec une liste vide ajoutait aussi les siens ;
+  - correctif : identifiant dérivé du nom (`wf-job-title-default-<nom normalisé>`). Une création répétée réécrit la même ligne, et tous les postes de travail produisent les mêmes identifiants ;
+  - nettoyage automatique des doublons déjà enregistrés (`removeDuplicateDefaultJobTitles`, à chaque chargement du Workflow, sans effet s'il n'y a pas de doublon) :
+    - seuls les postes créés automatiquement (`metadata.source = 'default_seed'`) sont concernés ; un poste saisi à la main n'est jamais supprimé, même s'il porte le même nom ;
+    - par nom, le poste de plus petit identifiant est gardé. Ce choix ne dépend que des identifiants : chaque poste de travail garde le même, et aucun ne peut supprimer celui qu'un autre garde, même avant la synchronisation complète ;
+    - les agents rattachés à un doublon sont rattachés au poste gardé, puis les doublons sont supprimés. Modifications et suppressions sont partagées via le dossier commun ;
+    - trace dans le Journal (« Doublons de postes supprimes », avec le nombre de postes supprimés et d'agents rattachés) ;
+    - exécutions l'une après l'autre, sur une lecture fraîche de la base : deux chargements simultanés ne refont pas le nettoyage (constaté en test avant ce garde-fou : deux exécutions, deux traces).
+- Traduction des codes affichés (`js/taskmda-workflow.js`) :
+  - table unique `CODE_LABELS` et fonction `codeLabel` : statuts de processus, de modèles et de plans de contingence, priorités et criticités, validation des tâches, statuts d'actions, d'activations et résultats d'exercices de contingence, niveaux, statuts et décisions de revue des habilitations. Les données gardent les codes ; un code inconnu s'affiche tel quel ;
+  - appliquée aux cartes (Processus, Modèles, Tâches, Kanban, Contingence, colonne Processus de l'Organisation), aux tableaux de Gouvernance et de Contingence, aux répartitions « Par criticité » et « Par statut », et aux exports PDF/HTML (fiche processus, rapports, plan de contingence). Exports CSV et JSON inchangés (codes) ;
+  - cartes de contingence : « Owner » et « Backup » deviennent « Responsable » et « Suppléant », « Revue ok » devient « Revue a jour » ; l'initiateur d'une activation s'affiche par son nom ;
+  - fiches : Statut et Criticité (processus, plan de contingence), Statut (modèle) et Priorité (tâche) passent d'une saisie libre à une liste (`fieldHtml` type `select-code`). Une valeur hors liste déjà enregistrée reste proposée et sélectionnée, pour ne pas être remplacée. Les listes Statut et Validation des tâches (fiche et création) et les listes d'ajout (habilitations, actions, exercices) affichent les libellés ;
+  - Journal : libellé de l'action (`AUDIT_ACTION_LABELS`, 63 codes) et du type d'élément, nom de l'élément concerné, auteur par son nom (« Systeme », « Utilisateur inconnu » à défaut), message des notifications, changement de statut ; plus d'identifiant technique ni de JSON. La recherche porte sur le texte affiché.
+- Hors périmètre, signalé : les libellés suivent le style sans accents du fichier (à reprendre dans un chantier dédié aux accents) ; les rôles et postes du jeu d'exemple restent en anglais (« Medical reviewer »), ce sont des données ; « Type » d'étape et « Type de flux » restent en saisie libre ; l'historique des fiches (« Historique ») affiche encore les actions et auteurs bruts ; la création d'un plan de contingence ne propose ni « Pret » ni « Critique ».
+- Vérification :
+  - `node --check` OK ;
+  - postes, test Chrome sur profil neuf : 3 échecs avant correctif (16 postes à l'ouverture, 16 avec le jeu d'exemple, aucun identifiant commun entre deux postes neufs) ; 3/3 après ;
+  - nettoyage, test Chrome sur une copie de la sauvegarde du 22/12/2026 (16 postes en double), complétée d'un agent rattaché à un doublon et d'un poste saisi à la main de même nom : 6 échecs avant ; 8/8 après (9 postes restants, poste manuel conservé, doublon supprimé, poste de plus petit identifiant gardé, agent rattaché au poste gardé, trace unique dans le Journal, rien de plus au rechargement). Copie de test supprimée après usage ;
+  - traduction, test Chrome sur profil neuf avec jeu d'exemple et un plan de contingence (codes bruts recherchés dans les 17 vues, fiches processus, tâche et plan, Journal) : 16 échecs avant ; 27/27 après, dont l'enregistrement d'un statut choisi dans la liste ;
+  - `codeOptionsHtml` et `codeLabel` extraites du fichier et testées sous Node : 6/6 (valeur libre ancienne conservée et sélectionnée, sélection unique, code inconnu, échappement).
+
 ## Mise à jour incrémentale - Décembre 2026 (Ressources : itérations PBKDF2 à l'import, déverrouillage unique)
 
 Audit de l'effet des 600 000 itérations PBKDF2 sur les ressources : aucune saturation en usage normal. Une dérivation coûte environ 160 ms d'un cœur et une mémoire constante (< 1 Mo), et ne tourne qu'après une action manuelle ; la sauvegarde automatique vers le dossier partagé réutilise la clé de session. Deux cas limites corrigés (`js/taskmda-crypto.js`) :

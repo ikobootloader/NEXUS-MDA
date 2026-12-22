@@ -262,6 +262,13 @@ projects/
 
 ### Décembre 2026
 
+#### ✅ Workflow : statuts en français, Journal lisible
+
+- Statuts, priorités, criticités et validations s'affichent en français dans toutes les vues, fiches et exports PDF du Workflow (processus, modèles, tâches, Kanban, Gouvernance, Contingence). Les données enregistrées sont inchangées.
+- Dans les fiches, Statut, Criticité et Priorité se choisissent dans une liste au lieu d'une saisie libre ; une ancienne valeur saisie librement reste proposée.
+- Journal : action en clair, nom de l'élément concerné et de l'auteur, sans identifiant technique ni JSON.
+- Postes par défaut : ils ne sont plus créés en double, et les doublons déjà présents sont supprimés automatiquement à l'ouverture du Workflow (les agents concernés sont rattachés au poste conservé ; les postes saisis à la main ne sont jamais touchés).
+
 #### ✅ Sécurité : export chiffré, super-admin par compte, projets chiffrés protégés
 
 - L'export JSON est chiffré par un mot de passe d'export (fichier `…enc.json`) ; l'import le demande et ne modifie rien en cas d'erreur ou d'annulation.

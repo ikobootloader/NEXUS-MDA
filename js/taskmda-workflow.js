@@ -853,6 +853,53 @@
     const CONTINGENCY_ACTION_STATUS = ['todo', 'in_progress', 'done', 'blocked'];
     const CONTINGENCY_ACTIVATION_STATUS = ['active', 'closed'];
     const CONTINGENCY_EXERCISE_RESULT = ['pending', 'ok', 'partial', 'ko'];
+    // Libellés affichés des codes enregistrés : les données gardent les codes. Un code inconnu s'affiche tel quel.
+    const CODE_LABELS = Object.freeze({
+      processStatus: { draft: 'Brouillon', review: 'En revue', published: 'Publie', active: 'Actif', paused: 'En pause', archived: 'Archive' },
+      templateStatus: { draft: 'Brouillon', published: 'Publie', archived: 'Archive' },
+      approval: { pending: 'En attente', approved: 'Approuvee', rejected: 'Refusee' },
+      level: { low: 'Basse', medium: 'Moyenne', high: 'Haute', critical: 'Critique' },
+      contingencyStatus: { draft: 'Brouillon', ready: 'Pret', active: 'Actif', archived: 'Archive' },
+      contingencyActionStatus: { todo: 'A faire', in_progress: 'En cours', done: 'Terminee', blocked: 'Bloquee' },
+      activationStatus: { active: 'En cours', closed: 'Cloturee' },
+      exerciseResult: { pending: 'En attente', ok: 'Reussi', partial: 'Partiel', ko: 'Echec' },
+      permissionLevel: { read: 'Lecture', write: 'Ecriture', validate: 'Validation', admin: 'Administration' },
+      permissionStatus: { active: 'Active', suspended: 'Suspendue', revoked: 'Retiree', review_due: 'Revue due' },
+      reviewDecision: { pending: 'En attente', kept: 'Conservee', revoked: 'Retiree' }
+    });
+    // Journal : libellés des actions enregistrées (les codes restent en base). Action inconnue : code sans « _ ».
+    const AUDIT_ACTION_LABELS = Object.freeze({
+      create: 'Creation', update: 'Modification', delete: 'Suppression', restore: 'Restauration', restore_fields: 'Restauration de champs',
+      notify: 'Notification', seed: 'Initialisation', seed_sample_org_model: 'Jeu d exemple injecte',
+      create_task_quick: 'Creation rapide de tache', task_update: 'Modification de tache', task_started: 'Tache demarree',
+      checklist_completed: 'Checklist terminee', task_approved: 'Tache validee', task_status_move_kanban: 'Changement de statut (Kanban)',
+      task_create_from_contingency: 'Tache creee depuis un plan de contingence',
+      create_template_from_process: 'Modele cree depuis un processus', create_template_variant: 'Variante de modele creee',
+      instantiate_template: 'Processus cree depuis un modele',
+      template_publish: 'Modele publie', template_archive: 'Modele archive', template_unarchive: 'Modele restaure en brouillon',
+      process_submit_review: 'Processus soumis a validation', process_approve_level: 'Niveau de validation approuve', process_reject: 'Processus refuse',
+      link_to_root: 'Rattachement a la racine', unlink_from_root: 'Detachement de la racine',
+      agent_userid_migration: 'Liaison automatique des comptes agents',
+      dedupe_default_job_titles: 'Doublons de postes supprimes',
+      software_sync_version_registry: 'Synchronisation des versions logicielles',
+      software_version_create_inline: 'Version logicielle ajoutee', software_version_update_inline: 'Version logicielle modifiee',
+      software_version_delete_inline: 'Version logicielle supprimee',
+      permission_profile_create: 'Profil d habilitation cree', permission_profile_delete: 'Profil d habilitation supprime',
+      permission_assignment_create: 'Habilitation attribuee', permission_assignment_delete: 'Habilitation supprimee',
+      permission_request_create: 'Demande d habilitation creee', permission_request_delete: 'Demande d habilitation supprimee',
+      permission_request_submit: 'Demande d habilitation soumise', permission_request_approve: 'Demande d habilitation approuvee',
+      permission_request_reject: 'Demande d habilitation refusee', permission_request_execute: 'Demande d habilitation executee',
+      permission_review_kept: 'Habilitation conservee apres revue', permission_review_revoked: 'Habilitation retiree apres revue',
+      contingency_activate: 'Plan de contingence active', contingency_activation_start: 'Plan de contingence active',
+      contingency_close: 'Activation cloturee', contingency_activation_close: 'Activation cloturee',
+      contingency_action_add: 'Action de contingence ajoutee', contingency_action_delete: 'Action de contingence supprimee',
+      designer_add_step: 'Etape ajoutee', designer_duplicate_step: 'Etape dupliquee', designer_reorder_steps: 'Etapes reordonnees',
+      designer_delete_step: 'Etape supprimee', designer_relink_flows: 'Flux reconstruits', designer_add_flow: 'Flux ajoute',
+      designer_add_flow_drag: 'Flux ajoute', designer_add_yes_no_branch: 'Branche oui/non ajoutee', designer_update_flow: 'Flux modifie',
+      designer_delete_flow: 'Flux supprime', designer_bulk_delete_flows: 'Flux supprimes (lot)',
+      designer_bulk_apply_flow_type: 'Type de flux applique (lot)', designer_enable_custom_flow_mode: 'Mode flux personnalise active',
+      designer_switch_linear_flow_mode: 'Mode flux lineaire active'
+    });
     const DEFAULT_JOB_TITLE_NAMES = [
       'Agent referent',
       'Responsable de service',
@@ -1283,7 +1330,7 @@ table{border-collapse:collapse;width:100%;font-size:12px} th,td{border:1px solid
 .meta{font-size:12px;color:#475569;margin-bottom:8px}
 </style></head><body>
 <h1>${esc(process.title || process.id)}</h1>
-<p class="meta">Export: ${esc(dateLabel)} | Statut: ${esc(process.status || 'draft')} | Service: ${esc(maps.serviceById.get(process.serviceId)?.name || '-')}</p>
+<p class="meta">Export: ${esc(dateLabel)} | Statut: ${esc(codeLabel('processStatus', process.status || 'draft'))} | Service: ${esc(maps.serviceById.get(process.serviceId)?.name || '-')}</p>
 <h2>Description</h2><p>${esc(process.description || '-')}</p>
 <h2>Etapes</h2>
 <table><thead><tr><th>#</th><th>Titre</th><th>Type</th><th>Responsable</th><th>Duree</th></tr></thead><tbody>
@@ -1408,7 +1455,7 @@ ${agents.map((row)=>`<tr><td>${esc(row.displayName || row.id)}</td><td>${esc(row
 </tbody></table>
 <h2>Processus</h2>
 <table><thead><tr><th>Titre</th><th>Statut</th><th>Responsable</th></tr></thead><tbody>
-${processes.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(row.status || 'draft')}</td><td>${esc(maps.agentById.get(row.ownerAgentId)?.displayName || '-')}</td></tr>`).join('') || '<tr><td colspan="3">Aucun processus</td></tr>'}
+${processes.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(codeLabel('processStatus', row.status || 'draft'))}</td><td>${esc(maps.agentById.get(row.ownerAgentId)?.displayName || '-')}</td></tr>`).join('') || '<tr><td colspan="3">Aucun processus</td></tr>'}
 </tbody></table>
 <h2>Logiciels relies via etapes</h2>
 <p>${esc(Array.from(softwareByService).map((sid) => maps.softwareById.get(sid)?.name || sid).join(', ') || '-')}</p>
@@ -1440,7 +1487,7 @@ table{border-collapse:collapse;width:100%;font-size:12px} th,td{border:1px solid
 <h2>Outils</h2><p>${esc((agent.tools || []).join(', ') || '-')}</p>
 <h2>Processus pilotes</h2>
 <table><thead><tr><th>Processus</th><th>Statut</th></tr></thead><tbody>
-${processes.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(row.status || 'draft')}</td></tr>`).join('') || '<tr><td colspan="2">Aucun processus</td></tr>'}
+${processes.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(codeLabel('processStatus', row.status || 'draft'))}</td></tr>`).join('') || '<tr><td colspan="2">Aucun processus</td></tr>'}
 </tbody></table>
 <h2>Etapes affectees</h2>
 <table><thead><tr><th>Etape</th><th>Processus</th><th>Type</th></tr></thead><tbody>
@@ -1448,7 +1495,7 @@ ${steps.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(maps.proce
 </tbody></table>
 <h2>Taches workflow</h2>
 <table><thead><tr><th>Tache</th><th>Statut</th><th>Priorite</th></tr></thead><tbody>
-${tasks.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(row.status || 'todo')}</td><td>${esc(row.priority || 'medium')}</td></tr>`).join('') || '<tr><td colspan="3">Aucune tache</td></tr>'}
+${tasks.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(taskStatusLabel(row.status || 'todo'))}</td><td>${esc(codeLabel('level', row.priority || 'medium'))}</td></tr>`).join('') || '<tr><td colspan="3">Aucune tache</td></tr>'}
 </tbody></table>
 <script>window.addEventListener('load',()=>setTimeout(()=>{window.print();},220));</script>
 </body></html>`;
@@ -1485,7 +1532,7 @@ ${steps.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(maps.proce
 </tbody></table>
 <h2>Taches liees</h2>
 <table><thead><tr><th>Tache</th><th>Statut</th></tr></thead><tbody>
-${tasks.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(row.status || 'todo')}</td></tr>`).join('') || '<tr><td colspan="2">Aucune tache</td></tr>'}
+${tasks.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(taskStatusLabel(row.status || 'todo'))}</td></tr>`).join('') || '<tr><td colspan="2">Aucune tache</td></tr>'}
 </tbody></table>
 <script>window.addEventListener('load',()=>setTimeout(()=>{window.print();},220));</script>
 </body></html>`;
@@ -1537,8 +1584,8 @@ table{border-collapse:collapse;width:100%;font-size:12px;margin:8px 0} th,td{bor
 <div class="info-grid">
   <div class="info-item"><span class="info-label">Titre:</span> ${esc(plan.title || '-')}</div>
   <div class="info-item"><span class="info-label">Version:</span> ${esc(String(plan.version || 1))}</div>
-  <div class="info-item"><span class="info-label">Statut:</span> <span class="badge badge-${esc(normalizeContingencyPlanStatus(plan.status))}">${esc(normalizeContingencyPlanStatus(plan.status))}</span></div>
-  <div class="info-item"><span class="info-label">Criticite:</span> <span class="badge badge-${esc(normalizeContingencyCriticality(plan.criticality))}">${esc(normalizeContingencyCriticality(plan.criticality))}</span></div>
+  <div class="info-item"><span class="info-label">Statut:</span> <span class="badge badge-${esc(normalizeContingencyPlanStatus(plan.status))}">${esc(codeLabel('contingencyStatus', normalizeContingencyPlanStatus(plan.status)))}</span></div>
+  <div class="info-item"><span class="info-label">Criticite:</span> <span class="badge badge-${esc(normalizeContingencyCriticality(plan.criticality))}">${esc(codeLabel('level', normalizeContingencyCriticality(plan.criticality)))}</span></div>
   <div class="info-item"><span class="info-label">Responsable:</span> ${esc(owner)}</div>
   <div class="info-item"><span class="info-label">Suppleant:</span> ${esc(backup)}</div>
   <div class="info-item"><span class="info-label">Service:</span> ${esc(service)}</div>
@@ -1557,15 +1604,15 @@ table{border-collapse:collapse;width:100%;font-size:12px;margin:8px 0} th,td{bor
 <p>${esc(plan.impacts || '-')}</p>
 <h2>Actions de contingence (${actions.length})</h2>
 <table><thead><tr><th>Ordre</th><th>Action</th><th>Responsable</th><th>Statut</th></tr></thead><tbody>
-${actions.map((row)=>`<tr><td>${esc(String(row.order || '-'))}</td><td>${esc(row.title || '-')}</td><td>${esc(maps.agentById.get(row.ownerAgentId)?.displayName || '-')}</td><td>${esc(normalizeContingencyActionStatus(row.status))}</td></tr>`).join('') || '<tr><td colspan="4">Aucune action definie</td></tr>'}
+${actions.map((row)=>`<tr><td>${esc(String(row.order || '-'))}</td><td>${esc(row.title || '-')}</td><td>${esc(maps.agentById.get(row.ownerAgentId)?.displayName || '-')}</td><td>${esc(codeLabel('contingencyActionStatus', normalizeContingencyActionStatus(row.status)))}</td></tr>`).join('') || '<tr><td colspan="4">Aucune action definie</td></tr>'}
 </tbody></table>
 <h2>Historique des activations (${activations.length})</h2>
 <table><thead><tr><th>Date</th><th>Statut</th><th>Initiateur</th><th>Cloture</th></tr></thead><tbody>
-${activations.map((row)=>`<tr><td>${esc(row.startedAt ? new Date(Number(row.startedAt)).toLocaleString('fr-FR') : '-')}</td><td>${esc(normalizeContingencyActivationStatus(row.status))}</td><td>${esc(String(row.initiatorUserId || '-'))}</td><td>${esc(row.closedAt ? new Date(Number(row.closedAt)).toLocaleString('fr-FR') : '-')}</td></tr>`).join('') || '<tr><td colspan="4">Aucune activation</td></tr>'}
+${activations.map((row)=>`<tr><td>${esc(row.startedAt ? new Date(Number(row.startedAt)).toLocaleString('fr-FR') : '-')}</td><td>${esc(codeLabel('activationStatus', normalizeContingencyActivationStatus(row.status)))}</td><td>${esc(userDisplayName(row.initiatorUserId))}</td><td>${esc(row.closedAt ? new Date(Number(row.closedAt)).toLocaleString('fr-FR') : '-')}</td></tr>`).join('') || '<tr><td colspan="4">Aucune activation</td></tr>'}
 </tbody></table>
 <h2>Exercices et tests (${exercises.length})</h2>
 <table><thead><tr><th>Date</th><th>Resultat</th><th>Notes</th></tr></thead><tbody>
-${exercises.map((row)=>`<tr><td>${esc(row.exerciseDate || '-')}</td><td>${esc(normalizeContingencyExerciseResult(row.result))}</td><td>${esc(row.notes || row.findings || '-')}</td></tr>`).join('') || '<tr><td colspan="3">Aucun exercice</td></tr>'}
+${exercises.map((row)=>`<tr><td>${esc(row.exerciseDate || '-')}</td><td>${esc(codeLabel('exerciseResult', normalizeContingencyExerciseResult(row.result)))}</td><td>${esc(row.notes || row.findings || '-')}</td></tr>`).join('') || '<tr><td colspan="3">Aucun exercice</td></tr>'}
 </tbody></table>
 <h2>Revues periodiques (${reviews.length})</h2>
 <table><thead><tr><th>Date</th><th>Prochaine revue</th><th>Constats</th></tr></thead><tbody>
@@ -2851,6 +2898,61 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       notifyInternal(`Restauration partielle workflow: ${type} ${entityId}`);
     }
 
+    // Doublons de postes par défaut créés avant l'identifiant dérivé du nom (création répétée, postes de travail multiples).
+    // Par nom, on garde le poste de plus petit identifiant : choix identique sur chaque poste de travail, qui ne peut donc
+    // jamais supprimer celui qu'un autre garde. Les agents rattachés à un doublon passent sur le poste gardé.
+    // Seuls les postes créés automatiquement (metadata.source = 'default_seed') sont concernés.
+    // Exécutions l'une après l'autre, sur une lecture fraîche de la base : deux chargements simultanés ne refont pas
+    // le nettoyage à partir d'une liste lue avant les suppressions du premier.
+    let duplicateJobTitlesCleanup = Promise.resolve();
+
+    function removeDuplicateDefaultJobTitles() {
+      duplicateJobTitlesCleanup = duplicateJobTitlesCleanup.catch(() => null).then(runDuplicateDefaultJobTitlesCleanup);
+      return duplicateJobTitlesCleanup;
+    }
+
+    async function runDuplicateDefaultJobTitlesCleanup() {
+      const [jobTitles, agents] = await Promise.all([
+        api.getAll('workflowJobTitles', STORE_KEY_FIELDS.workflowJobTitles),
+        api.getAll('workflowAgents', STORE_KEY_FIELDS.workflowAgents)
+      ]);
+      const idsByName = new Map();
+      (jobTitles || []).forEach((row) => {
+        const id = String(row?.id || '').trim();
+        const name = normalize(row?.name || '');
+        if (!id || !name || row?.metadata?.source !== 'default_seed') return;
+        if (!idsByName.has(name)) idsByName.set(name, []);
+        idsByName.get(name).push(id);
+      });
+      const keptIdByRemovedId = new Map();
+      idsByName.forEach((ids) => {
+        const sorted = ids.slice().sort();
+        sorted.slice(1).forEach((id) => keptIdByRemovedId.set(id, sorted[0]));
+      });
+      if (keptIdByRemovedId.size === 0) {
+        state.collections.jobTitles = jobTitles || [];
+        return;
+      }
+      const nextAgents = [];
+      for (const agent of agents || []) {
+        const keptId = keptIdByRemovedId.get(String(agent?.titleRefId || '').trim());
+        if (!keptId) {
+          nextAgents.push(agent);
+          continue;
+        }
+        const relinked = { ...agent, titleRefId: keptId, updatedAt: now() };
+        await api.put('workflowAgents', relinked, STORE_KEY_FIELDS.workflowAgents);
+        nextAgents.push(relinked);
+      }
+      for (const id of keptIdByRemovedId.keys()) {
+        await api.remove('workflowJobTitles', id);
+      }
+      const relinkedCount = nextAgents.filter((agent, index) => agent !== agents[index]).length;
+      state.collections.agents = nextAgents;
+      state.collections.jobTitles = (jobTitles || []).filter((row) => !keptIdByRemovedId.has(String(row?.id || '').trim()));
+      await logAudit('dedupe_default_job_titles', 'jobTitle', 'bulk', { removedCount: keptIdByRemovedId.size, relinkedCount });
+    }
+
     async function loadCollections() {
       const [communities, services, groups, agents, roles, processes, steps, flows, templates, metrics, users, directoryUsers, tasks, procedures, software, jobTitles, permissionProfiles, permissionAssignments, permissionRequests, permissionReviews, permissionAudit, contingencyPlans, contingencyActions, contingencyActivations, contingencyExercises, contingencyReviews, contingencyAudit, softwareVersions, audit, history, globalTasks, globalDocs, globalThemes, globalGroups] = await Promise.all([
         api.getAll('workflowCommunities', STORE_KEY_FIELDS.workflowCommunities),
@@ -2930,8 +3032,10 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           )
         ));
         const nowTs = now();
+        // Identifiant dérivé du nom (et non aléatoire) : deux chargements simultanés, ou deux postes de travail
+        // partageant le dossier, écrivent la même ligne au lieu de créer des doublons.
         const seededRows = titleNames.map((name) => ({
-          id: `wf-job-title-${uid()}`,
+          id: `wf-job-title-default-${normalize(name).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`,
           name,
           category: 'metier',
           active: true,
@@ -2952,6 +3056,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           }
         }
       }
+      await removeDuplicateDefaultJobTitles();
       await runAutomaticPermissionReviews();
       resolveWorkflowPermissions();
     }
@@ -4580,6 +4685,34 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       return 'Autre';
     }
 
+    function codeLabel(kind, code) {
+      const key = String(code || '').trim();
+      return CODE_LABELS[kind]?.[key] || key;
+    }
+
+    // Options d'une liste de choix. Une valeur enregistrée hors liste (ancienne saisie libre) reste proposée
+    // et sélectionnée, pour ne pas être remplacée à l'enregistrement.
+    function codeOptionsHtml(kind, selected) {
+      const current = String(selected || '').trim();
+      const codes = Object.keys(CODE_LABELS[kind] || {});
+      if (current && !codes.includes(current)) codes.push(current);
+      return codes.map((code) => `<option value="${esc(code)}" ${code === current ? 'selected' : ''}>${esc(codeLabel(kind, code))}</option>`).join('');
+    }
+
+    function taskStatusOptionsHtml(selected) {
+      return TASK_STATUS_OPTIONS.map((status) => `<option value="${esc(status)}" ${status === selected ? 'selected' : ''}>${esc(taskStatusLabel(status))}</option>`).join('');
+    }
+
+    function userDisplayName(userId) {
+      const id = String(userId || '').trim();
+      if (!id) return '-';
+      if (id === 'system') return 'Systeme';
+      const user = []
+        .concat(state.collections.users || [], state.collections.directoryUsers || [])
+        .find((row) => String(row?.userId || '').trim() === id);
+      return String(user?.name || user?.displayName || '').trim() || 'Utilisateur inconnu';
+    }
+
     function applyFilters(items, resolver) {
       const q = normalize(state.query);
       return (items || []).filter((item) => {
@@ -5418,7 +5551,7 @@ ${clone.outerHTML}
                   const serviceName = maps.serviceById.get(item.serviceId)?.name || 'Sans service';
                   return managerName ? `${serviceName} - Manager: ${managerName}` : serviceName;
                 })}
-                ${col('Processus', 'process', processes, (item) => `${item.status || 'draft'} - ${maps.serviceById.get(item.serviceId)?.name || 'Sans service'}`)}
+                ${col('Processus', 'process', processes, (item) => `${codeLabel('processStatus', item.status || 'draft')} - ${maps.serviceById.get(item.serviceId)?.name || 'Sans service'}`)}
                 ${col('Etapes', 'step', steps, (item) => `${item.stepType || 'action'} - ${maps.processById.get(item.processId)?.title || 'Sans processus'}`)}
               </div>
             </div>
@@ -6156,7 +6289,7 @@ ${clone.outerHTML}
         const chips = [
           serviceName,
           ownerName,
-          `Statut: ${status}`,
+          `Statut: ${codeLabel('processStatus', status)}`,
           `Validation ${Number(validation.level || 0)}/${Number(validation.requiredLevels || 2)}`,
           `${processSteps.length} etapes`,
           `${processFlows.length} flux`,
@@ -6190,7 +6323,7 @@ ${clone.outerHTML}
           item.name || 'Modele',
           item.description || '',
           [
-            item.status || 'draft',
+            codeLabel('templateStatus', item.status || 'draft'),
             `${stepCount} etapes`,
             `${flowCount} flux`,
             `Docs: ${docsCount}`,
@@ -6702,7 +6835,7 @@ ${clone.outerHTML}
             <td class="px-2 py-1">${esc(process.title || process.id || '-')}</td>
             <td class="px-2 py-1">${esc(service)}</td>
             <td class="px-2 py-1">${esc(owner)}</td>
-            <td class="px-2 py-1">${esc(process.status || 'draft')}</td>
+            <td class="px-2 py-1">${esc(codeLabel('processStatus', process.status || 'draft'))}</td>
             <td class="px-2 py-1 text-center">${esc(String(level))}/${esc(String(requiredLevels))}</td>
             <td class="px-2 py-1">${esc(requiredRoleNames.join(', ') || '-')}</td>
             <td class="px-2 py-1 text-center">${esc(String(processAlerts.length))}</td>
@@ -6953,7 +7086,7 @@ ${clone.outerHTML}
         const checklist = normalizeChecklist(item);
         const doneCount = checklist.filter((entry) => entry.done).length;
         const bridgeCount = (item.linkedGlobalTaskIds || []).length + (item.linkedDocumentIds || []).length + (item.linkedThemeKeys || []).length + (item.linkedGroupKeys || []).length;
-        const chips = [owner, process, procedure, item.status || 'todo', item.approvalStatus || 'pending', `${doneCount}/${checklist.length} checklist`, `${prereqCount} prerequis`, `${dependentCount} dependants`, `${bridgeCount} ponts`];
+        const chips = [owner, process, procedure, taskStatusLabel(item.status || 'todo'), `Validation : ${codeLabel('approval', item.approvalStatus || 'pending')}`, `${doneCount}/${checklist.length} checklist`, `${prereqCount} prerequis`, `${dependentCount} dependants`, `${bridgeCount} ponts`];
         return cardHtml(
           'task',
           item.id,
@@ -7044,15 +7177,15 @@ ${clone.outerHTML}
         const status = normalizeContingencyPlanStatus(plan.status);
         const criticality = normalizeContingencyCriticality(plan.criticality);
         const nextReviewDate = normalizeIsoDate(plan.nextReviewDate || '');
-        const reviewFlag = nextReviewDate && nextReviewDate < today ? 'Revue due' : 'Revue ok';
+        const reviewFlag = nextReviewDate && nextReviewDate < today ? 'Revue due' : 'Revue a jour';
         const testFlag = normalizeIsoDate(plan.lastTestDate || '') ? 'Teste' : 'Non teste';
         const chips = [
-          `Statut: ${status}`,
-          `Criticite: ${criticality}`,
+          `Statut: ${codeLabel('contingencyStatus', status)}`,
+          `Criticite: ${codeLabel('level', criticality)}`,
           `Preparation: ${readiness}%`,
           `Service: ${service}`,
-          `Owner: ${owner}`,
-          `Backup: ${backup}`,
+          `Responsable: ${owner}`,
+          `Suppleant: ${backup}`,
           reviewFlag,
           testFlag
         ];
@@ -7093,13 +7226,13 @@ ${clone.outerHTML}
       });
 
       const criticalityHtml = Object.entries(byCriticality).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([crit, count]) =>
-        `<p class="workflow-card-sub"><span class="workflow-badge workflow-badge-${esc(crit)}">${esc(crit)}</span>: ${esc(String(count))}</p>`
+        `<p class="workflow-card-sub"><span class="workflow-badge workflow-badge-${esc(crit)}">${esc(codeLabel('level', crit))}</span>: ${esc(String(count))}</p>`
       ).join('');
       const serviceHtml = Object.entries(byService).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([svc, count]) =>
         `<p class="workflow-card-sub">${esc(svc)}: ${esc(String(count))}</p>`
       ).join('');
       const statusHtml = Object.entries(byStatus).sort((a, b) => b[1] - a[1]).map(([st, count]) =>
-        `<p class="workflow-card-sub">${esc(st)}: ${esc(String(count))}</p>`
+        `<p class="workflow-card-sub">${esc(codeLabel('contingencyStatus', st))}: ${esc(String(count))}</p>`
       ).join('');
 
       const alertPlans = [];
@@ -7213,7 +7346,7 @@ ${clone.outerHTML}
             ${task.description ? `<p class="workflow-card-sub">${esc(task.description)}</p>` : ''}
             <div class="workflow-chip-row">
               <span class="workflow-chip">${esc(`${doneCount}/${checklist.length} checklist`)}</span>
-              <span class="workflow-chip">${esc(task.priority || 'medium')}</span>
+              <span class="workflow-chip">${esc(codeLabel('level', task.priority || 'medium'))}</span>
             </div>
             ${buildQuickCardActions('task', task.id, { status: TASK_STATUS_OPTIONS.includes(String(task.status || '')) ? String(task.status) : 'todo' })}
           </article>
@@ -7457,23 +7590,31 @@ ${clone.outerHTML}
         .slice()
         .sort((a, b) => Number(b?.createdAt || 0) - Number(a?.createdAt || 0));
       const q = normalize(state.query);
-      const filtered = auditRows.filter((row) => {
-        if (!q) return true;
-        return normalize(JSON.stringify(row)).includes(q);
-      });
-      const cards = filtered.map((row) => {
+      const cards = auditRows.map((row) => {
         const when = Number(row?.createdAt || 0);
         const date = when ? new Date(when).toLocaleString() : '-';
-        const payload = row?.payload ? JSON.stringify(row.payload) : '';
-        const chips = (payload ? [payload] : []).map((chip) => `<span class="workflow-chip">${esc(chip)}</span>`).join('');
-        return `
+        const action = String(row?.action || '').trim();
+        const entityLabel = ENTITY_META[row?.entityType]?.label || '';
+        const title = `${AUDIT_ACTION_LABELS[action] || action.replace(/_/g, ' ') || 'Evenement'}${entityLabel ? ` - ${entityLabel}` : ''}`;
+        const sub = `${date} - par ${userDisplayName(row?.byUserId || 'system')}`;
+        // Détails lisibles seulement : nom de l'élément, message, changement de statut (pas d'identifiants ni de JSON).
+        const payload = row?.payload && typeof row.payload === 'object' ? row.payload : {};
+        const entity = ENTITY_META[row?.entityType] ? getItem(row.entityType, row.entityId) : null;
+        const entityName = String(entity?.title || entity?.name || entity?.displayName
+          || payload.title || payload.name || payload.displayName || '').trim();
+        const details = [];
+        if (entityName) details.push(entityName);
+        if (payload.message) details.push(String(payload.message));
+        if (payload.from && payload.to) details.push(`${taskStatusLabel(payload.from)} -> ${taskStatusLabel(payload.to)}`);
+        if (payload.status) details.push(`Statut : ${codeLabel(row.entityType === 'template' ? 'templateStatus' : 'processStatus', payload.status)}`);
+        return { text: [title, sub, ...details].join(' '), html: `
           <article class="workflow-card">
-            <p class="workflow-card-title">${esc(`${row.action || 'event'} - ${row.entityType || 'workflow'}`)}</p>
-            <p class="workflow-card-sub">${esc(`${date} - by ${row.byUserId || 'system'}`)}</p>
-            ${chips ? `<div class="workflow-chip-row">${chips}</div>` : ''}
+            <p class="workflow-card-title">${esc(title)}</p>
+            <p class="workflow-card-sub">${esc(sub)}</p>
+            ${details.length ? `<div class="workflow-chip-row">${details.map((detail) => `<span class="workflow-chip">${esc(detail)}</span>`).join('')}</div>` : ''}
           </article>
-        `;
-      });
+        ` };
+      }).filter((card) => !q || normalize(card.text).includes(q)).map((card) => card.html);
       refs.content.innerHTML = `<div class="workflow-grid">${cards.join('') || '<div class="workflow-empty">Aucun evenement journalise</div>'}</div>`;
     }
 
@@ -7883,10 +8024,13 @@ ${clone.outerHTML}
         return withHint(`${renderLabel(`wf-field-${esc(key)}`)}<select id="wf-field-${esc(key)}" data-wf-key="${esc(key)}" class="workflow-form-select"><option value="">-</option>${optionsHtml}</select>`, hintFromOptions);
       }
       if (kind === 'select-task-status') {
-        return withHint(`${renderLabel(`wf-field-${esc(key)}`)}<select id="wf-field-${esc(key)}" data-wf-key="${esc(key)}" class="workflow-form-select">${TASK_STATUS_OPTIONS.map((option) => `<option value="${esc(option)}" ${String(value || 'todo') === option ? 'selected' : ''}>${esc(option)}</option>`).join('')}</select>`, hintFromOptions);
+        return withHint(`${renderLabel(`wf-field-${esc(key)}`)}<select id="wf-field-${esc(key)}" data-wf-key="${esc(key)}" class="workflow-form-select">${taskStatusOptionsHtml(String(value || 'todo'))}</select>`, hintFromOptions);
       }
       if (kind === 'select-approval-status') {
-        return withHint(`${renderLabel(`wf-field-${esc(key)}`)}<select id="wf-field-${esc(key)}" data-wf-key="${esc(key)}" class="workflow-form-select">${TASK_APPROVAL_OPTIONS.map((option) => `<option value="${esc(option)}" ${String(value || 'pending') === option ? 'selected' : ''}>${esc(option)}</option>`).join('')}</select>`, hintFromOptions);
+        return withHint(`${renderLabel(`wf-field-${esc(key)}`)}<select id="wf-field-${esc(key)}" data-wf-key="${esc(key)}" class="workflow-form-select">${codeOptionsHtml('approval', value || 'pending')}</select>`, hintFromOptions);
+      }
+      if (kind === 'select-code') {
+        return withHint(`${renderLabel(`wf-field-${esc(key)}`)}<select id="wf-field-${esc(key)}" data-wf-key="${esc(key)}" class="workflow-form-select">${codeOptionsHtml(options?.codes, value)}</select>`, hintFromOptions);
       }
       if (kind === 'multi-checkbox') {
         const selectedValues = Array.isArray(value?.selected)
@@ -8555,8 +8699,8 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Service', 'serviceId', item.serviceId || '', 'select-service'));
         fields.push(fieldHtml('Groupe', 'groupId', item.groupId || '', 'select-group'));
         fields.push(fieldHtml('Responsable', 'ownerAgentId', item.ownerAgentId || '', 'select-owner'));
-        fields.push(fieldHtml('Statut', 'status', item.status || 'draft', 'text'));
-        fields.push(fieldHtml('Criticite', 'criticality', item.criticality || 'medium', 'text'));
+        fields.push(fieldHtml('Statut', 'status', item.status || 'draft', 'select-code', { codes: 'processStatus' }));
+        fields.push(fieldHtml('Criticite', 'criticality', item.criticality || 'medium', 'select-code', { codes: 'level' }));
         fields.push(fieldHtml('Entrees (1 ligne = 1 element)', 'inputs', (item.inputs || []).join('\n'), 'textarea'));
         fields.push(fieldHtml('Sorties (1 ligne = 1 element)', 'outputs', (item.outputs || []).join('\n'), 'textarea'));
         fields.push(fieldHtml('Tags (csv)', 'tags', toCsv(item.tags), 'text'));
@@ -8615,7 +8759,7 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Service', 'serviceId', item.serviceId || '', 'select-service'));
         fields.push(fieldHtml('Groupe', 'groupId', item.groupId || '', 'select-group'));
         fields.push(fieldHtml('Responsable', 'ownerAgentId', item.ownerAgentId || '', 'select-agent'));
-        fields.push(fieldHtml('Statut', 'status', item.status || 'draft', 'text'));
+        fields.push(fieldHtml('Statut', 'status', item.status || 'draft', 'select-code', { codes: 'templateStatus' }));
         fields.push(fieldHtml('Tags (csv)', 'tags', toCsv(item.tags), 'text'));
         fields.push(fieldHtml('Documents globaux lies', 'linkedDocumentIds', {
           selected: parseUniqueCsv(toCsv(item.linkedDocumentIds || [])),
@@ -8636,7 +8780,7 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Groupe', 'groupId', item.groupId || '', 'select-group'));
         fields.push(fieldHtml('Agent responsable', 'ownerAgentId', item.ownerAgentId || '', 'select-owner'));
         fields.push(fieldHtml('Statut', 'status', item.status || 'todo', 'select-task-status'));
-        fields.push(fieldHtml('Priorite', 'priority', item.priority || 'medium', 'text'));
+        fields.push(fieldHtml('Priorite', 'priority', item.priority || 'medium', 'select-code', { codes: 'level' }));
         fields.push(fieldHtml('Validation', 'approvalStatus', item.approvalStatus || 'pending', 'select-approval-status'));
         fields.push(fieldHtml('Checklist execution', 'checklist', checklistToText(checklist), 'textarea'));
         fields.push(fieldHtml('Procedure liee', 'linkedProcedureId', item.linkedProcedureId || '', 'select-procedure'));
@@ -8676,8 +8820,8 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Code', 'code', item.code || '', 'text'));
         fields.push(fieldHtml('Description', 'description', item.description || '', 'textarea'));
         fields.push(fieldHtml('Perimetre', 'scope', item.scope || '', 'text'));
-        fields.push(fieldHtml('Statut', 'status', normalizeContingencyPlanStatus(item.status), 'text'));
-        fields.push(fieldHtml('Criticite', 'criticality', normalizeContingencyCriticality(item.criticality), 'text'));
+        fields.push(fieldHtml('Statut', 'status', normalizeContingencyPlanStatus(item.status), 'select-code', { codes: 'contingencyStatus' }));
+        fields.push(fieldHtml('Criticite', 'criticality', normalizeContingencyCriticality(item.criticality), 'select-code', { codes: 'level' }));
         fields.push(fieldHtml('Version', 'version', String(item.version || 1), 'text'));
         fields.push(fieldHtml('Responsable', 'ownerAgentId', item.ownerAgentId || '', 'select-agent'));
         fields.push(fieldHtml('Suppleant', 'backupAgentId', item.backupAgentId || '', 'select-agent'));
@@ -8858,7 +9002,7 @@ ${clone.outerHTML}
         ${type === 'process' ? `
         <div class="workflow-map-col">
           <h6>Gouvernance processus</h6>
-          <p class="workflow-card-sub">Statut: ${esc(item.status || 'draft')}</p>
+          <p class="workflow-card-sub">Statut: ${esc(codeLabel('templateStatus', item.status || 'draft'))}</p>
           <p class="workflow-card-sub">Validation: niveau ${esc(String(processValidation.level))} / ${esc(String(processValidation.requiredLevels))}</p>
           <p class="workflow-card-sub">Mode validation: ${esc(processValidation.mode || 'level')}</p>
           <p class="workflow-card-sub">Roles requis: ${esc((processValidation.requiredRoleIds || []).join(', ') || '-')}</p>
@@ -8933,7 +9077,7 @@ ${clone.outerHTML}
                   ${permissionProfiles.map((row) => `
                     <tr>
                       <td>${esc(String(row.name || '-'))}</td>
-                      <td>${esc(String(row.level || 'read'))}</td>
+                      <td>${esc(codeLabel('permissionLevel', String(row.level || 'read')))}</td>
                       <td>${esc(String(row.sensitivity || 'normal'))}</td>
                       <td class="text-right">
                         ${editable ? `<button type="button" class="workflow-btn-light text-xs" data-wf-perm-profile-delete="${esc(String(row.id || ''))}">Supprimer</button>` : ''}
@@ -8948,7 +9092,7 @@ ${clone.outerHTML}
             <div class="workflow-perm-create-grid">
               <input id="wf-perm-profile-name" class="workflow-form-input" type="text" placeholder="Nom profil (ex: Lecteur metier)">
               <select id="wf-perm-profile-level" class="workflow-form-select">
-                ${PERMISSION_LEVEL_OPTIONS.map((level) => `<option value="${esc(level)}">${esc(level)}</option>`).join('')}
+                ${PERMISSION_LEVEL_OPTIONS.map((level) => `<option value="${esc(level)}">${esc(codeLabel('permissionLevel', level))}</option>`).join('')}
               </select>
               <select id="wf-perm-profile-sensitivity" class="workflow-form-select">
                 <option value="normal">normal</option>
@@ -8971,7 +9115,7 @@ ${clone.outerHTML}
                     <tr>
                       <td>${esc(resolvePermissionBeneficiaryLabel(row.beneficiaryType, row.beneficiaryId))} <span class="workflow-card-sub">(${esc(String(row.beneficiaryType || 'agent'))})</span></td>
                       <td>${esc(String(profileById.get(String(row.profileId || ''))?.name || row.profileName || row.profileId || '-'))}</td>
-                      <td>${esc(String(row.status || 'active'))}</td>
+                      <td>${esc(codeLabel('permissionStatus', String(row.status || 'active')))}</td>
                       <td>${esc(String(row.reviewDate || '-'))}</td>
                       <td class="text-right">
                         ${editable ? `<button type="button" class="workflow-btn-light text-xs" data-wf-perm-assignment-delete="${esc(String(row.id || ''))}">Supprimer</button>` : ''}
@@ -8996,7 +9140,7 @@ ${clone.outerHTML}
                 ${permissionProfiles.map((row) => `<option value="${esc(String(row.id || ''))}">${esc(String(row.name || row.id || 'Profil'))}</option>`).join('')}
               </select>
               <select id="wf-perm-assignment-status" class="workflow-form-select">
-                ${PERMISSION_STATUS_OPTIONS.map((status) => `<option value="${esc(status)}">${esc(status)}</option>`).join('')}
+                ${PERMISSION_STATUS_OPTIONS.map((status) => `<option value="${esc(status)}">${esc(codeLabel('permissionStatus', status))}</option>`).join('')}
               </select>
               <input id="wf-perm-assignment-start" class="workflow-form-input" type="date">
               <input id="wf-perm-assignment-end" class="workflow-form-input" type="date">
@@ -9082,7 +9226,7 @@ ${clone.outerHTML}
                       <tr>
                         <td>${esc(String(row.reviewDate || '-'))}</td>
                         <td>${esc(beneficiaryLabel)}</td>
-                        <td>${esc(decision)}</td>
+                        <td>${esc(codeLabel('reviewDecision', decision))}</td>
                         <td class="text-right">
                           ${editable && decision === 'pending'
                             ? `<button type="button" class="btn-primary text-white text-xs px-2 py-1" data-wf-perm-review-transition="${esc(String(row.id || ''))}" data-wf-perm-review-decision="kept">Conserver</button>
@@ -9122,7 +9266,7 @@ ${clone.outerHTML}
                     <td>${esc(String(row.order || '-'))}</td>
                     <td>${esc(String(row.title || '-'))}</td>
                     <td>${esc(String(getMaps().agentById.get(row.ownerAgentId)?.displayName || '-'))}</td>
-                    <td>${esc(normalizeContingencyActionStatus(row.status))}</td>
+                    <td>${esc(codeLabel('contingencyActionStatus', normalizeContingencyActionStatus(row.status)))}</td>
                     <td class="text-right">${editable ? `<button type="button" class="workflow-btn-light text-xs" data-wf-cont-action-delete="${esc(String(row.id || ''))}">Supprimer</button>` : ''}</td>
                   </tr>`).join('')}
                 </tbody>
@@ -9133,7 +9277,7 @@ ${clone.outerHTML}
             <div class="workflow-perm-create-grid">
               <input id="wf-cont-action-title" class="workflow-form-input" type="text" placeholder="Action a declencher">
               <select id="wf-cont-action-owner" class="workflow-form-select">${buildSelectOptions(state.collections.agents, 'id', 'displayName', '')}</select>
-              <select id="wf-cont-action-status" class="workflow-form-select">${CONTINGENCY_ACTION_STATUS.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select>
+              <select id="wf-cont-action-status" class="workflow-form-select">${CONTINGENCY_ACTION_STATUS.map((s) => `<option value="${esc(s)}">${esc(codeLabel('contingencyActionStatus', s))}</option>`).join('')}</select>
               <input id="wf-cont-action-order" class="workflow-form-input" type="number" min="1" value="${esc(String((contingencyActions.length || 0) + 1))}">
               <button id="btn-wf-cont-action-add" type="button" class="btn-primary px-3 py-2 rounded-lg text-white text-xs font-semibold">Ajouter action</button>
             </div>
@@ -9148,8 +9292,8 @@ ${clone.outerHTML}
                 <tbody>
                   ${contingencyActivations.map((row) => `<tr>
                     <td>${esc(row.startedAt ? new Date(Number(row.startedAt)).toLocaleString('fr-FR') : '-')}</td>
-                    <td>${esc(normalizeContingencyActivationStatus(row.status))}</td>
-                    <td>${esc(String(row.initiatorUserId || '-'))}</td>
+                    <td>${esc(codeLabel('activationStatus', normalizeContingencyActivationStatus(row.status)))}</td>
+                    <td>${esc(userDisplayName(row.initiatorUserId))}</td>
                     <td class="text-right">${editable && normalizeContingencyActivationStatus(row.status) === 'active' ? `<button type="button" class="workflow-btn-light text-xs" data-wf-cont-activation-close="${esc(String(row.id || ''))}">Cloturer</button>` : ''}</td>
                   </tr>`).join('')}
                 </tbody>
@@ -9166,7 +9310,7 @@ ${clone.outerHTML}
                 <tbody>
                   ${contingencyExercises.map((row) => `<tr>
                     <td>${esc(String(row.exerciseDate || '-'))}</td>
-                    <td><span class="workflow-badge workflow-badge-${esc(normalizeContingencyExerciseResult(row.result))}">${esc(normalizeContingencyExerciseResult(row.result))}</span></td>
+                    <td><span class="workflow-badge workflow-badge-${esc(normalizeContingencyExerciseResult(row.result))}">${esc(codeLabel('exerciseResult', normalizeContingencyExerciseResult(row.result)))}</span></td>
                     <td>${esc(String(row.notes || row.findings || '-'))}</td>
                     ${editable ? `<td class="text-right"><button type="button" class="workflow-btn-light text-xs" data-wf-cont-exercise-delete="${esc(String(row.id || ''))}">Supprimer</button></td>` : ''}
                   </tr>`).join('')}
@@ -9177,7 +9321,7 @@ ${clone.outerHTML}
           ${editable ? `
             <div class="workflow-perm-create-grid" style="margin-top:0.6rem;">
               <input id="wf-cont-exercise-date" class="workflow-form-input" type="date">
-              <select id="wf-cont-exercise-result" class="workflow-form-select">${CONTINGENCY_EXERCISE_RESULT.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select>
+              <select id="wf-cont-exercise-result" class="workflow-form-select">${CONTINGENCY_EXERCISE_RESULT.map((s) => `<option value="${esc(s)}">${esc(codeLabel('exerciseResult', s))}</option>`).join('')}</select>
               <input id="wf-cont-exercise-notes" class="workflow-form-input" type="text" placeholder="Resultat / ecarts">
               <button id="btn-wf-cont-exercise-add" type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold">Ajouter exercice</button>
             </div>
@@ -11785,8 +11929,8 @@ ${clone.outerHTML}
               <div><label class="workflow-form-label">Description</label><textarea id="wf-create-task-description" class="workflow-form-textarea"></textarea></div>
               <div><label class="workflow-form-label">Service</label><select id="wf-create-task-service" class="workflow-form-select">${buildSelectOptions(state.collections.services, 'id', 'name', defaultServiceId)}</select></div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.6rem;">
-                <div><label class="workflow-form-label">Statut</label><select id="wf-create-task-status" class="workflow-form-select">${TASK_STATUS_OPTIONS.map((status) => `<option value="${esc(status)}" ${status === selectedTaskStatus ? 'selected' : ''}>${esc(status)}</option>`).join('')}</select></div>
-                <div><label class="workflow-form-label">Validation</label><select id="wf-create-task-approval" class="workflow-form-select">${TASK_APPROVAL_OPTIONS.map((status) => `<option value="${esc(status)}" ${status === 'pending' ? 'selected' : ''}>${esc(status)}</option>`).join('')}</select></div>
+                <div><label class="workflow-form-label">Statut</label><select id="wf-create-task-status" class="workflow-form-select">${taskStatusOptionsHtml(selectedTaskStatus)}</select></div>
+                <div><label class="workflow-form-label">Validation</label><select id="wf-create-task-approval" class="workflow-form-select">${codeOptionsHtml('approval', 'pending')}</select></div>
               </div>
               <div><label class="workflow-form-label">Checklist execution (1 ligne, prefixe [x] optionnel)</label><textarea id="wf-create-task-checklist" class="workflow-form-textarea"></textarea></div>
               <div><label class="workflow-form-label">Prerequis</label>${multiSelectHtml('wf-create-task-prereq', state.collections.tasks, 'id', (row) => row.title)}</div>
