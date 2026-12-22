@@ -216,8 +216,7 @@
 
     async function copyText() {
       domToTemplate();
-      const tmp = document.createElement('div');
-      tmp.innerHTML = applyVars(currentTemplate()?.bodyHtml || '', computeVars());
+      const tmp = global.TaskMDACoreUtils.parseHtmlInert(applyVars(currentTemplate()?.bodyHtml || '', computeVars()));
       const text = (tmp.textContent || tmp.innerText || '').trim();
       await navigator.clipboard.writeText(text);
       helpers.showToast?.('Texte copie');
@@ -228,8 +227,7 @@
       const tpl = currentTemplate();
       const vars = computeVars();
       const subject = applyVars(tpl?.subject || '', vars);
-      const tmp = document.createElement('div');
-      tmp.innerHTML = applyVars(tpl?.bodyHtml || '', vars);
+      const tmp = global.TaskMDACoreUtils.parseHtmlInert(applyVars(tpl?.bodyHtml || '', vars));
       tmp.querySelectorAll('br').forEach((node) => node.replaceWith('\n'));
       tmp.querySelectorAll('p,div,li').forEach((node) => {
         if (node && node.textContent && !/\n$/.test(node.textContent)) node.append('\n');

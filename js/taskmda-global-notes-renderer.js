@@ -198,7 +198,7 @@
                 String(note.createdByName || this.helpers.fallbackDirectoryName?.(note.createdBy || ''))
               );
               return `
-                <article id="global-note-${escapeHtml(String(note.noteId || ''))}" class="global-note-card rounded-xl border border-slate-200 bg-white p-4 cursor-pointer" onclick="openGlobalHubAggregatedNoteRead('${escapeHtml(String(note.noteId || ''))}')">
+                <article id="global-note-${escapeHtml(String(note.noteId || ''))}" class="global-note-card rounded-xl border border-slate-200 bg-white p-4 cursor-pointer" onclick="openGlobalHubAggregatedNoteRead(${global.TaskMDACoreUtils.jsArg(String(note.noteId || ''))})">
                   <div class="flex flex-wrap items-center gap-2 mb-2">
                     <span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-violet-100 text-violet-700 font-semibold">Projet: ${escapeHtml(String(note.__originProjectName || 'Projet'))}</span>
                     ${note.shareToGlobalFeed ? '<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-indigo-100 text-indigo-700 font-semibold">Dans le fil</span>' : ''}

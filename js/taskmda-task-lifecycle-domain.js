@@ -562,6 +562,7 @@
           await opts.putEncrypted?.('globalTasks', standaloneTask, 'id');
         });
         if (!isEditStandalone) {
+          await opts.onStandaloneTaskCreated?.(standaloneTask);
           const standaloneFeedPostId = `auto-standalone-task-${standaloneTask.id}`;
           const existingStandalonePost = await opts.getDecrypted?.('globalPosts', standaloneFeedPostId, 'postId');
           if (!existingStandalonePost) {
@@ -631,6 +632,7 @@
     }
 
     async function closeTaskModalAndReset() {
+      opts.clearPendingWorkflowTaskLink?.();
       await opts.releaseActiveTaskEditLock?.();
       const modal = document.getElementById('modal-new-task');
       if (modal) modal.classList.add('hidden');

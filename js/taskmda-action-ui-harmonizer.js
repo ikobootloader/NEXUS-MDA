@@ -441,7 +441,6 @@
       const createButtonCatalog = [
         ['btn-global-doc-add', 'Ajouter doc hors projet'],
         ['btn-global-theme-add', 'Ajouter'],
-        ['btn-global-group-add', 'Ajouter'],
         ['btn-global-role-add', 'Ajouter'],
         ['btn-software-add', 'Ajouter'],
         ['btn-add-member', 'Ajouter membre'],

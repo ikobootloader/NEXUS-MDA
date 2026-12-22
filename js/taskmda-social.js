@@ -49,7 +49,7 @@
         class="discussion-group-dismiss-btn"
         title="Masquer ce canal pour moi"
         aria-label="Masquer ce canal pour moi"
-        onclick="event.stopPropagation(); hideGlobalMessageGroupChannel('${escapeHtml(convId)}')"
+        onclick="event.stopPropagation(); hideGlobalMessageGroupChannel(${window.TaskMDACoreUtils.jsArg(convId)})"
       >
         <span class="material-symbols-outlined">close</span>
       </button>
@@ -66,7 +66,7 @@
         class="discussion-group-dismiss-btn"
         title="Masquer cette conversation pour moi"
         aria-label="Masquer cette conversation pour moi"
-        onclick="event.stopPropagation(); hideGlobalMessagePeerConversation('${escapeHtml(userId)}')"
+        onclick="event.stopPropagation(); hideGlobalMessagePeerConversation(${window.TaskMDACoreUtils.jsArg(userId)})"
       >
         <span class="material-symbols-outlined">close</span>
       </button>
@@ -100,8 +100,8 @@
           role="button"
           tabindex="0"
           class="discussion-member-item w-full text-left ${item?.isActive ? 'is-active' : ''}"
-          onclick="${escapeHtml(clickHandler)}('${escapeHtml(clickValue)}')"
-          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${escapeHtml(clickHandler)}('${escapeHtml(clickValue)}')}"
+          onclick="${escapeHtml(clickHandler)}(${window.TaskMDACoreUtils.jsArg(clickValue)})"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${escapeHtml(clickHandler)}(${window.TaskMDACoreUtils.jsArg(clickValue)})}"
         >
           <div class="discussion-member-avatar-wrap">
             ${avatar}
@@ -121,8 +121,8 @@
               class="discussion-member-selector ${multiSelectedIds?.has?.(id) ? 'is-selected' : ''}"
               title="${multiSelectedIds?.has?.(id) ? 'Retirer des destinataires' : 'Ajouter aux destinataires'}"
               aria-label="${multiSelectedIds?.has?.(id) ? 'Retirer des destinataires' : 'Ajouter aux destinataires'}"
-              onclick="event.stopPropagation(); toggleGlobalMessageRecipient('${escapeHtml(id)}')"
-              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();toggleGlobalMessageRecipient('${escapeHtml(id)}')}"
+              onclick="event.stopPropagation(); toggleGlobalMessageRecipient(${window.TaskMDACoreUtils.jsArg(id)})"
+              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();toggleGlobalMessageRecipient(${window.TaskMDACoreUtils.jsArg(id)})}"
             >
               <span class="material-symbols-outlined">done</span>
             </span>

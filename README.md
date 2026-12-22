@@ -98,7 +98,7 @@ Vue complète de l'organisation avec :
 
 #### Référentiels
 
-- **Thématiques** et groupes métier réutilisables
+- **Thématiques** réutilisables, partagées entre postes (création ouverte à tous, modification et suppression réservées à l'Admin application) ; les **groupes** sont ceux de Workflow › Structure (communautés, services, groupes), partagés entre postes et utilisés pour les tâches, la messagerie et les groupes de projet
 - **Versions logicielles** : registre centralisé (environnement et date d'effectivité)
 - **État du SI** : rubrique dédiée présentant, pour chaque logiciel, la version en vigueur en production, recette et test, les prochaines mises en production et les évolutions en validation, les tâches ouvertes rattachées à chaque logiciel, les documents de chaque version (fichiers, liens, notes de travail), avec export PDF
 - **Annuaire ESMS** : recherche PA/PH via FINESS
@@ -119,7 +119,7 @@ Vue complète de l'organisation avec :
 - **Groupes** métier et utilisateurs
 - **RBAC** : owner, manager, member
 - **Rôles globaux** : admin application, manager workflow
-- **Super-administrateur natif** : l'utilisateur dont le nom affiché correspond au super-admin configuré (par défaut `Frédérick MURAT`) dispose de tous les droits sur toutes les données présentes sur son poste, y compris celles des autres utilisateurs ; nom modifiable par un Admin application dans `Référentiels > Identité application`
+- **Super-administrateur** : le compte désigné par un Admin application dans `Référentiels > Identité application` (reconnu par son compte, plus par son nom affiché) dispose de tous les droits sur toutes les données présentes sur son poste, y compris celles des autres utilisateurs
 - **Messagerie** directe inter-agents
 - **Fil d'info** : posts collaboratifs avec mentions ; diffusion ciblée vers des unités du Workflow (communautés, services, groupes), onglet `Mes unités`, transmission d'une information d'un service à un autre avec trace de l'origine
 
@@ -249,7 +249,7 @@ projects/
 - Clé partagée AES-256 par projet
 - Double chiffrement : local + transport
 - Format `v1-e2e-encrypted`
-- Rétrocompatibilité JSON clair
+- Événements en JSON clair acceptés uniquement pour les anciens projets sans clé partagée ; refusés dans un projet chiffré (un ancien événement clair déjà accepté par un poste y est re-chiffré automatiquement)
 - Aucune clé partagée persistée en clair dans le dossier partagé
 - Écriture partagée refusée si la clé partagée est indisponible (pas de fallback JSON en clair)
 - Détection automatique des anciens fichiers `shared-key.json` avec alerte explicite, sans import de clé en clair
@@ -261,6 +261,12 @@ projects/
 ## 🆕 Nouveautés récentes
 
 ### Décembre 2026
+
+#### ✅ Sécurité : export chiffré, super-admin par compte, projets chiffrés protégés
+
+- L'export JSON est chiffré par un mot de passe d'export (fichier `…enc.json`) ; l'import le demande et ne modifie rien en cas d'erreur ou d'annulation.
+- Le super-admin est désigné par compte dans `Référentiels > Identité application` (liste d'utilisateurs) ; se renommer ne donne plus aucun droit. Migration automatique pour l'Admin application qui portait le nom de super-admin configuré.
+- Un événement en JSON clair déposé dans le dossier d'un projet chiffré est ignoré.
 
 #### ✅ Fil d'info : diffusion ciblée par unité et transmission entre services
 
@@ -678,9 +684,21 @@ Vue synthétique de pilotage :
 ### Chiffrement
 
 - **Algorithme** : AES-256-GCM
-- **Dérivation clés** : PBKDF2-SHA256
-- **Standards** : OWASP 2024
+- **Dérivation clés** : PBKDF2-SHA256, 600 000 itérations (comptes existants migrés au déverrouillage)
+- **Mot de passe** : 8 caractères minimum pour tout nouveau mot de passe
 - **Zero-knowledge** : données chiffrées en transit et au repos
+
+### Modèle de confiance (dossier partagé)
+
+- Tout membre qui se connecte au dossier partagé peut y écrire : la sécurité de la collaboration repose sur les droits d'accès à ce dossier.
+- Les projets sont chiffrés par une clé partagée entre leurs membres ; un membre peut techniquement écrire au nom d'un autre (pas de signature individuelle).
+- Fil d'info, messagerie, Workflow, versions de l'État du SI et thématiques sont partagés en clair dans le dossier ; la diffusion ciblée du fil est un filtre d'affichage, pas une confidentialité.
+- Décisions et évolutions envisagées : voir [`DECISIONS_SECURITE.md`](DECISIONS_SECURITE.md).
+
+### Sauvegardes exportées
+
+- L'export JSON (profil utilisateur) est chiffré par un mot de passe d'export saisi à l'export (PBKDF2-SHA256, 600 000 itérations, AES-256-GCM) : il contient toutes les données et les clés des projets partagés.
+- Sans ce mot de passe, la sauvegarde est irrécupérable. Les anciens exports en clair restent importables.
 
 ### Confidentialité
 

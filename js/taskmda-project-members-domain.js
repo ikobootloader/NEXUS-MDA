@@ -294,8 +294,8 @@
                 <p class="text-xs text-slate-500 mt-1">${memberSummary}</p>
               </div>
               <div class="flex items-center gap-2 text-xs">
-                <button onclick="selectUserGroup('${group.groupId}')" class="task-action-btn task-action-btn-subtle" data-action-kind="open">Selectionner</button>
-                ${canManage ? `<button onclick="deleteUserGroup('${group.groupId}')" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>` : ''}
+                <button onclick="selectUserGroup(${global.TaskMDACoreUtils.jsArg(group.groupId)})" class="task-action-btn task-action-btn-subtle" data-action-kind="open">Selectionner</button>
+                ${canManage ? `<button onclick="deleteUserGroup(${global.TaskMDACoreUtils.jsArg(group.groupId)})" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>` : ''}
               </div>
             </div>
           </div>
@@ -343,7 +343,7 @@
           && member.userId !== currentUser?.userId
           && (myRole === 'owner' || normalizedRole === 'member');
         const removeBtn = canRemoveMember
-          ? `<button onclick="removeProjectMember('${opts.escapeHtml?.(member.userId) || member.userId}')" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Retirer</button>`
+          ? `<button onclick="removeProjectMember(${global.TaskMDACoreUtils.jsArg(member.userId)})" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Retirer</button>`
           : '';
         return `
           <div class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 bg-slate-50">
@@ -618,9 +618,9 @@
               <span class="text-[10px] px-2 py-1 rounded-full font-semibold ${statusClass[inv.status] || statusClass.pending}">${opts.escapeHtml?.(inv.status || 'pending') || (inv.status || 'pending')}</span>
             </div>
             <div class="mt-2 flex flex-wrap gap-2 text-xs">
-              ${canManage ? `<button onclick="sendInvitationEmail('${inv.inviteId}')" class="task-action-btn task-action-btn-subtle" data-action-kind="notify">Email</button>` : ''}
-              ${canManage && (myRole === 'owner' || opts.normalizeProjectRole?.(inv.role) === 'member') ? `<button onclick="updateInviteStatus('${inv.inviteId}','accepted')" class="task-action-btn" data-action-kind="success">Accepté</button>` : ''}
-              ${canManage ? `<button onclick="updateInviteStatus('${inv.inviteId}','declined')" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Refusé</button>` : ''}
+              ${canManage ? `<button onclick="sendInvitationEmail(${global.TaskMDACoreUtils.jsArg(inv.inviteId)})" class="task-action-btn task-action-btn-subtle" data-action-kind="notify">Email</button>` : ''}
+              ${canManage && (myRole === 'owner' || opts.normalizeProjectRole?.(inv.role) === 'member') ? `<button onclick="updateInviteStatus(${global.TaskMDACoreUtils.jsArg(inv.inviteId)},'accepted')" class="task-action-btn" data-action-kind="success">Accepté</button>` : ''}
+              ${canManage ? `<button onclick="updateInviteStatus(${global.TaskMDACoreUtils.jsArg(inv.inviteId)},'declined')" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Refusé</button>` : ''}
             </div>
           </div>
         `).join('');
@@ -701,20 +701,6 @@
         if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [eventUserGroupCreate]);
       }
 
-      const refreshedAfterGroupSave = await opts.getProjectState?.(currentProjectId, { ignoreAccessCheck: true });
-      const savedGroup = (refreshedAfterGroupSave?.groups || []).find((g) => g.groupId === groupId) || { name, description };
-      const savedLinkedUserGroup = (refreshedAfterGroupSave?.userGroups || []).find(
-        (ug) => ug.groupId === groupId || opts.normalizeSearch?.(ug.name) === opts.normalizeSearch?.(savedGroup.name || name)
-      );
-      const savedMemberUserIds = Array.from(
-        new Set((savedLinkedUserGroup?.memberUserIds || selectedIds).map((id) => String(id || '').trim()).filter(Boolean))
-      );
-      await opts.upsertGlobalGroup?.({
-        name: savedGroup.name || name,
-        description: savedGroup.description || description,
-        memberUserIds: savedMemberUserIds,
-        projectId: currentProjectId
-      });
       await opts.refreshGlobalTaxonomyCache?.();
       if (nameInput) nameInput.value = '';
       if (descInput) descInput.value = '';
@@ -822,8 +808,8 @@
                 <p class="text-[11px] text-slate-500 truncate">${memberSummary}</p>
               </div>
               <div class="flex items-center gap-2 text-xs">
-                <button onclick="selectProjectGroup('${group.groupId}')" class="task-action-btn task-action-btn-subtle" data-action-kind="edit">Modifier</button>
-                ${canManage ? `<button onclick="deleteProjectGroup('${group.groupId}')" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>` : ''}
+                <button onclick="selectProjectGroup(${global.TaskMDACoreUtils.jsArg(group.groupId)})" class="task-action-btn task-action-btn-subtle" data-action-kind="edit">Modifier</button>
+                ${canManage ? `<button onclick="deleteProjectGroup(${global.TaskMDACoreUtils.jsArg(group.groupId)})" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>` : ''}
               </div>
             </div>
           </div>
@@ -976,7 +962,7 @@
       container.innerHTML = themes.map((theme) => `
         <span class="inline-flex items-center gap-2 text-xs px-2 py-1 rounded-full bg-slate-200 text-slate-700">
           ${opts.escapeHtml?.(theme) || theme}
-          ${canManage ? `<button onclick="removeProjectTheme(decodeURIComponent('${encodeURIComponent(theme)}'))" class="text-slate-600 hover:text-rose-700">x</button>` : ''}
+          ${canManage ? `<button onclick="removeProjectTheme(decodeURIComponent(${global.TaskMDACoreUtils.jsArg(encodeURIComponent(theme))}))" class="text-slate-600 hover:text-rose-700">x</button>` : ''}
         </span>
       `).join('');
     }

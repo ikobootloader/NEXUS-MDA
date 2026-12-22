@@ -654,26 +654,56 @@
      */
     async function putEncrypted(storeName, obj, idField) {
       const db = getDatabase();
+      return await runWithLoading(async () => db.put(storeName, await encryptRowForStore(storeName, obj, idField)));
+    }
 
-      return await runWithLoading(async () => {
-      if (window.TaskMDACrypto && window.TaskMDACrypto.isUnlocked()) {
-        const encrypted = await window.TaskMDACrypto.encryptForDB(obj, idField);
-        // Conserver certains champs d'index en clair pour permettre les requêtes IndexedDB
-        // sur des stores chiffrés (ex: events.projectId).
-        if (storeName === 'events') {
-          encrypted.projectId = String(obj?.projectId || '').trim();
-          encrypted.timestamp = Number(obj?.timestamp || 0) || Date.now();
-          encrypted.type = String(obj?.type || '').trim();
-          encrypted.author = String(obj?.author || '').trim();
-        } else if (storeName === 'snapshots') {
-          encrypted.projectId = String(obj?.projectId || '').trim();
-          encrypted.timestamp = Number(obj?.timestamp || 0) || Date.now();
-        }
-        return await db.put(storeName, encrypted);
-      } else {
-        // Fallback sans chiffrement si non déverrouillé
-        return await db.put(storeName, obj);
+    /**
+     * Forme enregistrée d'une ligne : chiffrée si la session est déverrouillée (sinon telle quelle), avec certains
+     * champs d'index conservés en clair pour les requêtes IndexedDB sur des stores chiffrés (ex : events.projectId).
+     */
+    async function encryptRowForStore(storeName, obj, idField) {
+      if (!window.TaskMDACrypto || !window.TaskMDACrypto.isUnlocked()) return obj;
+      const encrypted = await window.TaskMDACrypto.encryptForDB(obj, idField);
+      if (storeName === 'events') {
+        encrypted.projectId = String(obj?.projectId || '').trim();
+        encrypted.timestamp = Number(obj?.timestamp || 0) || Date.now();
+        encrypted.type = String(obj?.type || '').trim();
+        encrypted.author = String(obj?.author || '').trim();
+      } else if (storeName === 'snapshots') {
+        encrypted.projectId = String(obj?.projectId || '').trim();
+        encrypted.timestamp = Number(obj?.timestamp || 0) || Date.now();
       }
+      return encrypted;
+    }
+
+    /**
+     * Remplace le contenu des stores exportables en une seule transaction IndexedDB : toutes les lignes sont
+     * chiffrées d'abord, puis vidage et écriture sont validés ensemble. Un échec laisse la base intacte
+     * (auparavant : stores vidés puis réécrits ligne par ligne, perte des données en cas d'erreur en cours de route).
+     */
+    async function replaceStoresAtomically(rowsByStore) {
+      const prepared = [];
+      for (const [storeName, idField] of Object.entries(DATA_EXPORT_STORES)) {
+        const rows = Array.isArray(rowsByStore?.[storeName]) ? rowsByStore[storeName] : [];
+        const storedRows = [];
+        for (const row of rows) storedRows.push(await encryptRowForStore(storeName, row, idField));
+        prepared.push([storeName, storedRows]);
+      }
+      await runWithLoading(async () => {
+        const tx = getDatabase().transaction(prepared.map(([storeName]) => storeName), 'readwrite');
+        const requests = [];
+        try {
+          prepared.forEach(([storeName, storedRows]) => {
+            const store = tx.objectStore(storeName);
+            requests.push(store.clear());
+            storedRows.forEach((row) => requests.push(store.put(row)));
+          });
+        } catch (error) {
+          tx.abort();
+          await tx.done.catch(() => {});
+          throw error;
+        }
+        await Promise.all([...requests, tx.done]);
       });
     }
 
@@ -701,16 +731,13 @@
     }
 
     const corruptEncryptedRowsReported = new Set();
-    const corruptEncryptedRowsCleanupQueued = new Set();
-    const CRYPTO_AUTO_PURGE_SKIP_STORES = new Set(['localState', 'events', 'users', 'sharedKeys']);
     const cryptoCleanupSummary = {
       detectedByStore: new Map(),
-      purgedByStore: new Map(),
       timer: null
     };
 
     /**
-     * Agrège puis journalise les statistiques de nettoyage auto crypto
+     * Agrège puis journalise les entrées illisibles détectées
      * pour limiter le bruit console lors de lots d'entrées illisibles.
      */
     function scheduleCryptoCleanupSummaryLog() {
@@ -721,61 +748,32 @@
         if (detectedEntries.length > 0) {
           const total = detectedEntries.reduce((sum, [, count]) => sum + Number(count || 0), 0);
           const detail = detectedEntries.map(([store, count]) => `${store}: ${count}`).join(', ');
-          console.warn(`[Crypto] Nettoyage auto: ${total} entrée(s) illisible(s) détectée(s) (${detail})`);
-        }
-        const purgedEntries = Array.from(cryptoCleanupSummary.purgedByStore.entries());
-        if (purgedEntries.length > 0) {
-          const total = purgedEntries.reduce((sum, [, count]) => sum + Number(count || 0), 0);
-          const detail = purgedEntries.map(([store, count]) => `${store}: ${count}`).join(', ');
-          console.info(`[Crypto] Nettoyage auto: ${total} entrée(s) purgée(s) (${detail})`);
+          console.warn(`[Crypto] ${total} entrée(s) illisible(s) ignorée(s), conservée(s) en base (${detail})`);
         }
         cryptoCleanupSummary.detectedByStore.clear();
-        cryptoCleanupSummary.purgedByStore.clear();
       }, 1200);
     }
 
     /**
-     * Planifie la purge asynchrone d'une ligne chiffrée illisible.
-     * Objectif: auto-réparation locale sans bloquer les parcours utilisateur.
+     * Signale une ligne chiffrée illisible (une fois par session).
+     * Aucune suppression : un échec de déchiffrement peut venir d'une clé transitoirement
+     * différente (rechiffrement en cours), pas forcément d'une donnée corrompue.
      */
-    function queueCorruptEncryptedRowCleanup(storeName, key, error, source = 'get') {
+    function reportUnreadableEncryptedRow(storeName, key) {
       const safeStore = String(storeName || '').trim();
       const safeKey = String(key || '').trim();
       if (!safeStore || !safeKey) return;
       const marker = `${safeStore}::${safeKey}`;
-
-      if (!corruptEncryptedRowsReported.has(marker)) {
-        corruptEncryptedRowsReported.add(marker);
-        const detected = Number(cryptoCleanupSummary.detectedByStore.get(safeStore) || 0) + 1;
-        cryptoCleanupSummary.detectedByStore.set(safeStore, detected);
-        scheduleCryptoCleanupSummaryLog();
-      }
-      if (CRYPTO_AUTO_PURGE_SKIP_STORES.has(safeStore)) {
-        return;
-      }
-      if (corruptEncryptedRowsCleanupQueued.has(marker)) return;
-      corruptEncryptedRowsCleanupQueued.add(marker);
-
-      setTimeout(async () => {
-        try {
-          if (!isValidIdbKey(key)) return;
-          const db = getDatabase();
-          await db.delete(safeStore, key);
-          const purged = Number(cryptoCleanupSummary.purgedByStore.get(safeStore) || 0) + 1;
-          cryptoCleanupSummary.purgedByStore.set(safeStore, purged);
-          scheduleCryptoCleanupSummaryLog();
-        } catch (cleanupError) {
-          console.warn(`[Crypto] failed to purge unreadable row in ${safeStore} for key ${safeKey}`, cleanupError);
-        } finally {
-          corruptEncryptedRowsCleanupQueued.delete(marker);
-        }
-      }, 0);
+      if (corruptEncryptedRowsReported.has(marker)) return;
+      corruptEncryptedRowsReported.add(marker);
+      const detected = Number(cryptoCleanupSummary.detectedByStore.get(safeStore) || 0) + 1;
+      cryptoCleanupSummary.detectedByStore.set(safeStore, detected);
+      scheduleCryptoCleanupSummaryLog();
     }
 
     /**
      * Lit une ligne puis déchiffre si nécessaire.
-     * En cas d'échec de déchiffrement, la ligne est ignorée et marquée
-     * pour nettoyage auto (selon politique du store).
+     * En cas d'échec de déchiffrement, la ligne est ignorée et signalée.
      */
     async function getDecrypted(storeName, id, idField) {
       if (!isValidIdbKey(id)) return null;
@@ -788,7 +786,7 @@
         try {
           return await window.TaskMDACrypto.decryptFromDB(obj, idField);
         } catch (error) {
-          queueCorruptEncryptedRowCleanup(storeName, id, error, 'get');
+          reportUnreadableEncryptedRow(storeName, id);
           return null;
         }
       } else {
@@ -820,9 +818,8 @@
           objs.map(obj => {
             if (obj._isEncrypted) {
               return window.TaskMDACrypto.decryptFromDB(obj, idField)
-                .catch((error) => {
-                  const key = String(obj?.[idField] || obj?.id || obj?.key || 'unknown');
-                  queueCorruptEncryptedRowCleanup(storeName, key, error, 'getAll');
+                .catch(() => {
+                  reportUnreadableEncryptedRow(storeName, String(obj?.[idField] || obj?.id || obj?.key || 'unknown'));
                   return null;
                 });
             }
@@ -850,9 +847,8 @@
           objs.map(obj => {
             if (obj._isEncrypted) {
               return window.TaskMDACrypto.decryptFromDB(obj, idField)
-                .catch((error) => {
-                  const key = String(obj?.[idField] || obj?.id || obj?.key || 'unknown');
-                  queueCorruptEncryptedRowCleanup(storeName, key, error, 'getByIndex');
+                .catch(() => {
+                  reportUnreadableEncryptedRow(storeName, String(obj?.[idField] || obj?.id || obj?.key || 'unknown'));
                   return null;
                 });
             }
@@ -1853,9 +1849,10 @@
       );
       const adminUserId = String(raw?.adminUserId || '').trim() || '';
       const superAdminName = String(raw?.superAdminName || '').trim() || DEFAULT_SUPER_ADMIN_DISPLAY_NAME;
+      const superAdminUserId = String(raw?.superAdminUserId || '').trim();
       const updatedAt = Number(raw?.updatedAt || 0) || Date.now();
       const roleCatalog = normalizeProjectRoleCatalog(raw?.roleCatalog || []);
-      return { appName, appSubtitle, chromeBgLight, chromeBgDark, adminUserId, superAdminName, roleCatalog, updatedAt };
+      return { appName, appSubtitle, chromeBgLight, chromeBgDark, adminUserId, superAdminName, superAdminUserId, roleCatalog, updatedAt };
     }
 
     /**
@@ -1905,14 +1902,27 @@
     }
 
     /**
-     * Super-administrateur natif, reconnu par son nom affiché (casse/accents/espaces ignorés),
-     * indépendamment de `adminUserId`. Nom configurable (`appBranding.superAdminName`),
-     * repli sur `DEFAULT_SUPER_ADMIN_DISPLAY_NAME` si aucune configuration n'est disponible.
+     * Super-administrateur : le compte désigné (`appBranding.superAdminUserId`), indépendamment de `adminUserId`.
+     * Plus de reconnaissance par nom affiché : un utilisateur qui se renomme n'obtient aucun droit.
      */
     function isSuperAdmin(user = currentUser) {
-      const name = normalizePersonName(user?.name);
-      const expected = normalizePersonName(String(appBranding?.superAdminName || '').trim() || DEFAULT_SUPER_ADMIN_DISPLAY_NAME);
-      return !!name && name === expected;
+      const superAdminUserId = String(appBranding?.superAdminUserId || '').trim();
+      return !!superAdminUserId && String(user?.userId || '').trim() === superAdminUserId;
+    }
+
+    /**
+     * Migration unique depuis la reconnaissance par nom : le compte qui porte le nom de super-admin configuré
+     * (`superAdminName`, par défaut `DEFAULT_SUPER_ADMIN_DISPLAY_NAME`) ET qui est l'Admin application est désigné
+     * super-admin. Dans tous les autres cas, l'Admin application le désigne dans Référentiels › Identité application.
+     */
+    async function bindLegacySuperAdminIfEligible() {
+      const userId = String(currentUser?.userId || '').trim();
+      if (!userId || String(appBranding?.superAdminUserId || '').trim()) return;
+      if (String(appBranding?.adminUserId || '').trim() !== userId) return;
+      const expectedName = normalizePersonName(String(appBranding?.superAdminName || '').trim() || DEFAULT_SUPER_ADMIN_DISPLAY_NAME);
+      if (normalizePersonName(currentUser?.name) !== expectedName) return;
+      appBranding = normalizeAppBrandingConfig({ ...(appBranding || {}), superAdminUserId: userId, updatedAt: Date.now() });
+      await saveAppBrandingConfig(appBranding, { sync: !!sharedFolderHandle });
     }
 
     /**
@@ -2652,6 +2662,7 @@
           stats.projectsFound += 1;
 
           const projectId = entry.name;
+          if (isUnsafeSharedRecord(`projects/${projectId}`, { projectId })) continue;
           debugLog('Found project:', projectId);
           await registerProject(projectId);
           if (await detectLegacySharedKeyFile(projectId)) {
@@ -2912,6 +2923,7 @@
         const content = await file.text();
         const parsed = JSON.parse(content);
         if (!parsed || parsed.type !== 'taskmda_app_branding') return null;
+        if (isUnsafeSharedRecord('config/app-branding.json', parsed.payload)) return null;
         return normalizeAppBrandingConfig(parsed.payload || {});
       } catch (error) {
         if (error?.name !== 'NotFoundError') {
@@ -2974,6 +2986,7 @@
         });
         await saveAppBrandingConfig(appBranding, { sync: !!sharedFolderHandle });
       }
+      await bindLegacySuperAdminIfEligible();
 
       applyAppBrandingToHeader();
       return appBranding;
@@ -4345,6 +4358,58 @@
       }
     }
 
+    // Identifiants reçus du dossier partagé : enregistrement ignoré si un identifiant contient " ` \ < > ou un
+    // caractère de contrôle (défense en profondeur ; les gestionnaires en ligne passent par `jsArg`, l'apostrophe,
+    // fréquente dans les clés de thématiques, est donc acceptée).
+    const SHARED_ID_KEY_PATTERN = /^(id|mentions)$|Id$|Ids$/;
+    const UNSAFE_SHARED_ID_CHARS = /["`\\<>\u0000-\u001f\u2028\u2029]/;
+    const rejectedSharedRecordFiles = new Set();
+
+    function findUnsafeSharedIdentifier(value, depth = 0) {
+      if (!value || typeof value !== 'object' || depth > 8) return '';
+      for (const [key, child] of Object.entries(value)) {
+        if (SHARED_ID_KEY_PATTERN.test(key)) {
+          const ids = Array.isArray(child) ? child : [child];
+          if (ids.some((id) => typeof id === 'string' && UNSAFE_SHARED_ID_CHARS.test(id))) return key;
+        }
+        const nested = findUnsafeSharedIdentifier(child, depth + 1);
+        if (nested) return nested;
+      }
+      return '';
+    }
+
+    function isUnsafeSharedRecord(filePath, record) {
+      const key = findUnsafeSharedIdentifier(record);
+      if (!key) return false;
+      if (!rejectedSharedRecordFiles.has(filePath)) {
+        rejectedSharedRecordFiles.add(filePath);
+        console.warn(`[Sync] Fichier partagé ignoré (identifiant "${key}" invalide):`, filePath);
+      }
+      return true;
+    }
+
+    const rejectedPlainEventFiles = new Set();
+
+    /** Identifiant d'événement porté par le nom de fichier (« <horodatage>_<eventId>.json »), sinon chaîne vide. */
+    function parseSharedEventFileId(fileName) {
+      const match = /^\d+_(.+)\.json$/.exec(String(fileName || ''));
+      return match ? match[1] : '';
+    }
+
+    /**
+     * Ré-écrit chiffré un ancien événement en JSON clair (déjà accepté par ce poste) puis retire le fichier en clair.
+     * Un échec laisse le fichier en place : il sera repris au cycle suivant.
+     */
+    async function migrateLegacyPlainEventFile(projectId, folders, fileName, event) {
+      const written = await writeEventToSharedFolderNow(projectId, event);
+      if (!written || fileName === `${event.timestamp}_${event.eventId}.json`) return;
+      try {
+        await folders.eventsDir.removeEntry(fileName);
+      } catch (error) {
+        if (error?.name !== 'NotFoundError') console.warn('[Sync] Ancien evenement en clair non retire:', fileName, error);
+      }
+    }
+
     /**
      * Lit les événements depuis l'espace partagé d'un projet.
      * - déchiffre les payloads `v1-e2e-encrypted` si clé locale disponible,
@@ -4371,10 +4436,15 @@
       try {
         for await (const entry of folders.eventsDir.values()) {
           if (entry.kind !== 'file' || !entry.name.endsWith('.json')) continue;
+          // Polling : événement déjà traité ignoré avant lecture (nom « <horodatage>_<eventId>.json »)...
+          const fileEventId = parseSharedEventFileId(entry.name);
+          if (onlyNew && fileEventId && knownEventIds.has(fileEventId)) continue;
           try {
             const file = await entry.getFile();
             const content = await file.text();
             const wrapper = JSON.parse(content);
+            // ... ou avant déchiffrement (identifiant en clair dans l'enveloppe, anciens noms de fichier).
+            if (onlyNew && wrapper?.eventId && knownEventIds.has(String(wrapper.eventId))) continue;
 
             let event = null;
 
@@ -4384,9 +4454,23 @@
               if (!sharedKey) continue;
               event = await window.TaskMDACrypto.decryptWithSharedKey(wrapper.encrypted, sharedKey);
             } else if (wrapper.eventId && wrapper.type) {
-              // Ancien format : JSON clair (compatibilité)
-              event = wrapper;
+              // Ancien format : JSON clair. Accepté seulement pour un projet sans clé partagée : sinon, tout membre
+              // ayant accès au dossier pourrait injecter un événement en clair dans un projet chiffré.
+              if (!sharedKey) {
+                event = wrapper;
+              } else if (await getDecrypted('processedEvents', wrapper.eventId, 'eventId')) {
+                // Ancien événement clair déjà accepté par ce poste avant ce contrôle : re-chiffré pour les autres postes.
+                await migrateLegacyPlainEventFile(projectId, folders, entry.name, wrapper);
+                event = wrapper;
+              } else {
+                if (!rejectedPlainEventFiles.has(`${normalizedProjectId}/${entry.name}`)) {
+                  rejectedPlainEventFiles.add(`${normalizedProjectId}/${entry.name}`);
+                  console.warn('[Sync] Evenement en clair ignore dans un projet chiffre:', normalizedProjectId, entry.name);
+                }
+                continue;
+              }
             }
+            if (event && isUnsafeSharedRecord(`projects/${normalizedProjectId}/events/${entry.name}`, event)) continue;
 
             // Si onlyNew=false, charger tous les événements (lors de la découverte initiale)
             // Si onlyNew=true, charger uniquement les nouveaux (polling)
@@ -4420,25 +4504,38 @@
      * - ingestion événements projet,
      * - sync messages/feed/workflow transverses.
      */
+    let pollTickRunning = false;
+
     async function startPolling() {
       if (isPolling) return;
       isPolling = true;
       startSharedQueueDebugReporter();
+      await shareExistingThemesOnce();
 
       pollInterval = setInterval(async () => {
-        for (const [projectId] of projectFolders) {
-          const newEvents = await readEventsFromSharedFolder(projectId, true); // onlyNew = true
+        // Un passage n'est pas relancé tant que le précédent n'est pas terminé (dossier réseau lent) :
+        // évite les traitements en double d'un même événement.
+        if (pollTickRunning) return;
+        pollTickRunning = true;
+        try {
+          for (const [projectId] of projectFolders) {
+            const newEvents = await readEventsFromSharedFolder(projectId, true); // onlyNew = true
 
-          for (const event of newEvents) {
-            debugLog('New event from shared folder:', event.type);
-            await processEvent(event);
-            knownEventIds.add(event.eventId);
-            notifyNewEvent(projectId, event);
+            for (const event of newEvents) {
+              debugLog('New event from shared folder:', event.type);
+              await processEvent(event);
+              knownEventIds.add(event.eventId);
+              notifyNewEvent(projectId, event);
+            }
           }
+          await syncGlobalMessagesFromSharedFolder();
+          await syncGlobalFeedFromSharedFolder();
+          await syncWorkflowFromSharedFolder();
+        } catch (error) {
+          console.warn('Shared folder polling cycle failed:', error);
+        } finally {
+          pollTickRunning = false;
         }
-        await syncGlobalMessagesFromSharedFolder();
-        await syncGlobalFeedFromSharedFolder();
-        await syncWorkflowFromSharedFolder();
       }, 5000); // 5 secondes
 
       debugLog('Polling started');
@@ -5040,16 +5137,7 @@
 
     async function restoreUserDataSnapshot(snapshot) {
       if (!snapshot || typeof snapshot !== 'object' || !snapshot.stores) return;
-      const db = getDatabase();
-      for (const storeName of Object.keys(DATA_EXPORT_STORES)) {
-        await db.clear(storeName);
-      }
-      for (const [storeName, idField] of Object.entries(DATA_EXPORT_STORES)) {
-        const rows = Array.isArray(snapshot.stores[storeName]) ? snapshot.stores[storeName] : [];
-        for (const row of rows) {
-          await putEncrypted(storeName, row, idField);
-        }
-      }
+      await replaceStoresAtomically(snapshot.stores);
     }
 
     function showRecoveryKeyInstructions(recoveryCode, contextLabel = 'Clé de récupération') {
@@ -5125,15 +5213,71 @@
       }
     }
 
+    /**
+     * Demande le mot de passe d'une sauvegarde exportée (saisie masquée, 8 caractères minimum ; confirmation à l'export).
+     * Résout `null` si l'utilisateur annule.
+     */
+    function askBackupPassword({ title, confirm = false }) {
+      return new Promise((resolve) => {
+        let result = null;
+        const dialog = document.createElement('dialog');
+        dialog.className = 'rounded-xl p-0 shadow-xl';
+        dialog.innerHTML = `
+          <form method="dialog" class="p-5 space-y-3 w-[min(92vw,420px)]">
+            <h3 class="font-bold text-slate-800">${escapeHtml(title)}</h3>
+            <input name="pwd" type="password" autocomplete="new-password" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Mot de passe (8 caractères minimum)">
+            ${confirm ? '<input name="confirmPwd" type="password" autocomplete="new-password" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Confirmer le mot de passe">' : ''}
+            <p class="text-xs text-slate-500">${confirm
+              ? 'La sauvegarde contient toutes vos données et les clés des projets partagés. Sans ce mot de passe, elle est irrécupérable : conservez-le hors ligne.'
+              : 'Mot de passe choisi lors de l\'export de cette sauvegarde.'}</p>
+            <p data-backup-error class="text-xs text-red-600 hidden"></p>
+            <div class="flex justify-end gap-2">
+              <button value="cancel" type="submit" class="task-action-btn">Annuler</button>
+              <button value="ok" type="submit" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold">Valider</button>
+            </div>
+          </form>`;
+        const form = dialog.querySelector('form');
+        const errorBox = dialog.querySelector('[data-backup-error]');
+        const fail = (event, message) => {
+          event.preventDefault();
+          errorBox.textContent = message;
+          errorBox.classList.remove('hidden');
+        };
+        form.addEventListener('submit', (event) => {
+          if (event.submitter?.value !== 'ok') return;
+          const pwd = String(form.elements.pwd.value || '');
+          if (pwd.length < 8) return fail(event, 'Le mot de passe doit contenir au moins 8 caractères.');
+          if (confirm && pwd !== String(form.elements.confirmPwd.value || '')) return fail(event, 'Les mots de passe ne correspondent pas.');
+          result = pwd;
+        });
+        dialog.addEventListener('close', () => {
+          dialog.remove();
+          resolve(result);
+        });
+        document.body.appendChild(dialog);
+        dialog.showModal();
+      });
+    }
+
+    // Sauvegarde exportée : chiffrée par un mot de passe d'export (elle contient les données en clair et les clés
+    // des projets partagés). Seuls le type, la version et la date restent lisibles.
     async function exportUserDataJson() {
+      const password = await askBackupPassword({ title: 'Mot de passe de la sauvegarde', confirm: true });
+      if (!password) return;
       const snapshot = await buildUserDataSnapshot(1);
+      const payload = {
+        type: 'taskmda_user_backup_encrypted',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        encrypted: await window.TaskMDACrypto.encryptWithPassword(snapshot, password)
+      };
       const tag = formatExportDateTag();
       downloadBlobFile(
-        JSON.stringify(snapshot, null, 2),
-        `taskmda_user_backup_${tag}.json`,
+        JSON.stringify(payload, null, 2),
+        `taskmda_user_backup_${tag}.enc.json`,
         'application/json;charset=utf-8'
       );
-      showToast('Export JSON généré');
+      showToast('Export JSON chiffré généré');
     }
 
     async function importUserDataJsonFromFile(file) {
@@ -5145,21 +5289,21 @@
       } catch {
         throw new Error('Fichier JSON invalide');
       }
+      // Déchiffrement avant toute modification de la base : un mot de passe faux ou une annulation ne touche à rien.
+      if (parsed?.type === 'taskmda_user_backup_encrypted') {
+        const password = await askBackupPassword({ title: 'Mot de passe de la sauvegarde' });
+        if (!password) return;
+        try {
+          parsed = await window.TaskMDACrypto.decryptWithPassword(parsed.encrypted, password);
+        } catch {
+          throw new Error('Mot de passe incorrect ou sauvegarde endommagée');
+        }
+      }
       if (!parsed || typeof parsed !== 'object' || !parsed.stores || typeof parsed.stores !== 'object') {
         throw new Error('Format de sauvegarde non reconnu');
       }
 
-      const db = getDatabase();
-      for (const storeName of Object.keys(DATA_EXPORT_STORES)) {
-        await db.clear(storeName);
-      }
-
-      for (const [storeName, idField] of Object.entries(DATA_EXPORT_STORES)) {
-        const rows = Array.isArray(parsed.stores[storeName]) ? parsed.stores[storeName] : [];
-        for (const row of rows) {
-          await putEncrypted(storeName, row, idField);
-        }
-      }
+      await replaceStoresAtomically(parsed.stores);
 
       const preferredUserId = parsed?.meta?.exportedByUserId;
       if (preferredUserId) {
@@ -5387,6 +5531,8 @@
           };
         })
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
+      groupCatalog = (await buildWorkflowUnitGroups())
+        .concat(globalGroupCatalog.map((group) => ({ ...group, source: 'local' })));
       globalSoftwareVersionCatalog = (softwareVersions || [])
         .filter(item => item && item.softwareId && item.softwareName && item.version)
         .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
@@ -5397,7 +5543,7 @@
       const themeKey = normalizeCatalogKey(name);
       if (!themeKey) return;
       const existing = await getDecrypted('globalThemes', themeKey, 'themeKey');
-      await putEncrypted('globalThemes', {
+      await putWorkflowRowAndShare('globalThemes', {
         themeKey,
         name,
         createdAt: existing?.createdAt || Date.now(),
@@ -5405,144 +5551,11 @@
       }, 'themeKey');
     }
 
-    async function upsertGlobalGroup(group) {
-      const name = String(group?.name || '').trim();
-      const description = String(group?.description || '').trim();
-      const hasExplicitMembers = Boolean(
-        group && typeof group === 'object' && (
-          Object.prototype.hasOwnProperty.call(group, 'memberUserIds')
-          || Object.prototype.hasOwnProperty.call(group, 'memberIds')
-          || Object.prototype.hasOwnProperty.call(group, 'members')
-        )
-      );
-      const sourceMemberUserIds = Array.isArray(group?.memberUserIds) ? group.memberUserIds : [];
-      const sourceMemberIds = Array.isArray(group?.memberIds) ? group.memberIds : [];
-      const sourceMembers = Array.isArray(group?.members)
-        ? group.members.map((m) => typeof m === 'string' ? m : (m?.userId || '')).filter(Boolean)
-        : [];
-      let memberUserIds = Array.from(new Set([
-        ...sourceMemberUserIds,
-        ...sourceMemberIds,
-        ...sourceMembers
-      ].map(id => String(id || '').trim()).filter(Boolean)));
-      const groupKey = normalizeCatalogKey(name);
-      if (!groupKey) return;
-      const existing = await getDecrypted('globalGroups', groupKey, 'groupKey');
-      if (!hasExplicitMembers && existing) {
-        const existingMemberUserIds = Array.isArray(existing.memberUserIds) ? existing.memberUserIds : [];
-        const existingMemberIds = Array.isArray(existing.memberIds) ? existing.memberIds : [];
-        const existingMembers = Array.isArray(existing.members)
-          ? existing.members.map((m) => typeof m === 'string' ? m : (m?.userId || '')).filter(Boolean)
-          : [];
-        memberUserIds = Array.from(new Set([
-          ...existingMemberUserIds,
-          ...existingMemberIds,
-          ...existingMembers
-        ].map(id => String(id || '').trim()).filter(Boolean)));
-      }
-      await putEncrypted('globalGroups', {
-        groupKey,
-        name,
-        description: description || existing?.description || '',
-        memberUserIds,
-        members: memberUserIds,
-        projectId: group?.projectId || existing?.projectId || null,  // Préserver/ajouter l'origine du groupe
-        createdAt: existing?.createdAt || Date.now(),
-        updatedAt: Date.now()
-      }, 'groupKey');
-    }
-
-    function toDomSafeKey(value) {
-      return String(value || '').replace(/[^a-zA-Z0-9_-]/g, '_');
-    }
-
-    function getGlobalGroupMembersSelectId(groupKey) {
-      return `global-group-members-${toDomSafeKey(groupKey)}`;
-    }
-
-    function readSelectedUserIdsFromSelect(selectId) {
-      const select = document.getElementById(selectId);
-      if (!select) return [];
-      return Array.from(select.selectedOptions || [])
-        .map(opt => String(opt.value || '').trim())
-        .filter(Boolean);
-    }
-
     async function getKnownUsersForGlobalGroups() {
       await refreshKnownUsersCache();
       return Array.from(knownUsersCache.values())
         .filter(u => u && u.userId && u.name)
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
-    }
-
-    async function renderGlobalGroupMembersInputOptions(selectedIds = []) {
-      const select = document.getElementById('global-group-members-input');
-      if (!select) return;
-      const selected = new Set((selectedIds || []).map(id => String(id || '').trim()).filter(Boolean));
-      const users = await getKnownUsersForGlobalGroups();
-      if (users.length === 0) {
-        select.disabled = true;
-        select.innerHTML = '<option value="" disabled>Aucun utilisateur connu</option>';
-        return;
-      }
-      select.disabled = false;
-      select.innerHTML = users
-        .map(user => `<option value="${escapeHtml(user.userId)}" ${selected.has(user.userId) ? 'selected' : ''}>${escapeHtml(user.name)}</option>`)
-        .join('');
-      bindMultiSelectToggle('global-group-members-input');
-    }
-
-    function filterUserSelectOptions(selectId, query) {
-      const select = document.getElementById(selectId);
-      if (!select) return;
-      const needle = normalizeSearch(query || '');
-      Array.from(select.options || []).forEach((option) => {
-        if (!needle) {
-          option.hidden = false;
-          return;
-        }
-        const label = normalizeSearch(option.textContent || option.label || '');
-        // Keep selected options always visible to avoid losing context.
-        option.hidden = !(option.selected || label.includes(needle));
-      });
-    }
-
-    function bindGlobalGroupMemberSearchInputs() {
-      const createSearch = document.getElementById('global-group-members-search');
-      if (createSearch) {
-        createSearch.oninput = (e) => {
-          filterUserSelectOptions('global-group-members-input', e?.target?.value || '');
-        };
-      }
-
-      document.querySelectorAll('.global-group-members-search').forEach((input) => {
-        input.oninput = (e) => {
-          const selectId = input.getAttribute('data-target-select');
-          if (!selectId) return;
-          filterUserSelectOptions(selectId, e?.target?.value || '');
-        };
-      });
-    }
-
-    function bindMultiSelectToggle(selectId) {
-      const select = document.getElementById(selectId);
-      if (!select || select.dataset.multiSelectToggleBound === '1') return;
-      select.dataset.multiSelectToggleBound = '1';
-      select.addEventListener('mousedown', (event) => {
-        const option = event.target?.closest?.('option');
-        if (!option) return;
-        event.preventDefault();
-        option.selected = !option.selected;
-        select.focus();
-      });
-    }
-
-    function bindGlobalGroupMemberSelectsToggle() {
-      bindMultiSelectToggle('global-group-members-input');
-      document.querySelectorAll('.global-group-members-select').forEach((select) => {
-        if (!select?.id) return;
-        bindMultiSelectToggle(select.id);
-      });
     }
 
     async function refreshGroupSelectorsAfterCatalogChange() {
@@ -5558,7 +5571,7 @@
     async function deleteGlobalThemeByKey(themeKey) {
       if (!isValidIdbKey(themeKey)) return;
       const db = getDatabase();
-      await deleteFromStore('globalThemes', themeKey);
+      await removeWorkflowRowAndShare('globalThemes', themeKey);
     }
 
     async function deleteGlobalGroupByKey(groupKey) {
@@ -5682,29 +5695,31 @@
       showToast(`Admin application: ${targetName}`);
     }
 
-    async function saveSuperAdminNameFromSettings() {
+    async function saveSuperAdminFromSettings() {
       if (!isAppAdmin()) {
         showToast('Action reservee a l Admin application');
         return;
       }
-      const input = document.getElementById('app-super-admin-name-input');
-      const targetName = String(input?.value || '').trim();
-      if (!targetName) {
-        showToast('Saisissez le nom du super-admin');
+      const select = document.getElementById('app-super-admin-user-select');
+      const targetUserId = String(select?.value || '').trim();
+      if (!targetUserId) {
+        showToast('Selectionnez un utilisateur');
         return;
       }
-      if (normalizePersonName(targetName) === normalizePersonName(appBranding?.superAdminName || DEFAULT_SUPER_ADMIN_DISPLAY_NAME)) {
+      if (targetUserId === String(appBranding?.superAdminUserId || '').trim()) {
         showToast('Super-admin inchange');
         return;
       }
+      const targetName = knownUsersCache.get(targetUserId)?.name || fallbackDirectoryName(targetUserId);
       const confirmed = window.confirm(
         `Confirmer le transfert du role Super-admin vers "${targetName}" ?\n\n` +
-        `Tout utilisateur portant ce nom affiche aura tous les droits. ` +
+        `Ce compte aura tous les droits. ` +
         `Le super-admin actuel perdra ces droits (sauf s'il reste Admin application).`
       );
       if (!confirmed) return;
       const next = normalizeAppBrandingConfig({
         ...(appBranding || {}),
+        superAdminUserId: targetUserId,
         superAdminName: targetName,
         updatedAt: Date.now()
       });
@@ -5827,38 +5842,12 @@
       });
     }
 
-    async function createGlobalGroupFromSettings() {
-      const nameInput = document.getElementById('global-group-name-input');
-      const descInput = document.getElementById('global-group-description-input');
-      const name = (nameInput?.value || '').trim();
-      const description = (descInput?.value || '').trim();
-      const memberUserIds = readSelectedUserIdsFromSelect('global-group-members-input');
-      if (!name) {
-        showToast('Nom de groupe requis');
-        return;
-      }
-      if (memberUserIds.length === 0) {
-        showToast('Sélectionnez au moins un membre pour ce groupe');
-        return;
-      }
-      await runWithLoading(async () => {
-        await upsertGlobalGroup({ name, description, memberUserIds });
-      await refreshGlobalTaxonomyCache();
-      if (nameInput) nameInput.value = '';
-      if (descInput) descInput.value = '';
-      const membersSearchInput = document.getElementById('global-group-members-search');
-      if (membersSearchInput) membersSearchInput.value = '';
-      const membersInput = document.getElementById('global-group-members-input');
-      if (membersInput) {
-        Array.from(membersInput.options || []).forEach(opt => { opt.selected = false; });
-      }
-      showToast('Groupe global ajouté');
-      await renderGlobalSettings();
-        await refreshGroupSelectorsAfterCatalogChange();
-      });
-    }
-
     async function editGlobalTheme(themeKey) {
+      // Thématiques partagées entre postes : renommage et suppression réservés à l'Admin application.
+      if (!isAppAdmin()) {
+        showToast('Action reservee a l Admin application');
+        return;
+      }
       const key = String(themeKey || '').trim();
       const current = (globalThemeCatalog || []).find(t => t.themeKey === key);
       if (!current) return;
@@ -5873,6 +5862,10 @@
     }
 
     async function deleteGlobalTheme(themeKey) {
+      if (!isAppAdmin()) {
+        showToast('Action reservee a l Admin application');
+        return;
+      }
       const key = String(themeKey || '').trim();
       if (!key) return;
       const current = (globalThemeCatalog || []).find(t => t.themeKey === key);
@@ -5885,31 +5878,6 @@
       await refreshGroupSelectorsAfterCatalogChange();
     }
 
-    async function editGlobalGroup(groupKey) {
-      const key = String(groupKey || '').trim();
-      const current = (globalGroupCatalog || []).find(g => g.groupKey === key);
-      if (!current) return;
-      const nextName = (window.prompt('Modifier le nom du groupe', current.name || '') || '').trim();
-      if (!nextName) return;
-      const nextDescription = (window.prompt('Modifier la description du groupe', current.description || '') || '').trim();
-      const nextKey = normalizeCatalogKey(nextName);
-      if (nextKey !== key) {
-        await deleteGlobalGroupByKey(key);
-      }
-      await runWithLoading(async () => {
-        await upsertGlobalGroup({
-        name: nextName,
-        description: nextDescription,
-        memberUserIds: current.memberUserIds || [],
-        projectId: current.projectId  // Préserver l'origine du groupe
-      });
-      await refreshGlobalTaxonomyCache();
-      showToast('Groupe global modifié');
-        await renderGlobalSettings();
-      });
-      await refreshGroupSelectorsAfterCatalogChange();
-    }
-
     async function deleteGlobalGroup(groupKey) {
       const key = String(groupKey || '').trim();
       if (!key) return;
@@ -5919,25 +5887,6 @@
       await deleteGlobalGroupByKey(key);
       await refreshGlobalTaxonomyCache();
       showToast('Groupe global supprimé');
-      await renderGlobalSettings();
-      await refreshGroupSelectorsAfterCatalogChange();
-    }
-
-    async function saveGlobalGroupMembers(groupKey) {
-      const key = String(groupKey || '').trim();
-      if (!key) return;
-      const current = (globalGroupCatalog || []).find(g => g.groupKey === key);
-      if (!current) return;
-      const selectId = getGlobalGroupMembersSelectId(key);
-      const memberUserIds = readSelectedUserIdsFromSelect(selectId);
-      await upsertGlobalGroup({
-        name: current.name,
-        description: current.description || '',
-        memberUserIds,
-        projectId: current.projectId  // Préserver l'origine du groupe
-      });
-      await refreshGlobalTaxonomyCache();
-      showToast('Membres du groupe mis à jour');
       await renderGlobalSettings();
       await refreshGroupSelectorsAfterCatalogChange();
     }
@@ -5979,8 +5928,16 @@
      */
     function buildSiOverviewModel(softwareItems, versionEntries, todayKey, { openTasks = [], upcomingWindowDays = SI_UPCOMING_WINDOW_DAYS } = {}) {
       const byKey = new Map();
+      // Ancien nom d'une fiche renommée (alias) → nom courant ; un nom courant d'une autre fiche reste prioritaire.
+      const currentNameKeys = new Set((softwareItems || []).map((item) => normalizeSearch(item?.name || '').trim()).filter(Boolean));
+      const currentNameByAlias = new Map();
+      (softwareItems || []).forEach((item) => softwareNamesOf(item).slice(1).forEach((alias) => {
+        const aliasKey = normalizeSearch(alias || '').trim();
+        if (aliasKey && !currentNameKeys.has(aliasKey) && !currentNameByAlias.has(aliasKey)) currentNameByAlias.set(aliasKey, String(item.name || '').trim());
+      }));
       const ensureRow = (rawName, rawCategory = '') => {
-        const name = String(rawName || '').trim();
+        const rawTrimmed = String(rawName || '').trim();
+        const name = currentNameByAlias.get(normalizeSearch(rawTrimmed).trim()) || rawTrimmed;
         const key = normalizeSearch(name).trim();
         if (!key) return null;
         if (!byKey.has(key)) byKey.set(key, { key, name, category: '', entries: [], tasks: [] });
@@ -6147,6 +6104,8 @@
     async function renderSiOverview() {
       const container = document.getElementById('si-overview');
       if (!container) return;
+      await backfillWorkflowSoftwareFromVersions();
+      await shareExistingSoftwareVersionsOnce();
       const [softwareItems, versionEntries, canEdit, allTasks, globalDocs] = await Promise.all([
         getAllDecrypted('workflowSoftware', 'id'),
         getAllDecrypted('softwareVersions', 'softwareId'),
@@ -6477,7 +6436,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       mutate(next);
       next.updatedAt = Date.now();
       next.updatedBy = currentUser?.userId || String(entry.updatedBy || '');
-      await putEncrypted('softwareVersions', next, 'softwareId');
+      await putWorkflowRowAndShare('softwareVersions', next, 'softwareId');
       return true;
     }
 
@@ -6632,6 +6591,93 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       });
     }
 
+    // Logiciels : la fiche Workflow › Logiciels métiers est le référentiel. Fiches et versions sont rapprochées
+    // par nom normalisé (casse, accents, espaces de bord ignorés), même règle qu'État du SI et le Workflow.
+    function softwareNameKey(name) {
+      return normalizeSearch(name).trim();
+    }
+
+    /** Nom courant et anciens noms (alias conservés au renommage dans le Workflow) d'une fiche logiciel. */
+    function softwareNamesOf(item) {
+      return [item?.name].concat(Array.isArray(item?.metadata?.aliases) ? item.metadata.aliases : []);
+    }
+
+    const SOFTWARE_VERSIONS_SHARED_KEY = 'taskmda_software_versions_shared_v1';
+    const SHARED_THEMES_ONCE_KEY = 'taskmda_global_themes_shared_v1';
+
+    /**
+     * Envoi unique (une fois par poste), au dossier partagé, des lignes saisies avant le partage de ce store.
+     * Les lignes saisies ensuite sont diffusées à chaque enregistrement. Sans dossier partagé : réessayé plus tard.
+     */
+    async function shareExistingRowsOnce(storeName, idField, flagKey) {
+      if (!sharedFolderHandle || localStorage.getItem(flagKey) === '1') return 0;
+      const rows = await getAllDecrypted(storeName, idField);
+      for (const row of (rows || [])) {
+        await putWorkflowRowAndShare(storeName, row, idField);
+      }
+      localStorage.setItem(flagKey, '1');
+      return (rows || []).length;
+    }
+
+    /** Versions de l'État du SI : envoi unique par un profil autorisé à saisir. */
+    async function shareExistingSoftwareVersionsOnce() {
+      if (!sharedFolderHandle || !(await canEditSiVersions())) return 0;
+      return shareExistingRowsOnce('softwareVersions', 'softwareId', SOFTWARE_VERSIONS_SHARED_KEY);
+    }
+
+    /** Thématiques : envoi unique par tout poste (leur création est ouverte à tous). */
+    async function shareExistingThemesOnce() {
+      return shareExistingRowsOnce('globalThemes', 'themeKey', SHARED_THEMES_ONCE_KEY);
+    }
+
+    /**
+     * Crée la fiche Workflow des logiciels qui n'en ont pas. Identifiant déterministe (nom normalisé encodé
+     * en hexadécimal) : deux postes qui créent la même fiche produisent la même entité, fusionnée à la synchro.
+     */
+    async function ensureWorkflowSoftwareFiches(names = []) {
+      const existing = await getAllDecrypted('workflowSoftware', 'id');
+      const known = new Set((existing || []).flatMap((item) => softwareNamesOf(item).map(softwareNameKey)).filter(Boolean));
+      const created = [];
+      for (const rawName of names) {
+        const name = String(rawName || '').trim();
+        const key = softwareNameKey(name);
+        if (!key || known.has(key)) continue;
+        known.add(key);
+        const hexKey = Array.from(new TextEncoder().encode(key), (byte) => byte.toString(16).padStart(2, '0')).join('');
+        const stamp = Date.now();
+        const row = {
+          id: `wf-software-auto-${hexKey}`,
+          name,
+          description: '',
+          category: 'metier',
+          linkedTaskIds: [],
+          linkedProcedureIds: [],
+          documentationLinks: [],
+          metadata: { createdFrom: 'software-version' },
+          createdAt: stamp,
+          updatedAt: stamp
+        };
+        await putWorkflowRowAndShare('workflowSoftware', row, 'id');
+        created.push(row);
+      }
+      return created;
+    }
+
+    const SOFTWARE_FICHE_BACKFILL_KEY = 'taskmda_software_fiche_backfill_v1';
+
+    /**
+     * Rattrapage, une seule fois par poste (par le premier profil autorisé à saisir) : fiche Workflow pour chaque
+     * logiciel des versions existantes. Unique pour qu'une fiche supprimée ou renommée ensuite ne soit pas recréée.
+     */
+    async function backfillWorkflowSoftwareFromVersions() {
+      if (localStorage.getItem(SOFTWARE_FICHE_BACKFILL_KEY) === '1') return [];
+      if (!(await canEditSiVersions())) return [];
+      const versions = await getAllDecrypted('softwareVersions', 'softwareId');
+      const created = await ensureWorkflowSoftwareFiches((versions || []).map((entry) => entry?.softwareName));
+      localStorage.setItem(SOFTWARE_FICHE_BACKFILL_KEY, '1');
+      return created;
+    }
+
     async function upsertSoftwareVersionCatalogEntry(payload = {}, options = {}) {
       const softwareId = String(payload?.softwareId || payload?.id || '').trim();
       const softwareName = String(payload?.softwareName || '').trim();
@@ -6662,7 +6708,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         updatedAt: Date.now(),
         updatedBy: currentUser?.userId || String(existing?.updatedBy || '').trim() || ''
       };
-      await putEncrypted('softwareVersions', row, 'softwareId');
+      await putWorkflowRowAndShare('softwareVersions', row, 'softwareId');
+      await ensureWorkflowSoftwareFiches([softwareName]);
       await refreshGlobalTaxonomyCache();
       if (options.renderGlobalSettings !== false) {
         await renderGlobalSettings();
@@ -6675,7 +6722,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       if (!id) return false;
       const current = await getDecrypted('softwareVersions', id, 'softwareId');
       if (!current) return false;
-      await deleteFromStore('softwareVersions', id);
+      await removeWorkflowRowAndShare('softwareVersions', id);
       await refreshGlobalTaxonomyCache();
       if (options.renderGlobalSettings !== false) {
         await renderGlobalSettings();
@@ -7061,7 +7108,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       const saveBrandingBtn = document.getElementById('btn-save-app-branding');
       const assignAdminBtn = document.getElementById('btn-assign-app-admin');
       const resetBrandingBtn = document.getElementById('btn-reset-app-branding');
-      const superAdminNameInput = document.getElementById('app-super-admin-name-input');
+      const superAdminSelect = document.getElementById('app-super-admin-user-select');
       const saveSuperAdminBtn = document.getElementById('btn-save-super-admin');
       renderLocalResetInfo();
       if (!themesList || !groupsList || !rolesList || !quickLinksList) return;
@@ -7069,7 +7116,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         await loadAppBrandingConfig({ ensureRemote: false });
       }
       const knownUsers = await getKnownUsersForGlobalGroups();
-      await renderGlobalGroupMembersInputOptions();
 
       const branding = normalizeAppBrandingConfig(appBranding || {});
       const canManageBranding = isAppAdmin();
@@ -7117,9 +7163,15 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       if (saveBrandingBtn) saveBrandingBtn.disabled = !canManageBranding;
       if (assignAdminBtn) assignAdminBtn.disabled = !canManageBranding;
       if (resetBrandingBtn) resetBrandingBtn.disabled = !canManageBranding;
-      if (superAdminNameInput) {
-        superAdminNameInput.value = branding.superAdminName;
-        superAdminNameInput.disabled = !canManageBranding;
+      if (superAdminSelect) {
+        const knownAccounts = [...knownUsers];
+        if (currentUser?.userId && !knownAccounts.some(u => u.userId === currentUser.userId)) {
+          knownAccounts.unshift({ userId: currentUser.userId, name: currentUser.name || fallbackDirectoryName(currentUser.userId) });
+        }
+        superAdminSelect.innerHTML = ['<option value="">-- Aucun super-admin --</option>']
+          .concat(knownAccounts.map((u) => `<option value="${escapeHtml(u.userId)}" ${u.userId === branding.superAdminUserId ? 'selected' : ''}>${escapeHtml(u.name)}</option>`))
+          .join('');
+        superAdminSelect.disabled = !canManageBranding;
       }
       if (saveSuperAdminBtn) saveSuperAdminBtn.disabled = !canManageBranding;
       if (roleNameInput) roleNameInput.disabled = !canManageBranding;
@@ -7187,52 +7239,61 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
             <div class="rounded-lg border border-slate-200 bg-white p-2 flex items-center justify-between gap-2">
               <span class="text-sm font-semibold text-slate-700 truncate">${escapeHtml(item.name)}</span>
               <div class="flex items-center gap-1 shrink-0">
-                <button onclick="editGlobalTheme('${escapeHtml(item.themeKey)}')" class="task-action-btn task-action-btn-subtle" data-action-kind="edit">Modifier</button>
-                <button onclick="deleteGlobalTheme('${escapeHtml(item.themeKey)}')" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>
+                ${canManageBranding ? `<button onclick="editGlobalTheme(${jsArg(item.themeKey)})" class="task-action-btn task-action-btn-subtle" data-action-kind="edit">Modifier</button>
+                <button onclick="deleteGlobalTheme(${jsArg(item.themeKey)})" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>` : ''}
               </div>
             </div>
           `).join('');
 
-      groupsList.innerHTML = filteredGroups.length === 0
-        ? buildWorkspaceEmptyState({
-            icon: 'group',
-            title: 'Aucun groupe global',
-            text: 'Créez un groupe pour accelerer les assignations de membres.',
-            ctaLabel: canManageBranding ? 'Créer un groupe' : '',
-            ctaOnclick: canManageBranding ? "focusElementById('global-group-name-input')" : '',
-            compact: true
-          })
+      // Groupes : la référence est Workflow › Structure. Ne restent ici que les groupes locaux non convertis.
+      const canConvertGroups = await canEditSiVersions();
+      const groupsIntro = `
+        <div class="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600">
+          <p>Les groupes sont gérés dans <strong>Workflow › Structure</strong> (communautés, services, groupes), partagés avec tous les postes et utilisés pour les tâches, la messagerie et les groupes de projet.</p>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <button type="button" class="task-action-btn" data-action-kind="open" data-global-groups-action="open-workflow">Ouvrir Workflow › Structure</button>
+            ${canConvertGroups && filteredGroups.length ? '<button type="button" class="task-action-btn" data-action-kind="save" data-global-groups-action="convert-all">Convertir tous les groupes locaux</button>' : ''}
+          </div>
+        </div>`;
+      groupsList.innerHTML = groupsIntro + (filteredGroups.length === 0
+        ? ''
         : filteredGroups.map(item => `
             <div class="software-version-row rounded-lg border border-slate-200 bg-white p-3">
               <div class="software-version-main min-w-0">
                 <div class="min-w-0">
-                  <p class="text-sm font-semibold text-slate-700 truncate">${escapeHtml(item.name)}</p>
+                  <p class="text-sm font-semibold text-slate-700 truncate">${escapeHtml(item.name)} <span class="text-[11px] font-normal text-slate-500">(local, non converti)</span></p>
                   <p class="text-xs text-slate-500 truncate">${escapeHtml(item.description || 'Sans description')}</p>
                   <p class="text-[11px] text-slate-500 mt-1">${(item.memberUserIds || []).length} membre(s)</p>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                  <button onclick="editGlobalGroup('${escapeHtml(item.groupKey)}')" class="task-action-btn task-action-btn-subtle" data-action-kind="edit">Modifier</button>
-                  <button onclick="deleteGlobalGroup('${escapeHtml(item.groupKey)}')" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>
+                  ${canConvertGroups ? `<button type="button" class="task-action-btn" data-action-kind="save" data-convert-group-key="${escapeHtml(item.groupKey)}">Convertir</button>` : ''}
+                  <button type="button" class="task-action-btn task-action-btn-danger" data-action-kind="danger" data-delete-group-key="${escapeHtml(item.groupKey)}">Supprimer</button>
                 </div>
               </div>
-              <div class="mt-2 grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2">
-                <input
-                  type="text"
-                  class="global-group-members-search px-3 py-2 border border-slate-300 rounded-lg text-xs"
-                  data-target-select="${escapeHtml(getGlobalGroupMembersSelectId(item.groupKey))}"
-                  placeholder="Rechercher un membre..."
-                >
-                <select id="${escapeHtml(getGlobalGroupMembersSelectId(item.groupKey))}" multiple class="global-group-members-select px-3 py-2 border border-slate-300 rounded-lg text-xs min-h-[84px]">
-                  ${knownUsers.map(user => `
-                    <option value="${escapeHtml(user.userId)}" ${(item.memberUserIds || []).includes(user.userId) ? 'selected' : ''}>
-                      ${escapeHtml(user.name)}
-                    </option>
-                  `).join('')}
-                </select>
-                <button onclick="saveGlobalGroupMembers('${escapeHtml(item.groupKey)}')" class="task-action-btn" data-action-kind="save">Sauver membres</button>
-              </div>
             </div>
-          `).join('');
+          `).join(''));
+      if (groupsList.dataset.groupActionsBound !== '1') {
+        groupsList.dataset.groupActionsBound = '1';
+        groupsList.addEventListener('click', async (event) => {
+          const button = event.target instanceof Element ? event.target.closest('button') : null;
+          if (!button) return;
+          if (button.dataset.globalGroupsAction === 'open-workflow') {
+            await showGlobalWorkspace('workflow');
+            document.getElementById('workflow-view-organization')?.click();
+            return;
+          }
+          const convertKey = button.dataset.convertGroupKey;
+          if (button.dataset.globalGroupsAction === 'convert-all' || convertKey) {
+            if (!confirm('Convertir en groupe Workflow ? Le groupe local sera remplacé (membres repris comme agents).')) return;
+            const count = await runWithLoading(() => convertLocalGroupsToWorkflow(convertKey ? [convertKey] : null));
+            if (count) showToast(`${count} groupe(s) converti(s) dans Workflow › Structure`);
+            await renderGlobalSettings();
+            await refreshGroupSelectorsAfterCatalogChange();
+            return;
+          }
+          if (button.dataset.deleteGroupKey) await deleteGlobalGroup(button.dataset.deleteGroupKey);
+        });
+      }
 
       rolesList.innerHTML = filteredRoles.length === 0
         ? buildWorkspaceEmptyState({
@@ -7252,13 +7313,13 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 ${canManageBranding
-                  ? `<button onclick="editProjectRole('${escapeHtml(item.roleKey)}')" class="task-action-btn task-action-btn-subtle" data-action-kind="edit">Modifier</button>`
+                  ? `<button onclick="editProjectRole(${jsArg(item.roleKey)})" class="task-action-btn task-action-btn-subtle" data-action-kind="edit">Modifier</button>`
                   : '<button class="task-action-btn task-action-btn-subtle opacity-50 cursor-not-allowed" data-action-kind="edit" disabled>Modifier</button>'
                 }
                 ${item.isSystem
                   ? '<button class="task-action-btn task-action-btn-subtle opacity-50 cursor-not-allowed" data-action-kind="danger" disabled>Supprimer</button>'
                   : (canManageBranding
-                    ? `<button onclick="deleteProjectRole('${escapeHtml(item.roleKey)}')" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>`
+                    ? `<button onclick="deleteProjectRole(${jsArg(item.roleKey)})" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>`
                     : '<button class="task-action-btn task-action-btn-subtle opacity-50 cursor-not-allowed" data-action-kind="danger" disabled>Supprimer</button>')
                 }
               </div>
@@ -7292,10 +7353,10 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
                   ${item.description ? `<p class="text-xs text-slate-600 mt-1">${escapeHtml(item.description)}</p>` : ''}
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                  <button onclick="openQuickAccessLink(decodeURIComponent('${encodeURIComponent(item.url)}'))" class="task-action-btn task-action-btn-subtle" data-action-kind="open">Ouvrir</button>
+                  <button onclick="openQuickAccessLink(decodeURIComponent(${jsArg(encodeURIComponent(item.url))}))" class="task-action-btn task-action-btn-subtle" data-action-kind="open">Ouvrir</button>
                   ${canManageBranding
-                    ? `<button onclick="editQuickAccessLink('${escapeHtml(item.id)}')" class="task-action-btn task-action-btn-subtle" data-action-kind="edit">Modifier</button>
-                       <button onclick="deleteQuickAccessLink('${escapeHtml(item.id)}')" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>`
+                    ? `<button onclick="editQuickAccessLink(${jsArg(item.id)})" class="task-action-btn task-action-btn-subtle" data-action-kind="edit">Modifier</button>
+                       <button onclick="deleteQuickAccessLink(${jsArg(item.id)})" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>`
                     : '<button class="task-action-btn task-action-btn-subtle opacity-50 cursor-not-allowed" data-action-kind="edit" disabled>Modifier</button>'
                   }
                 </div>
@@ -7306,8 +7367,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         resetQuickAccessLinkForm();
       }
 
-      bindGlobalGroupMemberSearchInputs();
-      bindGlobalGroupMemberSelectsToggle();
       
       // Mettre à jour la matrice des options de vues
       const profanityModeSelect = document.getElementById('profanity-filter-mode-select');
@@ -7390,7 +7449,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       const selectedKeys = Array.from(select.selectedOptions || [])
         .map(opt => String(opt.value || '').trim())
         .filter(Boolean);
-      const byKey = new Map((globalGroupCatalog || []).map(g => [String(g.groupKey || ''), g]));
+      const byKey = new Map((groupCatalog || []).map(g => [String(g.groupKey || ''), g]));
       return selectedKeys
         .map(key => byKey.get(key))
         .filter(Boolean)
@@ -7403,67 +7462,24 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       if (!select) return;
       await refreshGlobalTaxonomyCache();
       const selectedKeys = new Set((selectedNames || []).map(name => normalizeCatalogKey(name)).filter(Boolean));
-      const rows = (globalGroupCatalog || []).filter(g => g && g.groupKey && g.name);
+      const rows = (groupCatalog || []).filter(g => g && g.groupKey && g.name);
       if (rows.length === 0) {
         select.innerHTML = '<option value="" disabled>Aucun groupe global disponible</option>';
         select.disabled = true;
         return;
       }
       select.disabled = false;
+      // Préréglage retrouvé par nom : la clé d'une unité Workflow (« service:id ») ne dérive pas de son nom.
       select.innerHTML = rows
-        .map(g => `<option value="${escapeHtml(g.groupKey)}" ${selectedKeys.has(g.groupKey) ? 'selected' : ''}>${escapeHtml(g.name)}</option>`)
+        .map(g => `<option value="${escapeHtml(g.groupKey)}" ${selectedKeys.has(g.groupKey) || selectedKeys.has(normalizeCatalogKey(g.name)) ? 'selected' : ''}>${escapeHtml(g.name)}</option>`)
         .join('');
-    }
-
-    async function createGlobalGroupFromProjectCreateModal() {
-      const nameInput = document.getElementById('project-group-preset-name-input');
-      const descInput = document.getElementById('project-group-preset-description-input');
-      const select = document.getElementById('project-group-presets');
-      const name = String(nameInput?.value || '').trim();
-      const description = String(descInput?.value || '').trim();
-      if (!name) {
-        showToast('Nom de groupe requis');
-        nameInput?.focus?.();
-        return;
-      }
-      const groupKey = normalizeCatalogKey(name);
-      if (!groupKey) {
-        showToast('Nom de groupe invalide');
-        nameInput?.focus?.();
-        return;
-      }
-
-      const selectedKeys = new Set(
-        Array.from(select?.selectedOptions || [])
-          .map((opt) => String(opt.value || '').trim())
-          .filter(Boolean)
-      );
-
-      await runWithLoading(async () => {
-        await upsertGlobalGroup({ name, description, memberUserIds: [] });
-        await refreshGlobalTaxonomyCache();
-      });
-
-      selectedKeys.add(groupKey);
-      await populateProjectGroupPresetOptions('project-group-presets', Array.from(selectedKeys));
-      if (select) {
-        const option = Array.from(select.options || []).find((opt) => String(opt.value || '').trim() === groupKey);
-        if (option) option.selected = true;
-      }
-      if (nameInput) nameInput.value = '';
-      if (descInput) descInput.value = '';
-      showToast('Groupe global ajouté et sélectionné');
     }
 
     async function syncProjectTaxonomyToGlobal(state) {
       if (!state?.project) return;
       const themes = state.themes || [];
-      const groups = state.groups || [];
       for (const theme of themes) {
         await upsertGlobalTheme(theme);
-      }
-      for (const group of groups) {
-        await upsertGlobalGroup(group);
       }
       await refreshGlobalTaxonomyCache();
     }
@@ -8065,7 +8081,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       }
 
       list.innerHTML = notifications.map(item => `
-        <button onclick="openNotification('${item.id}')" class="w-full text-left rounded-xl border px-3 py-2 ${
+        <button onclick="openNotification(${jsArg(item.id)})" class="w-full text-left rounded-xl border px-3 py-2 ${
           item.read ? 'border-slate-100 bg-white' : 'border-blue-200 bg-blue-50'
         } hover:bg-slate-50">
           <div class="flex items-start justify-between gap-2">
@@ -8317,7 +8333,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         <div class="w-full text-left rounded-xl border px-3 py-2 ${
           item.read ? 'border-slate-100 bg-white' : 'border-blue-200 bg-blue-50 shadow-sm'
         } hover:bg-slate-50">
-          <button type="button" onclick="openNotification('${item.id}')" class="w-full text-left">
+          <button type="button" onclick="openNotification(${jsArg(item.id)})" class="w-full text-left">
           <div class="flex items-start justify-between gap-2">
             <p class="text-sm ${item.read ? 'font-medium text-slate-700' : 'font-bold text-slate-900'}">${escapeHtml(item.title || 'Information')}</p>
             <span class="text-[10px] text-slate-500">${new Date(item.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
@@ -8341,7 +8357,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
             <div class="mt-2">
               <button
                 type="button"
-                onclick="event.stopPropagation(); handleNotificationAction('${item.id}')"
+                onclick="event.stopPropagation(); handleNotificationAction(${jsArg(item.id)})"
                 class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
               >
                 <span class="material-symbols-outlined text-[14px]">task_alt</span>
@@ -9131,8 +9147,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     function extractFirstImageSrcFromHtml(html) {
       if (!html) return null;
       try {
-        const div = document.createElement('div');
-        div.innerHTML = String(html);
+        const div = coreUtils.parseHtmlInert(html);
         const img = div.querySelector('img');
         return img ? img.src : null;
       } catch (e) {
@@ -9147,15 +9162,13 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       }
       const fallback = `<p>${escapeHtml(String(fallbackText || '').trim() || 'Mise à jour')}</p>`;
       try {
-        const root = document.createElement('div');
-        root.innerHTML = String(sourceHtml || '');
+        const root = coreUtils.parseHtmlInert(sourceHtml || '');
         root.querySelectorAll('img,video,iframe,table,pre,code,.feed-digest-block,.feed-attachment-chip').forEach((el) => el.remove());
         const allowedInline = new Set(['strong', 'b', 'em', 'i', 'u', 's', 'span', 'br', 'a']);
         const firstHeading = root.querySelector('h1, h2, h3');
         if (!firstHeading) return fallback;
 
-        const clone = document.createElement('div');
-        clone.innerHTML = String(firstHeading.innerHTML || '');
+        const clone = coreUtils.parseHtmlInert(firstHeading.innerHTML || '');
         clone.querySelectorAll('*').forEach((el) => {
           const tag = String(el.tagName || '').toLowerCase();
           if (!allowedInline.has(tag)) {
@@ -9195,8 +9208,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         ? `<p>${fallbackLines.map((line) => escapeHtml(line)).join('<br>')}</p>`
         : '';
       try {
-        const root = document.createElement('div');
-        root.innerHTML = String(sourceHtml || '');
+        const root = coreUtils.parseHtmlInert(sourceHtml || '');
         root.querySelectorAll('img,video,iframe,table,pre,code,.feed-digest-block,.feed-attachment-chip').forEach((el) => el.remove());
         const firstHeading = root.querySelector('h1, h2, h3');
         if (firstHeading) firstHeading.remove();
@@ -9212,8 +9224,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           const block = blocks[i];
           const text = String(block.textContent || '').replace(/\s+/g, ' ').trim();
           if (!text) continue;
-          const clone = document.createElement('div');
-          clone.innerHTML = String(block.innerHTML || '');
+          const clone = coreUtils.parseHtmlInert(block.innerHTML || '');
           clone.querySelectorAll('*').forEach((el) => {
             const tag = String(el.tagName || '').toLowerCase();
             if (!allowedInline.has(tag)) {
@@ -9488,7 +9499,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     function buildProjectPinButtonHtml(projectId) {
       const isPinned = !!projectId && projectId === homePinnedProjectId;
       const label = isPinned ? "Désépingler de l'accueil" : "Épingler en tête de l'accueil";
-      return `<button type="button" class="project-pin-btn ${isPinned ? 'is-pinned' : ''}" onclick="event.stopPropagation(); toggleHomePinnedProject('${escapeHtml(projectId)}')" title="${label}" aria-label="${label}" data-ui-tooltip="${label}" aria-pressed="${isPinned ? 'true' : 'false'}"><span class="material-symbols-outlined" aria-hidden="true">push_pin</span></button>`;
+      return `<button type="button" class="project-pin-btn ${isPinned ? 'is-pinned' : ''}" onclick="event.stopPropagation(); toggleHomePinnedProject(${jsArg(projectId)})" title="${label}" aria-label="${label}" data-ui-tooltip="${label}" aria-pressed="${isPinned ? 'true' : 'false'}"><span class="material-symbols-outlined" aria-hidden="true">push_pin</span></button>`;
     }
 
     function updateProjectPinHeaderButton(projectId) {
@@ -9604,7 +9615,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         const creatorTooltip = `Projet cree par ${projectCreatorName}`;
 
         return `
-          <div class="project-card workspace-card-shell project-card-interactive rounded-xl cursor-pointer ${isListView ? 'project-card-list' : ''}" onclick="showProjectDetail('${project.projectId}')">
+          <div class="project-card workspace-card-shell project-card-interactive rounded-xl cursor-pointer ${isListView ? 'project-card-list' : ''}" onclick="showProjectDetail(${jsArg(project.projectId)})">
             <div class="project-card-header">
               <div class="project-card-header-main">
                 <span class="material-symbols-outlined text-slate-400">${icon}</span>
@@ -9628,7 +9639,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
               <div class="card-hover-actions">
                 <button
                   class="card-quick-btn card-quick-btn-primary"
-                  onclick="event.stopPropagation(); showProjectDetail('${project.projectId}')"
+                  onclick="event.stopPropagation(); showProjectDetail(${jsArg(project.projectId)})"
                   title="Ouvrir le projet"
                 >
                   <span class="material-symbols-outlined">open_in_new</span>
@@ -9637,7 +9648,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
                 <button
                   class="card-quick-btn"
                   ${canCreateTask ? '' : 'disabled title="Réservé aux membres autorisés"'}
-                  onclick="event.stopPropagation(); quickAddTaskToProject('${project.projectId}')"
+                  onclick="event.stopPropagation(); quickAddTaskToProject(${jsArg(project.projectId)})"
                 >
                   <span class="material-symbols-outlined">add_task</span>
                   <span>Nouvelle tâche</span>
@@ -9645,7 +9656,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
                 <button
                   class="card-quick-btn"
                   ${canEdit ? '' : 'disabled title="Réservé aux Propriétaires/Managers"'}
-                  onclick="event.stopPropagation(); openEditProjectModalFromDashboard('${project.projectId}')"
+                  onclick="event.stopPropagation(); openEditProjectModalFromDashboard(${jsArg(project.projectId)})"
                 >
                   <span class="material-symbols-outlined">edit</span>
                   <span>Modifier</span>
@@ -9655,7 +9666,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
                   class="card-quick-btn card-quick-btn-success"
                   data-action-kind="success"
                   ${canEdit ? '' : 'disabled title="Réservé aux Propriétaires/Managers"'}
-                  onclick="event.stopPropagation(); markProjectDoneFromDashboard('${project.projectId}')"
+                  onclick="event.stopPropagation(); markProjectDoneFromDashboard(${jsArg(project.projectId)})"
                 >
                   <span class="material-symbols-outlined">task_alt</span>
                   <span>Réalisé</span>
@@ -9664,7 +9675,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
                 <button
                   class="card-quick-btn card-quick-btn-danger"
                   ${canDelete ? '' : 'disabled title="Réservé au Propriétaire"'}
-                  onclick="event.stopPropagation(); deleteProjectFromDashboard('${project.projectId}')"
+                  onclick="event.stopPropagation(); deleteProjectFromDashboard(${jsArg(project.projectId)})"
                 >
                   <span class="material-symbols-outlined">delete</span>
                   <span>Supprimer</span>
@@ -9958,8 +9969,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         const isBulkSelectable = projectsBulkSelectionMode && canDelete;
         const isSelectedForBulkDelete = selectedProjectIdsForBulkDelete.has(project.projectId);
         const cardClickHandler = isBulkSelectable
-          ? `toggleProjectBulkSelection('${project.projectId}')`
-          : `showProjectDetail('${project.projectId}')`;
+          ? `toggleProjectBulkSelection(${jsArg(project.projectId)})`
+          : `showProjectDetail(${jsArg(project.projectId)})`;
         const isPrivate = project.sharingMode === 'private';
         const icon = isPrivate ? 'lock' : 'groups';
         const badge = isPrivate
@@ -10019,7 +10030,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
               </div>
               ${projectsBulkSelectionMode ? `
                 <label class="taskmda-bulk-checkbox-wrap" onclick="event.stopPropagation()">
-                  <input type="checkbox" class="taskmda-bulk-checkbox-input" data-project-id="${escapeHtml(project.projectId)}" ${isSelectedForBulkDelete ? 'checked' : ''} ${canDelete ? '' : 'disabled'} onchange="toggleProjectBulkSelection('${project.projectId}', this.checked)" aria-label="Sélectionner le projet ${escapeHtml(project.name || '')}">
+                  <input type="checkbox" class="taskmda-bulk-checkbox-input" data-project-id="${escapeHtml(project.projectId)}" ${isSelectedForBulkDelete ? 'checked' : ''} ${canDelete ? '' : 'disabled'} onchange="toggleProjectBulkSelection(${jsArg(project.projectId)}, this.checked)" aria-label="Sélectionner le projet ${escapeHtml(project.name || '')}">
                   <span class="taskmda-bulk-checkbox-label">Sélection</span>
                 </label>
               ` : ''}
@@ -10040,7 +10051,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
               <div class="card-hover-actions">
                 <button
                   class="card-quick-btn card-quick-btn-primary"
-                  onclick="event.stopPropagation(); showProjectDetail('${project.projectId}')"
+                  onclick="event.stopPropagation(); showProjectDetail(${jsArg(project.projectId)})"
                   title="Ouvrir le projet"
                 >
                   <span class="material-symbols-outlined">open_in_new</span>
@@ -10049,7 +10060,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
                 <button
                   class="card-quick-btn"
                   ${canCreateTask ? '' : 'disabled title="Réservé aux membres autorisés"'}
-                  onclick="event.stopPropagation(); quickAddTaskToProject('${project.projectId}')"
+                  onclick="event.stopPropagation(); quickAddTaskToProject(${jsArg(project.projectId)})"
                 >
                   <span class="material-symbols-outlined">add_task</span>
                   <span>Nouvelle tâche</span>
@@ -10057,7 +10068,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
                 <button
                   class="card-quick-btn"
                   ${canEdit ? '' : 'disabled title="Réservé aux Propriétaires/Managers"'}
-                  onclick="event.stopPropagation(); openEditProjectModalFromDashboard('${project.projectId}')"
+                  onclick="event.stopPropagation(); openEditProjectModalFromDashboard(${jsArg(project.projectId)})"
                 >
                   <span class="material-symbols-outlined">edit</span>
                   <span>Modifier</span>
@@ -10067,7 +10078,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
                   class="card-quick-btn card-quick-btn-success"
                   data-action-kind="success"
                   ${canEdit ? '' : 'disabled title="Réservé aux Propriétaires/Managers"'}
-                  onclick="event.stopPropagation(); markProjectDoneFromDashboard('${project.projectId}')"
+                  onclick="event.stopPropagation(); markProjectDoneFromDashboard(${jsArg(project.projectId)})"
                 >
                   <span class="material-symbols-outlined">task_alt</span>
                   <span>Réalisé</span>
@@ -10076,7 +10087,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
                 <button
                   class="card-quick-btn card-quick-btn-danger"
                   ${canDelete ? '' : 'disabled title="Réservé au Propriétaire"'}
-                  onclick="event.stopPropagation(); deleteProjectFromDashboard('${project.projectId}')"
+                  onclick="event.stopPropagation(); deleteProjectFromDashboard(${jsArg(project.projectId)})"
                 >
                   <span class="material-symbols-outlined">delete</span>
                   <span>Supprimer</span>
@@ -10380,6 +10391,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     let pendingTaskConvertRef = null;
     let globalThemeCatalog = [];
     let globalGroupCatalog = [];
+    // Catalogue commun des groupes : unités Workflow (référence partagée) puis groupes métier locaux restants.
+    let groupCatalog = [];
     let globalSoftwareVersionCatalog = [];
     let rgpdViewMode = 'records';
     let rgpdSelectedActivityId = null;
@@ -10656,6 +10669,11 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
     function escapeHtml(value) {
       return coreEscapeHtml(value);
+    }
+
+    /** Argument texte sûr d'un gestionnaire en ligne (voir `TaskMDACoreUtils.jsArg`). */
+    function jsArg(value) {
+      return coreUtils.jsArg(value);
     }
 
     function buildWorkspaceEmptyState(options = {}) {
@@ -16702,7 +16720,7 @@ async function setProjectsPage(page) {
       if (!state?.project || !rawValue) return null;
       if (rawValue.startsWith('global:')) {
         const groupKey = rawValue.slice('global:'.length);
-        const globalGroup = (globalGroupCatalog || []).find(group => String(group.groupKey || '') === groupKey);
+        const globalGroup = (groupCatalog || []).find(group => String(group.groupKey || '') === groupKey);
         if (!globalGroup) return null;
         return {
           scope: 'global',
@@ -19027,7 +19045,7 @@ async function setProjectsPage(page) {
           return `
             <span class="inline-flex items-center gap-2 mr-3 mb-1">
               ${buildTaskAttachmentLinkHtml(item.file, item.index)}
-              ${canEdit ? `<button type="button" class="task-action-btn task-action-btn-danger" onclick="removeAttachment('${escapeHtml(task.taskId)}', ${item.index})">Supprimer</button>` : ''}
+              ${canEdit ? `<button type="button" class="task-action-btn task-action-btn-danger" onclick="removeAttachment(${jsArg(task.taskId)}, ${item.index})">Supprimer</button>` : ''}
             </span>
           `;
         }
@@ -19910,12 +19928,12 @@ async function setProjectsPage(page) {
         const projectKeys = new Set(projectGroupRows.map(g => g.key).filter(Boolean));
         const globalGroupRows = skipGroups
           ? []
-          : (globalGroupCatalog || [])
+          : (groupCatalog || [])
             .filter(g => g && g.groupKey && g.name)
             .filter(g => !projectKeys.has(g.groupKey))
             .map(g => ({
               value: `global:${g.groupKey}`,
-              label: `${g.name} (global)`,
+              label: g.source === 'workflow' ? g.name : `${g.name} (global)`,
               scope: 'global',
               key: g.groupKey,
               groupName: g.name
@@ -20439,9 +20457,6 @@ async function setProjectsPage(page) {
     window.focusElementById = focusElementById;
     window.editGlobalTheme = editGlobalTheme;
     window.deleteGlobalTheme = deleteGlobalTheme;
-    window.editGlobalGroup = editGlobalGroup;
-    window.deleteGlobalGroup = deleteGlobalGroup;
-    window.saveGlobalGroupMembers = saveGlobalGroupMembers;
     window.editProjectRole = editProjectRole;
     window.deleteProjectRole = deleteProjectRole;
     window.editSoftwareVersionEntry = editSoftwareVersionEntry;
@@ -21752,7 +21767,7 @@ async function setProjectsPage(page) {
           : 'Aucun membre';
 
         return `
-          <div class="project-card workspace-card-shell rounded-xl border transition-all cursor-pointer" data-project-id="${escapeHtml(project.projectId)}" onclick="showProjectDetail('${escapeHtml(project.projectId)}')">
+          <div class="project-card workspace-card-shell rounded-xl border transition-all cursor-pointer" data-project-id="${escapeHtml(project.projectId)}" onclick="showProjectDetail(${jsArg(project.projectId)})">
             <div class="flex items-start justify-between gap-2 mb-2">
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-slate-400">${icon}</span>
@@ -21762,7 +21777,7 @@ async function setProjectsPage(page) {
                   <span>Archivé le ${escapeHtml(archivedDate)}</span>
                 </span>
               </div>
-              <button class="card-quick-btn card-quick-btn-success" onclick="event.stopPropagation(); restoreProject('${escapeHtml(project.projectId)}')" title="Restaurer le projet">
+              <button class="card-quick-btn card-quick-btn-success" onclick="event.stopPropagation(); restoreProject(${jsArg(project.projectId)})" title="Restaurer le projet">
                 <span class="material-symbols-outlined">unarchive</span>
               </button>
             </div>
@@ -22335,29 +22350,29 @@ async function setProjectsPage(page) {
           };
         });
         const taskActions = (task) => `
-          ${(task._statusKey !== 'termine' && task._canMarkDone) ? `<button onclick="event.stopPropagation(); markGlobalTaskDone('${task._taskRef}')" class="task-action-btn task-action-btn-subtle" data-action-kind="success">Réalisé</button>` : ''}
-          ${task._canEdit ? `<button onclick="event.stopPropagation(); editGlobalTask('${task._taskRef}')" class="task-action-btn task-action-btn-subtle">Modifier</button>` : ''}
-          ${task._canEdit ? `<button onclick="event.stopPropagation(); convertTaskToProject('${task._taskRef}')" class="task-action-btn task-action-btn-subtle">Convertir</button>` : ''}
-          <button onclick="event.stopPropagation(); sendTaskEmailByRef('${task._taskRef}', 'auto')" class="task-action-btn task-action-btn-subtle"><span class="material-symbols-outlined">mail</span> Email</button>
-          ${task._canArchive ? `<button onclick="event.stopPropagation(); archiveGlobalTask('${task._taskRef}')" class="task-action-btn task-action-btn-subtle task-action-btn-warn">Archiver</button>` : ''}
-          ${task._canDelete ? `<button onclick="event.stopPropagation(); deleteGlobalTask('${task._taskRef}')" class="task-action-btn task-action-btn-subtle task-action-btn-danger">Supprimer</button>` : ''}
+          ${(task._statusKey !== 'termine' && task._canMarkDone) ? `<button onclick="event.stopPropagation(); markGlobalTaskDone(${jsArg(task._taskRef)})" class="task-action-btn task-action-btn-subtle" data-action-kind="success">Réalisé</button>` : ''}
+          ${task._canEdit ? `<button onclick="event.stopPropagation(); editGlobalTask(${jsArg(task._taskRef)})" class="task-action-btn task-action-btn-subtle">Modifier</button>` : ''}
+          ${task._canEdit ? `<button onclick="event.stopPropagation(); convertTaskToProject(${jsArg(task._taskRef)})" class="task-action-btn task-action-btn-subtle">Convertir</button>` : ''}
+          <button onclick="event.stopPropagation(); sendTaskEmailByRef(${jsArg(task._taskRef)}, 'auto')" class="task-action-btn task-action-btn-subtle"><span class="material-symbols-outlined">mail</span> Email</button>
+          ${task._canArchive ? `<button onclick="event.stopPropagation(); archiveGlobalTask(${jsArg(task._taskRef)})" class="task-action-btn task-action-btn-subtle task-action-btn-warn">Archiver</button>` : ''}
+          ${task._canDelete ? `<button onclick="event.stopPropagation(); deleteGlobalTask(${jsArg(task._taskRef)})" class="task-action-btn task-action-btn-subtle task-action-btn-danger">Supprimer</button>` : ''}
         `;
         const isTaskBulkSelectable = (task) => globalTasksBulkSelectionMode && task._canDelete;
         const isTaskBulkSelected = (task) => selectedGlobalTaskRefsForBulkDelete.has(task._taskRef);
         const getTaskOpenHandler = (task) => isTaskBulkSelectable(task)
-          ? `toggleGlobalTaskBulkSelection('${task._taskRef}')`
-          : `openGlobalTaskDetails('${task._taskRef}')`;
+          ? `toggleGlobalTaskBulkSelection(${jsArg(task._taskRef)})`
+          : `openGlobalTaskDetails(${jsArg(task._taskRef)})`;
         const renderTaskBulkCheckbox = (task) => {
           if (!globalTasksBulkSelectionMode) return '';
           return `
             <label class="taskmda-bulk-checkbox-wrap" onclick="event.stopPropagation()">
-              <input type="checkbox" class="taskmda-bulk-checkbox-input" data-task-ref="${escapeHtml(task._taskRef)}" ${isTaskBulkSelected(task) ? 'checked' : ''} ${task._canDelete ? '' : 'disabled'} onchange="toggleGlobalTaskBulkSelection('${task._taskRef}', this.checked)" aria-label="Sélectionner la tâche ${escapeHtml(task.title || '')}">
+              <input type="checkbox" class="taskmda-bulk-checkbox-input" data-task-ref="${escapeHtml(task._taskRef)}" ${isTaskBulkSelected(task) ? 'checked' : ''} ${task._canDelete ? '' : 'disabled'} onchange="toggleGlobalTaskBulkSelection(${jsArg(task._taskRef)}, this.checked)" aria-label="Sélectionner la tâche ${escapeHtml(task.title || '')}">
               <span class="taskmda-bulk-checkbox-label">Sélection</span>
             </label>
           `;
         };
         const taskCard = (task) => `
-          <div class="global-task-card global-task-card-modern task-completion-fx-anchor ${getTaskUrgencyMeta(task.urgency).accentClass} rounded-xl border border-slate-200 bg-white p-4 cursor-grab active:cursor-grabbing ${isTaskBulkSelected(task) ? 'is-bulk-selected' : ''}" data-task-entity-id="${escapeHtml(String(task.taskId || task.id || ''))}" data-task-source-type="${escapeHtml(String(task.sourceType || 'project'))}" data-task-project-id="${escapeHtml(String(task.sourceProjectId || ''))}" draggable="true" ondragstart="startGlobalKanbanDrag(event, '${task._taskRef}')" onclick="${getTaskOpenHandler(task)}" role="button" tabindex="0">
+          <div class="global-task-card global-task-card-modern task-completion-fx-anchor ${getTaskUrgencyMeta(task.urgency).accentClass} rounded-xl border border-slate-200 bg-white p-4 cursor-grab active:cursor-grabbing ${isTaskBulkSelected(task) ? 'is-bulk-selected' : ''}" data-task-entity-id="${escapeHtml(String(task.taskId || task.id || ''))}" data-task-source-type="${escapeHtml(String(task.sourceType || 'project'))}" data-task-project-id="${escapeHtml(String(task.sourceProjectId || ''))}" draggable="true" ondragstart="startGlobalKanbanDrag(event, ${jsArg(task._taskRef)})" onclick="${getTaskOpenHandler(task)}" role="button" tabindex="0">
             <div class="task-card-badge-row flex items-center justify-between gap-2 mb-1">
               <div class="task-card-badge-left flex items-center gap-2 min-w-0">
                 <span class="${getTaskUrgencyMeta(task.urgency).chipClass}">${getTaskUrgencyMeta(task.urgency).label}</span>
@@ -22436,7 +22451,7 @@ async function setProjectsPage(page) {
             { key: 'termine', label: 'Termine' }
           ];
           const taskCardKanban = (task) => `
-            <div class="global-task-card global-task-card-modern global-kanban-card kanban-card task-completion-fx-anchor ${getTaskUrgencyMeta(task.urgency).accentClass} rounded-xl border border-slate-200 bg-white p-3 cursor-grab active:cursor-grabbing ${isTaskBulkSelected(task) ? 'is-bulk-selected' : ''}" data-task-entity-id="${escapeHtml(String(task.taskId || task.id || ''))}" data-task-source-type="${escapeHtml(String(task.sourceType || 'project'))}" data-task-project-id="${escapeHtml(String(task.sourceProjectId || ''))}" draggable="true" ondragstart="startGlobalKanbanDrag(event, '${task._taskRef}')" onclick="${getTaskOpenHandler(task)}" role="button" tabindex="0">
+            <div class="global-task-card global-task-card-modern global-kanban-card kanban-card task-completion-fx-anchor ${getTaskUrgencyMeta(task.urgency).accentClass} rounded-xl border border-slate-200 bg-white p-3 cursor-grab active:cursor-grabbing ${isTaskBulkSelected(task) ? 'is-bulk-selected' : ''}" data-task-entity-id="${escapeHtml(String(task.taskId || task.id || ''))}" data-task-source-type="${escapeHtml(String(task.sourceType || 'project'))}" data-task-project-id="${escapeHtml(String(task.sourceProjectId || ''))}" draggable="true" ondragstart="startGlobalKanbanDrag(event, ${jsArg(task._taskRef)})" onclick="${getTaskOpenHandler(task)}" role="button" tabindex="0">
               <div class="mb-2 flex items-center justify-between gap-2">
                 <span class="${getTaskUrgencyMeta(task.urgency).chipClass}">${getTaskUrgencyMeta(task.urgency).label}</span>
                 ${renderTaskBulkCheckbox(task)}
@@ -22467,13 +22482,13 @@ async function setProjectsPage(page) {
                 <button
                   type="button"
                   class="px-2 py-1 rounded border border-slate-300 ${prevDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-100'}"
-                  ${prevDisabled ? 'disabled' : `onclick="event.stopPropagation(); setGlobalKanbanPage('${colKey}', ${pagination.currentPage - 1})"`}
+                  ${prevDisabled ? 'disabled' : `onclick="event.stopPropagation(); setGlobalKanbanPage(${jsArg(colKey)}, ${pagination.currentPage - 1})"`}
                 >Prec.</button>
                 <span>${pagination.start + 1}-${pagination.end} / ${pagination.totalItems}</span>
                 <button
                   type="button"
                   class="px-2 py-1 rounded border border-slate-300 ${nextDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-100'}"
-                  ${nextDisabled ? 'disabled' : `onclick="event.stopPropagation(); setGlobalKanbanPage('${colKey}', ${pagination.currentPage + 1})"`}
+                  ${nextDisabled ? 'disabled' : `onclick="event.stopPropagation(); setGlobalKanbanPage(${jsArg(colKey)}, ${pagination.currentPage + 1})"`}
                 >Suiv.</button>
               </div>
             `;
@@ -22486,7 +22501,7 @@ async function setProjectsPage(page) {
               ? pagination.pageItems.map(taskCardKanban).join('')
               : '<p class="text-xs text-slate-400 py-2">Aucune tâche</p>';
             return `
-              <div class="global-kanban-col rounded-xl border border-slate-200 bg-slate-50 p-3" data-col="${col.key}" ondragover="allowKanbanDrop(event)" ondrop="dropGlobalKanbanTask(event, '${col.key}')">
+              <div class="global-kanban-col rounded-xl border border-slate-200 bg-slate-50 p-3" data-col="${col.key}" ondragover="allowKanbanDrop(event)" ondrop="dropGlobalKanbanTask(event, ${jsArg(col.key)})">
                 <div class="global-kanban-col-head flex items-center justify-between mb-2">
                   <div class="flex items-center gap-2">
                     <h4 class="text-sm font-bold text-slate-800">${col.label}</h4>
@@ -22499,7 +22514,7 @@ async function setProjectsPage(page) {
                     data-action-label="Ajouter une tâche hors projet"
                     data-ui-tooltip="Ajouter une tâche hors projet"
                     aria-label="Ajouter une tâche hors projet dans ${escapeHtml(col.label)}"
-                    onclick="event.stopPropagation(); openGlobalTaskCreateModalWithStatus('${col.key}')"
+                    onclick="event.stopPropagation(); openGlobalTaskCreateModalWithStatus(${jsArg(col.key)})"
                   >
                     <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add</span>
                     <span class="taskmda-action-label">Ajouter</span>
@@ -22766,8 +22781,8 @@ async function setProjectsPage(page) {
         const isBulkSelectable = globalTasksBulkSelectionMode && canDelete;
         const isSelectedForBulkDelete = selectedGlobalTaskRefsForBulkDelete.has(taskRef);
         const cardClickHandler = isBulkSelectable
-          ? `toggleGlobalTaskBulkSelection('${taskRef}')`
-          : `openGlobalTaskDetails('${taskRef}')`;
+          ? `toggleGlobalTaskBulkSelection(${jsArg(taskRef)})`
+          : `openGlobalTaskDetails(${jsArg(taskRef)})`;
         
         return `
         <div class="global-task-card global-task-card-modern task-completion-fx-anchor ${cardAccentClass} ${focusClass} rounded-xl border border-slate-200 ${cardBgClass} p-4 cursor-pointer ${ringClass} ${isSelectedForBulkDelete ? 'is-bulk-selected' : ''}" data-task-entity-id="${escapeHtml(String(task.taskId || task.id || ''))}" data-task-source-type="${escapeHtml(String(task.sourceType || 'project'))}" data-task-project-id="${escapeHtml(String(task.sourceProjectId || ''))}" onclick="${cardClickHandler}" role="button" tabindex="0">
@@ -22780,7 +22795,7 @@ async function setProjectsPage(page) {
             <div class="task-card-badge-right flex items-center justify-end gap-1 shrink-0">
               ${globalTasksBulkSelectionMode ? `
                 <label class="taskmda-bulk-checkbox-wrap" onclick="event.stopPropagation()">
-                  <input type="checkbox" class="taskmda-bulk-checkbox-input" data-task-ref="${escapeHtml(taskRef)}" ${isSelectedForBulkDelete ? 'checked' : ''} ${canDelete ? '' : 'disabled'} onchange="toggleGlobalTaskBulkSelection('${taskRef}', this.checked)" aria-label="Sélectionner la tâche ${escapeHtml(task.title || '')}">
+                  <input type="checkbox" class="taskmda-bulk-checkbox-input" data-task-ref="${escapeHtml(taskRef)}" ${isSelectedForBulkDelete ? 'checked' : ''} ${canDelete ? '' : 'disabled'} onchange="toggleGlobalTaskBulkSelection(${jsArg(taskRef)}, this.checked)" aria-label="Sélectionner la tâche ${escapeHtml(task.title || '')}">
                   <span class="taskmda-bulk-checkbox-label">Sélection</span>
                 </label>
               ` : ''}
@@ -22804,12 +22819,12 @@ async function setProjectsPage(page) {
             <span class="inline-flex items-center gap-1.5">Responsable: ${buildTaskAssigneeInlineHtml(task, stateByProjectId.get(task.sourceProjectId))}</span>
           </div>
           <div class="task-hover-actions mt-3 flex flex-wrap gap-2 text-xs">
-            ${(task.status || 'todo') !== 'termine' && canMarkDone ? `<button onclick="event.stopPropagation(); markGlobalTaskDone('${taskRef}')" class="task-action-btn task-action-btn-subtle" data-action-kind="success">Réalisé</button>` : ''}
-            ${canEdit ? `<button onclick="event.stopPropagation(); editGlobalTask('${taskRef}')" class="task-action-btn task-action-btn-subtle">Modifier</button>` : ''}
-            ${canEdit ? `<button onclick="event.stopPropagation(); convertTaskToProject('${taskRef}')" class="task-action-btn task-action-btn-subtle">Convertir</button>` : ''}
-            <button onclick="event.stopPropagation(); sendTaskEmailByRef('${taskRef}', 'auto')" class="task-action-btn task-action-btn-subtle"><span class="material-symbols-outlined">mail</span> Email</button>
-            ${canArchive ? `<button onclick="event.stopPropagation(); archiveGlobalTask('${taskRef}')" class="task-action-btn task-action-btn-subtle task-action-btn-warn">Archiver</button>` : ''}
-            ${canDelete ? `<button onclick="event.stopPropagation(); deleteGlobalTask('${taskRef}')" class="task-action-btn task-action-btn-subtle task-action-btn-danger">Supprimer</button>` : ''}
+            ${(task.status || 'todo') !== 'termine' && canMarkDone ? `<button onclick="event.stopPropagation(); markGlobalTaskDone(${jsArg(taskRef)})" class="task-action-btn task-action-btn-subtle" data-action-kind="success">Réalisé</button>` : ''}
+            ${canEdit ? `<button onclick="event.stopPropagation(); editGlobalTask(${jsArg(taskRef)})" class="task-action-btn task-action-btn-subtle">Modifier</button>` : ''}
+            ${canEdit ? `<button onclick="event.stopPropagation(); convertTaskToProject(${jsArg(taskRef)})" class="task-action-btn task-action-btn-subtle">Convertir</button>` : ''}
+            <button onclick="event.stopPropagation(); sendTaskEmailByRef(${jsArg(taskRef)}, 'auto')" class="task-action-btn task-action-btn-subtle"><span class="material-symbols-outlined">mail</span> Email</button>
+            ${canArchive ? `<button onclick="event.stopPropagation(); archiveGlobalTask(${jsArg(taskRef)})" class="task-action-btn task-action-btn-subtle task-action-btn-warn">Archiver</button>` : ''}
+            ${canDelete ? `<button onclick="event.stopPropagation(); deleteGlobalTask(${jsArg(taskRef)})" class="task-action-btn task-action-btn-subtle task-action-btn-danger">Supprimer</button>` : ''}
           </div>
         </div>
       `;
@@ -22879,8 +22894,8 @@ async function setProjectsPage(page) {
                 <p class="text-xs text-slate-500 mt-1">Archivee le ${task.archivedAt ? new Date(task.archivedAt).toLocaleString('fr-FR') : '-'}</p>
               </div>
               <div class="flex items-center gap-2 text-xs">
-                ${canEdit ? `<button onclick="restoreGlobalTask('${taskRef}')" class="task-action-btn" data-action-kind="unarchive">Restaurer</button>` : ''}
-                ${canDelete ? `<button onclick="deleteGlobalTask('${taskRef}')" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>` : ''}
+                ${canEdit ? `<button onclick="restoreGlobalTask(${jsArg(taskRef)})" class="task-action-btn" data-action-kind="unarchive">Restaurer</button>` : ''}
+                ${canDelete ? `<button onclick="deleteGlobalTask(${jsArg(taskRef)})" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>` : ''}
               </div>
             </div>
           </div>
@@ -23101,10 +23116,10 @@ async function setProjectsPage(page) {
       );
       const getEntryOpenAction = (entry) => {
         if (entry?.entryType === 'task' && entry?.taskRef) {
-          return `openGlobalTaskDetails('${entry.taskRef}')`;
+          return `openGlobalTaskDetails(${jsArg(entry.taskRef)})`;
         }
         if (entry?.entryType === 'info' && entry?.id) {
-          return `openStandaloneCalendarDetails('${entry.id}')`;
+          return `openStandaloneCalendarDetails(${jsArg(entry.id)})`;
         }
         return '';
       };
@@ -23260,9 +23275,9 @@ async function setProjectsPage(page) {
             <p class="text-sm text-slate-600 mt-1">${escapeHtml(entry.description || '')}</p>
             ${entry.entryType === 'info' && entry.id ? `
               <div class="mt-2 flex flex-wrap gap-2 text-xs">
-                <button onclick="event.stopPropagation(); editStandaloneCalendarItem('${entry.id}')" class="workspace-action-inline">Modifier</button>
-                <button onclick="event.stopPropagation(); archiveStandaloneCalendarItem('${entry.id}')" class="workspace-action-inline">Archiver</button>
-                <button onclick="event.stopPropagation(); deleteStandaloneCalendarItem('${entry.id}')" class="workspace-action-inline">Supprimer</button>
+                <button onclick="event.stopPropagation(); editStandaloneCalendarItem(${jsArg(entry.id)})" class="workspace-action-inline">Modifier</button>
+                <button onclick="event.stopPropagation(); archiveStandaloneCalendarItem(${jsArg(entry.id)})" class="workspace-action-inline">Archiver</button>
+                <button onclick="event.stopPropagation(); deleteStandaloneCalendarItem(${jsArg(entry.id)})" class="workspace-action-inline">Supprimer</button>
               </div>
             ` : ''}
           </div>
@@ -23386,9 +23401,9 @@ async function setProjectsPage(page) {
           </div>
           ${entry.entryType === 'info' && entry.id ? `
             <div class="mt-2 flex flex-wrap gap-2 text-xs">
-              <button onclick="event.stopPropagation(); editStandaloneCalendarItem('${entry.id}')" class="workspace-action-inline">Modifier</button>
-              <button onclick="event.stopPropagation(); archiveStandaloneCalendarItem('${entry.id}')" class="workspace-action-inline">Archiver</button>
-              <button onclick="event.stopPropagation(); deleteStandaloneCalendarItem('${entry.id}')" class="workspace-action-inline">Supprimer</button>
+              <button onclick="event.stopPropagation(); editStandaloneCalendarItem(${jsArg(entry.id)})" class="workspace-action-inline">Modifier</button>
+              <button onclick="event.stopPropagation(); archiveStandaloneCalendarItem(${jsArg(entry.id)})" class="workspace-action-inline">Archiver</button>
+              <button onclick="event.stopPropagation(); deleteStandaloneCalendarItem(${jsArg(entry.id)})" class="workspace-action-inline">Supprimer</button>
             </div>
           ` : ''}
         </div>
@@ -24438,7 +24453,7 @@ async function setProjectsPage(page) {
         .filter((id) => id && id !== me)))
         .sort();
       if (normalized.length === 0) return '';
-      for (const group of (globalGroupCatalog || [])) {
+      for (const group of (groupCatalog || [])) {
         const groupMembers = Array.from(new Set(((group?.memberUserIds || [])
           .map((id) => String(id || '').trim())
           .filter((id) => id && id !== me))))
@@ -24565,6 +24580,7 @@ async function setProjectsPage(page) {
           }
           if (!parsed || parsed.type !== 'taskmda_global_message' || !parsed.payload) continue;
           const msg = parsed.payload;
+          if (isUnsafeSharedRecord(`global/messages/events/${entry.name}`, msg)) continue;
           const messageId = String(msg.messageId || '').trim();
           if (!messageId) continue;
           if (!msg.fromUserId || !msg.toUserId || !msg.conversationId) continue;
@@ -24991,16 +25007,15 @@ async function setProjectsPage(page) {
             <div class="space-y-2">
               <textarea id="global-message-edit-input-${escapeHtml(String(msg.messageId || ''))}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">${escapeHtml(editingGlobalMessageDraft)}</textarea>
               <div class="flex items-center gap-2 text-xs">
-                <button onclick="saveEditedGlobalMessage('${escapeHtml(String(msg.messageId || ''))}')" class="workspace-action-inline" data-action-kind="save">Enregistrer</button>
+                <button onclick="saveEditedGlobalMessage(${jsArg(String(msg.messageId || ''))})" class="workspace-action-inline" data-action-kind="save">Enregistrer</button>
                 <button onclick="cancelEditGlobalMessage()" class="workspace-action-inline" data-action-kind="close">Annuler</button>
               </div>
             </div>
           `
           : '';
-        const safeMsgId = escapeHtml(String(msg.messageId || ''));
         const replyBtn = `
           <button
-            onclick="setGlobalMessageReply('${safeMsgId}')"
+            onclick="setGlobalMessageReply(${jsArg(String(msg.messageId || ''))})"
             class="workspace-action-inline discussion-action-icon-btn"
             data-action-kind="manage"
             title="Repondre"
@@ -25011,7 +25026,7 @@ async function setProjectsPage(page) {
         `;
         const reactBtn = `
           <button
-            onclick="toggleGlobalReactionPicker('${safeMsgId}')"
+            onclick="toggleGlobalReactionPicker(${jsArg(String(msg.messageId || ''))})"
             class="workspace-action-inline discussion-action-icon-btn discussion-react-trigger-btn"
             data-action-kind="default"
             title="Reagir"
@@ -25027,8 +25042,8 @@ async function setProjectsPage(page) {
             <div class="discussion-message-actions flex items-center gap-2 text-xs">
               ${replyBtn}
               ${reactBtn}
-              ${canManage ? `<button onclick="startEditGlobalMessage('${escapeHtml(String(msg.messageId || ''))}')" class="workspace-action-inline" data-action-kind="edit">Editer</button>` : ''}
-              ${canManage ? `<button onclick="deleteGlobalMessage('${escapeHtml(String(msg.messageId || ''))}')" class="workspace-action-inline" data-action-kind="danger">Supprimer</button>` : ''}
+              ${canManage ? `<button onclick="startEditGlobalMessage(${jsArg(String(msg.messageId || ''))})" class="workspace-action-inline" data-action-kind="edit">Editer</button>` : ''}
+              ${canManage ? `<button onclick="deleteGlobalMessage(${jsArg(String(msg.messageId || ''))})" class="workspace-action-inline" data-action-kind="danger">Supprimer</button>` : ''}
             </div>
           `
           : '';
@@ -25149,7 +25164,7 @@ async function setProjectsPage(page) {
       resetGlobalMessageRenderLimits();
       await refreshGlobalTaxonomyCache();
       const me = String(currentUser?.userId || '').trim();
-      const group = (globalGroupCatalog || []).find((item) => String(item.groupKey || '').trim() === key);
+      const group = (groupCatalog || []).find((item) => String(item.groupKey || '').trim() === key);
       if (!group) return;
       const memberIds = normalizeGlobalMessageUserIds([
         me,
@@ -25376,6 +25391,7 @@ async function setProjectsPage(page) {
           }
           if (!parsed || parsed.type !== 'taskmda_global_post' || !parsed.payload) continue;
           const post = parsed.payload;
+          if (isUnsafeSharedRecord(`global/feed/events/${entry.name}`, post)) continue;
           const postId = String(post.postId || '').trim();
           if (!postId || knownGlobalPostIds.has(postId)) continue;
           const audienceUnits = normalizeFeedAudienceUnits(post.audienceUnits);
@@ -25505,6 +25521,161 @@ async function setProjectsPage(page) {
         }
       });
       return keys;
+    }
+
+    /**
+     * Groupes = unités Workflow (communautés, services, groupes), référence commune partagée entre postes.
+     * Membres = comptes reliés aux agents de l'unité ou d'une unité qu'elle contient : même règle que la
+     * diffusion ciblée du fil (`getWorkflowAgentsForIdentity` puis `computeFeedMemberUnitKeys`).
+     */
+    async function buildWorkflowUnitGroups() {
+      const [communities, services, groups, agents, users, directoryUsers] = await Promise.all([
+        getAllDecrypted('workflowCommunities', 'id'),
+        getAllDecrypted('workflowServices', 'id'),
+        getAllDecrypted('workflowGroups', 'id'),
+        getAllDecrypted('workflowAgents', 'id'),
+        getAllDecrypted('users', 'userId'),
+        getAllDecrypted('directoryUsers', 'userId')
+      ]);
+      const directory = buildFeedUnitDirectory(communities, services, groups);
+      const membersByKey = new Map(directory.units.map((unit) => [unit.key, new Set()]));
+      const accounts = new Map();
+      [].concat(users || [], directoryUsers || []).forEach((row) => {
+        const userId = String(row?.userId || '').trim();
+        if (userId && !accounts.has(userId)) accounts.set(userId, String(row?.name || '').trim());
+      });
+      (agents || []).forEach((agent) => {
+        const userId = String(agent?.metadata?.userId || '').trim();
+        if (userId && !accounts.has(userId)) accounts.set(userId, String(agent?.displayName || '').trim());
+      });
+      accounts.forEach((name, userId) => {
+        const accountAgents = window.TaskMDAWorkflow?.getWorkflowAgentsForIdentity?.(agents, userId, name) || [];
+        if (!accountAgents.length) return;
+        computeFeedMemberUnitKeys(accountAgents, groups, directory).forEach((key) => membersByKey.get(key)?.add(userId));
+      });
+      return directory.units.map((unit) => ({
+        groupKey: unit.key,
+        name: `${FEED_UNIT_TYPE_LABELS[unit.type]} · ${unit.label}`,
+        description: 'Workflow › Structure',
+        memberUserIds: Array.from(membersByKey.get(unit.key) || []),
+        source: 'workflow'
+      }));
+    }
+
+    /**
+     * Conversion explicite des groupes métier locaux (Référentiels) en groupes Workflow, référence commune.
+     * Réservée aux profils autorisés à modifier le Workflow. Un groupe Workflow de même nom (casse et accents
+     * ignorés) est complété plutôt que dupliqué ; chaque membre devient l'agent relié à son compte (créé au besoin).
+     * Identifiants déterministes : deux postes qui convertissent le même groupe produisent les mêmes entités.
+     * Les liens « Groupes referentiel » des tâches et procédures Workflow sont reportés sur le groupe converti.
+     */
+    async function convertLocalGroupsToWorkflow(groupKeys = null) {
+      if (!(await canEditSiVersions())) {
+        showToast('Conversion réservée aux Admins application et managers Workflow');
+        return 0;
+      }
+      const wanted = Array.isArray(groupKeys) ? new Set(groupKeys) : null;
+      const localGroups = ((await getAllDecrypted('globalGroups', 'groupKey')) || [])
+        .filter((group) => group?.groupKey && (!wanted || wanted.has(group.groupKey)));
+      if (!localGroups.length) return 0;
+      const [workflowGroups, agents, users, directoryUsers, workflowTasks, procedures] = await Promise.all([
+        getAllDecrypted('workflowGroups', 'id'),
+        getAllDecrypted('workflowAgents', 'id'),
+        getAllDecrypted('users', 'userId'),
+        getAllDecrypted('directoryUsers', 'userId'),
+        getAllDecrypted('workflowTasks', 'id'),
+        getAllDecrypted('workflowProcedures', 'id')
+      ]);
+      const accountNames = new Map();
+      [].concat(users || [], directoryUsers || []).forEach((row) => {
+        const userId = String(row?.userId || '').trim();
+        if (userId && !accountNames.has(userId)) accountNames.set(userId, String(row?.name || '').trim());
+      });
+      const toHex = (value) => Array.from(new TextEncoder().encode(value), (byte) => byte.toString(16).padStart(2, '0')).join('');
+      const changedAgents = new Set();
+      const keyMap = new Map();
+      const stamp = Date.now();
+
+      for (const local of localGroups) {
+        const name = String(local.name || local.groupKey).trim();
+        const nameKey = normalizeSearch(name).trim();
+        let group = (workflowGroups || []).find((row) => normalizeSearch(row?.name || '').trim() === nameKey);
+        if (!group) {
+          group = {
+            id: `wf-group-local-${toHex(nameKey)}`,
+            name,
+            description: String(local.description || '').trim(),
+            type: 'metier',
+            serviceId: null,
+            memberAgentIds: [],
+            metadata: { convertedFrom: 'globalGroup' },
+            createdAt: stamp,
+            updatedAt: stamp
+          };
+          workflowGroups.push(group);
+        }
+        const memberAgentIds = new Set(listFeedUnitIds(group.memberAgentIds));
+        for (const rawUserId of (local.memberUserIds || [])) {
+          const userId = String(rawUserId || '').trim();
+          if (!userId) continue;
+          const displayName = accountNames.get(userId) || userId;
+          let agent = (window.TaskMDAWorkflow?.getWorkflowAgentsForIdentity?.(agents, userId, displayName) || [])[0];
+          if (!agent) {
+            agent = {
+              id: `wf-agent-user-${toHex(userId)}`,
+              displayName,
+              handle: buildUniqueWorkflowAgentHandle(displayName, agents),
+              title: 'Agent',
+              serviceId: null,
+              serviceIds: [],
+              communityId: null,
+              communityIds: [],
+              groupIds: [],
+              managerAgentId: null,
+              mission: '',
+              responsibilities: [],
+              skills: [],
+              tools: [],
+              rbacHints: [],
+              metadata: { userId, source: 'group_conversion' },
+              createdAt: stamp,
+              updatedAt: stamp
+            };
+            agents.push(agent);
+            changedAgents.add(agent);
+          }
+          memberAgentIds.add(agent.id);
+          const agentGroupIds = listFeedUnitIds(agent.groupIds);
+          if (!agentGroupIds.includes(group.id)) {
+            agent.groupIds = agentGroupIds.concat(group.id);
+            agent.updatedAt = stamp;
+            changedAgents.add(agent);
+          }
+        }
+        group.memberAgentIds = Array.from(memberAgentIds);
+        group.updatedAt = stamp;
+        await putWorkflowRowAndShare('workflowGroups', group, 'id');
+        keyMap.set(local.groupKey, `group:${group.id}`);
+      }
+      for (const agent of changedAgents) {
+        await putWorkflowRowAndShare('workflowAgents', agent, 'id');
+      }
+      for (const [storeName, rows] of [['workflowTasks', workflowTasks], ['workflowProcedures', procedures]]) {
+        for (const row of (rows || [])) {
+          const keys = listFeedUnitIds(row?.linkedGroupKeys);
+          if (!keys.some((key) => keyMap.has(key))) continue;
+          await putWorkflowRowAndShare(storeName, {
+            ...row,
+            linkedGroupKeys: Array.from(new Set(keys.map((key) => keyMap.get(key) || key))),
+            updatedAt: stamp
+          }, 'id');
+        }
+      }
+      for (const local of localGroups) {
+        await deleteFromStore('globalGroups', local.groupKey);
+      }
+      await refreshGlobalTaxonomyCache();
+      return localGroups.length;
     }
 
     function getFeedPostAudience(post) {
@@ -25746,10 +25917,17 @@ async function setProjectsPage(page) {
         contingency_activation: 'workflowContingencyActivations',
         contingency_exercise: 'workflowContingencyExercises',
         contingency_review: 'workflowContingencyReviews',
-        contingency_audit: 'workflowContingencyAudit'
+        contingency_audit: 'workflowContingencyAudit',
+        // Versions logicielles de l'État du SI : partagées par le même canal que le Workflow.
+        software_version: 'softwareVersions',
+        // Thématiques globales : référentiel de classement commun à tous les postes.
+        global_theme: 'globalThemes'
       };
       return mapping[key] || null;
     }
+
+    // Champ identifiant des stores partagés par le canal Workflow (« id » par défaut).
+    const WORKFLOW_SHARED_ID_FIELDS = { softwareVersions: 'softwareId', globalThemes: 'themeKey' };
 
     function resolveWorkflowEntityTypeByStoreName(storeName) {
       const key = String(storeName || '').trim();
@@ -25781,7 +25959,9 @@ async function setProjectsPage(page) {
         workflowContingencyActivations: 'contingency_activation',
         workflowContingencyExercises: 'contingency_exercise',
         workflowContingencyReviews: 'contingency_review',
-        workflowContingencyAudit: 'contingency_audit'
+        workflowContingencyAudit: 'contingency_audit',
+        softwareVersions: 'software_version',
+        globalThemes: 'global_theme'
       };
       return mapping[key] || '';
     }
@@ -25849,6 +26029,7 @@ async function setProjectsPage(page) {
     async function syncWorkflowFromSharedFolder() {
       if (!sharedFolderHandle) return { loaded: 0 };
       let loaded = 0;
+      const referentialStoresLoaded = new Set();
       try {
         const globalDir = await sharedFolderHandle.getDirectoryHandle('global', { create: true });
         const workflowDir = await globalDir.getDirectoryHandle('workflow', { create: true });
@@ -25865,24 +26046,27 @@ async function setProjectsPage(page) {
           }
           if (!parsed || parsed.type !== 'taskmda_workflow_change' || !parsed.payload) continue;
           const payload = parsed.payload;
+          if (isUnsafeSharedRecord(`global/workflow/events/${entry.name}`, payload)) continue;
           const changeId = String(payload.changeId || '').trim();
           if (!changeId || knownWorkflowChangeIds.has(changeId)) continue;
           const entityType = String(payload.entityType || '').trim();
           const storeName = resolveWorkflowStoreByEntityType(entityType);
           const action = String(payload.action || '').trim();
           const entity = payload.entity || null;
-          const entityId = String(payload.entityId || entity?.id || '').trim();
+          const idField = WORKFLOW_SHARED_ID_FIELDS[storeName] || 'id';
+          const entityId = String(payload.entityId || entity?.[idField] || '').trim();
           if (!storeName || !entityId) continue;
 
           if (action === 'delete') {
             await deleteFromStore(storeName, entityId);
             knownWorkflowChangeIds.add(changeId);
             loaded += 1;
+            if (WORKFLOW_SHARED_ID_FIELDS[storeName]) referentialStoresLoaded.add(storeName);
             continue;
           }
 
-          if (!entity || String(entity.id || '') !== entityId) continue;
-          const existing = await getDecrypted(storeName, entityId, 'id');
+          if (!entity || String(entity[idField] || '') !== entityId) continue;
+          const existing = await getDecrypted(storeName, entityId, idField);
           const incomingUpdatedAt = Number(entity.updatedAt || entity.createdAt || Date.now());
           const existingUpdatedAt = Number(existing?.updatedAt || existing?.createdAt || 0);
           if (existing && existingUpdatedAt >= incomingUpdatedAt) {
@@ -25892,9 +26076,10 @@ async function setProjectsPage(page) {
           await putEncrypted(storeName, {
             ...entity,
             source: 'shared'
-          }, 'id');
+          }, idField);
           knownWorkflowChangeIds.add(changeId);
           loaded += 1;
+          if (WORKFLOW_SHARED_ID_FIELDS[storeName]) referentialStoresLoaded.add(storeName);
         }
       } catch (error) {
         if (error?.name !== 'NotFoundError') {
@@ -25903,6 +26088,11 @@ async function setProjectsPage(page) {
       }
       if (loaded > 0 && workspaceMode === 'global' && globalWorkspaceView === 'workflow') {
         await renderWorkflowWorkspace();
+      }
+      // Versions logicielles et thématiques reçues : catalogue rafraîchi (et État du SI s'il est affiché).
+      if (referentialStoresLoaded.size > 0) {
+        await refreshGlobalTaxonomyCache();
+        if (referentialStoresLoaded.has('softwareVersions') && workspaceMode === 'global' && globalWorkspaceView === 'si') await renderSiOverview();
       }
       return { loaded };
     }
@@ -26241,8 +26431,7 @@ async function setProjectsPage(page) {
     function stripHtmlTagsForDigest(html) {
       const source = String(html || '');
       if (!source) return '';
-      const tmp = document.createElement('div');
-      tmp.innerHTML = source;
+      const tmp = coreUtils.parseHtmlInert(source);
       return String(tmp.textContent || tmp.innerText || '').trim();
     }
 
@@ -28424,56 +28613,105 @@ async function setProjectsPage(page) {
       await renderRgpdWorkspace();
     };
 
+    /**
+     * Écrit une entité Workflow puis la diffuse au dossier partagé
+     * (chemin unique des saisies du module Workflow et des fiches créées hors du module).
+     */
+    async function putWorkflowRowAndShare(storeName, row, idField) {
+      await putEncrypted(storeName, row, idField);
+      if (sharedFolderHandle) {
+        const entityType = resolveWorkflowEntityTypeByStoreName(storeName);
+        if (entityType) {
+          enqueueWorkflowSharedFolderWrite({
+            changeId: `wf-change-${uuidv4()}`,
+            action: 'upsert',
+            entityType,
+            entityId: String(row?.[idField] ?? row?.id ?? ''),
+            entity: row,
+            updatedAt: Number(row?.updatedAt || Date.now()),
+            byUserId: currentUser?.userId || null,
+            createdAt: Date.now()
+          });
+        }
+      }
+    }
+
+    /** Supprime une entité Workflow (ou une version logicielle) et diffuse la suppression au dossier partagé. */
+    async function removeWorkflowRowAndShare(storeName, key) {
+      await deleteFromStore(storeName, key);
+      if (sharedFolderHandle) {
+        const entityType = resolveWorkflowEntityTypeByStoreName(storeName);
+        if (entityType) {
+          enqueueWorkflowSharedFolderWrite({
+            changeId: `wf-change-${uuidv4()}`,
+            action: 'delete',
+            entityType,
+            entityId: String(key || ''),
+            entity: null,
+            updatedAt: Date.now(),
+            byUserId: currentUser?.userId || null,
+            createdAt: Date.now()
+          });
+        }
+      }
+    }
+
+    // Tâche Workflow (activité de processus, sans échéance) → tâche datée correspondante (tâche hors projet),
+    // reliée automatiquement à l'enregistrement (« Taches globales liees »). Lien oublié si la fenêtre est fermée.
+    let pendingWorkflowTaskLinkId = null;
+
+    async function openDatedTaskForWorkflowTask(workflowTask) {
+      const workflowTaskId = String(workflowTask?.id || '').trim();
+      if (!workflowTaskId) return;
+      const linkedSoftwareIds = listFeedUnitIds(workflowTask.linkedSoftwareIds);
+      const softwareName = ((await getAllDecrypted('workflowSoftware', 'id')) || [])
+        .find((row) => linkedSoftwareIds.includes(String(row?.id || '')))?.name || '';
+      standaloneTaskMode = true;
+      openTaskModal();
+      pendingWorkflowTaskLinkId = workflowTaskId;
+      const titleInput = document.getElementById('task-title');
+      if (titleInput) titleInput.value = String(workflowTask.title || '').trim();
+      const softwareInput = document.getElementById('task-software');
+      if (softwareInput && softwareName) softwareInput.value = softwareName;
+      titleInput?.focus();
+    }
+
+    function clearPendingWorkflowTaskLink() {
+      pendingWorkflowTaskLinkId = null;
+    }
+
+    async function onStandaloneTaskCreated(task) {
+      const workflowTaskId = pendingWorkflowTaskLinkId;
+      pendingWorkflowTaskLinkId = null;
+      if (!workflowTaskId || !task?.id) return;
+      const workflowTask = await getDecrypted('workflowTasks', workflowTaskId, 'id');
+      if (!workflowTask) return;
+      const linkedIds = listFeedUnitIds(workflowTask.linkedGlobalTaskIds);
+      if (linkedIds.includes(task.id)) return;
+      await putWorkflowRowAndShare('workflowTasks', { ...workflowTask, linkedGlobalTaskIds: linkedIds.concat(task.id), updatedAt: Date.now() }, 'id');
+      if (workspaceMode === 'global' && globalWorkspaceView === 'workflow') await renderWorkflowWorkspace();
+    }
+
     async function renderWorkflowWorkspace() {
       if (!window.TaskMDAWorkflow?.createModule) {
         showToast('Module Workflow indisponible');
         return;
       }
+      await backfillWorkflowSoftwareFromVersions();
+      await shareExistingSoftwareVersionsOnce();
       if (!workflowRuntime) {
         workflowRuntime = window.TaskMDAWorkflow.createModule({
           api: {
             getAll: async (storeName, idField) => getAllDecrypted(storeName, idField),
-            put: async (storeName, row, idField) => {
-              await putEncrypted(storeName, row, idField);
-              if (sharedFolderHandle) {
-                const entityType = resolveWorkflowEntityTypeByStoreName(storeName);
-                if (entityType) {
-                  enqueueWorkflowSharedFolderWrite({
-                    changeId: `wf-change-${uuidv4()}`,
-                    action: 'upsert',
-                    entityType,
-                    entityId: String(row?.id || ''),
-                    entity: row,
-                    updatedAt: Number(row?.updatedAt || Date.now()),
-                    byUserId: currentUser?.userId || null,
-                    createdAt: Date.now()
-                  });
-                }
-              }
-            },
-            remove: async (storeName, key) => {
-              await deleteFromStore(storeName, key);
-              if (sharedFolderHandle) {
-                const entityType = resolveWorkflowEntityTypeByStoreName(storeName);
-                if (entityType) {
-                  enqueueWorkflowSharedFolderWrite({
-                    changeId: `wf-change-${uuidv4()}`,
-                    action: 'delete',
-                    entityType,
-                    entityId: String(key || ''),
-                    entity: null,
-                    updatedAt: Date.now(),
-                    byUserId: currentUser?.userId || null,
-                    createdAt: Date.now()
-                  });
-                }
-              }
-            },
+            put: async (storeName, row, idField) => putWorkflowRowAndShare(storeName, row, idField),
+            remove: async (storeName, key) => removeWorkflowRowAndShare(storeName, key),
             uuid: () => uuidv4(),
             now: () => Date.now(),
             currentUserId: () => currentUser?.userId || null,
             currentUserName: () => currentUser?.name || '',
             showToast: (message) => showToast(message),
+            sanitizeRichHtml: (html) => sanitizeRichTextHtmlPreserve(html),
+            openDatedTaskForWorkflowTask: (task) => openDatedTaskForWorkflowTask(task),
             canEditWorkflow: () => isAppAdmin(currentUser?.userId),
             isResourceLocked: (type, id) => {
               // On utilise un projet virtuel 'glob-wf' pour les verrous workflow
@@ -28990,7 +29228,7 @@ async function setProjectsPage(page) {
         
         if (renderAsList) {
           return `
-        <div id="task-card-${task.taskId}" class="task-list-row task-completion-fx-anchor rounded-lg ${cardBgClass} border border-slate-200 p-3 cursor-pointer" data-task-entity-id="${escapeHtml(String(task.taskId || ''))}" data-task-source-type="project" data-task-project-id="${escapeHtml(String(currentProjectId || ''))}" onclick="openProjectTaskDetails('${task.taskId}')" role="button" tabindex="0">
+        <div id="task-card-${task.taskId}" class="task-list-row task-completion-fx-anchor rounded-lg ${cardBgClass} border border-slate-200 p-3 cursor-pointer" data-task-entity-id="${escapeHtml(String(task.taskId || ''))}" data-task-source-type="project" data-task-project-id="${escapeHtml(String(currentProjectId || ''))}" onclick="openProjectTaskDetails(${jsArg(task.taskId)})" role="button" tabindex="0">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2 mb-1">
@@ -29011,11 +29249,11 @@ async function setProjectsPage(page) {
           <div class="mt-2 flex items-center justify-between gap-2 flex-wrap">
             <div class="task-card-participants">${participantsHtml}</div>
             <div class="task-hover-actions task-hover-actions-inline flex items-center gap-2">
-              ${(task.status || 'todo') !== 'termine' && canChangeTaskStatus(task, currentProjectState) ? `<button onclick="event.stopPropagation(); markProjectTaskDone('${task.taskId}')" class="task-action-btn task-action-btn-subtle text-xs" data-action-kind="success">Réalisé</button>` : ''}
-              ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); editTask('${task.taskId}')" class="task-action-btn task-action-btn-subtle text-xs">Modifier</button>` : ''}
-              ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); convertTaskToProject('${buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: currentProjectId, taskId: task.taskId })}')" class="task-action-btn task-action-btn-subtle text-xs">Convertir</button>` : ''}
-              <button onclick="event.stopPropagation(); sendTaskEmail('${task.taskId}', 'auto')" class="task-action-btn task-action-btn-subtle text-xs"><span class="material-symbols-outlined">mail</span> Email</button>
-              ${canDeleteTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); deleteTask('${task.taskId}')" class="task-action-btn task-action-btn-subtle text-xs text-red-600">Supprimer</button>` : ''}
+              ${(task.status || 'todo') !== 'termine' && canChangeTaskStatus(task, currentProjectState) ? `<button onclick="event.stopPropagation(); markProjectTaskDone(${jsArg(task.taskId)})" class="task-action-btn task-action-btn-subtle text-xs" data-action-kind="success">Réalisé</button>` : ''}
+              ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); editTask(${jsArg(task.taskId)})" class="task-action-btn task-action-btn-subtle text-xs">Modifier</button>` : ''}
+              ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); convertTaskToProject(${jsArg(buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: currentProjectId, taskId: task.taskId }))})" class="task-action-btn task-action-btn-subtle text-xs">Convertir</button>` : ''}
+              <button onclick="event.stopPropagation(); sendTaskEmail(${jsArg(task.taskId)}, 'auto')" class="task-action-btn task-action-btn-subtle text-xs"><span class="material-symbols-outlined">mail</span> Email</button>
+              ${canDeleteTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); deleteTask(${jsArg(task.taskId)})" class="task-action-btn task-action-btn-subtle text-xs text-red-600">Supprimer</button>` : ''}
             </div>
           </div>
           ${lockHint}
@@ -29023,7 +29261,7 @@ async function setProjectsPage(page) {
       `;
         }
         return `
-        <div id="task-card-${task.taskId}" class="task-list-card task-completion-fx-anchor task-list-card-modern task-density-${compactLevel} ${urgencyMeta.accentClass} rounded-lg p-4 ${cardBgClass} cursor-pointer" data-task-entity-id="${escapeHtml(String(task.taskId || ''))}" data-task-source-type="project" data-task-project-id="${escapeHtml(String(currentProjectId || ''))}" onclick="openProjectTaskDetails('${task.taskId}')" role="button" tabindex="0">
+        <div id="task-card-${task.taskId}" class="task-list-card task-completion-fx-anchor task-list-card-modern task-density-${compactLevel} ${urgencyMeta.accentClass} rounded-lg p-4 ${cardBgClass} cursor-pointer" data-task-entity-id="${escapeHtml(String(task.taskId || ''))}" data-task-source-type="project" data-task-project-id="${escapeHtml(String(currentProjectId || ''))}" onclick="openProjectTaskDetails(${jsArg(task.taskId)})" role="button" tabindex="0">
           <div class="flex justify-between items-start mb-2">
             <div>
               <div class="flex flex-wrap items-center gap-2 mb-1">
@@ -29039,10 +29277,10 @@ async function setProjectsPage(page) {
               <span class="${statusMeta.chipClass}">
                 ${statusMeta.label}
               </span>
-              ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); editTask('${task.taskId}')" class="text-slate-500 hover:text-primary" title="Éditer">
+              ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); editTask(${jsArg(task.taskId)})" class="text-slate-500 hover:text-primary" title="Éditer">
                 <span class="material-symbols-outlined text-base">edit</span>
               </button>` : ''}
-              ${canDeleteTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); deleteTask('${task.taskId}')" class="text-slate-500 hover:text-red-600" title="Supprimer">
+              ${canDeleteTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); deleteTask(${jsArg(task.taskId)})" class="text-slate-500 hover:text-red-600" title="Supprimer">
                 <span class="material-symbols-outlined text-base">delete</span>
               </button>` : ''}
             </div>
@@ -29074,10 +29312,10 @@ async function setProjectsPage(page) {
           <div class="task-card-bottom flex items-center justify-between text-sm gap-3 flex-wrap">
             <div class="task-card-participants">${participantsHtml}</div>
             <div class="task-card-actions task-hover-actions flex items-center gap-3">
-              ${(task.status || 'todo') !== 'termine' && canChangeTaskStatus(task, currentProjectState) ? `<button onclick="event.stopPropagation(); markProjectTaskDone('${task.taskId}')" class="task-action-btn task-action-btn-subtle" data-action-kind="success">Réalisé</button>` : ''}
-              ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); convertTaskToProject('${buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: currentProjectId, taskId: task.taskId })}')" class="task-action-btn task-action-btn-subtle">Convertir en projet</button>` : ''}
-              <button onclick="event.stopPropagation(); sendTaskEmail('${task.taskId}', 'auto')" class="task-action-btn task-action-btn-subtle"><span class="material-symbols-outlined">mail</span> Email</button>
-              ${canChangeTaskStatus(task, currentProjectState) ? `<button onclick="event.stopPropagation(); toggleTaskStatus('${task.taskId}')" class="task-action-btn task-action-btn-subtle"><span class="material-symbols-outlined">published_with_changes</span> Changer statut</button>` : ''}
+              ${(task.status || 'todo') !== 'termine' && canChangeTaskStatus(task, currentProjectState) ? `<button onclick="event.stopPropagation(); markProjectTaskDone(${jsArg(task.taskId)})" class="task-action-btn task-action-btn-subtle" data-action-kind="success">Réalisé</button>` : ''}
+              ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); convertTaskToProject(${jsArg(buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: currentProjectId, taskId: task.taskId }))})" class="task-action-btn task-action-btn-subtle">Convertir en projet</button>` : ''}
+              <button onclick="event.stopPropagation(); sendTaskEmail(${jsArg(task.taskId)}, 'auto')" class="task-action-btn task-action-btn-subtle"><span class="material-symbols-outlined">mail</span> Email</button>
+              ${canChangeTaskStatus(task, currentProjectState) ? `<button onclick="event.stopPropagation(); toggleTaskStatus(${jsArg(task.taskId)})" class="task-action-btn task-action-btn-subtle"><span class="material-symbols-outlined">published_with_changes</span> Changer statut</button>` : ''}
             </div>
           </div>
           ${lockHint}
@@ -29087,7 +29325,7 @@ async function setProjectsPage(page) {
               <div class="mt-2 space-y-1.5">
               ${task.subtasks.map(st => `
                 <label class="subtask-item">
-                  <input class="subtask-checkbox" type="checkbox" ${st.done ? 'checked' : ''} ${canChangeTaskStatus(task, currentProjectState) ? '' : 'disabled'} onclick="event.stopPropagation()" onchange="toggleSubtask('${task.taskId}','${st.id}', this.checked)">
+                  <input class="subtask-checkbox" type="checkbox" ${st.done ? 'checked' : ''} ${canChangeTaskStatus(task, currentProjectState) ? '' : 'disabled'} onclick="event.stopPropagation()" onchange="toggleSubtask(${jsArg(task.taskId)},${jsArg(st.id)}, this.checked)">
                   <span class="subtask-label ${st.done ? 'subtask-label-done' : ''}">${escapeHtml(st.label)}</span>
                 </label>
               `).join('')}
@@ -29133,8 +29371,8 @@ async function setProjectsPage(page) {
                   <p class="text-xs text-slate-500 mt-1">Archivee le ${task.archivedAt ? new Date(task.archivedAt).toLocaleString('fr-FR') : '-'}</p>
                 </div>
                 <div class="flex items-center gap-2 text-xs">
-                  ${canEdit ? `<button onclick="restoreArchivedTask('${task.taskId}')" class="task-action-btn" data-action-kind="unarchive">Restaurer</button>` : ''}
-                  ${canDelete ? `<button onclick="deleteTask('${task.taskId}')" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>` : ''}
+                  ${canEdit ? `<button onclick="restoreArchivedTask(${jsArg(task.taskId)})" class="task-action-btn" data-action-kind="unarchive">Restaurer</button>` : ''}
+                  ${canDelete ? `<button onclick="deleteTask(${jsArg(task.taskId)})" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>` : ''}
                 </div>
               </div>
             </div>
@@ -29191,13 +29429,13 @@ async function setProjectsPage(page) {
             <button
               type="button"
               class="px-2 py-1 rounded border border-slate-300 ${prevDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-100'}"
-              ${prevDisabled ? 'disabled' : `onclick="event.stopPropagation(); setProjectKanbanPage('${colKey}', ${pagination.currentPage - 1})"`}
+              ${prevDisabled ? 'disabled' : `onclick="event.stopPropagation(); setProjectKanbanPage(${jsArg(colKey)}, ${pagination.currentPage - 1})"`}
             >Prec.</button>
             <span>${pagination.start + 1}-${pagination.end} / ${pagination.totalItems}</span>
             <button
               type="button"
               class="px-2 py-1 rounded border border-slate-300 ${nextDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-100'}"
-              ${nextDisabled ? 'disabled' : `onclick="event.stopPropagation(); setProjectKanbanPage('${colKey}', ${pagination.currentPage + 1})"`}
+              ${nextDisabled ? 'disabled' : `onclick="event.stopPropagation(); setProjectKanbanPage(${jsArg(colKey)}, ${pagination.currentPage + 1})"`}
             >Suiv.</button>
           </div>
         `;
@@ -29213,7 +29451,7 @@ async function setProjectsPage(page) {
             const dueStatus = getTaskDueStatus(task);
             const cardBgClass = dueStatus.isOverdue ? 'is-overdue-card' : 'bg-white';
             return `
-            <div class="kanban-card kanban-card-modern ${getTaskUrgencyMeta(task.urgency).accentClass} ${cardBgClass} rounded-lg p-3 cursor-grab active:cursor-grabbing" draggable="true" ondragstart="startKanbanDrag(event, '${task.taskId}')" onclick="openProjectTaskDetails('${task.taskId}')" role="button" tabindex="0">
+            <div class="kanban-card kanban-card-modern ${getTaskUrgencyMeta(task.urgency).accentClass} ${cardBgClass} rounded-lg p-3 cursor-grab active:cursor-grabbing" draggable="true" ondragstart="startKanbanDrag(event, ${jsArg(task.taskId)})" onclick="openProjectTaskDetails(${jsArg(task.taskId)})" role="button" tabindex="0">
               <div class="mb-2 flex items-center justify-between gap-2">
                 <span class="${getTaskUrgencyMeta(task.urgency).chipClass}">${getTaskUrgencyMeta(task.urgency).label}</span>
                 <span class="${getTaskStatusMeta(task.status).chipClass}">${getTaskStatusMeta(task.status).label}</span>
@@ -29233,17 +29471,17 @@ async function setProjectsPage(page) {
               </div>
               ${buildProjectLockHintHtml(currentProjectState, LOCK_SCOPE_TASK, task.taskId, true)}
               <div class="task-hover-actions mt-2 flex flex-wrap items-center gap-2 text-xs">
-                ${(task.status || 'todo') !== 'termine' && canChangeTaskStatus(task, currentProjectState) ? `<button onclick="event.stopPropagation(); markProjectTaskDone('${task.taskId}')" class="task-action-btn task-action-btn-subtle" data-action-kind="success">Réalisé</button>` : ''}
-                ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); editTask('${task.taskId}')" class="task-action-btn">Modifier</button>` : ''}
-                ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); convertTaskToProject('${buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: currentProjectId, taskId: task.taskId })}')" class="task-action-btn">Convertir</button>` : ''}
-                ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); archiveTask('${task.taskId}')" class="task-action-btn task-action-btn-warn">Archiver</button>` : ''}
-                ${canDeleteTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); deleteTask('${task.taskId}')" class="task-action-btn task-action-btn-danger">Supprimer</button>` : ''}
+                ${(task.status || 'todo') !== 'termine' && canChangeTaskStatus(task, currentProjectState) ? `<button onclick="event.stopPropagation(); markProjectTaskDone(${jsArg(task.taskId)})" class="task-action-btn task-action-btn-subtle" data-action-kind="success">Réalisé</button>` : ''}
+                ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); editTask(${jsArg(task.taskId)})" class="task-action-btn">Modifier</button>` : ''}
+                ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); convertTaskToProject(${jsArg(buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: currentProjectId, taskId: task.taskId }))})" class="task-action-btn">Convertir</button>` : ''}
+                ${canEditTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); archiveTask(${jsArg(task.taskId)})" class="task-action-btn task-action-btn-warn">Archiver</button>` : ''}
+                ${canDeleteTaskInProject(task, currentProjectState) ? `<button onclick="event.stopPropagation(); deleteTask(${jsArg(task.taskId)})" class="task-action-btn task-action-btn-danger">Supprimer</button>` : ''}
               </div>
             </div>`;
           }).join('');
 
         return `
-          <div class="kanban-col rounded-xl p-3" data-col="${col.key}" ondragover="allowKanbanDrop(event)" ondrop="dropKanbanTask(event, '${col.key}')">
+          <div class="kanban-col rounded-xl p-3" data-col="${col.key}" ondragover="allowKanbanDrop(event)" ondrop="dropKanbanTask(event, ${jsArg(col.key)})">
             <div class="flex items-center justify-between mb-3">
               <div class="flex items-center gap-2">
                 <h4 class="font-bold text-sm">${col.label}</h4>
@@ -29256,7 +29494,7 @@ async function setProjectsPage(page) {
                 data-action-label="Ajouter une tâche"
                 data-ui-tooltip="Ajouter une tâche"
                 aria-label="Ajouter une tâche dans ${escapeHtml(col.label)}"
-                onclick="event.stopPropagation(); openProjectTaskCreateModalWithStatus('${col.key}')"
+                onclick="event.stopPropagation(); openProjectTaskCreateModalWithStatus(${jsArg(col.key)})"
               >
                 <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add</span>
                 <span class="taskmda-action-label">Ajouter</span>
@@ -29404,7 +29642,7 @@ async function setProjectsPage(page) {
         const top = index * rowHeight + 12;
         return `
           <div class="gantt-row-line" style="top:${index * rowHeight}px"></div>
-          <div class="gantt-bar ${urgencyClass}" style="left:${left}px;top:${top}px;width:${width}px" onclick="openProjectTaskDetails('${task.taskId}')" title="${escapeHtml(task.title || 'Tâche')}">
+          <div class="gantt-bar ${urgencyClass}" style="left:${left}px;top:${top}px;width:${width}px" onclick="openProjectTaskDetails(${jsArg(task.taskId)})" title="${escapeHtml(task.title || 'Tâche')}">
             <div class="gantt-bar-fill" style="width:${Math.max(6, Math.min(100, progress))}%"></div>
             <span class="gantt-bar-label">${progress}%</span>
           </div>
@@ -29575,7 +29813,7 @@ async function setProjectsPage(page) {
         const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const selectedMonthKey = selectedCalendarDayKey?.slice(0, 7) || (currentMonthKey.startsWith(`${year}-`) ? currentMonthKey : `${year}-01`);
         yearGrid.innerHTML = months.map((bucket) => `
-          <button type="button" onclick="selectProjectCalendarMonth('${bucket.monthKey}')" class="project-calendar-year-month ${bucket.monthKey === selectedMonthKey ? 'project-calendar-year-month-selected' : ''} ${bucket.monthKey === currentMonthKey ? 'project-calendar-year-month-current' : ''}">
+          <button type="button" onclick="selectProjectCalendarMonth(${jsArg(bucket.monthKey)})" class="project-calendar-year-month ${bucket.monthKey === selectedMonthKey ? 'project-calendar-year-month-selected' : ''} ${bucket.monthKey === currentMonthKey ? 'project-calendar-year-month-current' : ''}">
             <div class="flex items-center justify-between gap-2">
               <span class="text-sm font-semibold text-slate-800 capitalize">${escapeHtml(bucket.label)}</span>
               <span class="text-xs text-slate-500">${bucket.tasks.length}</span>
@@ -29592,7 +29830,7 @@ async function setProjectsPage(page) {
           <div class="rounded-xl border border-slate-200 bg-white p-3">
             <div class="flex items-center justify-between gap-2 mb-2">
               <p class="text-sm font-bold text-slate-800">${new Date(`${selectedMonthKey}-01`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</p>
-              <button onclick="openProjectCalendarMonthView('${selectedMonthKey}')" class="px-2 py-1 text-[10px] rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">Ouvrir en vue mensuelle</button>
+              <button onclick="openProjectCalendarMonthView(${jsArg(selectedMonthKey)})" class="px-2 py-1 text-[10px] rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">Ouvrir en vue mensuelle</button>
             </div>
             ${
               selectedMonthTasks.length === 0
@@ -29626,7 +29864,7 @@ async function setProjectsPage(page) {
           ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-semibold">${count}</span>`
           : '';
         cells.push(`
-          <button onclick="selectCalendarDay('${key}')" class="min-h-[70px] text-left rounded-lg border p-2 transition ${
+          <button onclick="selectCalendarDay(${jsArg(key)})" class="min-h-[70px] text-left rounded-lg border p-2 transition ${
             isSelected ? 'border-primary bg-blue-50' : 'border-slate-200 bg-white hover:bg-slate-50'
           }">
             <div class="flex items-center justify-between">
@@ -31974,7 +32212,7 @@ async function setProjectsPage(page) {
               <button
                 type="button"
                 class="discussion-reaction-chip ${mine ? 'is-mine' : ''}"
-                onclick="toggleProjectMessageReaction('${escapeHtml(String(messageId || ''))}', '${escapeHtml(emoji)}')"
+                onclick="toggleProjectMessageReaction(${jsArg(String(messageId || ''))}, ${jsArg(emoji)})"
                 title="${count} reaction(s)"
                 aria-label="${escapeHtml(`${emoji} ${count} reaction(s) - ${usersFull || 'aucun nom disponible'}`)}"
               >
@@ -32003,7 +32241,7 @@ async function setProjectsPage(page) {
               <button
                 type="button"
                 class="discussion-reaction-chip ${mine ? 'is-mine' : ''}"
-                onclick="toggleGlobalMessageReaction('${escapeHtml(String(messageId || ''))}', '${escapeHtml(emoji)}')"
+                onclick="toggleGlobalMessageReaction(${jsArg(String(messageId || ''))}, ${jsArg(emoji)})"
                 title="${count} reaction(s)"
                 aria-label="${escapeHtml(`${emoji} ${count} reaction(s) - ${usersFull || 'aucun nom disponible'}`)}"
               >
@@ -32048,7 +32286,7 @@ async function setProjectsPage(page) {
       return `
         <div class="discussion-reaction-picker ${isOpen ? 'is-open' : ''}">
           ${MESSAGE_REACTION_EMOJIS.map((emoji) => `
-            <button type="button" class="discussion-reaction-pick-btn ${selectedEmoji === emoji ? 'is-selected' : ''}" onclick="toggleProjectMessageReaction('${id}', '${escapeHtml(emoji)}')" title="Réagir ${escapeHtml(emoji)}">${escapeHtml(emoji)}</button>
+            <button type="button" class="discussion-reaction-pick-btn ${selectedEmoji === emoji ? 'is-selected' : ''}" onclick="toggleProjectMessageReaction(${jsArg(id)}, ${jsArg(emoji)})" title="Réagir ${escapeHtml(emoji)}">${escapeHtml(emoji)}</button>
           `).join('')}
         </div>
       `;
@@ -32060,7 +32298,7 @@ async function setProjectsPage(page) {
       return `
         <div class="discussion-reaction-picker ${isOpen ? 'is-open' : ''}">
           ${MESSAGE_REACTION_EMOJIS.map((emoji) => `
-            <button type="button" class="discussion-reaction-pick-btn ${selectedEmoji === emoji ? 'is-selected' : ''}" onclick="toggleGlobalMessageReaction('${id}', '${escapeHtml(emoji)}')" title="Réagir ${escapeHtml(emoji)}">${escapeHtml(emoji)}</button>
+            <button type="button" class="discussion-reaction-pick-btn ${selectedEmoji === emoji ? 'is-selected' : ''}" onclick="toggleGlobalMessageReaction(${jsArg(id)}, ${jsArg(emoji)})" title="Réagir ${escapeHtml(emoji)}">${escapeHtml(emoji)}</button>
           `).join('')}
         </div>
       `;
@@ -32221,13 +32459,12 @@ async function setProjectsPage(page) {
         const displayContent = msg.editedAt
           ? contentRaw.replace(/\n?\s*\(modifi(?:e|é)\)\s*$/i, '').trimEnd()
           : contentRaw;
-        const safeMessageId = escapeHtml(String(msg.messageId || ''));
         const replyContextHtml = renderMessageReplyContext(msg.replyTo);
         const reactionsHtml = renderProjectMessageReactions(msg.messageId, msg.reactions);
         const pickerOpen = String(projectReactionPickerMessageId || '') === String(msg.messageId || '');
         const replyBtn = `
           <button
-            onclick="setProjectMessageReply('${safeMessageId}')"
+            onclick="setProjectMessageReply(${jsArg(String(msg.messageId || ''))})"
             class="workspace-action-inline discussion-action-icon-btn"
             data-action-kind="manage"
             title="Repondre"
@@ -32238,7 +32475,7 @@ async function setProjectsPage(page) {
         `;
         const reactBtn = `
           <button
-            onclick="toggleProjectReactionPicker('${safeMessageId}')"
+            onclick="toggleProjectReactionPicker(${jsArg(String(msg.messageId || ''))})"
             class="workspace-action-inline discussion-action-icon-btn discussion-react-trigger-btn"
             data-action-kind="default"
             title="Reagir"
@@ -32263,7 +32500,7 @@ async function setProjectsPage(page) {
                   <div class="space-y-2">
                     <textarea id="message-edit-input-${msg.messageId}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">${escapeHtml(editingMessageDraft)}</textarea>
                     <div class="flex items-center gap-2 text-xs">
-                      <button onclick="saveEditedMessage('${msg.messageId}')" class="workspace-action-inline" data-action-kind="save">Enregistrer</button>
+                      <button onclick="saveEditedMessage(${jsArg(msg.messageId)})" class="workspace-action-inline" data-action-kind="save">Enregistrer</button>
                       <button onclick="cancelEditMessage()" class="workspace-action-inline" data-action-kind="close">Annuler</button>
                     </div>
                   </div>
@@ -32276,8 +32513,8 @@ async function setProjectsPage(page) {
                   <div class="discussion-message-actions flex items-center gap-2 text-xs">
                     ${replyBtn}
                     ${reactBtn}
-                    ${canEditProjectMessage(msg, currentProjectState) ? `<button onclick="startEditMessage('${safeMessageId}')" class="workspace-action-inline" data-action-kind="edit">Editer</button>` : ''}
-                    ${canDeleteProjectMessage(msg, currentProjectState) ? `<button onclick="deleteMessage('${safeMessageId}')" class="workspace-action-inline" data-action-kind="danger">Supprimer</button>` : ''}
+                    ${canEditProjectMessage(msg, currentProjectState) ? `<button onclick="startEditMessage(${jsArg(String(msg.messageId || ''))})" class="workspace-action-inline" data-action-kind="edit">Editer</button>` : ''}
+                    ${canDeleteProjectMessage(msg, currentProjectState) ? `<button onclick="deleteMessage(${jsArg(String(msg.messageId || ''))})" class="workspace-action-inline" data-action-kind="danger">Supprimer</button>` : ''}
                   </div>
                 `}
               </div>
@@ -33024,7 +33261,6 @@ async function setProjectsPage(page) {
       ? window.TaskMDAProjectCreateUI.createModule({
           openNewProjectModal,
           closeNewProjectModal,
-          createGlobalGroupFromProjectCreateModal,
           updateProjectCreateModeBadge,
           setProjectDeadlineModeUi
         })
@@ -33539,7 +33775,6 @@ async function setProjectsPage(page) {
           canManageProjectCollaboration,
           getProjectState,
           upsertGlobalTheme,
-          upsertGlobalGroup,
           refreshGlobalTaxonomyCache,
           getGroupNameById,
           createEvent,
@@ -33671,6 +33906,8 @@ async function setProjectsPage(page) {
           },
           EventTypes,
           LOCK_SCOPE_TASK,
+          onStandaloneTaskCreated,
+          clearPendingWorkflowTaskLink,
           trackUxMetric,
           normalizeTaskStatusForCreate,
           updateEditLockBadges,
@@ -33867,7 +34104,7 @@ async function setProjectsPage(page) {
           getCurrentUserId: () => currentUser?.userId,
           getAllProjects,
           normalizeProjectReadAccess,
-          getGlobalGroupCatalog: () => globalGroupCatalog,
+          getGlobalGroupCatalog: () => groupCatalog,
           escapeHtml
         })
       : null;
@@ -34890,7 +35127,7 @@ async function setProjectsPage(page) {
         saveAppBrandingFromSettings,
         resetAllLocalTestData,
         assignAppAdminFromSettings,
-        saveSuperAdminNameFromSettings,
+        saveSuperAdminFromSettings,
         setGlobalSettingsTab,
         toggleGlobalSettingsHelp: () => {
           globalSettingsHelpOpen = !globalSettingsHelpOpen;
@@ -34900,7 +35137,6 @@ async function setProjectsPage(page) {
         handleViewOptionsClick,
         setProfanityFilterMode,
         createGlobalThemeFromSettings,
-        createGlobalGroupFromSettings,
         createProjectRoleFromSettings,
         createSoftwareVersionEntry
       });
@@ -35108,10 +35344,6 @@ async function setProjectsPage(page) {
       if (passphraseInput) passphraseInput.value = '';
       const themesInput = document.getElementById('project-themes-input');
       if (themesInput) themesInput.value = '';
-      const createPresetName = document.getElementById('project-group-preset-name-input');
-      const createPresetDesc = document.getElementById('project-group-preset-description-input');
-      if (createPresetName) createPresetName.value = '';
-      if (createPresetDesc) createPresetDesc.value = '';
       await populateProjectGroupPresetOptions('project-group-presets');
       document.getElementById('project-name').focus();
     }
@@ -35129,10 +35361,6 @@ async function setProjectsPage(page) {
       if (themesInput) themesInput.value = '';
       const createProjectInternalReferenceInput = document.getElementById('project-internal-reference');
       if (createProjectInternalReferenceInput) createProjectInternalReferenceInput.value = '';
-      const createPresetName = document.getElementById('project-group-preset-name-input');
-      const createPresetDesc = document.getElementById('project-group-preset-description-input');
-      if (createPresetName) createPresetName.value = '';
-      if (createPresetDesc) createPresetDesc.value = '';
     }
 
     projectCreateUiRuntime?.bindDom?.();
@@ -35194,6 +35422,23 @@ async function setProjectsPage(page) {
       return next;
     }
 
+    /** Poste actif du référentiel Workflow dont le nom correspond au libellé (casse et accents ignorés). */
+    function findReferentialJobTitle(jobTitles, label) {
+      const key = normalizeSearch(label || '').trim();
+      if (!key) return null;
+      return (jobTitles || []).find((row) => row?.active !== false && normalizeSearch(row?.name || '').trim() === key) || null;
+    }
+
+    async function refreshProfileJobTitleSuggestions() {
+      const datalist = document.getElementById('workflow-job-title-options');
+      if (!datalist) return;
+      const jobTitles = await getAllDecrypted('workflowJobTitles', 'id');
+      datalist.innerHTML = (jobTitles || [])
+        .filter((row) => row?.name && row.active !== false)
+        .map((row) => `<option value="${escapeHtml(row.name)}"></option>`)
+        .join('');
+    }
+
     async function upsertWorkflowAgentFromCurrentUserProfile() {
       const userId = String(currentUser?.userId || '').trim();
       if (!userId) return null;
@@ -35201,6 +35446,8 @@ async function setProjectsPage(page) {
       const desiredRole = String(currentUser?.workflowAgentRole || '').trim();
       const desiredEmail = String(currentUser?.email || '').trim().toLowerCase();
       const existingAgents = await getAllDecrypted('workflowAgents', 'id');
+      // Rôle reconnu dans le référentiel des postes → rattachement (sinon, saisie libre seule ; rattachement existant conservé).
+      const referentialJobTitle = findReferentialJobTitle(await getAllDecrypted('workflowJobTitles', 'id'), desiredRole);
       const linkedAgents = (existingAgents || []).filter((row) => String(row?.metadata?.userId || '').trim() === userId);
 
       if (!linkedAgents.length && !desiredRole) return null;
@@ -35216,6 +35463,10 @@ async function setProjectsPage(page) {
           }
           if (desiredRole && String(next.title || '').trim() !== desiredRole) {
             next.title = desiredRole;
+            changed = true;
+          }
+          if (referentialJobTitle && String(next.titleRefId || '') !== String(referentialJobTitle.id)) {
+            next.titleRefId = referentialJobTitle.id;
             changed = true;
           }
           if (String(next.email || '').trim().toLowerCase() !== desiredEmail) {
@@ -35254,6 +35505,7 @@ async function setProjectsPage(page) {
         displayName,
         handle: buildUniqueWorkflowAgentHandle(displayName, existingAgents || []),
         title: desiredRole || 'Agent',
+        titleRefId: referentialJobTitle?.id || null,
         email: desiredEmail,
         serviceId: null,
         groupIds: [],
@@ -35677,6 +35929,7 @@ async function setProjectsPage(page) {
       nameInput.value = currentUser.name;
       if (emailInput) emailInput.value = String(currentUser.email || '').trim();
       if (workflowRoleInput) workflowRoleInput.value = String(currentUser.workflowAgentRole || '').trim();
+      void refreshProfileJobTitleSuggestions();
       if (globalSyncWrap) globalSyncWrap.classList.toggle('hidden', !isAppAdmin());
       void renderHardSyncGlobalAuditPanel();
       nameInput.focus();
@@ -35857,8 +36110,8 @@ async function setProjectsPage(page) {
       const currentPwd = String(document.getElementById('profile-current-password')?.value || '');
       const newPwd = String(document.getElementById('profile-new-password')?.value || '');
       const confirmPwd = String(document.getElementById('profile-confirm-password')?.value || '');
-      if (newPwd.length < 4) {
-        showToast('Nouveau mot de passe trop court (min 4)');
+      if (newPwd.length < 8) {
+        showToast('Nouveau mot de passe trop court (min 8)');
         return;
       }
       if (newPwd !== confirmPwd) {
@@ -36395,8 +36648,7 @@ async function setProjectsPage(page) {
       // Extract plain text from HTML comment
       let description = '';
       if (variantTask.comment) {
-        const tempDiv = document.createElement('div');
-        tempDiv.innerHTML = variantTask.comment;
+        const tempDiv = coreUtils.parseHtmlInert(variantTask.comment);
         description = tempDiv.textContent || tempDiv.innerText || '';
       }
 
@@ -37628,6 +37880,16 @@ async function setProjectsPage(page) {
     // STARTUP
     // ============================================================================
 
+    // Changement de clé maître hors profil (récupération par clé, migration au déverrouillage) :
+    // même séquence que le changement de mot de passe, sinon les lignes IndexedDB deviennent illisibles.
+    window.TaskMDACrypto?.setKeyChangeHandler?.(async (applyKeyChange) => {
+      await initDatabase();
+      const snapshot = await buildUserDataSnapshot(1);
+      const result = await applyKeyChange();
+      await restoreUserDataSnapshot(snapshot);
+      return result;
+    });
+
     function startApp() {
       return appInitRuntime?.startApp
         ? appInitRuntime.startApp()
@@ -37668,7 +37930,7 @@ async function setProjectsPage(page) {
             ${themes.length === 0 ? '<p class="text-sm text-slate-400 text-center py-4">Aucune thématique définie.</p>' : themes.map(t => `
               <div class="flex items-center justify-between p-2 rounded-lg border border-slate-200 bg-slate-50">
                 <span class="text-sm font-medium text-slate-700">${escapeHtml(t.name)}</span>
-                <button onclick="confirmDeleteGlobalTheme('${escapeHtml(t.themeKey)}', '${escapeHtml(t.name)}')" class="p-1 text-slate-400 hover:text-red-600">
+                <button onclick="confirmDeleteGlobalTheme(${jsArg(t.themeKey)}, ${jsArg(t.name)})" class="p-1 text-slate-400 hover:text-red-600">
                   <span class="material-symbols-outlined text-base">delete</span>
                 </button>
               </div>

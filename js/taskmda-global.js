@@ -1657,8 +1657,8 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
           <div class="mt-3 flex items-center justify-between text-xs">
             <span class="text-slate-500">${helpers.formatFileSize?.(doc.size || 0) || ''}</span>
             <div class="doc-hover-actions flex items-center gap-2 flex-wrap">
-              ${helpers.isDocumentPreviewable?.(doc) ? `<button onclick="openDocumentPreviewByRef('${actions.encodeDocumentPreviewRef?.(doc) || ''}')" class="workspace-action-inline" data-action-kind="preview" data-action-label="Aperçu">Aperçu</button>` : ''}
-              <button onclick="downloadDocumentByRef('${actions.encodeDocumentPreviewRef?.(doc) || ''}')" class="workspace-action-inline" data-action-kind="export" data-action-label="Télécharger">Télécharger</button>
+              ${helpers.isDocumentPreviewable?.(doc) ? `<button onclick="openDocumentPreviewByRef(${global.TaskMDACoreUtils.jsArg(actions.encodeDocumentPreviewRef?.(doc) || '')})" class="workspace-action-inline" data-action-kind="preview" data-action-label="Aperçu">Aperçu</button>` : ''}
+              <button onclick="downloadDocumentByRef(${global.TaskMDACoreUtils.jsArg(actions.encodeDocumentPreviewRef?.(doc) || '')})" class="workspace-action-inline" data-action-kind="export" data-action-label="Télécharger">Télécharger</button>
               ${(() => {
                 const canManageDocBinding = doc.sourceType === 'standalone'
                   || (doc.sourceType === 'project-doc' && (() => {
@@ -1667,18 +1667,18 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
                   })());
                 if (doc.sourceType === 'standalone') {
                   return `
-                    ${helpers.isDocumentEditable?.(doc) ? `<button onclick="openGlobalDocumentEditor('${esc(doc.id)}')" class="workspace-action-inline" data-action-kind="edit" data-action-label="Modifier">Modifier</button>` : ''}
-                    ${canManageDocBinding ? `<button onclick="openDocumentBindingModal('${esc(doc.id)}')" class="workspace-action-inline" data-action-kind="manage" data-action-label="Gérer">Gérer</button>` : ''}
-                    <button onclick="deleteGlobalDocument('${esc(doc.id)}')" class="workspace-action-inline" data-action-kind="danger" data-action-label="Supprimer">Supprimer</button>
+                    ${helpers.isDocumentEditable?.(doc) ? `<button onclick="openGlobalDocumentEditor(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="edit" data-action-label="Modifier">Modifier</button>` : ''}
+                    ${canManageDocBinding ? `<button onclick="openDocumentBindingModal(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="manage" data-action-label="Gérer">Gérer</button>` : ''}
+                    <button onclick="deleteGlobalDocument(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="danger" data-action-label="Supprimer">Supprimer</button>
                   `;
                 }
                 if (doc.sourceType === 'project-doc') {
                   const stateSnapshot = stateByProjectId.get(doc.sourceProjectId);
                   if (stateSnapshot && actions.canEditProjectMeta?.(stateSnapshot)) {
                     return `
-                      ${helpers.isDocumentEditable?.(doc) ? `<button onclick="openGlobalDocumentEditor('${esc(doc.id)}')" class="workspace-action-inline" data-action-kind="edit" data-action-label="Modifier">Modifier</button>` : ''}
-                      ${canManageDocBinding ? `<button onclick="openDocumentBindingModal('${esc(doc.id)}')" class="workspace-action-inline" data-action-kind="manage" data-action-label="Gérer">Gérer</button>` : ''}
-                      <button onclick="deleteGlobalDocument('${esc(doc.id)}')" class="workspace-action-inline" data-action-kind="danger" data-action-label="Supprimer">Supprimer</button>
+                      ${helpers.isDocumentEditable?.(doc) ? `<button onclick="openGlobalDocumentEditor(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="edit" data-action-label="Modifier">Modifier</button>` : ''}
+                      ${canManageDocBinding ? `<button onclick="openDocumentBindingModal(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="manage" data-action-label="Gérer">Gérer</button>` : ''}
+                      <button onclick="deleteGlobalDocument(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="danger" data-action-label="Supprimer">Supprimer</button>
                     `;
                   }
                   return '';
@@ -1687,8 +1687,8 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
                 const task = (stateSnapshot?.tasks || []).find((t) => t.taskId === doc.taskId);
                 if (stateSnapshot && task && actions.canEditTaskInProject?.(task, stateSnapshot)) {
                   return `
-                    ${helpers.isDocumentEditable?.(doc) ? `<button onclick="openGlobalDocumentEditor('${esc(doc.id)}')" class="workspace-action-inline" data-action-kind="edit" data-action-label="Modifier">Modifier</button>` : ''}
-                    <button onclick="deleteGlobalDocument('${esc(doc.id)}')" class="workspace-action-inline" data-action-kind="danger" data-action-label="Supprimer">Supprimer</button>
+                    ${helpers.isDocumentEditable?.(doc) ? `<button onclick="openGlobalDocumentEditor(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="edit" data-action-label="Modifier">Modifier</button>` : ''}
+                    <button onclick="deleteGlobalDocument(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="danger" data-action-label="Supprimer">Supprimer</button>
                   `;
                 }
                 return '';
@@ -2462,17 +2462,17 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
             </div>
             <div class="flex items-center gap-2">
               ${refType === 'global-note'
-                ? `<button onclick="event.stopPropagation(); openGlobalNoteReadModal('${helpers.escapeHtml?.(refId)}')" class="workspace-action-inline" data-action-kind="open" title="Lire">Lire</button>`
-                : `<button onclick="event.stopPropagation(); openGlobalFeedReference('project-note','${encodeURIComponent(refId)}')" class="workspace-action-inline" data-action-kind="open" title="Lire">Lire</button>`}
+                ? `<button onclick="event.stopPropagation(); openGlobalNoteReadModal(${global.TaskMDACoreUtils.jsArg(refId)})" class="workspace-action-inline" data-action-kind="open" title="Lire">Lire</button>`
+                : `<button onclick="event.stopPropagation(); openGlobalFeedReference('project-note',${global.TaskMDACoreUtils.jsArg(encodeURIComponent(refId))})" class="workspace-action-inline" data-action-kind="open" title="Lire">Lire</button>`}
               <div class="relative inline-block">
-                <button type="button" class="workspace-action-inline" data-action-kind="export" data-action-label="Menu d'export" onclick="toggleGlobalFeedExportMenu('${helpers.escapeHtml?.(postId)}', event)" aria-haspopup="true" aria-expanded="false" id="feed-export-menu-btn-${helpers.escapeHtml?.(postId)}">
+                <button type="button" class="workspace-action-inline" data-action-kind="export" data-action-label="Menu d'export" onclick="toggleGlobalFeedExportMenu(${global.TaskMDACoreUtils.jsArg(postId)}, event)" aria-haspopup="true" aria-expanded="false" id="feed-export-menu-btn-${helpers.escapeHtml?.(postId)}">
                   Exporter
                 </button>
                 <div id="feed-export-menu-${helpers.escapeHtml?.(postId)}" class="hidden absolute right-0 mt-1 w-44 bg-white rounded-lg shadow-lg border border-slate-200 z-50 overflow-hidden" role="menu" onclick="event.stopPropagation();">
-                  <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPost('${helpers.escapeHtml?.(postId)}', 'html'); closeGlobalFeedExportMenu('${helpers.escapeHtml?.(postId)}');" role="menuitem"><span class="material-symbols-outlined text-[16px]">code</span><span>Exporter HTML</span></button>
-                  <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPostAsPdf('${helpers.escapeHtml?.(postId)}'); closeGlobalFeedExportMenu('${helpers.escapeHtml?.(postId)}');" role="menuitem"><span class="material-symbols-outlined text-[16px]">picture_as_pdf</span><span>Exporter PDF</span></button>
-                  <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPostAsDocx('${helpers.escapeHtml?.(postId)}'); closeGlobalFeedExportMenu('${helpers.escapeHtml?.(postId)}');" role="menuitem"><span class="material-symbols-outlined text-[16px]">description</span><span>Exporter DOCX</span></button>
-                  <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPost('${helpers.escapeHtml?.(postId)}', 'txt'); closeGlobalFeedExportMenu('${helpers.escapeHtml?.(postId)}');" role="menuitem"><span class="material-symbols-outlined text-[16px]">notes</span><span>Exporter TXT</span></button>
+                  <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPost(${global.TaskMDACoreUtils.jsArg(postId)}, 'html'); closeGlobalFeedExportMenu(${global.TaskMDACoreUtils.jsArg(postId)});" role="menuitem"><span class="material-symbols-outlined text-[16px]">code</span><span>Exporter HTML</span></button>
+                  <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPostAsPdf(${global.TaskMDACoreUtils.jsArg(postId)}); closeGlobalFeedExportMenu(${global.TaskMDACoreUtils.jsArg(postId)});" role="menuitem"><span class="material-symbols-outlined text-[16px]">picture_as_pdf</span><span>Exporter PDF</span></button>
+                  <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPostAsDocx(${global.TaskMDACoreUtils.jsArg(postId)}); closeGlobalFeedExportMenu(${global.TaskMDACoreUtils.jsArg(postId)});" role="menuitem"><span class="material-symbols-outlined text-[16px]">description</span><span>Exporter DOCX</span></button>
+                  <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPost(${global.TaskMDACoreUtils.jsArg(postId)}, 'txt'); closeGlobalFeedExportMenu(${global.TaskMDACoreUtils.jsArg(postId)});" role="menuitem"><span class="material-symbols-outlined text-[16px]">notes</span><span>Exporter TXT</span></button>
                 </div>
               </div>
               <span class="text-slate-300">|</span>
@@ -2532,21 +2532,21 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
               </div>
               <div class="flex items-center gap-2">
                 ${canManagePost ? `
-                  <button onclick="event.stopPropagation(); openGlobalFeedPostReadModal('${postId}')" class="workspace-action-inline" data-action-kind="open" title="Lire">Lire</button>
-                  <button onclick="event.stopPropagation(); startEditGlobalFeedPost('${postId}')" class="workspace-action-inline" data-action-kind="edit" title="Éditer">Éditer</button>
-                  <button onclick="event.stopPropagation(); deleteGlobalFeedPost('${postId}')" class="workspace-action-inline" data-action-kind="danger" title="Supprimer">Supprimer</button>
+                  <button onclick="event.stopPropagation(); openGlobalFeedPostReadModal(${global.TaskMDACoreUtils.jsArg(postId)})" class="workspace-action-inline" data-action-kind="open" title="Lire">Lire</button>
+                  <button onclick="event.stopPropagation(); startEditGlobalFeedPost(${global.TaskMDACoreUtils.jsArg(postId)})" class="workspace-action-inline" data-action-kind="edit" title="Éditer">Éditer</button>
+                  <button onclick="event.stopPropagation(); deleteGlobalFeedPost(${global.TaskMDACoreUtils.jsArg(postId)})" class="workspace-action-inline" data-action-kind="danger" title="Supprimer">Supprimer</button>
                 ` : ''}
-                ${!canManagePost && !isMine ? `<button onclick="event.stopPropagation(); openGlobalFeedPostReadModal('${postId}')" class="workspace-action-inline" data-action-kind="open" title="Lire">Lire</button>` : ''}
-                ${!isAuto ? `<button onclick="event.stopPropagation(); openFeedRelayModal('${postId}')" class="workspace-action-inline" title="Transmettre à d'autres unités">Transmettre</button>` : ''}
+                ${!canManagePost && !isMine ? `<button onclick="event.stopPropagation(); openGlobalFeedPostReadModal(${global.TaskMDACoreUtils.jsArg(postId)})" class="workspace-action-inline" data-action-kind="open" title="Lire">Lire</button>` : ''}
+                ${!isAuto ? `<button onclick="event.stopPropagation(); openFeedRelayModal(${global.TaskMDACoreUtils.jsArg(postId)})" class="workspace-action-inline" title="Transmettre à d'autres unités">Transmettre</button>` : ''}
                 <div class="relative inline-block">
-                  <button type="button" class="workspace-action-inline" data-action-kind="export" data-action-label="Menu d'export" onclick="toggleGlobalFeedExportMenu('${helpers.escapeHtml?.(postId)}', event)" aria-haspopup="true" aria-expanded="false" id="feed-export-menu-btn-${helpers.escapeHtml?.(postId)}">
+                  <button type="button" class="workspace-action-inline" data-action-kind="export" data-action-label="Menu d'export" onclick="toggleGlobalFeedExportMenu(${global.TaskMDACoreUtils.jsArg(postId)}, event)" aria-haspopup="true" aria-expanded="false" id="feed-export-menu-btn-${helpers.escapeHtml?.(postId)}">
                     Exporter
                   </button>
                   <div id="feed-export-menu-${helpers.escapeHtml?.(postId)}" class="hidden absolute right-0 mt-1 w-44 bg-white rounded-lg shadow-lg border border-slate-200 z-50 overflow-hidden" role="menu" onclick="event.stopPropagation();">
-                    <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPost('${helpers.escapeHtml?.(postId)}', 'html'); closeGlobalFeedExportMenu('${helpers.escapeHtml?.(postId)}');" role="menuitem"><span class="material-symbols-outlined text-[16px]">code</span><span>Exporter HTML</span></button>
-                    <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPostAsPdf('${helpers.escapeHtml?.(postId)}'); closeGlobalFeedExportMenu('${helpers.escapeHtml?.(postId)}');" role="menuitem"><span class="material-symbols-outlined text-[16px]">picture_as_pdf</span><span>Exporter PDF</span></button>
-                    <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPostAsDocx('${helpers.escapeHtml?.(postId)}'); closeGlobalFeedExportMenu('${helpers.escapeHtml?.(postId)}');" role="menuitem"><span class="material-symbols-outlined text-[16px]">description</span><span>Exporter DOCX</span></button>
-                    <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPost('${helpers.escapeHtml?.(postId)}', 'txt'); closeGlobalFeedExportMenu('${helpers.escapeHtml?.(postId)}');" role="menuitem"><span class="material-symbols-outlined text-[16px]">notes</span><span>Exporter TXT</span></button>
+                    <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPost(${global.TaskMDACoreUtils.jsArg(postId)}, 'html'); closeGlobalFeedExportMenu(${global.TaskMDACoreUtils.jsArg(postId)});" role="menuitem"><span class="material-symbols-outlined text-[16px]">code</span><span>Exporter HTML</span></button>
+                    <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPostAsPdf(${global.TaskMDACoreUtils.jsArg(postId)}); closeGlobalFeedExportMenu(${global.TaskMDACoreUtils.jsArg(postId)});" role="menuitem"><span class="material-symbols-outlined text-[16px]">picture_as_pdf</span><span>Exporter PDF</span></button>
+                    <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPostAsDocx(${global.TaskMDACoreUtils.jsArg(postId)}); closeGlobalFeedExportMenu(${global.TaskMDACoreUtils.jsArg(postId)});" role="menuitem"><span class="material-symbols-outlined text-[16px]">description</span><span>Exporter DOCX</span></button>
+                    <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2" onclick="exportGlobalFeedPost(${global.TaskMDACoreUtils.jsArg(postId)}, 'txt'); closeGlobalFeedExportMenu(${global.TaskMDACoreUtils.jsArg(postId)});" role="menuitem"><span class="material-symbols-outlined text-[16px]">notes</span><span>Exporter TXT</span></button>
                   </div>
                 </div>
                 <span class="text-slate-300">|</span>
@@ -2565,16 +2565,16 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
               </div>
             </div>
             ${mentions.length > 0 ? `<div class="feed-item-mentions">${mentions.map((u) => `<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-blue-100 text-blue-700 font-semibold">@${helpers.escapeHtml?.(u.name)}</span>`).join('')}</div>` : ''}
-            ${refs.length > 0 ? `<div class="feed-item-refs">${refs.map((ref) => `<button onclick="event.stopPropagation(); openGlobalFeedReference('${helpers.escapeHtml?.(ref.type || '')}','${encodeURIComponent(String(ref.id || ''))}')" class="feed-ref-btn">${helpers.escapeHtml?.(ref.label || 'Référence')}</button>`).join('')}
+            ${refs.length > 0 ? `<div class="feed-item-refs">${refs.map((ref) => `<button onclick="event.stopPropagation(); openGlobalFeedReference(${global.TaskMDACoreUtils.jsArg(ref.type || '')},${global.TaskMDACoreUtils.jsArg(encodeURIComponent(String(ref.id || '')))})" class="feed-ref-btn">${helpers.escapeHtml?.(ref.label || 'Référence')}</button>`).join('')}
               ${refs.map((ref) => {
                 const type = String(ref?.type || '').trim();
                 const rid = String(ref?.id || '').trim();
                 if (type === 'global-note' && rid) {
-                  return `<button onclick="event.stopPropagation(); openGlobalNoteReadModal('${helpers.escapeHtml?.(rid)}')" class="workspace-action-inline" data-action-kind="open" data-action-label="Lire la note">Lire note</button>`;
+                  return `<button onclick="event.stopPropagation(); openGlobalNoteReadModal(${global.TaskMDACoreUtils.jsArg(rid)})" class="workspace-action-inline" data-action-kind="open" data-action-label="Lire la note">Lire note</button>`;
                 }
                 if (type === 'project-note' && rid) {
                   const encoded = encodeURIComponent(rid);
-                  return `<button onclick="event.stopPropagation(); openGlobalFeedReference('project-note','${encoded}')" class="workspace-action-inline" data-action-kind="open" data-action-label="Ouvrir la note projet">Ouvrir note projet</button>`;
+                  return `<button onclick="event.stopPropagation(); openGlobalFeedReference('project-note',${global.TaskMDACoreUtils.jsArg(encoded)})" class="workspace-action-inline" data-action-kind="open" data-action-label="Ouvrir la note projet">Ouvrir note projet</button>`;
                 }
                 return '';
               }).join('')}
@@ -2582,7 +2582,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
             ${linkedDocs.length > 0 ? `<div class="feed-item-refs mt-2">${linkedDocs.map((doc) => {
               const ref = String(doc?.ref || '').trim();
               if (!ref) return '';
-              return `<span class="inline-flex items-center gap-1 mr-2 mb-1" onclick="event.stopPropagation();"><span class="feed-ref-btn" style="cursor: default;">📎 ${helpers.escapeHtml?.(doc.name)}</span><button type="button" class="workspace-action-inline" data-action-kind="preview" data-action-label="Aperçu" onclick="event.stopPropagation(); openDocumentPreviewByRef('${helpers.escapeHtml?.(ref)}')">Aperçu</button><button type="button" class="workspace-action-inline" data-action-kind="export" data-action-label="Télécharger" onclick="event.stopPropagation(); downloadDocumentByRef('${helpers.escapeHtml?.(ref)}')">Télécharger</button></span>`;
+              return `<span class="inline-flex items-center gap-1 mr-2 mb-1" onclick="event.stopPropagation();"><span class="feed-ref-btn" style="cursor: default;">📎 ${helpers.escapeHtml?.(doc.name)}</span><button type="button" class="workspace-action-inline" data-action-kind="preview" data-action-label="Aperçu" onclick="event.stopPropagation(); openDocumentPreviewByRef(${global.TaskMDACoreUtils.jsArg(ref)})">Aperçu</button><button type="button" class="workspace-action-inline" data-action-kind="export" data-action-label="Télécharger" onclick="event.stopPropagation(); downloadDocumentByRef(${global.TaskMDACoreUtils.jsArg(ref)})">Télécharger</button></span>`;
             }).join('')}</div>` : ''}
           </article>
         `);

@@ -1356,9 +1356,9 @@
                   <button id="btn-assign-app-admin" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Definir Admin</button>
                   <button id="btn-reset-app-branding" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Valeurs par defaut</button>
                 </div>
-                <p class="text-xs text-slate-500 mt-3 mb-2">Super-admin : l'utilisateur dont le nom affiché correspond (casse et accents ignorés) dispose de tous les droits, y compris sur les données des autres utilisateurs.</p>
+                <p class="text-xs text-slate-500 mt-3 mb-2">Super-admin : le compte désigné ici dispose de tous les droits, y compris sur les données des autres utilisateurs. Il est reconnu par son compte, et non par son nom affiché.</p>
                 <div class="grid grid-cols-1 xl:grid-cols-[1fr_auto] gap-2">
-                  <input id="app-super-admin-name-input" type="text" maxlength="80" placeholder="Nom affiché du super-admin" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                  <select id="app-super-admin-user-select" class="px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
                   <button id="btn-save-super-admin" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Definir Super-admin</button>
                 </div>
                 <div class="mt-4 pt-3 border-t border-slate-200">
@@ -1489,16 +1489,6 @@
               </div>
               <div class="global-settings-card-groups rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <h4 class="font-bold text-slate-800 mb-3">Groupes globaux</h4>
-                <div class="grid grid-cols-1 gap-2 mb-3">
-                  <input id="global-group-name-input" type="text" placeholder="Nom du groupe" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <input id="global-group-description-input" type="text" placeholder="Description (optionnelle)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <input id="global-group-members-search" type="text" placeholder="Rechercher un utilisateur connu..." class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <select id="global-group-members-input" multiple class="px-3 py-2 border border-slate-300 rounded-lg text-sm min-h-[96px]"></select>
-                  <button id="btn-global-group-add" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold taskmda-create-cta" data-action-kind="create" data-action-label="Ajouter groupe" aria-label="Ajouter groupe">
-                    <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
-                    <span class="taskmda-action-label">Ajouter</span>
-                  </button>
-                </div>
                 <div id="global-groups-admin-list" class="space-y-2"></div>
               </div>
               <div class="global-settings-card-roles rounded-xl border border-slate-200 bg-slate-50 p-4">
@@ -2383,17 +2373,7 @@
         <div>
           <label class="block text-sm font-semibold mb-2">Associer des groupes globaux</label>
           <select id="project-group-presets" multiple class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary min-h-[96px]"></select>
-          <p class="text-[11px] text-slate-500 mt-1">Optionnel. Les groupes sélectionnés seront ajoutés au projet dès la création.</p>
-          <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <p class="text-xs font-semibold text-slate-700 mb-2">Créer un groupe global à la volée</p>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-              <input id="project-group-preset-name-input" type="text" placeholder="Nom du groupe global" class="px-3 py-2 border border-slate-300 rounded-lg text-sm md:col-span-1">
-              <input id="project-group-preset-description-input" type="text" placeholder="Description (optionnelle)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm md:col-span-1">
-              <button id="btn-add-project-group-preset" type="button" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold taskmda-create-cta md:col-span-1" data-action-kind="create" data-action-label="Ajouter groupe global">
-                Ajouter le groupe
-              </button>
-            </div>
-          </div>
+          <p class="text-[11px] text-slate-500 mt-1">Optionnel. Les groupes sélectionnés seront ajoutés au projet dès la création. Les groupes se créent dans Workflow › Structure.</p>
         </div>
         <div class="space-y-2">
           <label class="block text-sm font-semibold mb-1">Documents initiaux (optionnel)</label>
@@ -3607,8 +3587,9 @@
         </div>
         <div>
           <label class="block text-sm font-semibold mb-2">Rôle dans Workflow (agent)</label>
-          <input id="edit-user-workflow-role-input" type="text" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Ex: Responsable parcours, Coordinateur, Evaluateur">
-          <p class="text-[11px] text-slate-500 mt-1">Ce rôle permet de vous référencer automatiquement comme agent Workflow lié à votre compte.</p>
+          <input id="edit-user-workflow-role-input" type="text" list="workflow-job-title-options" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Ex: Responsable parcours, Coordinateur, Evaluateur">
+          <datalist id="workflow-job-title-options"></datalist>
+          <p class="text-[11px] text-slate-500 mt-1">Ce rôle permet de vous référencer automatiquement comme agent Workflow lié à votre compte. Un poste choisi dans les suggestions (référentiel des postes) est rattaché à votre fiche agent.</p>
         </div>
         <div>
           <label class="block text-sm font-semibold mb-2">Photo de profil (optionnel)</label>

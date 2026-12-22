@@ -14,10 +14,23 @@
   const STORAGE_KEY_ENCRYPTED = 'taskmda-team-encrypted-data';
   const SALT_KEY = 'taskmda-team-salt';
   const RECOVERY_KEY_BLOB = 'taskmda-team-recovery-blob';
-  const ITER_COUNT = 310_000; // PBKDF2 iterations (OWASP 2024)
-  const LEGACY_ITERATION_CANDIDATES = [250_000, 210_000, 200_000, 150_000, 100_000];
+  const ITER_COUNT = 600_000; // PBKDF2-SHA256 (recommandation OWASP actuelle) ; anciens comptes migrés au déverrouillage
+  const LEGACY_ITERATION_CANDIDATES = [310_000, 250_000, 210_000, 200_000, 150_000, 100_000];
+  // Nouveau mot de passe (création, changement, récupération). Un mot de passe existant plus court reste accepté
+  // au déverrouillage, pour ne bloquer personne.
+  const MIN_NEW_PASSWORD_LENGTH = 8;
 
   let cryptoKey = null; // Clé de chiffrement en mémoire uniquement
+  // Fourni par l'application : rechiffre les données IndexedDB autour d'un changement de clé maître
+  // (sinon elles deviennent illisibles). Signature : async (applyKeyChange) => résultat de applyKeyChange.
+  let keyChangeHandler = null;
+
+  async function runKeyChange(applyKeyChange) {
+    if (typeof keyChangeHandler !== 'function') {
+      throw new Error('Key change handler not registered: local data would become unreadable');
+    }
+    return await keyChangeHandler(applyKeyChange);
+  }
 
   // ============================================================================
   // CRYPTO — PBKDF2 → AES-256-GCM
@@ -59,13 +72,28 @@
 
   async function encrypt(data) {
     if (!cryptoKey) throw new Error('Crypto key not initialized');
+    return encryptWithKey(data, cryptoKey);
+  }
+
+  async function encryptWithKey(data, key) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = await crypto.subtle.encrypt(
       { name: 'AES-GCM', iv },
-      cryptoKey,
+      key,
       new TextEncoder().encode(JSON.stringify(data))
     );
     return bufToHex(iv) + ':' + bufToHex(new Uint8Array(ct));
+  }
+
+  /**
+   * Adopte une nouvelle clé maître : données chiffrées avec la nouvelle clé écrites AVANT le sel, puis clé de session
+   * remplacée. Si l'écriture des données échoue (quota), sel, données et clé de session restent les anciens.
+   */
+  async function commitNewKey(nextKey, salt, payload) {
+    const encrypted = await encryptWithKey(payload, nextKey);
+    localStorage.setItem(STORAGE_KEY_ENCRYPTED, encrypted);
+    saveSaltConfig(salt, ITER_COUNT);
+    cryptoKey = nextKey;
   }
 
   function parseStoredCipher(stored) {
@@ -123,6 +151,22 @@
     return JSON.parse(new TextDecoder().decode(plain));
   }
 
+  // Sauvegardes exportées : chiffrées par un mot de passe d'export, indépendant de la session (lisibles sur un
+  // poste neuf). PBKDF2-SHA256 (sel aléatoire) puis AES-256-GCM.
+  const EXPORT_ITERATIONS = 600_000;
+
+  async function encryptWithPassword(data, password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await deriveKey(String(password || ''), salt, EXPORT_ITERATIONS);
+    const { iv, ct } = await encryptWithAesKey(data, key);
+    return { kdf: 'PBKDF2-SHA256', iterations: EXPORT_ITERATIONS, saltHex: bufToHex(salt), iv, ct };
+  }
+
+  async function decryptWithPassword(payload, password) {
+    const key = await deriveKey(String(password || ''), hexToBuf(payload?.saltHex), Number(payload?.iterations) || EXPORT_ITERATIONS);
+    return decryptWithAesKey({ iv: payload?.iv, ct: payload?.ct }, key);
+  }
+
   function generateRecoveryCode() {
     const bytes = crypto.getRandomValues(new Uint8Array(12));
     const chunks = [];
@@ -152,13 +196,11 @@
   async function rotatePassword(newPassword) {
     if (!cryptoKey) throw new Error('Crypto key not initialized');
     const pwd = String(newPassword || '');
-    if (pwd.length < 4) throw new Error('Le mot de passe doit contenir au moins 4 caractères');
+    if (pwd.length < MIN_NEW_PASSWORD_LENGTH) throw new Error(`Le mot de passe doit contenir au moins ${MIN_NEW_PASSWORD_LENGTH} caractères`);
     const payload = await loadEncryptedData();
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const nextKey = await deriveKey(pwd, salt, ITER_COUNT);
-    saveSaltConfig(salt, ITER_COUNT);
-    cryptoKey = nextKey;
-    await saveEncryptedData(payload || { config: {}, version: '1.0-encrypted', updatedAt: Date.now() });
+    await commitNewKey(nextKey, salt, payload || { config: {}, version: '1.0-encrypted', updatedAt: Date.now() });
     const recoveryCode = await setupRecoveryForCurrentKey();
     return { recoveryCode };
   }
@@ -181,7 +223,7 @@
     );
     cryptoKey = recoveredKey;
     await loadEncryptedData();
-    return await rotatePassword(newPassword);
+    return await runKeyChange(() => rotatePassword(newPassword));
   }
 
   async function verifyPassword(password) {
@@ -366,9 +408,10 @@
     const pwd = lockPassword.value;
     const mode = lockScreen.dataset.mode;
 
-    if (pwd.length < 4) {
+    const minLength = mode === 'create' ? MIN_NEW_PASSWORD_LENGTH : 4;
+    if (pwd.length < minLength) {
       if (lockError) {
-        lockError.textContent = '❌ Le mot de passe doit contenir au moins 4 caractères';
+        lockError.textContent = `❌ Le mot de passe doit contenir au moins ${minLength} caractères`;
         lockError.classList.remove('hidden');
       }
       return;
@@ -386,11 +429,8 @@
 
       // Create new encryption key
       const salt = crypto.getRandomValues(new Uint8Array(16));
-      saveSaltConfig(salt, ITER_COUNT);
-      cryptoKey = await deriveKey(pwd, salt, ITER_COUNT);
-
       // Initialize empty encrypted storage
-      await saveEncryptedData({
+      await commitNewKey(await deriveKey(pwd, salt, ITER_COUNT), salt, {
         config: {},
         version: '1.0-encrypted',
         createdAt: Date.now()
@@ -427,11 +467,15 @@
         const shouldMigrateSaltEncoding = !saltConfig.encoded;
         const shouldMigrateIterations = Number(unlocked.iter || 0) !== ITER_COUNT;
         if (shouldMigrateSaltEncoding || shouldMigrateIterations) {
-          const freshSalt = crypto.getRandomValues(new Uint8Array(16));
-          const migratedKey = await deriveKey(pwd, freshSalt, ITER_COUNT);
-          cryptoKey = migratedKey;
-          saveSaltConfig(freshSalt, ITER_COUNT);
-          await saveEncryptedData(decryptedData);
+          // Migration facultative : en cas d'échec, le déverrouillage continue avec la clé actuelle.
+          try {
+            await runKeyChange(async () => {
+              const freshSalt = crypto.getRandomValues(new Uint8Array(16));
+              await commitNewKey(await deriveKey(pwd, freshSalt, ITER_COUNT), freshSalt, decryptedData);
+            });
+          } catch (migrationError) {
+            console.warn('Key parameters migration skipped:', migrationError);
+          }
         }
 
         hideLockScreen();
@@ -521,7 +565,7 @@
         try {
           const code = window.prompt('Saisissez votre clé de récupération');
           if (!code) return;
-          const newPwd = window.prompt('Nouveau mot de passe (min 4 caractères)');
+          const newPwd = window.prompt('Nouveau mot de passe (min 8 caractères)');
           if (!newPwd) return;
           const confirmPwd = window.prompt('Confirmez le nouveau mot de passe');
           if (!confirmPwd) return;
@@ -709,6 +753,10 @@
     encrypt,
     decrypt,
 
+    // Sauvegardes exportées (mot de passe d'export)
+    encryptWithPassword,
+    decryptWithPassword,
+
     // Gestion de l'écran de verrouillage
     showLockScreen,
     hideLockScreen,
@@ -717,6 +765,9 @@
     setupRecoveryForCurrentKey,
     recoverAccessWithRecoveryCode,
     verifyPassword,
+    setKeyChangeHandler(handler) {
+      keyChangeHandler = typeof handler === 'function' ? handler : null;
+    },
 
     // Initialisation de l'UI
     initCryptoUI,
@@ -748,6 +799,7 @@
     clearAll() {
       localStorage.removeItem(STORAGE_KEY_ENCRYPTED);
       localStorage.removeItem(SALT_KEY);
+      localStorage.removeItem(RECOVERY_KEY_BLOB);
       cryptoKey = null;
     },
 

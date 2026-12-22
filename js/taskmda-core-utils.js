@@ -244,6 +244,28 @@
       .replace(/'/g, '&#39;');
   }
 
+  /**
+   * Argument texte d'un gestionnaire en ligne (on*="fn(…)") : littéral JavaScript entre guillemets doubles
+   * (JSON.stringify échappe " \ et les caractères de contrôle), échappé pour l'attribut HTML. Contrairement à
+   * `'${escapeHtml(v)}'`, une apostrophe ou un guillemet ne peut pas sortir de la chaîne : les entités HTML sont
+   * décodées avant l'exécution du JS, qui reçoit la valeur exacte.
+   */
+  function jsArg(value) {
+    return escapeHtml(JSON.stringify(String(value ?? '')));
+  }
+
+  /**
+   * Analyse du HTML non fiable dans un document inerte (sans contexte de navigation) :
+   * contrairement à `document.createElement('div').innerHTML = html`, aucune image n'est chargée
+   * et aucun gestionnaire (`onerror`...) ne s'exécute. Retourne un <div> conteneur, à lire seulement
+   * (querySelector, textContent, innerHTML) : son contenu n'est pas assaini.
+   */
+  function parseHtmlInert(html) {
+    const root = new DOMParser().parseFromString('', 'text/html').createElement('div');
+    root.innerHTML = String(html ?? '');
+    return root;
+  }
+
   function escapeCsvValue(value) {
     const raw = String(value ?? '');
     if (/[;"\n\r]/.test(raw)) {
@@ -667,6 +689,8 @@
     parseYmdLocalToDate,
     addDays,
     escapeHtml,
+    jsArg,
+    parseHtmlInert,
     escapeCsvValue,
     toCsv,
     formatExportDateTag,

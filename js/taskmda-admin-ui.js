@@ -186,7 +186,7 @@
       opts.assignAppAdminFromSettings?.();
     });
     document.getElementById('btn-save-super-admin')?.addEventListener('click', () => {
-      opts.saveSuperAdminNameFromSettings?.();
+      opts.saveSuperAdminFromSettings?.();
     });
 
     document.getElementById('global-settings-tab-branding')?.addEventListener('click', () => opts.setGlobalSettingsTab?.('branding'));
@@ -227,9 +227,6 @@
     document.getElementById('btn-global-theme-add')?.addEventListener('click', async () => {
       await opts.createGlobalThemeFromSettings?.();
     });
-    document.getElementById('btn-global-group-add')?.addEventListener('click', async () => {
-      await opts.createGlobalGroupFromSettings?.();
-    });
     document.getElementById('btn-global-role-add')?.addEventListener('click', async () => {
       await opts.createProjectRoleFromSettings?.();
     });
@@ -241,11 +238,6 @@
       if (e.key !== 'Enter') return;
       e.preventDefault();
       await opts.createGlobalThemeFromSettings?.();
-    });
-    document.getElementById('global-group-name-input')?.addEventListener('keydown', async (e) => {
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      await opts.createGlobalGroupFromSettings?.();
     });
     document.getElementById('global-role-name-input')?.addEventListener('keydown', async (e) => {
       if (e.key !== 'Enter') return;

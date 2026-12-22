@@ -5,7 +5,8 @@
     function sanitizeDigestHtmlFragment(html) {
       const source = String(html || '').trim();
       if (!source) return '';
-      const sanitized = options.sanitizeProjectDescriptionHtml?.(source) || source;
+      // Pas de repli sur `source` : un résultat vide d'assainissement ne doit jamais réinjecter le HTML brut.
+      const sanitized = options.sanitizeProjectDescriptionHtml?.(source) || '';
       return options.applyProfanityFilterToHtml?.(sanitized) || sanitized;
     }
 
@@ -32,8 +33,7 @@
     function splitEmailBodyAndSignatureFromHtml(html) {
       const source = String(html || '').trim();
       if (!source) return { bodyHtml: '', signatureHtml: '' };
-      const root = document.createElement('div');
-      root.innerHTML = source;
+      const root = global.TaskMDACoreUtils.parseHtmlInert(source);
       const signatureNode = root.querySelector('.gmail_signature, .moz-signature, [data-smartmail="gmail_signature"], blockquote[type="cite"]');
       if (!signatureNode) {
         const plain = splitEmailBodyAndSignatureFromText(options.stripHtmlTagsForDigest?.(source) || source);

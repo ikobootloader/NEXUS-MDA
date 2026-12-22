@@ -234,7 +234,7 @@
         const feature = featureById.get(normalizeString(task.featureId));
         const featureLabel = feature ? String(feature.name || 'Feature') : 'Sans feature';
         return `
-          <div class="hierarchy-task-drag-item rounded-lg border border-slate-200 bg-white px-2 py-1.5" draggable="true" ondragstart="startTaskDragToFeature(event, '${taskIdEncoded}')">
+          <div class="hierarchy-task-drag-item rounded-lg border border-slate-200 bg-white px-2 py-1.5" draggable="true" ondragstart="startTaskDragToFeature(event, ${global.TaskMDACoreUtils.jsArg(taskIdEncoded)})">
             <p class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(task.title || 'Tache')}</p>
             <p class="text-[11px] text-slate-500 truncate">${escapeHtml(featureLabel)}</p>
           </div>
@@ -247,7 +247,7 @@
       const count = taskCountByFeature.get(featureId) || 0;
       const doneCount = taskDoneCountByFeature.get(featureId) || 0;
       return `
-        <li class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-200 bg-white" ${canManage ? `draggable="true" ondragstart="startFeatureDragToEpic(event, '${featureIdEncoded}')" ondragover="allowHierarchyDrop(event)" ondrop="dropTaskOnFeature(event, '${featureIdEncoded}')"` : ''}>
+        <li class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-200 bg-white" ${canManage ? `draggable="true" ondragstart="startFeatureDragToEpic(event, ${global.TaskMDACoreUtils.jsArg(featureIdEncoded)})" ondragover="allowHierarchyDrop(event)" ondrop="dropTaskOnFeature(event, ${global.TaskMDACoreUtils.jsArg(featureIdEncoded)})"` : ''}>
           <div class="min-w-0">
             <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(feature.name || 'Feature')}</p>
             <p class="text-xs text-slate-500 truncate">${escapeHtml(feature.description || 'Sans description')}</p>
@@ -256,8 +256,8 @@
             <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 whitespace-nowrap">${count} tache(s)</span>
             <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 whitespace-nowrap">${doneCount} terminee(s)</span>
             ${canManage ? `
-              <button type="button" class="task-action-btn task-action-btn-subtle text-xs" onclick="openProjectFeatureEditor('${featureIdEncoded}')">Modifier</button>
-              <button type="button" class="task-action-btn task-action-btn-danger text-xs" onclick="deleteProjectFeature('${featureIdEncoded}')">Supprimer</button>
+              <button type="button" class="task-action-btn task-action-btn-subtle text-xs" onclick="openProjectFeatureEditor(${global.TaskMDACoreUtils.jsArg(featureIdEncoded)})">Modifier</button>
+              <button type="button" class="task-action-btn task-action-btn-danger text-xs" onclick="deleteProjectFeature(${global.TaskMDACoreUtils.jsArg(featureIdEncoded)})">Supprimer</button>
             ` : ''}
           </div>
         </li>
@@ -271,7 +271,7 @@
       const epicTaskCount = taskCountByEpic.get(epicId) || 0;
       const epicDoneCount = taskDoneCountByEpic.get(epicId) || 0;
       return `
-        <section class="rounded-xl border border-slate-200 bg-slate-50 p-3" ${canManage ? `ondragover="allowHierarchyDrop(event)" ondrop="dropFeatureOnEpic(event, '${epicIdEncoded}')"` : ''}>
+        <section class="rounded-xl border border-slate-200 bg-slate-50 p-3" ${canManage ? `ondragover="allowHierarchyDrop(event)" ondrop="dropFeatureOnEpic(event, ${global.TaskMDACoreUtils.jsArg(epicIdEncoded)})"` : ''}>
           <div class="flex items-center justify-between gap-2 mb-2">
             <div class="min-w-0">
               <h4 class="text-sm font-bold text-slate-800 truncate">${escapeHtml(epic.name || 'Epic')}</h4>
@@ -282,8 +282,8 @@
               <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 whitespace-nowrap">${epicTaskCount} tache(s)</span>
               <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 whitespace-nowrap">${epicDoneCount} terminee(s)</span>
               ${canManage ? `
-                <button type="button" class="task-action-btn task-action-btn-subtle text-xs" onclick="editProjectEpicPrompt('${epicIdEncoded}')">Editer</button>
-                <button type="button" class="task-action-btn task-action-btn-danger text-xs" onclick="deleteProjectEpic('${epicIdEncoded}')">Supprimer</button>
+                <button type="button" class="task-action-btn task-action-btn-subtle text-xs" onclick="editProjectEpicPrompt(${global.TaskMDACoreUtils.jsArg(epicIdEncoded)})">Editer</button>
+                <button type="button" class="task-action-btn task-action-btn-danger text-xs" onclick="deleteProjectEpic(${global.TaskMDACoreUtils.jsArg(epicIdEncoded)})">Supprimer</button>
               ` : ''}
             </div>
           </div>

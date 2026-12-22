@@ -54,15 +54,6 @@
         opts.closeNewProjectModal?.();
       });
 
-      document.getElementById('btn-add-project-group-preset')?.addEventListener('click', async () => {
-        await opts.createGlobalGroupFromProjectCreateModal?.();
-      });
-      document.getElementById('project-group-preset-name-input')?.addEventListener('keydown', async (e) => {
-        if (e.key !== 'Enter') return;
-        e.preventDefault();
-        await opts.createGlobalGroupFromProjectCreateModal?.();
-      });
-
       document.getElementById('project-sharing-mode-select')?.addEventListener('change', (e) => {
         const nextMode = String(e?.target?.value || '').trim() === 'shared' ? 'shared' : 'private';
         document.querySelectorAll('input[name="sharing-mode"]').forEach((radio) => {
@@ -1099,7 +1090,7 @@
       <article
         id="${escapeHtml(`${cardIdPrefix}-${noteId}`)}"
         class="rounded-xl border ${isFocused ? 'border-blue-400 shadow-[0_0_0_2px_rgba(59,130,246,0.14)]' : 'border-slate-200'} bg-white p-4 cursor-pointer"
-        onclick="${escapeHtml(openFn)}('${escapeHtml(noteId)}')"
+        onclick="${escapeHtml(openFn)}(${global.TaskMDACoreUtils.jsArg(noteId)})"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
@@ -1128,26 +1119,26 @@
     const noteIdRaw = String(note.noteId || '');
     const noteId = escapeHtml(noteIdRaw);
     if (ctx.isArchived) {
-      return `<button type="button" class="workspace-action-inline" onclick="restoreProjectNote('${noteId}')" data-action-kind="unarchive">Restaurer</button>`;
+      return `<button type="button" class="workspace-action-inline" onclick="restoreProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="unarchive">Restaurer</button>`;
     }
     return `
-      <button type="button" class="workspace-action-inline" onclick="openProjectNoteEditor('${noteId}')" data-action-kind="edit">Editer</button>
-      <button type="button" class="workspace-action-inline" onclick="toggleProjectNotePinned('${noteId}')" data-action-kind="manage">${Number(note.pinnedAt || 0) > 0 ? 'Desepingler' : 'Epingler'}</button>
-      <button type="button" class="workspace-action-inline" onclick="toggleProjectNoteFeedPublish('${noteId}')" data-action-kind="notify">${note.shareToGlobalFeed ? 'Retirer fil' : 'Publier fil'}</button>
+      <button type="button" class="workspace-action-inline" onclick="openProjectNoteEditor(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="edit">Editer</button>
+      <button type="button" class="workspace-action-inline" onclick="toggleProjectNotePinned(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="manage">${Number(note.pinnedAt || 0) > 0 ? 'Desepingler' : 'Epingler'}</button>
+      <button type="button" class="workspace-action-inline" onclick="toggleProjectNoteFeedPublish(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="notify">${note.shareToGlobalFeed ? 'Retirer fil' : 'Publier fil'}</button>
       <div class="relative inline-block">
-        <button type="button" class="workspace-action-inline" onclick="toggleProjectNoteExportMenu('${noteId}', event)" data-action-kind="export" aria-haspopup="true" aria-expanded="false" id="project-note-export-menu-btn-${noteId}">
+        <button type="button" class="workspace-action-inline" onclick="toggleProjectNoteExportMenu(${global.TaskMDACoreUtils.jsArg(noteIdRaw)}, event)" data-action-kind="export" aria-haspopup="true" aria-expanded="false" id="project-note-export-menu-btn-${noteId}">
           Exporter
         </button>
         <div id="project-note-export-menu-${noteId}" class="hidden absolute right-0 mt-1 w-44 bg-white rounded-lg shadow-lg border border-slate-200 z-50 overflow-hidden" role="menu" onclick="event.stopPropagation();">
-          <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote('${noteId}', 'html'); closeProjectNoteExportMenu('${noteId}');" role="menuitem">Exporter HTML</button>
-          <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote('${noteId}', 'pdf'); closeProjectNoteExportMenu('${noteId}');" role="menuitem">Exporter PDF</button>
-          <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote('${noteId}', 'docx'); closeProjectNoteExportMenu('${noteId}');" role="menuitem">Exporter DOCX</button>
-          <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote('${noteId}', 'txt'); closeProjectNoteExportMenu('${noteId}');" role="menuitem">Exporter TXT</button>
+          <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)}, 'html'); closeProjectNoteExportMenu(${global.TaskMDACoreUtils.jsArg(noteIdRaw)});" role="menuitem">Exporter HTML</button>
+          <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)}, 'pdf'); closeProjectNoteExportMenu(${global.TaskMDACoreUtils.jsArg(noteIdRaw)});" role="menuitem">Exporter PDF</button>
+          <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)}, 'docx'); closeProjectNoteExportMenu(${global.TaskMDACoreUtils.jsArg(noteIdRaw)});" role="menuitem">Exporter DOCX</button>
+          <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)}, 'txt'); closeProjectNoteExportMenu(${global.TaskMDACoreUtils.jsArg(noteIdRaw)});" role="menuitem">Exporter TXT</button>
         </div>
       </div>
-      <button type="button" class="workspace-action-inline" onclick="convertProjectNoteToTask('${noteId}')" data-action-kind="convert">En tache</button>
-      <button type="button" class="workspace-action-inline" onclick="archiveProjectNote('${noteId}')" data-action-kind="archive">Archiver</button>
-      <button type="button" class="workspace-action-inline" onclick="deleteProjectNote('${noteId}')" data-action-kind="danger">Supprimer</button>
+      <button type="button" class="workspace-action-inline" onclick="convertProjectNoteToTask(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="convert">En tache</button>
+      <button type="button" class="workspace-action-inline" onclick="archiveProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="archive">Archiver</button>
+      <button type="button" class="workspace-action-inline" onclick="deleteProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="danger">Supprimer</button>
     `;
   }
 

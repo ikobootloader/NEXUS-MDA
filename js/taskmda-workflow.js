@@ -2956,22 +2956,33 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       resolveWorkflowPermissions();
     }
 
+    // Renommage d'un logiciel : l'ancien nom est conservé en alias pour garder le rapprochement des versions et
+    // des tâches saisies sous ce nom (ici, dans l'État du SI et sur les autres postes : la fiche est partagée).
+    function nextSoftwareAliases(item, newName) {
+      const newKey = normalize(newName);
+      const previousName = String(item?.name || '').trim();
+      const candidates = (Array.isArray(item?.metadata?.aliases) ? item.metadata.aliases : [])
+        .concat(normalize(previousName) !== newKey ? [previousName] : []);
+      const seen = new Set();
+      return candidates
+        .map((alias) => String(alias || '').trim())
+        .filter((alias) => {
+          const key = normalize(alias);
+          if (!key || key === newKey || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+    }
+
     function getMatchedSoftwareVersionEntries(softwareItem) {
-      const name = normalize(softwareItem?.name || '');
-      if (!name) return [];
-      const compactName = name.replace(/[^a-z0-9]/g, '');
+      // Nom exact normalisé ou ancien nom (alias) : même règle qu'État du SI (plus de rapprochement par sous-chaîne).
+      const names = new Set([softwareItem?.name]
+        .concat(Array.isArray(softwareItem?.metadata?.aliases) ? softwareItem.metadata.aliases : [])
+        .map((name) => normalize(name || ''))
+        .filter(Boolean));
+      if (!names.size) return [];
       return (state.collections.softwareVersions || [])
-        .filter((entry) => {
-          const entryName = normalize(entry?.softwareName || '');
-          if (!entryName) return false;
-          if (entryName === name) return true;
-          const compactEntry = entryName.replace(/[^a-z0-9]/g, '');
-          if (!compactEntry || !compactName) return false;
-          if (compactEntry === compactName) return true;
-          if (compactEntry.length >= 5 && compactName.includes(compactEntry)) return true;
-          if (compactName.length >= 5 && compactEntry.includes(compactName)) return true;
-          return false;
-        })
+        .filter((entry) => names.has(normalize(entry?.softwareName || '')))
         .slice()
         .sort((a, b) => Number(b?.updatedAt || b?.createdAt || 0) - Number(a?.updatedAt || a?.createdAt || 0));
     }
@@ -7663,6 +7674,127 @@ ${clone.outerHTML}
       `;
     }
 
+    // Champs de liaison : choix parmi les éléments existants (et non plus saisie d'identifiants « csv ids »).
+    // Un identifiant lié mais introuvable (supprimé, ou pas encore synchronisé) reste proposé et sélectionné :
+    // enregistrer la fiche ne doit jamais retirer un lien en silence.
+    function buildLinkOptions(rows, idKey, labelOf, selectedIds = [], excludeId = '') {
+      const exclude = String(excludeId || '').trim();
+      const options = (rows || [])
+        .map((row) => ({ id: String(row?.[idKey] || '').trim(), label: String(labelOf(row) || '').trim() }))
+        .filter((option) => option.id && option.id !== exclude)
+        .map((option) => ({ id: option.id, label: option.label || option.id }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+      const known = new Set(options.map((option) => option.id));
+      (selectedIds || []).forEach((id) => {
+        if (!id || known.has(id)) return;
+        known.add(id);
+        options.push({ id, label: `Element introuvable (${id})` });
+      });
+      return options;
+    }
+
+    function linkFieldHtml(label, key, selectedValue, rows, idKey, labelOf, options = {}) {
+      const selected = parseUniqueCsv(toCsv(selectedValue || []));
+      return fieldHtml(label, key, {
+        selected,
+        options: buildLinkOptions(rows, idKey, labelOf, selected, options.excludeId),
+        emptyLabel: options.emptyLabel || 'Aucun element disponible'
+      }, 'multi-checkbox');
+    }
+
+    function singleLinkFieldHtml(label, key, selectedValue, rows, idKey, labelOf) {
+      const selected = String(selectedValue || '').trim();
+      return fieldHtml(label, key, {
+        selected,
+        options: buildLinkOptions(rows, idKey, labelOf, selected ? [selected] : [])
+      }, 'select-options');
+    }
+
+    // Appartenance agent ↔ groupe, enregistrée des deux côtés (agent.groupIds et group.memberAgentIds) :
+    // affichée en union, puis rendue cohérente des deux côtés à chaque enregistrement de l'un ou de l'autre.
+    function getGroupMembersUnion(group) {
+      const groupId = String(group?.id || '');
+      const fromAgents = (state.collections.agents || [])
+        .filter((agent) => getAgentGroupIds(agent).includes(groupId))
+        .map((agent) => String(agent.id || ''));
+      return normalizeIdList(normalizeIdList(group?.memberAgentIds).concat(fromAgents));
+    }
+
+    function getAgentGroupsUnion(agent) {
+      const agentId = String(agent?.id || '');
+      const fromGroups = (state.collections.groups || [])
+        .filter((group) => normalizeIdList(group?.memberAgentIds).includes(agentId))
+        .map((group) => String(group.id || ''));
+      return normalizeIdList(getAgentGroupIds(agent).concat(fromGroups));
+    }
+
+    async function syncGroupMembership(type, updated) {
+      const id = String(updated?.id || '');
+      if (type === 'group') {
+        const members = new Set(normalizeIdList(updated.memberAgentIds));
+        const agents = state.collections.agents || [];
+        for (let index = 0; index < agents.length; index += 1) {
+          const groupIds = getAgentGroupIds(agents[index]);
+          const shouldBelong = members.has(String(agents[index].id || ''));
+          if (shouldBelong === groupIds.includes(id)) continue;
+          const next = { ...agents[index], groupIds: shouldBelong ? groupIds.concat(id) : groupIds.filter((groupId) => groupId !== id), updatedAt: now() };
+          await api.put('workflowAgents', next, STORE_KEY_FIELDS.workflowAgents);
+          agents[index] = next;
+        }
+      }
+      if (type === 'agent') {
+        const groupsOfAgent = new Set(normalizeIdList(updated.groupIds));
+        const groups = state.collections.groups || [];
+        for (let index = 0; index < groups.length; index += 1) {
+          const memberIds = normalizeIdList(groups[index].memberAgentIds);
+          const shouldBelong = groupsOfAgent.has(String(groups[index].id || ''));
+          if (shouldBelong === memberIds.includes(id)) continue;
+          const next = { ...groups[index], memberAgentIds: shouldBelong ? memberIds.concat(id) : memberIds.filter((agentId) => agentId !== id), updatedAt: now() };
+          await api.put('workflowGroups', next, STORE_KEY_FIELDS.workflowGroups);
+          groups[index] = next;
+        }
+      }
+    }
+
+    // « Groupes referentiel » : unités Workflow (référence commune, clés « community:id », « service:id », « group:id »),
+    // puis groupes métier locaux pas encore convertis.
+    function listGroupReferentialRows() {
+      const units = [
+        ['community', 'Communaute', state.collections.communities],
+        ['service', 'Service', state.collections.services],
+        ['group', 'Groupe', state.collections.groups]
+      ].flatMap(([type, label, rows]) => (rows || [])
+        .filter((row) => row?.id)
+        .map((row) => ({ key: `${type}:${row.id}`, name: `${label} · ${row.name || row.id}` })));
+      const localGroups = (state.collections.globalGroups || [])
+        .filter((row) => row?.groupKey)
+        .map((row) => ({ key: row.groupKey, name: `${row.name || row.groupKey} (local)` }));
+      return units.concat(localGroups);
+    }
+
+    // Fenêtres de création : sélection multiple parmi les éléments existants, relue en CSV comme l'ancien champ texte.
+    function multiSelectHtml(id, rows, idKey, labelOf) {
+      const optionsHtml = buildLinkOptions(rows, idKey, labelOf)
+        .map((option) => `<option value="${esc(option.id)}">${esc(option.label)}</option>`)
+        .join('');
+      return `<select id="${esc(id)}" class="workflow-form-select" multiple size="5" title="Ctrl+clic pour en choisir plusieurs">${optionsHtml}</select>`;
+    }
+
+    function readMultiSelectCsv(id) {
+      const node = document.getElementById(id);
+      return node ? Array.from(node.selectedOptions || [], (option) => option.value).join(',') : '';
+    }
+
+    function listKnownUsers() {
+      const byUserId = new Map();
+      [].concat(state.collections.users || [], state.collections.directoryUsers || []).forEach((row) => {
+        const userId = String(row?.userId || '').trim();
+        if (!userId || byUserId.has(userId)) return;
+        byUserId.set(userId, { userId, name: String(row?.name || row?.displayName || userId).trim() || userId });
+      });
+      return Array.from(byUserId.values());
+    }
+
     function fieldHtml(label, key, value, kind, options = null) {
       const tooltip = String(options?.tooltip || '').trim();
       const hintFromOptions = String(options?.hint || '').trim();
@@ -7743,6 +7875,13 @@ ${clone.outerHTML}
           .join('');
         return withHint(`${renderLabel(`wf-field-${esc(key)}`)}<select id="wf-field-${esc(key)}" data-wf-key="${esc(key)}" class="workflow-form-select">${options}</select>`, hintFromOptions);
       }
+      if (kind === 'select-options') {
+        const selected = String(value?.selected || '').trim();
+        const optionsHtml = (Array.isArray(value?.options) ? value.options : [])
+          .map((option) => `<option value="${esc(option.id)}" ${option.id === selected ? 'selected' : ''}>${esc(option.label)}</option>`)
+          .join('');
+        return withHint(`${renderLabel(`wf-field-${esc(key)}`)}<select id="wf-field-${esc(key)}" data-wf-key="${esc(key)}" class="workflow-form-select"><option value="">-</option>${optionsHtml}</select>`, hintFromOptions);
+      }
       if (kind === 'select-task-status') {
         return withHint(`${renderLabel(`wf-field-${esc(key)}`)}<select id="wf-field-${esc(key)}" data-wf-key="${esc(key)}" class="workflow-form-select">${TASK_STATUS_OPTIONS.map((option) => `<option value="${esc(option)}" ${String(value || 'todo') === option ? 'selected' : ''}>${esc(option)}</option>`).join('')}</select>`, hintFromOptions);
       }
@@ -7768,8 +7907,12 @@ ${clone.outerHTML}
             </label>
           `;
         }).join('');
+        const filterHtml = options.length > 8
+          ? `<input type="search" class="workflow-form-input" data-wf-check-filter="${esc(key)}" placeholder="Filtrer..." aria-label="Filtrer ${esc(label)}">`
+          : '';
         return `
           ${renderLabel('')}
+          ${filterHtml}
           <div class="workflow-multi-checklist" data-wf-checklist-key="${esc(key)}">
             ${rows || `<div class="workflow-card-sub">${esc(emptyLabel)}</div>`}
           </div>
@@ -7913,6 +8056,28 @@ ${clone.outerHTML}
         node.dataset.wfInlineOriginalValue = String(node.value || '');
         lockWorkflowField(node);
       });
+
+      // Cases à cocher des listes de sélection : inactives en lecture seule, enregistrées dès qu'elles changent.
+      refs.detailBody.querySelectorAll('.workflow-multi-check-input').forEach((input) => { input.disabled = !editable; });
+      refs.detailBody.dataset.wfChecklistEditable = editable ? '1' : '0';
+      if (refs.detailBody.dataset.wfChecklistBound !== '1') {
+        refs.detailBody.dataset.wfChecklistBound = '1';
+        refs.detailBody.addEventListener('change', (event) => {
+          const input = event.target instanceof Element ? event.target.closest('.workflow-multi-check-input') : null;
+          if (!input || refs.detailBody.dataset.wfChecklistEditable !== '1') return;
+          scheduleWorkflowInlineAutosave(input.getAttribute('data-wf-check-item'), false);
+        });
+        refs.detailBody.addEventListener('input', (event) => {
+          const filter = event.target instanceof Element ? event.target.closest('[data-wf-check-filter]') : null;
+          if (!filter) return;
+          const query = normalize(filter.value);
+          const list = Array.from(refs.detailBody.querySelectorAll('[data-wf-checklist-key]'))
+            .find((node) => node.getAttribute('data-wf-checklist-key') === filter.getAttribute('data-wf-check-filter'));
+          list?.querySelectorAll('.workflow-multi-check-item').forEach((item) => {
+            item.style.display = query && !normalize(item.textContent).includes(query) ? 'none' : '';
+          });
+        });
+      }
 
       if (refs.detailBody.dataset.wfInlineClickBound === '1') return;
       refs.detailBody.dataset.wfInlineClickBound = '1';
@@ -8209,7 +8374,7 @@ ${clone.outerHTML}
             prerequisiteTaskIds: [],
             dependentTaskIds: [],
             linkedGlobalTaskIds: [],
-            linkedDocumentIds: Object.keys(plan.linkedDocumentIds || {}),
+            linkedDocumentIds: Array.isArray(plan.linkedDocumentIds) ? plan.linkedDocumentIds.slice() : [],
             linkedThemeKeys: [],
             linkedGroupKeys: [],
             createdAt: now(),
@@ -8292,14 +8457,14 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Communaute', 'communityId', item.communityId || '', 'select-community'));
         fields.push(fieldHtml('Responsable', 'managerAgentId', item.managerAgentId || '', 'select-agent'));
         fields.push(fieldHtml('Tags (csv)', 'tags', toCsv(item.tags), 'text'));
-        fields.push(fieldHtml('Services lies (csv ids)', 'relatedServiceIds', toCsv(item.relatedServiceIds), 'text'));
+        fields.push(linkFieldHtml('Services lies', 'relatedServiceIds', item.relatedServiceIds, state.collections.services, 'id', (row) => row.name, { excludeId: item.id }));
       }
       if (type === 'group') {
         fields.push(fieldHtml('Nom', 'name', item.name || '', 'text'));
         fields.push(fieldHtml('Description', 'description', item.description || '', 'textarea'));
         fields.push(fieldHtml('Service', 'serviceId', item.serviceId || '', 'select-service'));
         fields.push(fieldHtml('Type', 'type', item.type || 'metier', 'text'));
-        fields.push(fieldHtml('Membres agentIds (csv)', 'memberAgentIds', toCsv(item.memberAgentIds), 'text'));
+        fields.push(linkFieldHtml('Membres (agents)', 'memberAgentIds', getGroupMembersUnion(item), state.collections.agents, 'id', (row) => row.displayName));
       }
       if (type === 'agent') {
         const serviceNameById = new Map((state.collections.services || []).map((service) => [String(service.id || '').trim(), service]));
@@ -8353,7 +8518,7 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Telephone portable', 'phoneMobile', item.phoneMobile || '', 'text'));
         fields.push(fieldHtml('Adresse email', 'email', item.email || '', 'text'));
         fields.push(fieldHtml('Groupes associes', 'groupIds', {
-          selected: getAgentGroupIds(item),
+          selected: getAgentGroupsUnion(item),
           options: groupOptions,
           hint: 'Selection multiple'
         }, 'multi-checkbox', {
@@ -8362,11 +8527,12 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Manager', 'managerAgentId', item.managerAgentId || '', 'select-agent', {
           tooltip: 'Supervision hierarchique (optionnelle).'
         }));
-        fields.push(fieldHtml('Compte local (userId)', 'metadataUserId', String(item?.metadata?.userId || ''), 'text'));
+        fields.push(singleLinkFieldHtml('Compte local', 'metadataUserId', item?.metadata?.userId, listKnownUsers(), 'userId', (row) => row.name));
         fields.push(fieldHtml('RBAC hints (csv)', 'rbacHints', toCsv(item.rbacHints), 'text'));
         fields.push(fieldHtml('Mission', 'mission', item.mission || '', 'textarea'));
         fields.push(fieldHtml('Competences (csv)', 'skills', toCsv(item.skills), 'text'));
-        fields.push(fieldHtml('Outils (csv)', 'tools', toCsv(item.tools), 'text'));
+        fields.push(linkFieldHtml('Logiciels utilises', 'softwareIds', item.softwareIds, state.collections.software, 'id', (row) => row.name));
+        fields.push(fieldHtml('Autres outils (csv)', 'tools', toCsv(item.tools), 'text'));
       }
       if (type === 'jobTitle') {
         fields.push(fieldHtml('Nom du poste', 'name', item.name || '', 'text'));
@@ -8416,8 +8582,8 @@ ${clone.outerHTML}
           hint: 'Exemple role: Valideur N2'
         }));
         fields.push(fieldHtml('Procedure liee', 'linkedProcedureId', item.linkedProcedureId || '', 'select-procedure'));
-        fields.push(fieldHtml('Logiciels lies (csv ids)', 'linkedSoftwareIds', toCsv(item.linkedSoftwareIds), 'text'));
-        fields.push(fieldHtml('Tache workflow liee', 'linkedTaskId', item.linkedTaskId || '', 'text'));
+        fields.push(linkFieldHtml('Logiciels lies', 'linkedSoftwareIds', item.linkedSoftwareIds, state.collections.software, 'id', (row) => row.name));
+        fields.push(singleLinkFieldHtml('Tache workflow liee', 'linkedTaskId', item.linkedTaskId, state.collections.tasks, 'id', (row) => row.title));
         fields.push(fieldHtml('Duree estimee (min)', 'estimatedDurationMinutes', String(item.estimatedDurationMinutes || ''), 'text'));
         fields.push(fieldHtml('Ordre', 'order', String(item.order || 1), 'text'));
       }
@@ -8474,13 +8640,13 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Validation', 'approvalStatus', item.approvalStatus || 'pending', 'select-approval-status'));
         fields.push(fieldHtml('Checklist execution', 'checklist', checklistToText(checklist), 'textarea'));
         fields.push(fieldHtml('Procedure liee', 'linkedProcedureId', item.linkedProcedureId || '', 'select-procedure'));
-        fields.push(fieldHtml('Logiciels lies (csv ids)', 'linkedSoftwareIds', toCsv(item.linkedSoftwareIds), 'text'));
-        fields.push(fieldHtml('Prerequis (csv task ids)', 'prerequisiteTaskIds', toCsv(item.prerequisiteTaskIds), 'text'));
-        fields.push(fieldHtml('Dependants (csv task ids)', 'dependentTaskIds', toCsv(item.dependentTaskIds), 'text'));
-        fields.push(fieldHtml('Taches globales liees (csv ids)', 'linkedGlobalTaskIds', toCsv(item.linkedGlobalTaskIds), 'text'));
-        fields.push(fieldHtml('Documents globaux lies (csv ids)', 'linkedDocumentIds', toCsv(item.linkedDocumentIds), 'text'));
-        fields.push(fieldHtml('Themes referentiel (csv keys)', 'linkedThemeKeys', toCsv(item.linkedThemeKeys), 'text'));
-        fields.push(fieldHtml('Groupes referentiel (csv keys)', 'linkedGroupKeys', toCsv(item.linkedGroupKeys), 'text'));
+        fields.push(linkFieldHtml('Logiciels lies', 'linkedSoftwareIds', item.linkedSoftwareIds, state.collections.software, 'id', (row) => row.name));
+        fields.push(linkFieldHtml('Prerequis', 'prerequisiteTaskIds', item.prerequisiteTaskIds, state.collections.tasks, 'id', (row) => row.title, { excludeId: item.id }));
+        fields.push(linkFieldHtml('Dependants', 'dependentTaskIds', item.dependentTaskIds, state.collections.tasks, 'id', (row) => row.title, { excludeId: item.id }));
+        fields.push(linkFieldHtml('Taches globales liees', 'linkedGlobalTaskIds', item.linkedGlobalTaskIds, state.collections.globalTasks, 'id', (row) => row.title));
+        fields.push(linkFieldHtml('Documents globaux lies', 'linkedDocumentIds', item.linkedDocumentIds, state.collections.globalDocs, 'id', (row) => row.name));
+        fields.push(linkFieldHtml('Themes referentiel', 'linkedThemeKeys', item.linkedThemeKeys, state.collections.globalThemes, 'themeKey', (row) => row.name));
+        fields.push(linkFieldHtml('Groupes referentiel', 'linkedGroupKeys', item.linkedGroupKeys, listGroupReferentialRows(), 'key', (row) => row.name));
       }
       if (type === 'procedure') {
         fields.push(fieldHtml('Titre', 'title', item.title || '', 'text'));
@@ -8490,12 +8656,12 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Etapes (1 ligne = 1 etape)', 'steps', (item.steps || []).join('\n'), 'textarea'));
         fields.push(fieldHtml('Exceptions (1 ligne = 1 exception)', 'exceptions', (item.exceptions || []).join('\n'), 'textarea'));
         fields.push(fieldHtml('Risques (1 ligne = 1 risque)', 'risks', (item.risks || []).join('\n'), 'textarea'));
-        fields.push(fieldHtml('Taches workflow liees (csv ids)', 'linkedTaskIds', toCsv(item.linkedTaskIds), 'text'));
-        fields.push(fieldHtml('Logiciels lies (csv ids)', 'linkedSoftwareIds', toCsv(item.linkedSoftwareIds), 'text'));
-        fields.push(fieldHtml('Taches globales liees (csv ids)', 'linkedGlobalTaskIds', toCsv(item.linkedGlobalTaskIds), 'text'));
-        fields.push(fieldHtml('Documents globaux lies (csv ids)', 'linkedGlobalDocIds', toCsv(item.linkedGlobalDocIds), 'text'));
-        fields.push(fieldHtml('Themes referentiel (csv keys)', 'linkedThemeKeys', toCsv(item.linkedThemeKeys), 'text'));
-        fields.push(fieldHtml('Groupes referentiel (csv keys)', 'linkedGroupKeys', toCsv(item.linkedGroupKeys), 'text'));
+        fields.push(linkFieldHtml('Taches workflow liees', 'linkedTaskIds', item.linkedTaskIds, state.collections.tasks, 'id', (row) => row.title));
+        fields.push(linkFieldHtml('Logiciels lies', 'linkedSoftwareIds', item.linkedSoftwareIds, state.collections.software, 'id', (row) => row.name));
+        fields.push(linkFieldHtml('Taches globales liees', 'linkedGlobalTaskIds', item.linkedGlobalTaskIds, state.collections.globalTasks, 'id', (row) => row.title));
+        fields.push(linkFieldHtml('Documents globaux lies', 'linkedGlobalDocIds', item.linkedGlobalDocIds, state.collections.globalDocs, 'id', (row) => row.name));
+        fields.push(linkFieldHtml('Themes referentiel', 'linkedThemeKeys', item.linkedThemeKeys, state.collections.globalThemes, 'themeKey', (row) => row.name));
+        fields.push(linkFieldHtml('Groupes referentiel', 'linkedGroupKeys', item.linkedGroupKeys, listGroupReferentialRows(), 'key', (row) => row.name));
         fields.push(fieldHtml('Pieces jointes (1 ligne = 1 reference)', 'attachments', (item.attachments || []).join('\n'), 'textarea'));
         fields.push(fieldHtml('Version', 'version', String(item.version || 1), 'readonly'));
       }
@@ -8517,15 +8683,15 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Suppleant', 'backupAgentId', item.backupAgentId || '', 'select-agent'));
         fields.push(fieldHtml('Service', 'serviceId', item.serviceId || '', 'select-service'));
         fields.push(fieldHtml('Processus lie', 'processId', item.processId || '', 'select-process'));
-        fields.push(fieldHtml('Logiciel lie (id)', 'softwareId', item.softwareId || '', 'text'));
+        fields.push(singleLinkFieldHtml('Logiciel lie', 'softwareId', item.softwareId, state.collections.software, 'id', (row) => row.name));
         fields.push(fieldHtml('Declencheurs', 'triggerConditions', item.triggerConditions || '', 'textarea'));
         fields.push(fieldHtml('Impacts', 'impacts', item.impacts || '', 'textarea'));
         fields.push(fieldHtml('Date derniere revue', 'lastReviewDate', item.lastReviewDate || '', 'text'));
         fields.push(fieldHtml('Date dernier test', 'lastTestDate', item.lastTestDate || '', 'text'));
         fields.push(fieldHtml('Prochaine revue', 'nextReviewDate', item.nextReviewDate || '', 'text'));
         fields.push(fieldHtml('Niveau preparation (0-100)', 'readinessLevel', String(item.readinessLevel || ''), 'text'));
-        fields.push(fieldHtml('Documents lies (csv ids)', 'linkedDocumentIds', toCsv(item.linkedDocumentIds), 'text'));
-        fields.push(fieldHtml('Taches liees (csv ids)', 'linkedTaskIds', toCsv(item.linkedTaskIds), 'text'));
+        fields.push(linkFieldHtml('Documents lies', 'linkedDocumentIds', item.linkedDocumentIds, state.collections.globalDocs, 'id', (row) => row.name));
+        fields.push(linkFieldHtml('Taches workflow liees', 'linkedTaskIds', item.linkedTaskIds, state.collections.tasks, 'id', (row) => row.title));
       }
 
       const isLocked = isWorkflowItemLocked(type, id);
@@ -8541,7 +8707,8 @@ ${clone.outerHTML}
         const globalTaskNames = links.globalTaskIds.map((id) => state.collections.globalTasks.find((row) => String(row.id) === id)?.title || id);
         const globalDocNames = links.globalDocIds.map((id) => state.collections.globalDocs.find((row) => String(row.id) === id)?.name || id);
         const themeNames = links.themeKeys.map((key) => state.collections.globalThemes.find((row) => String(row.themeKey) === key)?.name || key);
-        const groupNames = links.groupKeys.map((key) => state.collections.globalGroups.find((row) => String(row.groupKey) === key)?.name || key);
+        const groupRows = listGroupReferentialRows();
+        const groupNames = links.groupKeys.map((key) => groupRows.find((row) => row.key === key)?.name || key);
         crossLinksHtml = `
           <div class="workflow-map-col">
             <h6>Ponts transverses</h6>
@@ -9067,6 +9234,7 @@ ${clone.outerHTML}
         ` : ''}
         ${editable ? `
         <div class="workflow-detail-actions">
+          ${editable && type === 'task' ? '<button id="btn-workflow-task-dated" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button" title="Cree une tache hors projet (avec echeance), reliee a cette tache workflow">Creer la tache datee</button>' : ''}
           <button id="btn-workflow-delete" class="workflow-btn-danger" type="button">Supprimer</button>
           <button id="btn-workflow-save" class="btn-primary task-action-btn px-3 py-2 rounded-lg text-white text-xs font-semibold" data-action-kind="save" type="button">Enregistrer</button>
         </div>
@@ -9364,6 +9532,9 @@ ${clone.outerHTML}
       if (editable) {
         document.getElementById('btn-workflow-save')?.addEventListener('click', async () => {
           await saveCurrentDetail();
+        });
+        document.getElementById('btn-workflow-task-dated')?.addEventListener('click', async () => {
+          await api.openDatedTaskForWorkflowTask?.(getItem('task', id));
         });
         document.getElementById('btn-workflow-delete')?.addEventListener('click', async () => {
           await deleteCurrentDetail();
@@ -10260,7 +10431,7 @@ ${clone.outerHTML}
     function initProcedureRichEditor(item, editable) {
       const host = document.getElementById('wf-procedure-editor');
       if (!host) return;
-      const initialHtml = String(item?.wikiBodyHtml || item?.summary || '').trim() || '<p><br></p>';
+      const initialHtml = sanitizeProcedureHtml(String(item?.wikiBodyHtml || item?.summary || '').trim()) || '<p><br></p>';
       const renderPanels = () => {
         const html = state.procedureQuill
           ? String(state.procedureQuill.root?.innerHTML || '')
@@ -10309,14 +10480,19 @@ ${clone.outerHTML}
       renderPanels();
     }
 
+    // HTML riche des procédures (stocké et synchronisé via le dossier partagé) : toujours assaini avant
+    // affichage (lecture, éditeurs, aperçu). Sans assainisseur fourni, le contenu est affiché comme texte.
+    function sanitizeProcedureHtml(html) {
+      return typeof api.sanitizeRichHtml === 'function' ? api.sanitizeRichHtml(html) : esc(html);
+    }
+
     function renderProcedureWikiPanels(rawHtml) {
       const toc = document.getElementById('wf-procedure-wiki-toc');
       const previewBody = document.getElementById('wf-procedure-wiki-preview-body');
       if (!toc && !previewBody) return;
 
-      const html = String(rawHtml || '');
-      const temp = document.createElement('div');
-      temp.innerHTML = html;
+      const html = sanitizeProcedureHtml(String(rawHtml || ''));
+      const temp = global.TaskMDACoreUtils.parseHtmlInert(html);
       const headings = Array.from(temp.querySelectorAll('h1, h2, h3'))
         .map((node) => String(node.textContent || '').trim())
         .filter(Boolean);
@@ -10515,6 +10691,7 @@ ${clone.outerHTML}
         updated.mission = String(fields.mission || '').trim();
         updated.skills = parseCsv(fields.skills);
         updated.tools = parseCsv(fields.tools);
+        updated.softwareIds = parseUniqueCsv(fields.softwareIds);
       }
       if (type === 'jobTitle') {
         updated.name = String(fields.name || '').trim();
@@ -10729,12 +10906,37 @@ ${clone.outerHTML}
       }
       if (type === 'software') {
         updated.name = String(fields.name || '').trim();
+        updated.metadata = { ...(item.metadata || {}), aliases: nextSoftwareAliases(item, updated.name) };
         updated.description = String(fields.description || '').trim();
         updated.category = String(fields.category || '').trim();
         updated.documentationLinks = parseMultiline(fields.documentationLinks);
       }
+      if (type === 'contingencyPlan') {
+        const readiness = parseInt(String(fields.readinessLevel || '').trim(), 10);
+        updated.title = String(fields.title || '').trim() || item.title;
+        updated.code = String(fields.code || '').trim();
+        updated.description = String(fields.description || '').trim();
+        updated.scope = String(fields.scope || '').trim();
+        updated.status = normalizeContingencyPlanStatus(fields.status);
+        updated.criticality = normalizeContingencyCriticality(fields.criticality);
+        updated.version = Math.max(1, parseInt(String(fields.version || '').trim(), 10) || Number(item.version) || 1);
+        updated.ownerAgentId = String(fields.ownerAgentId || '').trim() || null;
+        updated.backupAgentId = String(fields.backupAgentId || '').trim() || null;
+        updated.serviceId = String(fields.serviceId || '').trim() || null;
+        updated.processId = String(fields.processId || '').trim() || null;
+        updated.softwareId = String(fields.softwareId || '').trim() || null;
+        updated.triggerConditions = String(fields.triggerConditions || '').trim();
+        updated.impacts = String(fields.impacts || '').trim();
+        updated.lastReviewDate = String(fields.lastReviewDate || '').trim();
+        updated.lastTestDate = String(fields.lastTestDate || '').trim();
+        updated.nextReviewDate = String(fields.nextReviewDate || '').trim();
+        updated.readinessLevel = Number.isFinite(readiness) ? Math.min(100, Math.max(0, readiness)) : null;
+        updated.linkedDocumentIds = parseUniqueCsv(fields.linkedDocumentIds);
+        updated.linkedTaskIds = parseUniqueCsv(fields.linkedTaskIds);
+      }
 
       await api.put(meta.store, updated, STORE_KEY_FIELDS[meta.store]);
+      if (type === 'group' || type === 'agent') await syncGroupMembership(type, updated);
       await logHistory('update', type, updated.id, item, updated, 'detail_save', Object.keys(fields));
       if (type === 'task') {
         await syncTaskDependencyGraph(updated.id, updated.prerequisiteTaskIds, updated.dependentTaskIds);
@@ -11057,6 +11259,10 @@ ${clone.outerHTML}
       const meta = ENTITY_META[type];
       if (!meta) return;
       const beforeDelete = getItem(type, id);
+      if (type === 'software') {
+        const versionCount = getMatchedSoftwareVersionEntries(beforeDelete).length;
+        if (versionCount > 0 && !confirm(`Ce logiciel a ${versionCount} version(s) dans l'Etat du SI. Elles y restent visibles ; la fiche sera recreee si une nouvelle version est enregistree sous ce nom. Supprimer la fiche ?`)) return;
+      }
       if (type === 'jobTitle') {
         const linkedAgentsCount = countAgentsUsingJobTitle(id, state.collections.agents);
         if (linkedAgentsCount > 0) {
@@ -11241,7 +11447,7 @@ ${clone.outerHTML}
           <div><label class="workflow-form-label">Communaute</label><select id="wf-create-service-community" class="workflow-form-select">${buildSelectOptions(state.collections.communities, 'id', 'name', '')}</select></div>
           <div><label class="workflow-form-label">Responsable</label><select id="wf-create-service-manager" class="workflow-form-select">${buildSelectOptions(state.collections.agents, 'id', 'displayName', '')}</select></div>
           <div><label class="workflow-form-label">Tags (csv)</label><input id="wf-create-service-tags" class="workflow-form-input" type="text"></div>
-          <div><label class="workflow-form-label">Services lies (csv ids)</label><input id="wf-create-service-related" class="workflow-form-input" type="text"></div>
+          <div><label class="workflow-form-label">Services lies</label>${multiSelectHtml('wf-create-service-related', state.collections.services, 'id', (row) => row.name)}</div>
         `;
       }
 
@@ -11252,7 +11458,7 @@ ${clone.outerHTML}
           <div><label class="workflow-form-label">Description</label><textarea id="wf-create-group-description" class="workflow-form-textarea"></textarea></div>
           <div><label class="workflow-form-label">Service</label><select id="wf-create-group-service" class="workflow-form-select">${buildSelectOptions(state.collections.services, 'id', 'name', state.serviceFilter !== 'all' ? state.serviceFilter : '')}</select></div>
           <div><label class="workflow-form-label">Type</label><input id="wf-create-group-type" class="workflow-form-input" type="text" value="metier"></div>
-          <div><label class="workflow-form-label">Membres agentIds (csv)</label><input id="wf-create-group-members" class="workflow-form-input" type="text"></div>
+          <div><label class="workflow-form-label">Membres (agents)</label>${multiSelectHtml('wf-create-group-members', state.collections.agents, 'id', (row) => row.displayName)}</div>
         `;
       }
 
@@ -11488,7 +11694,7 @@ ${clone.outerHTML}
                 <p class="workflow-card-sub workflow-form-hint">Exemple role: Valideur N2</p>
               </div>
               <div><label class="workflow-form-label">Procedure liee</label><select id="wf-create-step-procedure" class="workflow-form-select">${buildSelectOptions(state.collections.procedures, 'id', 'title', '')}</select></div>
-              <div><label class="workflow-form-label">Logiciels lies (csv ids)</label><input id="wf-create-step-software" class="workflow-form-input" type="text"></div>
+              <div><label class="workflow-form-label">Logiciels lies</label>${multiSelectHtml('wf-create-step-software', state.collections.software, 'id', (row) => row.name)}</div>
               <div><label class="workflow-form-label">Tache workflow liee</label><select id="wf-create-step-task" class="workflow-form-select">${buildSelectOptions(state.collections.tasks, 'id', 'title', '')}</select></div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.6rem;">
                 <div><label class="workflow-form-label">Duree estimee (min)</label><input id="wf-create-step-duration" class="workflow-form-input" type="number" value="0" min="0"></div>
@@ -11583,8 +11789,8 @@ ${clone.outerHTML}
                 <div><label class="workflow-form-label">Validation</label><select id="wf-create-task-approval" class="workflow-form-select">${TASK_APPROVAL_OPTIONS.map((status) => `<option value="${esc(status)}" ${status === 'pending' ? 'selected' : ''}>${esc(status)}</option>`).join('')}</select></div>
               </div>
               <div><label class="workflow-form-label">Checklist execution (1 ligne, prefixe [x] optionnel)</label><textarea id="wf-create-task-checklist" class="workflow-form-textarea"></textarea></div>
-              <div><label class="workflow-form-label">Prerequis (csv task ids)</label><input id="wf-create-task-prereq" class="workflow-form-input" type="text"></div>
-              <div><label class="workflow-form-label">Dependants (csv task ids)</label><input id="wf-create-task-dependent" class="workflow-form-input" type="text"></div>
+              <div><label class="workflow-form-label">Prerequis</label>${multiSelectHtml('wf-create-task-prereq', state.collections.tasks, 'id', (row) => row.title)}</div>
+              <div><label class="workflow-form-label">Dependants</label>${multiSelectHtml('wf-create-task-dependent', state.collections.tasks, 'id', (row) => row.title)}</div>
             </div>
           </details>
         `;
@@ -11619,8 +11825,8 @@ ${clone.outerHTML}
               <div><label class="workflow-form-label">Etapes (une ligne = une etape)</label><textarea id="wf-create-procedure-steps" class="workflow-form-textarea"></textarea></div>
               <div><label class="workflow-form-label">Exceptions (une ligne = une exception)</label><textarea id="wf-create-procedure-exceptions" class="workflow-form-textarea"></textarea></div>
               <div><label class="workflow-form-label">Risques (une ligne = un risque)</label><textarea id="wf-create-procedure-risks" class="workflow-form-textarea"></textarea></div>
-              <div><label class="workflow-form-label">Taches workflow liees (csv ids)</label><input id="wf-create-procedure-linked-tasks" class="workflow-form-input" type="text"></div>
-              <div><label class="workflow-form-label">Logiciels lies (csv ids)</label><input id="wf-create-procedure-linked-software" class="workflow-form-input" type="text"></div>
+              <div><label class="workflow-form-label">Taches workflow liees</label>${multiSelectHtml('wf-create-procedure-linked-tasks', state.collections.tasks, 'id', (row) => row.title)}</div>
+              <div><label class="workflow-form-label">Logiciels lies</label>${multiSelectHtml('wf-create-procedure-linked-software', state.collections.software, 'id', (row) => row.name)}</div>
               <div><label class="workflow-form-label">Pieces jointes (une ligne = une reference)</label><textarea id="wf-create-procedure-attachments" class="workflow-form-textarea"></textarea></div>
             </div>
           </details>
@@ -11728,7 +11934,7 @@ ${clone.outerHTML}
           description: String(document.getElementById('wf-create-service-description')?.value || '').trim(),
           managerAgentId: String(document.getElementById('wf-create-service-manager')?.value || '').trim() || null,
           tags: parseCsv(document.getElementById('wf-create-service-tags')?.value || ''),
-          relatedServiceIds: parseCsv(document.getElementById('wf-create-service-related')?.value || ''),
+          relatedServiceIds: parseCsv(readMultiSelectCsv('wf-create-service-related')),
           metadata: {},
           createdAt: now(),
           updatedAt: now()
@@ -11757,7 +11963,7 @@ ${clone.outerHTML}
           name,
           description: String(document.getElementById('wf-create-group-description')?.value || '').trim(),
           type: String(document.getElementById('wf-create-group-type')?.value || 'metier').trim() || 'metier',
-          memberAgentIds: parseCsv(document.getElementById('wf-create-group-members')?.value || ''),
+          memberAgentIds: parseCsv(readMultiSelectCsv('wf-create-group-members')),
           metadata: {},
           createdAt: now(),
           updatedAt: now()
@@ -12035,7 +12241,7 @@ ${clone.outerHTML}
           ownerAgentId: String(document.getElementById('wf-create-step-owner')?.value || '').trim() || null,
           roleId: String(document.getElementById('wf-create-step-role')?.value || '').trim() || null,
           linkedProcedureId: String(document.getElementById('wf-create-step-procedure')?.value || '').trim() || null,
-          linkedSoftwareIds: parseUniqueCsv(document.getElementById('wf-create-step-software')?.value || ''),
+          linkedSoftwareIds: parseUniqueCsv(readMultiSelectCsv('wf-create-step-software')),
           linkedTaskId: String(document.getElementById('wf-create-step-task')?.value || '').trim() || null,
           estimatedDurationMinutes: Number(document.getElementById('wf-create-step-duration')?.value || 0) || 0,
           order: Math.max(1, Number(document.getElementById('wf-create-step-order')?.value || 1) || 1),
@@ -12117,8 +12323,8 @@ ${clone.outerHTML}
           priority: String(document.getElementById('wf-create-task-priority')?.value || 'medium').trim() || 'medium',
           criticality: 'medium',
           estimatedDuration: null,
-          prerequisiteTaskIds: parseCsv(document.getElementById('wf-create-task-prereq')?.value || ''),
-          dependentTaskIds: parseCsv(document.getElementById('wf-create-task-dependent')?.value || ''),
+          prerequisiteTaskIds: parseCsv(readMultiSelectCsv('wf-create-task-prereq')),
+          dependentTaskIds: parseCsv(readMultiSelectCsv('wf-create-task-dependent')),
           linkedProcedureId: null,
           linkedSoftwareIds: [],
           linkedDocumentIds: [],
@@ -12171,8 +12377,8 @@ ${clone.outerHTML}
           steps: parseMultiline(document.getElementById('wf-create-procedure-steps')?.value || ''),
           exceptions: parseMultiline(document.getElementById('wf-create-procedure-exceptions')?.value || ''),
           risks: parseMultiline(document.getElementById('wf-create-procedure-risks')?.value || ''),
-          linkedSoftwareIds: parseUniqueCsv(document.getElementById('wf-create-procedure-linked-software')?.value || ''),
-          linkedTaskIds: parseUniqueCsv(document.getElementById('wf-create-procedure-linked-tasks')?.value || ''),
+          linkedSoftwareIds: parseUniqueCsv(readMultiSelectCsv('wf-create-procedure-linked-software')),
+          linkedTaskIds: parseUniqueCsv(readMultiSelectCsv('wf-create-procedure-linked-tasks')),
           linkedGlobalTaskIds: [],
           linkedGlobalDocIds: [],
           linkedThemeKeys: [],

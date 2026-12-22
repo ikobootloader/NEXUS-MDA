@@ -1,5 +1,258 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (Gestionnaires en ligne sûrs ; partage des thématiques entre postes)
+
+- Gestionnaires en ligne (`onclick`, `onchange`…), sécurité et bon fonctionnement :
+  - cause : les arguments étaient écrits `'${escapeHtml(x)}'` ou `'${x}'`. L'échappement HTML ne protège pas un littéral JavaScript dans un attribut (`&#39;` est décodé avant l'exécution du JS). Un identifiant ou un libellé contenant une apostrophe pouvait exécuter du code, et rendait au minimum le bouton inopérant : une note ou une thématique « l'équipe » ne pouvait pas être ouverte ou supprimée ;
+  - correctif : `TaskMDACoreUtils.jsArg(valeur)` = `escapeHtml(JSON.stringify(valeur))`, un littéral entre guillemets doubles dont le JS reçoit la valeur exacte. Les **204 arguments** des gestionnaires en ligne sont convertis dans 8 fichiers (`taskmda-team.js`, `taskmda-global.js`, `taskmda-project.js`, `taskmda-global-notes-card-builder.js`, `taskmda-global-notes-renderer.js`, `taskmda-hierarchy.js`, `taskmda-project-members-domain.js`, `taskmda-social.js`), ainsi que les 4 constructeurs de code de clic de `taskmda-team.js` (cartes projet et tâche, tâches du calendrier) ;
+  - les arguments déjà échappés en amont utilisent la valeur brute, pour éviter le double échappement (notes de projet, identifiants de messages, membre de projet) ; déclarations devenues sans usage retirées (`safeMsgId`, `safeMessageId`) ;
+  - choix de conception : échappement adapté au contexte plutôt que réécriture des 232 interpolations en attributs `data-*` avec délégation. Même sécurité, remplacement mécanique et vérifiable ;
+  - conséquence : la validation des identifiants reçus du dossier partagé accepte désormais l'apostrophe (fréquente dans les clés de thématiques). Restent refusés : `"` `` ` `` `\` `<` `>` et les caractères de contrôle.
+- Thématiques partagées entre postes (`globalThemes`, auparavant locales à chaque poste) :
+  - même canal que le Workflow et les versions (type `global_theme`, clé `themeKey`) : création (Référentiels, projets, tâches), renommage et suppression diffusés ; réception avec rafraîchissement du catalogue ;
+  - envoi unique des thématiques existantes au démarrage de la synchronisation (`shareExistingThemesOnce`, au moyen de `shareExistingRowsOnce`, désormais partagé avec l'envoi des versions de l'État du SI) ;
+  - clés identiques d'un poste à l'autre (nom normalisé) : la même thématique saisie sur deux postes est fusionnée ;
+  - renommage et suppression réservés à l'Admin application (boutons masqués et contrôle dans `editGlobalTheme` / `deleteGlobalTheme`). Une suppression s'applique désormais à tous les postes ; la création reste ouverte à tous.
+- Vérification :
+  - `node --check` OK sur les 9 fichiers modifiés ; inventaire automatique : 0 argument entre apostrophes restant ; les interpolations restantes sont des `jsArg(...)`, des nombres de pagination, des noms de fonctions constants ou les constructeurs sécurisés ; aucun gestionnaire construit par concaténation ;
+  - test Chrome sur le vrai module des cartes de notes et sur `jsArg` : injection exécutée et identifiants altérés avant correctif ; 14/14 après (apostrophe, guillemet, antislash, libellé mixte : aucune exécution, identifiant reçu intact à l'ouverture et à la suppression) ;
+  - test isolé du partage des thématiques sur les vraies fonctions : 5 échecs avant ; 5/5 après (diffusion avec apostrophe, suppression diffusée par l'Admin et refusée sans droit, envoi unique, réception et suppression, boutons réservés) ;
+  - non-régression OK (19 suites ; tests antérieurs adaptés à l'apostrophe désormais acceptée et aux nouvelles dépendances).
+
+## Mise à jour incrémentale - Décembre 2026 (Revue, points 6 à 8 : synchronisation, restauration atomique, paramètres crypto)
+
+- Point 6, synchronisation des projets (`js/taskmda-team.js`) :
+  - `readEventsFromSharedFolder` : en polling, un événement déjà traité est ignoré **avant lecture** quand son identifiant figure dans le nom de fichier (`<horodatage>_<eventId>.json`, `parseSharedEventFileId`), sinon **avant déchiffrement** (identifiant en clair dans l'enveloppe). Auparavant, chaque fichier de chaque projet était relu et déchiffré toutes les 5 s ;
+  - la découverte initiale (`onlyNew = false`) lit toujours tout ;
+  - `startPolling` : un passage n'est pas relancé tant que le précédent n'est pas terminé (`pollTickRunning`), ce qui évite le double traitement d'un même événement sur dossier réseau lent ; une erreur de passage est journalisée sans bloquer les suivants.
+- Point 7, restauration atomique (`replaceStoresAtomically`) :
+  - restauration d'instantané (changement de mot de passe, récupération, migration de clé) et import JSON : toutes les lignes sont chiffrées d'abord, puis vidage et écriture sont validés dans **une seule transaction IndexedDB** sur tous les stores ;
+  - une erreur (ligne invalide, quota, interruption) laisse la base intacte. Auparavant, les stores étaient vidés puis réécrits ligne par ligne, et une erreur en cours de route perdait les données ;
+  - `putEncrypted` et la restauration partagent `encryptRowForStore` (chiffrement et champs d'index en clair des stores `events` et `snapshots`).
+- Point 8, paramètres crypto de session (`js/taskmda-crypto.js`) :
+  - PBKDF2-SHA256 à **600 000** itérations (au lieu de 310 000). Les comptes existants sont migrés au déverrouillage par le mécanisme de rechiffrement existant ; 310 000 est ajouté aux valeurs anciennes reconnues ;
+  - nouveau mot de passe (création, changement depuis le profil, récupération) : **8 caractères minimum** (au lieu de 4). Un mot de passe existant plus court reste accepté au déverrouillage ;
+  - `commitNewKey` : à la création, au changement et à la migration, les données chiffrées avec la nouvelle clé sont écrites **avant** le sel. Un échec d'écriture (quota) laisse sel, données et clé de session inchangés ; auparavant, sel et données pouvaient se désynchroniser ;
+  - `clearAll` efface aussi la clé de récupération.
+- Non modifié : la dérivation des clés de projet par passphrase (100 000 itérations, sel = identifiant du projet). La changer modifierait la clé de tous les membres et casserait le partage sans protocole de migration commun.
+- Vérification :
+  - `node --check` OK ;
+  - tests isolés sur les vraies fonctions, échecs reproduits avant correctif :
+    - points 6 et 7 : 7/7 (fichier connu non lu, enveloppe connue non déchiffrée, découverte complète, un seul passage à la fois, reprise après erreur, transaction unique, base intacte sur échec de chiffrement et d'écriture, import) ;
+    - point 8 : 6/6 (création à 8 caractères et 600 000 itérations, compte court existant déverrouillé et migré sans perte, changement refusé sous 8 caractères, échec d'écriture sans désynchronisation, nettoyage de la clé de récupération, contrôles du profil) ;
+  - atomicité vérifiée sur la **vraie IndexedDB** (Chrome, `vendor/idb.umd.js`, page servie en HTTP local) : 3/3 ;
+  - fenêtre de mot de passe de l'export, reprise en HTTP local : 8/8. L'échec précédent venait de l'origine `file://` du test, pas du code ;
+  - non-régression OK (17 suites ; anciens tests mis à jour : 600 000 itérations, mots de passe de 8 caractères, nouvelles dépendances extraites).
+
+## Mise à jour incrémentale - Décembre 2026 (Sécurité : export chiffré, super-admin par compte, événements en clair refusés)
+
+Décisions (voir `DECISIONS_SECURITE.md`) : tout membre connecté au dossier partagé peut y écrire ; point 4 = option B (export chiffré) ; point 5 = correctifs 1 à 3, sans signatures pour l'instant.
+
+- Point 4, export JSON chiffré (`js/taskmda-crypto.js`, `js/taskmda-team.js`) :
+  - `TaskMDACrypto.encryptWithPassword` / `decryptWithPassword` : PBKDF2-SHA256 (sel aléatoire, 600 000 itérations), puis AES-256-GCM ;
+  - `exportUserDataJson` : mot de passe d'export saisi deux fois (fenêtre `askBackupPassword`, saisie masquée, 8 caractères minimum, avertissement « irrécupérable sans ce mot de passe »). Fichier `taskmda_user_backup_<date>.enc.json`, dont seuls le type, la version et la date sont lisibles ; annulation = aucun fichier ;
+  - `importUserDataJsonFromFile` : format chiffré détecté, mot de passe demandé, déchiffrement **avant** tout vidage de la base. Mauvais mot de passe : erreur et base intacte ; annulation : rien n'est modifié. Les anciens exports en clair restent importables.
+- Point 5, correctif 1, événements en clair dans un projet chiffré (`readEventsFromSharedFolder`) :
+  - un événement en JSON clair est désormais **ignoré** dans un projet qui a une clé partagée (avertissement unique par fichier). Auparavant, tout membre pouvait y injecter un événement non chiffré ;
+  - un ancien événement en clair déjà accepté par ce poste (présent dans `processedEvents`) est ré-écrit chiffré dans le dossier partagé, puis le fichier en clair est retiré (`migrateLegacyPlainEventFile`). Les autres postes le lisent ensuite chiffré : pas de perte d'historique ;
+  - projets sans clé partagée : inchangés.
+- Point 5, correctif 2, super-admin par compte (`js/taskmda-team.js`, `js/taskmda-admin-ui.js`, `taskmda-team.html`) :
+  - `isSuperAdmin` ne reconnaît plus que le compte désigné (`appBranding.superAdminUserId`). Se renommer ne donne plus aucun droit ;
+  - migration unique au chargement (`bindLegacySuperAdminIfEligible`) : le compte qui porte le nom de super-admin configuré **et** qui est l'Admin application est désigné automatiquement ; sinon, aucun super-admin tant que l'Admin application n'en a pas désigné un ;
+  - Référentiels › Identité application : sélection d'un utilisateur (`app-super-admin-user-select`) à la place de la saisie d'un nom. L'action `saveSuperAdminNameFromSettings` devient `saveSuperAdminFromSettings` (désignation par identifiant, nom conservé pour l'affichage).
+- Point 5, correctif 3 : modèle de confiance documenté dans le README (section Sécurité), ainsi que les sauvegardes chiffrées.
+- Constat préexistant, non modifié : sur un poste sans configuration, le premier utilisateur devient Admin application.
+- Vérification :
+  - `node --check` OK sur les fichiers modifiés ;
+  - tests isolés sur les vraies fonctions, échecs reproduits avant correctif :
+    - export : 7/7 (aller-retour, mauvais mot de passe, 600 000 itérations, aucune donnée, clé, passphrase ni identifiant en clair, annulation, import chiffré, base intacte sur erreur ou annulation, ancien format) ;
+    - événements en clair : 3/3 (refus avec avertissement unique, re-chiffrement et retrait du fichier clair, projet sans clé inchangé) ;
+    - super-admin : 5/5 (par compte, renommage sans effet, aucune désignation, migration unique et conditions de refus, configuration et interface) ;
+  - fenêtre de mot de passe testée dans Chrome headless sur la vraie fonction : 8/8 lors d'une première exécution. Les exécutions suivantes n'ont plus reçu l'événement `close` de `<dialog>`, y compris sur une page minimale de référence : défaut de l'environnement de test. À revérifier manuellement ;
+  - non-régression OK (15 suites).
+
+## Mise à jour incrémentale - Décembre 2026 (Tâches Workflow : créer la tâche datée correspondante)
+
+Décision : garder deux natures de tâches (activité de processus Workflow, sans échéance ; tâche datée), reliées.
+
+- Fiche d'une tâche Workflow (`js/taskmda-workflow.js`) : bouton « Creer la tache datee » (profils autorisés à modifier le Workflow), via l'API du module (`openDatedTaskForWorkflowTask`).
+- `js/taskmda-team.js` :
+  - le bouton ouvre « Nouvelle tâche hors projet » préremplie avec le titre et le logiciel lié, s'il y en a un ; l'échéance est saisie dans la fenêtre habituelle ;
+  - à l'enregistrement, la tâche créée est ajoutée aux « Taches globales liees » de la tâche Workflow (`onStandaloneTaskCreated`) et diffusée au dossier partagé ;
+  - le lien en attente est consommé une seule fois, et oublié si la fenêtre est fermée sans enregistrer (`clearPendingWorkflowTaskLink`). Une tâche hors projet créée ensuite n'est donc jamais reliée par erreur.
+- `js/taskmda-task-lifecycle-domain.js` : deux crochets optionnels, `onStandaloneTaskCreated` (création uniquement, pas la modification) et `clearPendingWorkflowTaskLink` (fermeture de la fenêtre). Comportement inchangé sans eux.
+- Vérification :
+  - `node --check` OK sur les 3 fichiers ;
+  - test isolé sur les vraies fonctions et contrôle statique : 4 échecs avant ; 4/4 OK après (liaison unique, oubli à la fermeture, crochets à la création et à la fermeture, bouton réservé et lien posé après l'ouverture de la fenêtre) ;
+  - non-régression OK (12 suites).
+
+## Mise à jour incrémentale - Décembre 2026 (Postes : le profil rattache la fiche agent au référentiel des postes)
+
+- Profil utilisateur (`taskmda-team.html`, `js/taskmda-team.js`) : le champ « Rôle dans Workflow (agent) » propose les postes actifs du référentiel Workflow (`workflow-job-title-options`, rempli à l'ouverture par `refreshProfileJobTitleSuggestions`) ; la saisie libre reste possible.
+- `upsertWorkflowAgentFromCurrentUserProfile` : si le rôle correspond à un poste actif du référentiel (casse et accents ignorés, `findReferentialJobTitle`), la fiche agent est rattachée à ce poste (`titleRefId`), à la création comme à la mise à jour, et le rattachement manquant d'un rôle inchangé est complété. Sinon, seule la saisie libre (`title`) est mise à jour, et un rattachement choisi par un administrateur n'est jamais effacé. Un poste inactif n'est pas retenu.
+- Conversion des groupes métier : le pseudonyme des agents créés utilise `buildUniqueWorkflowAgentHandle`, comme le reste de l'application, à la place d'une logique dupliquée.
+- Vérification :
+  - `node --check js/taskmda-team.js` OK ;
+  - test isolé sur la vraie fonction `upsertWorkflowAgentFromCurrentUserProfile` et contrôle statique : 4 échecs avant ; 6/6 OK après (poste reconnu rattaché, saisie libre sans perte de rattachement, poste inactif ignoré, rattachement complété, création rattachée, suggestions et générateur de pseudonyme) ;
+  - non-régression OK (11 suites).
+
+## Mise à jour incrémentale - Décembre 2026 (Logiciels phase 2 et partage des versions de l'État du SI)
+
+- Renommage d'une fiche logiciel sans perte de rattachement (`js/taskmda-workflow.js`, `js/taskmda-team.js`) :
+  - l'ancien nom est conservé en alias (`metadata.aliases`, `nextSoftwareAliases`). Revenir à un ancien nom le retire des alias ; un simple changement de casse ou d'accent n'en crée pas ;
+  - versions et tâches saisies sous un ancien nom restent rattachées à la fiche : dans le Workflow (`getMatchedSoftwareVersionEntries`), dans l'État du SI (`buildSiOverviewModel` ; le nom courant d'une autre fiche reste prioritaire) et pour la création automatique de fiche (pas de fiche fantôme pour un ancien nom) ;
+  - choix de conception : alias plutôt qu'un identifiant sur chaque version et chaque tâche. Le résultat est le même pour l'utilisateur, sans migration ni réécriture des événements des tâches projet, et vaut sur tous les postes puisque la fiche est partagée.
+- Fiche agent : nouveau champ « Logiciels utilises », choisi dans le référentiel (`softwareIds`). L'ancien champ texte devient « Autres outils (csv) », contenu conservé.
+- Suppression d'une fiche logiciel ayant des versions : confirmation indiquant que les versions restent dans l'État du SI et que la fiche sera recréée à la prochaine version enregistrée sous ce nom.
+- Partage des versions de l'État du SI entre postes (auparavant locales à chaque poste) :
+  - même canal que le Workflow (type `software_version`), via `putWorkflowRowAndShare` (clé propre au store : `softwareId`) et `removeWorkflowRowAndShare`, appliqué aux 3 écritures de versions (saisie, documents de version, suppression) ;
+  - réception par `syncWorkflowFromSharedFolder`, rendue générique sur la clé (`WORKFLOW_SHARED_ID_FIELDS`) : la version la plus récente gagne, les suppressions sont appliquées, le catalogue et l'État du SI (s'il est affiché) sont rafraîchis ;
+  - envoi unique des versions déjà saisies (`shareExistingSoftwareVersionsOnce`), une fois par poste, par un profil autorisé, à l'ouverture de l'État du SI ou du Workflow, si un dossier partagé est connecté ;
+  - extraction de `removeWorkflowRowAndShare` (chemin de suppression du module Workflow, comportement inchangé).
+- Limite : deux postes ayant saisi la même version avant le partage l'afficheront deux fois (identifiants différents) ; suppression manuelle du doublon.
+- Vérification :
+  - `node --check` OK sur `js/taskmda-team.js` et `js/taskmda-workflow.js` ;
+  - test isolé sur les vraies fonctions extraites : 7 échecs avant implémentation ; 8/8 OK après. Couvre : alias au renommage, rapprochement par alias (Workflow et État du SI, priorité au nom courant), pas de fiche fantôme, diffusion de l'écriture et de la suppression, réception (clé `softwareId`, plus récent gagne, suppression), envoi unique conditionné au dossier et aux droits, champ « Logiciels utilises », confirmation de suppression ;
+  - non-régression OK (10 suites ; deux tests antérieurs complétés des nouvelles dépendances extraites).
+
+## Mise à jour incrémentale - Décembre 2026 (Groupes : Workflow › Structure seule référence ; conversion des groupes métier locaux)
+
+Décisions appliquées : conversion des groupes métier en groupes Workflow, retrait de leur gestion dans Référentiels, fin de leur création automatique.
+
+- Conversion (`js/taskmda-team.js`, `convertLocalGroupsToWorkflow`) :
+  - action explicite dans Référentiels › Groupes globaux (`Convertir` par groupe, `Convertir tous les groupes locaux`), réservée aux Admins application, super-admin et managers Workflow ;
+  - un groupe Workflow de même nom (casse et accents ignorés) est complété plutôt que dupliqué ; rattachement à un service et membres existants conservés ;
+  - chaque compte membre devient l'agent relié à son compte, créé au besoin (nom de l'annuaire, `handle` unique, `metadata.userId`). L'appartenance est écrite des deux côtés ;
+  - identifiants déterministes (`wf-group-local-…`, `wf-agent-user-…`) : deux postes qui convertissent le même groupe produisent les mêmes entités ;
+  - les liens « Groupes referentiel » des tâches et procédures Workflow sont reportés sur le groupe converti (`group:<id>`) ;
+  - écritures par le chemin partagé du Workflow ; le groupe local est supprimé ensuite.
+- Référentiels › Groupes globaux : la création et l'édition des membres sont retirées. La carte présente le renvoi vers Workflow › Structure, les groupes locaux restants (« local, non converti ») avec `Convertir` et `Supprimer`. Boutons par attributs `data-*` : une clé locale issue d'un nom avec apostrophe cassait les anciens `onclick`.
+- Création de projet : retrait du formulaire « Créer un groupe global à la volée ». Le sélecteur de groupes propose les unités Workflow et les groupes locaux restants.
+- Fin de la création automatique d'un groupe métier :
+  - à l'enregistrement d'un groupe de projet (`js/taskmda-project-members-domain.js`) ;
+  - à l'ouverture d'un projet (`syncProjectTaxonomyToGlobal` ne reporte plus que les thématiques).
+- Workflow (`js/taskmda-workflow.js`) : « Groupes referentiel » (tâches, procédures) propose les unités Workflow (`listGroupReferentialRows`), puis les groupes locaux restants ; noms des liens affichés de même.
+- Code retiré, devenu sans usage :
+  - dans `js/taskmda-team.js` : `createGlobalGroupFromSettings`, `editGlobalGroup`, `saveGlobalGroupMembers`, `upsertGlobalGroup`, `createGlobalGroupFromProjectCreateModal`, `renderGlobalGroupMembersInputOptions`, `bindGlobalGroupMemberSearchInputs`, `bindGlobalGroupMemberSelectsToggle`, `bindMultiSelectToggle`, `filterUserSelectOptions`, `getGlobalGroupMembersSelectId`, `readSelectedUserIdsFromSelect`, `toDomSafeKey`, expositions `window.*` associées ;
+  - les liaisons correspondantes dans `js/taskmda-admin-ui.js`, `js/taskmda-project.js` et `js/taskmda-action-ui-harmonizer.js` ;
+  - les champs HTML correspondants.
+- Vérification :
+  - `node --check` OK sur les 6 fichiers JS modifiés ; retrait vérifié par diff (suppressions uniquement, blocs complets) ;
+  - test isolé sur les vraies fonctions (`convertLocalGroupsToWorkflow`, `listGroupReferentialRows`) et contrôle statique : 6 échecs avant ; 6/6 OK après. Couvre : création et fusion par nom, agents créés, appartenance des deux côtés, liens remappés, suppression des groupes locaux, conversion ciblée, identifiants identiques sur deux postes, refus sans droit, unités proposées, absence de tout reste du code retiré ;
+  - non-régression OK (9 suites).
+
+## Mise à jour incrémentale - Décembre 2026 (Groupes : unités Workflow comme groupes communs ; appartenance agent ↔ groupe cohérente)
+
+- Catalogue commun des groupes (`js/taskmda-team.js`, `groupCatalog`, construit par `refreshGlobalTaxonomyCache`) : unités Workflow (communautés, services, groupes) **puis** groupes métier locaux existants (conservés, marqués `source: 'local'`) :
+  - `buildWorkflowUnitGroups` : une entrée par unité, nommée « Communauté · … », « Service · … », « Groupe · … » ;
+  - membres = comptes reliés aux agents de l'unité ou d'une unité qu'elle contient, selon la règle de la diffusion ciblée du fil (`getWorkflowAgentsForIdentity`, puis `computeFeedMemberUnitKeys`) : lien `metadata.userId` ou `handle`, appartenance par `groupIds` ou `memberAgentIds`, remontée groupe → service → communauté.
+- Utilisent désormais ce catalogue : groupe d'une tâche projet (sélecteur et ajout des membres), canaux de groupe de la messagerie (liste, ouverture, nom du canal), préréglages des groupes projet (retrouvés aussi par nom).
+  - Les conversations existantes sont conservées : leur identifiant dépend de l'ensemble des membres, pas de la clé du groupe.
+- Inchangés, toujours sur les groupes métier locaux : gestion dans Référentiels (ajout, modification, membres, suppression) et recherche globale, pour qu'une action de gestion n'agisse jamais sur une unité Workflow.
+- Appartenance agent ↔ groupe (`js/taskmda-workflow.js`) : enregistrée des deux côtés (`agent.groupIds`, `group.memberAgentIds`), jusqu'ici sans lien entre les deux.
+  - Affichage en union sur les deux fiches (`getGroupMembersUnion`, `getAgentGroupsUnion`).
+  - Synchronisation des deux côtés à chaque enregistrement (`syncGroupMembership`) : seuls les agents ou groupes réellement modifiés sont écrits.
+  - Sans l'union à l'affichage, enregistrer un groupe dont la liste était incomplète aurait retiré des agents de leur groupe.
+- Reste à décider (voir `CONNEXIONS_RUBRIQUES.md`) : conversion des groupes métier locaux en groupes Workflow, retrait de leur gestion dans Référentiels, arrêt de leur création automatique à chaque groupe de projet.
+- Vérification :
+  - `node --check` OK sur `js/taskmda-team.js` et `js/taskmda-workflow.js` ;
+  - test isolé sur les vraies fonctions extraites (`buildWorkflowUnitGroups`, `resolveTaskSelectedGroupContext`, `getGroupMembersUnion`, `getAgentGroupsUnion`, `syncGroupMembership`) : 7 échecs avant implémentation ; 7/7 OK après. Couvre : unités et noms, membres par rattachement et remontée hiérarchique, agent sans compte, rattachement par `handle`, résolution d'un groupe de tâche, bascule des consommateurs (contrôle statique), union, synchronisation groupe → agents et agent → groupes, écritures limitées aux éléments modifiés ;
+  - non-régression OK (crypto, câblage, identifiants partagés, logiciels, analyse inerte, procédures, sélecteurs).
+
+## Mise à jour incrémentale - Décembre 2026 (Workflow : liens par sélection au lieu d'identifiants ; correctif des plans de contingence)
+
+- Workflow, fiches de détail (`js/taskmda-workflow.js`) : les 21 champs de liaison saisis en « csv ids », « csv keys » ou « (id) » deviennent des sélections parmi les éléments existants :
+  - sélection multiple (cases à cocher) : services liés, membres d'un groupe, logiciels liés (étape, tâche, procédure), prérequis et dépendants (la tâche elle-même exclue), tâches globales, documents globaux, thèmes et groupes du référentiel, tâches workflow liées (procédure, plan de contingence), documents liés (plan) ;
+  - sélection simple : compte local d'un agent (utilisateurs et annuaire), tâche workflow liée d'une étape, logiciel lié d'un plan de contingence ;
+  - un lien vers un élément introuvable (supprimé, ou pas encore synchronisé depuis un autre poste) reste affiché (« Element introuvable (id) ») et sélectionné : enregistrer la fiche ne retire jamais un lien en silence ;
+  - filtre de recherche au-dessus des listes de plus de 8 éléments ;
+  - cases désactivées en lecture seule, enregistrées automatiquement à chaque changement en modification (auparavant uniquement via « Enregistrer » ; s'applique aussi aux cases existantes de la fiche agent) ;
+  - format enregistré inchangé (listes d'identifiants), donc aucune migration. Seul l'ordre des identifiants suit désormais l'ordre d'affichage ; ces liens sont des ensembles.
+- Workflow, fenêtres de création : les 7 champs « csv ids » (services liés, membres, logiciels liés de l'étape et de la procédure, prérequis, dépendants, tâches liées de la procédure) deviennent des listes à sélection multiple (`multiSelectHtml`, relue en CSV par `readMultiSelectCsv` : code de création inchangé).
+- Nouveaux types de champ dans `fieldHtml` : `select-options` (sélection simple sur une liste fournie) ; filtre dans `multi-checkbox`.
+- Correctif (bug préexistant) : les modifications de la fiche « Plan de contingence » n'étaient pas enregistrées. `saveCurrentDetail` n'avait pas de branche pour ce type, et seule la date de mise à jour changeait. Ajout de la branche : titre (précédent conservé si vide), code, description, périmètre, statut et criticité (normalisés), version (≥ 1), responsable, suppléant, service, processus, logiciel, déclencheurs, impacts, dates de revue et de test, niveau de préparation (borné 0–100), documents et tâches liés.
+- Correctif associé : au déclenchement d'un plan, les tâches générées recevaient `Object.keys(plan.linkedDocumentIds)` (les indices 0, 1… d'un tableau) au lieu des identifiants des documents.
+- Vérification :
+  - `node --check js/taskmda-workflow.js` OK ;
+  - test Chrome headless sur les vraies fonctions extraites (`fieldHtml`, `buildLinkOptions`, `linkFieldHtml`, `singleLinkFieldHtml`, `multiSelectHtml`, `readMultiSelectCsv`, `readFieldMap`, `initWorkflowDetailInlineEditing`, `saveCurrentDetail`) : échec avant implémentation ; 23/23 OK après (tri, exclusion de soi-même, sélection, lien introuvable conservé, aller-retour identique, sélection simple, filtre, lecture seule, sauvegarde automatique, fenêtres de création, enregistrement et normalisation du plan de contingence, échappement des libellés) ;
+  - contrôle statique : plus aucun champ de liaison par identifiant (restent des listes libres : tags, compétences, « Outils », traité en phase 2 Logiciels) ;
+  - non-régression OK (crypto, câblage, identifiants partagés, logiciels, analyse inerte, procédures).
+
+## Mise à jour incrémentale - Décembre 2026 (Logiciels : Workflow › Logiciels métiers relié à l'État du SI, phase 1)
+
+- Symptôme : un logiciel saisi dans l'État du SI (via une version) n'apparaissait pas dans Workflow › Logiciels métiers (« Aucun logiciel metier ») ; il fallait le ressaisir pour avoir une fiche. Les deux rubriques rapprochaient aussi fiches et versions selon des règles différentes.
+- La fiche Workflow devient le référentiel des logiciels (`js/taskmda-team.js`) :
+  - `upsertSoftwareVersionCatalogEntry` crée la fiche Workflow d'un logiciel qui n'en a pas (`ensureWorkflowSoftwareFiches`). Couvre les 3 points de saisie des versions : État du SI, Référentiels › Versions logicielles, fiche Workflow ;
+  - la fiche est diffusée au dossier partagé par le même chemin que les saisies du Workflow. Ce chemin est extrait de l'API du module en `putWorkflowRowAndShare`, sans changement de comportement ;
+  - identifiant déterministe (`wf-software-auto-` + nom normalisé en hexadécimal) : deux postes créent la même fiche, fusionnée à la synchronisation ; identifiant accepté par la validation des fichiers partagés ;
+  - rattrapage des versions existantes (`backfillWorkflowSoftwareFromVersions`) à l'ouverture de l'État du SI ou du Workflow, **une seule fois par poste** (clé locale `taskmda_software_fiche_backfill_v1`), par le premier profil autorisé à saisir. Une fiche supprimée ou renommée ensuite n'est pas recréée, sauf si une nouvelle version est enregistrée sous ce nom.
+- Règle de rapprochement unique fiche ↔ versions (`js/taskmda-workflow.js`, `getMatchedSoftwareVersionEntries`) : nom exact normalisé, comme l'État du SI. La sous-chaîne d'au moins 5 caractères (« Agenda » captait les versions d'« AgendaPro ») est supprimée.
+- Limites (phase 2, voir `CONNEXIONS_RUBRIQUES.md`) : lien par nom (un renommage détache versions et tâches) ; versions de l'État du SI non partagées entre postes ; champs « Logiciels liés (csv ids) » et « Logiciel lié (id) » à remplacer par des sélecteurs ; un nom saisi uniquement dans une tâche ne crée pas de fiche.
+- Vérification :
+  - `node --check` OK sur `js/taskmda-team.js` et `js/taskmda-workflow.js` ;
+  - test isolé sur les vraies fonctions extraites (`upsertSoftwareVersionCatalogEntry`, `ensureWorkflowSoftwareFiches`, `backfillWorkflowSoftwareFromVersions`, `putWorkflowRowAndShare`, `getMatchedSoftwareVersionEntries`) : échecs avant correctif ; 7/7 OK après (fiche créée et diffusée, pas de doublon casse/accents, rattrapage idempotent, identifiants identiques sur deux postes, sûrs et sans collision, rien sans droit de saisie, rattrapage unique sans recréation d'une fiche supprimée, rapprochement exact) ;
+  - non-régression OK (crypto, câblage, identifiants partagés, analyse inerte, procédures Workflow).
+
+## Mise à jour incrémentale - Décembre 2026 (Documentation : connexions entre rubriques)
+
+- Nouveau document `CONNEXIONS_RUBRIQUES.md` : état des lieux des liaisons entre rubriques pour éviter la double saisie, constats, plan avec critères de vérification et ordre proposé.
+- Décision consignée : la structure Workflow (communautés › services › groupes) fait référence pour les groupes. Les groupes métier des Référentiels sont locaux à chaque poste, plats, limités aux comptes et sans contrôle de droit visible.
+- Constat consigné : versions de l'État du SI, thématiques et groupes métier ne sont pas partagés entre postes.
+- Aucun changement de code.
+
+## Mise à jour incrémentale - Décembre 2026 (Documentation : décisions de sécurité en attente)
+
+- Nouveau document `DECISIONS_SECURITE.md` : constats, options, recommandations et critères de vérification pour :
+  - le point 4 (export JSON en clair, clés partagées et passphrases incluses) ; recommandation : chiffrer tout l'export par un mot de passe d'export ;
+  - le point 5 (authenticité des auteurs dans le dossier partagé) ; recommandation : pas de signatures pour l'instant, mais refus du JSON clair pour les projets chiffrés, super-admin reconnu par identifiant, modèle de confiance documenté.
+- Aucun changement de code.
+
+## Mise à jour incrémentale - Décembre 2026 (Sécurité : XSS dans les procédures du Workflow)
+
+- Symptôme : le HTML d'une procédure (`wikiBodyHtml`, stocké et synchronisé via le dossier partagé) était injecté sans assainissement à 4 endroits de `js/taskmda-workflow.js`, qui exécutaient donc un `<img onerror>` contenu dans la procédure :
+  - lecture seule (`host.innerHTML`), donc à la simple ouverture de la procédure ;
+  - éditeur Quill 1.3.7 (`dangerouslyPasteHTML`, qui passe le HTML par un conteneur attaché à la page) ;
+  - éditeur de secours sans Quill ;
+  - aperçu wiki (`renderProcedureWikiPanels` → `wikifyProcedureHtml`).
+- Correctif :
+  - `js/taskmda-workflow.js` : nouvelle fonction `sanitizeProcedureHtml`, appliquée au contenu initial de la procédure (couvre lecture, éditeurs et premier aperçu) et à chaque rendu de l'aperçu (couvre les modifications en cours). Si l'assainisseur n'est pas fourni, le contenu s'affiche comme texte ;
+  - `js/taskmda-team.js` : l'API du module Workflow expose `sanitizeRichHtml` (assainisseur existant `sanitizeRichTextHtmlPreserve`, mise en forme Quill conservée).
+- Effets visibles : les images de procédure reçoivent le gabarit standard des textes riches (largeur, classe d'alignement) ; une procédure saisie en texte brut s'affiche en paragraphes au lieu d'un texte replié.
+- Précision sur la revue précédente : dans le Workflow, seules les procédures portent du HTML riche ; les autres affichages échappent leurs champs (`esc`). La limite « aperçu des procédures sans assainissement » de l'entrée précédente est levée.
+- Vérification :
+  - `node --check` OK sur `js/taskmda-workflow.js` et `js/taskmda-team.js` ;
+  - test Chrome headless sur les vraies fonctions (`initProcedureRichEditor`, `renderProcedureWikiPanels`, `wikifyProcedureHtml`), avec le vrai Quill 1.3.7 et le vrai assainisseur : gestionnaires exécutés sur les 4 chemins avant correctif ; 12/12 OK après (titre, sommaire, liens wiki `[[...]]`, mise en forme `ql-align-center` et listes, éditeur de secours, aperçu d'une modification piégée, texte brut, repli sans assainisseur, aucun gestionnaire exécuté, témoin de détection exécuté) ;
+  - non-régression : tests précédents (crypto, câblage, analyse inerte, identifiants partagés) toujours OK.
+
+## Mise à jour incrémentale - Décembre 2026 (Sécurité : perte de données au changement de clé, XSS, identifiants partagés)
+
+Correctifs issus de la revue de code du 22/12/2026 (points 1 à 3).
+
+- Perte de données après « Mot de passe oublié » ou migration au déverrouillage (`js/taskmda-crypto.js`, `js/taskmda-team.js`) :
+  - cause : la récupération par clé (`recoverAccessWithRecoveryCode`) et la migration automatique des paramètres (sel legacy, nombre d'itérations) changeaient la clé maître sans rechiffrer IndexedDB ; toutes les lignes devenaient illisibles, puis étaient purgées automatiquement (hors `localState`, `events`, `users`, `sharedKeys`). Le changement de mot de passe depuis le profil n'était pas concerné ;
+  - correctif : tout changement de clé hors profil passe par un handler fourni par l'application (`TaskMDACrypto.setKeyChangeHandler`), qui applique la même séquence que le changement de mot de passe : instantané déchiffré → changement de clé → restauration rechiffrée ;
+  - sans handler, la récupération est refusée (clé et données inchangées) et la migration est ignorée ; si la migration échoue avant le changement de clé, le déverrouillage continue avec la clé actuelle ;
+  - purge automatique supprimée : une ligne illisible est ignorée et signalée une fois par session (`reportUnreadableEncryptedRow`), mais conservée en base. Un échec de déchiffrement peut venir d'une clé transitoirement différente (rechiffrement en cours) : supprimer la ligne pouvait effacer une donnée valide.
+- XSS par analyse de HTML dans le document actif (`js/taskmda-core-utils.js`, `js/taskmda-team.js`, `js/taskmda-feed-digest-content.js`, `js/taskmda-global-doc-ref-utils.js`, `js/taskmda-workflow.js`, `js/taskmda-email-generator.js`) :
+  - cause : `document.createElement('div').innerHTML = html` exécute les gestionnaires (`<img onerror>`), même si l'élément n'est jamais affiché. Contenus concernés : posts du fil reçus du dossier partagé (page d'accueil : image, titre, sous-titre), emails importés dans le digest, références de documents, commentaires de variantes, sommaire des procédures, générateur d'emails ;
+  - correctif : nouvel utilitaire `TaskMDACoreUtils.parseHtmlInert(html)` (analyse dans un document `DOMParser` sans contexte de navigation), utilisé dans ces 13 sites ;
+  - `sanitizeDigestHtmlFragment` ne renvoie plus le HTML brut quand l'assainissement produit un résultat vide (repli `|| source` supprimé).
+- Identifiants piégés reçus du dossier partagé (`js/taskmda-team.js`) :
+  - cause : les identifiants sont interpolés dans des `onclick` en ligne, où `escapeHtml` ne protège pas (`&#39;` est décodé avant l'exécution du JS) ; un `postId` comme `x');alert(1);//` exécutait du code au clic ;
+  - correctif : `isUnsafeSharedRecord` ignore tout enregistrement partagé dont un identifiant (`id`, `mentions`, `…Id`, `…Ids`, y compris imbriqués) contient `'` `"` `` ` `` `\` `<` `>` ou un caractère de contrôle ou de fin de ligne. Rejet signalé une fois par fichier ;
+  - appliqué à la découverte des projets (nom de dossier), aux événements projet, au fil d'info, à la messagerie, au Workflow et à la configuration partagée.
+- Limites connues (non traitées ici) :
+  - les `onclick` en ligne qui interpolent des libellés (ex. noms de thématiques) restent vulnérables ; le correctif définitif est le remplacement des gestionnaires en ligne par des attributs `data-*` et une délégation d'événements ;
+  - l'aperçu des procédures du Workflow (`renderProcedureWikiPanels` → `wikifyProcedureHtml`) injecte le HTML de la procédure sans assainissement ;
+  - la restauration d'instantané (changement de mot de passe, récupération, import JSON) reste non atomique : vidage puis réécriture ligne par ligne. Les lignes illisibles conservées ne sont pas reprises par un instantané.
+- Vérification :
+  - `node --check` OK sur les 7 fichiers modifiés ;
+  - test de reproduction (vrai module crypto sous Node) : lignes illisibles après récupération et après migration avant correctif ; 6/6 OK après (récupération, refus sans handler, migration, échec de migration, migration sans handler, création/déverrouillage inchangés) ;
+  - test de câblage sur les vraies fonctions extraites de `taskmda-team.js` (`putEncrypted`, `getAllDecrypted`, `buildUserDataSnapshot`, `restoreUserDataSnapshot`, handler) : stores relus avec la nouvelle clé, index `events.projectId` conservé, ligne illisible conservée et signalée une seule fois ;
+  - test Chrome headless sur les vrais modules et fonctions : 11/11 OK, aucun gestionnaire exécuté, rendus inchangés, témoin de l'ancien motif bien exécuté ;
+  - test des identifiants sur les vraies fonctions de synchronisation (faux dossier partagé) : cas piégés rejetés avant correctif ; 6/6 OK après. Valeurs légitimes acceptées : `*`, `%`, CSV `s1, s2`, apostrophes dans les libellés ;
+  - non-régression sur les données réelles : 841 lignes d'une sauvegarde JSON (54 stores) analysées, aucune rejetée.
+
 ## Mise à jour incrémentale - Décembre 2026 (Fil d'info : diffusion ciblée par unité et transmission entre services)
 
 - Unités de diffusion = structure existante du Workflow (`Communauté › Service › Groupe › Agent`), sans nouvelle saisie :
