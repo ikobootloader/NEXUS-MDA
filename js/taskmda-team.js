@@ -1460,6 +1460,7 @@
      */
     function hasProjectAccess(state, userId = getCurrentUserId()) {
       if (!state || !state.project || state.project.deletedAt) return false;
+      if (String(userId || '') === String(currentUser?.userId || '') && isSuperAdmin()) return true;
       const members = Array.isArray(state.members) ? state.members : [];
       const aliasIds = getCurrentUserIdAliases(userId);
       const normalizedMode = normalizeSharingMode(state.project.sharingMode, 'private');
@@ -1851,9 +1852,10 @@
         DEFAULT_APP_BRANDING.chromeBgDark
       );
       const adminUserId = String(raw?.adminUserId || '').trim() || '';
+      const superAdminName = String(raw?.superAdminName || '').trim() || DEFAULT_SUPER_ADMIN_DISPLAY_NAME;
       const updatedAt = Number(raw?.updatedAt || 0) || Date.now();
       const roleCatalog = normalizeProjectRoleCatalog(raw?.roleCatalog || []);
-      return { appName, appSubtitle, chromeBgLight, chromeBgDark, adminUserId, roleCatalog, updatedAt };
+      return { appName, appSubtitle, chromeBgLight, chromeBgDark, adminUserId, superAdminName, roleCatalog, updatedAt };
     }
 
     /**
@@ -1896,11 +1898,29 @@
       document.title = `${effective.appName} | Privée et Collaborative`;
     }
 
+    const DEFAULT_SUPER_ADMIN_DISPLAY_NAME = 'Frédérick MURAT';
+
+    function normalizePersonName(value) {
+      return normalizeSearch(value || '').replace(/\s+/g, ' ').trim();
+    }
+
+    /**
+     * Super-administrateur natif, reconnu par son nom affiché (casse/accents/espaces ignorés),
+     * indépendamment de `adminUserId`. Nom configurable (`appBranding.superAdminName`),
+     * repli sur `DEFAULT_SUPER_ADMIN_DISPLAY_NAME` si aucune configuration n'est disponible.
+     */
+    function isSuperAdmin(user = currentUser) {
+      const name = normalizePersonName(user?.name);
+      const expected = normalizePersonName(String(appBranding?.superAdminName || '').trim() || DEFAULT_SUPER_ADMIN_DISPLAY_NAME);
+      return !!name && name === expected;
+    }
+
     /**
      * Vérifie si un utilisateur possède le rôle admin applicatif global.
      */
     function isAppAdmin(userId = currentUser?.userId) {
       if (!userId) return false;
+      if (String(userId) === String(currentUser?.userId || '') && isSuperAdmin()) return true;
       return String(appBranding?.adminUserId || '') === String(userId);
     }
 
@@ -2930,7 +2950,8 @@
           appName: DEFAULT_APP_BRANDING.appName,
           appSubtitle: DEFAULT_APP_BRANDING.appSubtitle,
           adminUserId: currentUser?.userId || '',
-          updatedAt: Date.now()
+          // Config générée par défaut: ne doit jamais primer sur une config partagée existante.
+          updatedAt: 1
         });
         await saveAppBrandingConfig(appBranding, { sync: false });
       }
@@ -2970,6 +2991,7 @@
           messages: { label: 'Messagerie', buttonId: 'nav-messages' },
           feed: { label: "Fil d'info", buttonId: 'nav-feed' },
           rgpd: { label: 'RGPD', buttonId: 'nav-rgpd' },
+          si: { label: 'État du SI', buttonId: 'nav-si' },
           settings: { label: 'Référentiels', buttonId: 'nav-settings' }
         }
       },
@@ -3047,7 +3069,8 @@
           auto: { label: 'Activité auto', buttonId: 'global-feed-filter-auto' },
           manual: { label: 'Posts manuels', buttonId: 'global-feed-filter-manual' },
           'project-refs': { label: 'Références projet', buttonId: 'global-feed-filter-project-refs' },
-          'task-refs': { label: 'Références tâches', buttonId: 'global-feed-filter-task-refs' }
+          'task-refs': { label: 'Références tâches', buttonId: 'global-feed-filter-task-refs' },
+          units: { label: 'Mes unités', buttonId: 'global-feed-filter-units' }
         }
       },
       globalSettings: {
@@ -3074,7 +3097,7 @@
         project: { defaultTab: 'kanban', tabs: { overview: true, cards: true, list: true, kanban: true, gantt: true, timeline: true, notes: true, chat: true, docs: true, activity: true, archives: true } },
         workflow: { defaultTab: 'organigram', tabs: { map: true, organization: true, organigram: true, agents: true, processes: true, templates: true, tasks: true, kanban: true, timeline: true, procedures: true, software: true, contingency: true, analytics: true, governance: true, journal: true } },
         globalCalendar: { defaultTab: 'grid', tabs: { grid: true, year: true, list: true } },
-        globalFeed: { defaultTab: 'all', tabs: { all: true, mentions: true, auto: true, manual: true, 'project-refs': true, 'task-refs': true } },
+        globalFeed: { defaultTab: 'all', tabs: { all: true, mentions: true, auto: true, manual: true, 'project-refs': true, 'task-refs': true, units: true } },
         globalSettings: { defaultTab: 'branding', tabs: { branding: true, themes: true, groups: true, roles: true, annuaire: true, 'file-watcher': true, email: true, 'quick-links': true, views: true } }
       },
       ui: {
@@ -3121,7 +3144,7 @@
     };
 
     const VIEW_ESSENTIAL_TABS = {
-      globalHub: ['tasks', 'notes', 'workflow', 'calendar', 'docs', 'messages', 'feed', 'rgpd', 'settings'],
+      globalHub: ['tasks', 'notes', 'workflow', 'calendar', 'docs', 'messages', 'feed', 'rgpd', 'si', 'settings'],
       globalTasks: ['cards', 'kanban', 'timeline'],
       globalNotes: ['all', 'mine'],
       project: ['overview', 'cards', 'kanban', 'timeline', 'notes'],
@@ -3142,6 +3165,7 @@
       messages: { label: 'Messagerie' },
       feed: { label: "Fil d'info" },
       rgpd: { label: 'RGPD' },
+      si: { label: 'Etat du SI' },
       settings: { label: 'Referentiels' }
     });
 
@@ -3232,6 +3256,7 @@
         'nav-messages': 'messages',
         'nav-feed': 'feed',
         'nav-rgpd': 'rgpd',
+        'nav-si': 'si',
         'nav-settings': 'settings'
       };
       return byId[id] || '';
@@ -5144,6 +5169,7 @@
       await refreshGlobalTaxonomyCache();
       await refreshDirectoryFromKnownSources();
       currentUser = await initializeCurrentUser();
+      await loadAppBrandingConfig({ ensureRemote: false });
       refreshGlobalMessageHiddenGroupsForCurrentUser();
       updateUserInfo();
       await refreshStats();
@@ -5656,6 +5682,37 @@
       showToast(`Admin application: ${targetName}`);
     }
 
+    async function saveSuperAdminNameFromSettings() {
+      if (!isAppAdmin()) {
+        showToast('Action reservee a l Admin application');
+        return;
+      }
+      const input = document.getElementById('app-super-admin-name-input');
+      const targetName = String(input?.value || '').trim();
+      if (!targetName) {
+        showToast('Saisissez le nom du super-admin');
+        return;
+      }
+      if (normalizePersonName(targetName) === normalizePersonName(appBranding?.superAdminName || DEFAULT_SUPER_ADMIN_DISPLAY_NAME)) {
+        showToast('Super-admin inchange');
+        return;
+      }
+      const confirmed = window.confirm(
+        `Confirmer le transfert du role Super-admin vers "${targetName}" ?\n\n` +
+        `Tout utilisateur portant ce nom affiche aura tous les droits. ` +
+        `Le super-admin actuel perdra ces droits (sauf s'il reste Admin application).`
+      );
+      if (!confirmed) return;
+      const next = normalizeAppBrandingConfig({
+        ...(appBranding || {}),
+        superAdminName: targetName,
+        updatedAt: Date.now()
+      });
+      await saveAppBrandingConfig(next, { sync: true });
+      await renderGlobalSettings();
+      showToast(`Super-admin: ${targetName}`);
+    }
+
     async function saveProjectRoleCatalogFromSettings(nextCatalog, successMessage = 'Habilitations mises a jour') {
       if (!isAppAdmin()) {
         showToast('Action reservee a l Admin application');
@@ -5885,6 +5942,696 @@
       await refreshGroupSelectorsAfterCatalogChange();
     }
 
+    // ============================================================================
+    // RUBRIQUE "ÉTAT DU SI" : versions des logiciels par environnement
+    // ============================================================================
+    const SOFTWARE_ENVIRONMENTS = Object.freeze([
+      { key: 'production', label: 'Production', icon: 'verified' },
+      { key: 'recette', label: 'Recette', icon: 'fact_check' },
+      { key: 'test', label: 'Test', icon: 'science' }
+    ]);
+    const SI_UPCOMING_WINDOW_DAYS = 30;
+    let siSearchQuery = '';
+    let siFilterMode = 'all';
+    let siCanEdit = false;
+    let siEntriesById = new Map();
+    let siLastModel = null;
+    let siExistingDocIds = new Set();
+    let siDocsEntryId = '';
+    const SI_DOCS_THEME = 'État du SI';
+
+    function normalizeSoftwareEnvironment(value) {
+      const raw = String(value || '').trim().toLowerCase();
+      return SOFTWARE_ENVIRONMENTS.some((env) => env.key === raw) ? raw : '';
+    }
+
+    function addDaysToYmd(ymd, days) {
+      const date = parseCalendarYmdToDate(ymd);
+      if (!date) return ymd;
+      date.setDate(date.getDate() + days);
+      return toYmd(date);
+    }
+
+    /**
+     * Modèle de la vue: un logiciel par ligne (logiciels du Workflow + noms présents dans l'historique et les tâches),
+     * version en vigueur (date d'effectivité <= aujourd'hui, ou à défaut sans date) et prochaine version par environnement.
+     * openTasks: tâches ouvertes déjà filtrées, rattachées par leur champ softwareName.
+     */
+    function buildSiOverviewModel(softwareItems, versionEntries, todayKey, { openTasks = [], upcomingWindowDays = SI_UPCOMING_WINDOW_DAYS } = {}) {
+      const byKey = new Map();
+      const ensureRow = (rawName, rawCategory = '') => {
+        const name = String(rawName || '').trim();
+        const key = normalizeSearch(name).trim();
+        if (!key) return null;
+        if (!byKey.has(key)) byKey.set(key, { key, name, category: '', entries: [], tasks: [] });
+        const row = byKey.get(key);
+        if (!row.category && rawCategory) row.category = String(rawCategory).trim();
+        return row;
+      };
+      (softwareItems || []).forEach((item) => ensureRow(item?.name, item?.category));
+      (versionEntries || []).forEach((entry) => {
+        if (!String(entry?.version || '').trim()) return;
+        ensureRow(entry?.softwareName)?.entries.push(entry);
+      });
+      (openTasks || []).forEach((task) => ensureRow(task?.softwareName)?.tasks.push(task));
+      const horizon = addDaysToYmd(todayKey, upcomingWindowDays);
+      const byRecent = (a, b) => Number(b?.updatedAt || 0) - Number(a?.updatedAt || 0);
+      const rows = Array.from(byKey.values()).map((row) => {
+        const envs = {};
+        SOFTWARE_ENVIRONMENTS.forEach(({ key }) => {
+          const list = row.entries.filter((entry) => normalizeSoftwareEnvironment(entry.environment) === key);
+          const dateOf = (entry) => normalizeCalendarYmd(entry.effectiveDate) || '';
+          const past = list.filter((entry) => dateOf(entry) && dateOf(entry) <= todayKey)
+            .sort((a, b) => dateOf(b).localeCompare(dateOf(a)) || byRecent(a, b));
+          const undated = list.filter((entry) => !dateOf(entry)).sort(byRecent);
+          const upcoming = list.filter((entry) => dateOf(entry) > todayKey)
+            .sort((a, b) => dateOf(a).localeCompare(dateOf(b)) || byRecent(a, b));
+          envs[key] = { current: past[0] || undated[0] || null, next: upcoming[0] || null };
+        });
+        const productionVersion = String(envs.production.current?.version || '').trim();
+        const inValidation = ['recette', 'test'].some((key) => {
+          const version = String(envs[key].current?.version || '').trim();
+          return version && version !== productionVersion;
+        });
+        const nextProduction = envs.production.next;
+        const upcomingProduction = nextProduction && normalizeCalendarYmd(nextProduction.effectiveDate) <= horizon ? nextProduction : null;
+        return {
+          ...row,
+          envs,
+          unclassified: row.entries.filter((entry) => !normalizeSoftwareEnvironment(entry.environment)),
+          inValidation,
+          upcomingProduction
+        };
+      }).sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+      return {
+        rows,
+        stats: {
+          total: rows.length,
+          inProduction: rows.filter((row) => row.envs.production.current).length,
+          upcomingProduction: rows.filter((row) => row.upcomingProduction).length,
+          inValidation: rows.filter((row) => row.inValidation).length
+        }
+      };
+    }
+
+    async function canEditSiVersions() {
+      if (isAppAdmin()) return true;
+      const agents = await getAllDecrypted('workflowAgents', 'id');
+      return !!window.TaskMDAWorkflow?.isWorkflowManagerForIdentity?.(agents, currentUser?.userId, currentUser?.name);
+    }
+
+    function formatSiDate(ymd) {
+      const key = normalizeCalendarYmd(ymd);
+      return key ? key.split('-').reverse().join('/') : '';
+    }
+
+    function buildSiCellHtml(row, env) {
+      const { current, next } = row.envs[env.key];
+      const softwareAttr = escapeHtml(encodeURIComponent(row.name));
+      const currentHtml = current
+        ? `<p class="si-cell-version">${escapeHtml(current.version)}</p>
+           <p class="si-cell-date">${current.effectiveDate ? `depuis le ${escapeHtml(formatSiDate(current.effectiveDate))}` : 'date non précisée'}</p>`
+        : '<p class="si-cell-empty">—</p>';
+      const nextHtml = next
+        ? `<p class="si-cell-next" title="${escapeHtml(next.notes || '')}"><span class="material-symbols-outlined" aria-hidden="true">schedule</span>${escapeHtml(next.version)} le ${escapeHtml(formatSiDate(next.effectiveDate))}</p>`
+        : '';
+      const docsHtml = current ? buildSiDocsButtonHtml(current) : '';
+      const addHtml = siCanEdit
+        ? `<button type="button" class="si-cell-add" data-si-action="add" data-si-software="${softwareAttr}" data-si-env="${env.key}" title="Ajouter une version ${escapeHtml(env.label)}" aria-label="Ajouter une version ${escapeHtml(env.label)} pour ${escapeHtml(row.name)}"><span class="material-symbols-outlined" aria-hidden="true">add</span></button>`
+        : '';
+      return `<td class="si-cell si-cell-${env.key} ${current ? 'is-filled' : ''}">${currentHtml}${docsHtml}${nextHtml}${addHtml}</td>`;
+    }
+
+    // Documents d'une version : fichiers encore présents dans la rubrique Documents, liens, notes de travail.
+    function getSiAttachmentCount(entry) {
+      const docCount = (Array.isArray(entry?.docIds) ? entry.docIds : []).filter((id) => siExistingDocIds.has(String(id))).length;
+      return docCount
+        + (Array.isArray(entry?.links) ? entry.links.length : 0)
+        + (Array.isArray(entry?.workNotes) ? entry.workNotes.length : 0);
+    }
+
+    function buildSiDocsButtonHtml(entry) {
+      const count = getSiAttachmentCount(entry);
+      if (!count && !siCanEdit) return '';
+      const label = count ? `${count} document${count > 1 ? 's' : ''}` : 'Documents';
+      return `<button type="button" class="si-docs-btn ${count ? 'has-docs' : ''}" data-si-action="docs" data-si-entry-id="${escapeHtml(String(entry.softwareId || ''))}" title="Documents, liens et notes de la version ${escapeHtml(entry.version)}"><span class="material-symbols-outlined" aria-hidden="true">attach_file</span>${label}</button>`;
+    }
+
+    function normalizeSiSafeUrl(raw) {
+      const url = String(raw || '').trim();
+      return /^https?:\/\/[^\s"'<>]+$/i.test(url) ? url : '';
+    }
+
+    function buildSiHistoryHtml(row) {
+      if (!row.entries.length) return '';
+      const sorted = row.entries.slice().sort((a, b) => (
+        String(normalizeCalendarYmd(b.effectiveDate) || '').localeCompare(String(normalizeCalendarYmd(a.effectiveDate) || ''))
+        || Number(b.updatedAt || 0) - Number(a.updatedAt || 0)
+      ));
+      const lines = sorted.map((entry) => {
+        const env = SOFTWARE_ENVIRONMENTS.find((item) => item.key === normalizeSoftwareEnvironment(entry.environment));
+        const id = escapeHtml(String(entry.softwareId || ''));
+        return `<tr>
+          <td>${escapeHtml(formatSiDate(entry.effectiveDate) || '—')}</td>
+          <td><span class="si-env-chip si-env-chip-${env?.key || 'none'}">${escapeHtml(env?.label || 'Non précisé')}</span></td>
+          <td class="font-semibold">${escapeHtml(entry.version)}</td>
+          <td>${escapeHtml(entry.notes || '')}</td>
+          <td>${buildSiDocsButtonHtml(entry)}</td>
+          ${siCanEdit ? `<td class="text-right whitespace-nowrap">
+            <button type="button" class="workspace-action-inline" data-si-action="edit" data-si-entry-id="${id}">Modifier</button>
+            <button type="button" class="workspace-action-inline" data-action-kind="danger" data-si-action="delete" data-si-entry-id="${id}">Supprimer</button>
+          </td>` : ''}
+        </tr>`;
+      }).join('');
+      const unclassifiedHint = row.unclassified.length
+        ? `<span class="si-history-hint">${row.unclassified.length} sans environnement</span>`
+        : '';
+      return `<details class="si-history">
+        <summary>Historique (${row.entries.length}) ${unclassifiedHint}</summary>
+        <table class="si-history-table"><thead><tr><th>Effective le</th><th>Environnement</th><th>Version</th><th>Notes</th><th>Documents</th>${siCanEdit ? '<th></th>' : ''}</tr></thead><tbody>${lines}</tbody></table>
+      </details>`;
+    }
+
+    // Tâche ouverte rattachée à un logiciel : ni archivée, ni suspendue, ni terminée.
+    function isSiOpenTask(task) {
+      return !!String(task?.softwareName || '').trim()
+        && !task.archivedAt
+        && !CARDS_HIDDEN_TASK_STATUSES.has(task.status || 'todo');
+    }
+
+    function buildSiTasksHtml(row) {
+      const softwareAttr = escapeHtml(encodeURIComponent(row.name));
+      const addHtml = `<button type="button" class="si-task-add" data-si-action="add-task" data-si-software="${softwareAttr}" title="Créer une tâche rattachée à ${escapeHtml(row.name)}"><span class="material-symbols-outlined" aria-hidden="true">add_task</span>Tâche</button>`;
+      if (!row.tasks.length) return addHtml;
+      const items = row.tasks.map((task) => `<li>
+          <button type="button" class="si-task-link" data-si-action="open-task" data-si-task-ref="${escapeHtml(buildGlobalTaskRef(task))}">${escapeHtml(task.title || 'Tâche')}</button>
+          <span class="si-task-meta">${escapeHtml(task.sourceProjectName || '')} · ${escapeHtml(getTaskStatusMeta(task.status).label)}</span>
+        </li>`).join('');
+      return `<details class="si-tasks">
+          <summary><span class="material-symbols-outlined" aria-hidden="true">task_alt</span>${row.tasks.length} tâche${row.tasks.length > 1 ? 's' : ''} ouverte${row.tasks.length > 1 ? 's' : ''}</summary>
+          <ul>${items}</ul>
+        </details>${addHtml}`;
+    }
+
+    async function refreshTaskSoftwareSuggestions() {
+      const datalist = document.getElementById('task-software-options');
+      if (!datalist) return;
+      const [softwareItems, versionEntries] = await Promise.all([
+        getAllDecrypted('workflowSoftware', 'id'),
+        getAllDecrypted('softwareVersions', 'softwareId')
+      ]);
+      const rows = buildSiOverviewModel(softwareItems, versionEntries, toYmd(new Date())).rows;
+      datalist.innerHTML = rows.map((row) => `<option value="${escapeHtml(row.name)}"></option>`).join('');
+    }
+
+    async function renderSiOverview() {
+      const container = document.getElementById('si-overview');
+      if (!container) return;
+      const [softwareItems, versionEntries, canEdit, allTasks, globalDocs] = await Promise.all([
+        getAllDecrypted('workflowSoftware', 'id'),
+        getAllDecrypted('softwareVersions', 'softwareId'),
+        canEditSiVersions(),
+        getGlobalTasksList(),
+        getAllDecrypted('globalDocs', 'id')
+      ]);
+      siCanEdit = canEdit;
+      siExistingDocIds = new Set((globalDocs || []).map((doc) => String(doc?.id || '')));
+      siEntriesById = new Map((versionEntries || []).map((entry) => [String(entry.softwareId || ''), entry]));
+      const model = buildSiOverviewModel(softwareItems, versionEntries, toYmd(new Date()), {
+        openTasks: (allTasks || []).filter(isSiOpenTask)
+      });
+      siLastModel = model;
+      document.getElementById('btn-si-add-version')?.classList.toggle('hidden', !siCanEdit);
+      const datalist = document.getElementById('si-software-options');
+      if (datalist) datalist.innerHTML = model.rows.map((row) => `<option value="${escapeHtml(row.name)}"></option>`).join('');
+
+      const stats = model.stats;
+      const kpis = [
+        { icon: 'apps', label: 'Logiciels suivis', value: stats.total, tone: 'neutral' },
+        { icon: 'verified', label: 'En production', value: stats.inProduction, tone: 'production' },
+        { icon: 'event_upcoming', label: `Mises en production ≤ ${SI_UPCOMING_WINDOW_DAYS} j`, value: stats.upcomingProduction, tone: 'upcoming' },
+        { icon: 'fact_check', label: 'Évolutions en validation', value: stats.inValidation, tone: 'recette', hint: 'Version en recette ou en test différente de la production' }
+      ];
+      const kpisHtml = kpis.map((kpi) => `
+        <div class="si-kpi si-kpi-${kpi.tone}" ${kpi.hint ? `title="${escapeHtml(kpi.hint)}"` : ''}>
+          <span class="material-symbols-outlined" aria-hidden="true">${kpi.icon}</span>
+          <div><p class="si-kpi-value">${kpi.value}</p><p class="si-kpi-label">${escapeHtml(kpi.label)}</p></div>
+        </div>`).join('');
+
+      const query = normalizeSearch(siSearchQuery).trim();
+      const visibleRows = model.rows
+        .filter((row) => !query || normalizeSearch(`${row.name} ${row.category}`).includes(query))
+        .filter((row) => (siFilterMode === 'validation' ? row.inValidation : siFilterMode === 'upcoming' ? row.upcomingProduction : true));
+
+      let tableHtml;
+      if (!model.rows.length) {
+        tableHtml = buildWorkspaceEmptyState({
+          icon: 'apps',
+          title: 'Aucun logiciel suivi',
+          text: siCanEdit
+            ? 'Ajoutez une première version, ou déclarez vos logiciels dans Workflow > Logiciels métiers.'
+            : 'Les logiciels et leurs versions sont renseignés par les administrateurs et managers Workflow.',
+          ctaLabel: siCanEdit ? 'Ajouter une version' : '',
+          ctaOnclick: siCanEdit ? "document.getElementById('btn-si-add-version')?.click()" : ''
+        });
+      } else if (!visibleRows.length) {
+        tableHtml = '<p class="text-sm text-slate-500 text-center py-6">Aucun logiciel ne correspond à ces critères.</p>';
+      } else {
+        tableHtml = `
+          <div class="si-table-wrap">
+            <table class="si-table">
+              <thead><tr>
+                <th class="si-col-software">Logiciel</th>
+                ${SOFTWARE_ENVIRONMENTS.map((env) => `<th class="si-col-env si-col-${env.key}"><span class="material-symbols-outlined" aria-hidden="true">${env.icon}</span>${escapeHtml(env.label)}</th>`).join('')}
+              </tr></thead>
+              <tbody>
+                ${visibleRows.map((row) => `
+                  <tr class="${row.inValidation ? 'si-row-validation' : ''}">
+                    <td class="si-col-software">
+                      <p class="si-software-name">${escapeHtml(row.name)}</p>
+                      ${row.category ? `<p class="si-software-category">${escapeHtml(row.category)}</p>` : ''}
+                      ${row.inValidation ? '<span class="si-flag si-flag-validation">Évolution en validation</span>' : ''}
+                      ${row.upcomingProduction ? `<span class="si-flag si-flag-upcoming">Mise en prod. le ${escapeHtml(formatSiDate(row.upcomingProduction.effectiveDate))}</span>` : ''}
+                      ${buildSiTasksHtml(row)}
+                      ${buildSiHistoryHtml(row)}
+                    </td>
+                    ${SOFTWARE_ENVIRONMENTS.map((env) => buildSiCellHtml(row, env)).join('')}
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+      container.innerHTML = `<div class="si-kpis">${kpisHtml}</div>${tableHtml}`;
+    }
+
+    /**
+     * Document imprimable (A4 paysage) de l'état global du SI : indicateurs + tous les logiciels,
+     * sans tenir compte de la recherche ni du filtre affichés à l'écran.
+     */
+    function buildSiPrintHtml(model, appName, printedAt) {
+      const stats = model.stats;
+      const cell = (row, env) => {
+        const { current, next } = row.envs[env.key];
+        const currentHtml = current
+          ? `<strong>${escapeHtml(current.version)}</strong><br><small>${current.effectiveDate ? `depuis le ${escapeHtml(formatSiDate(current.effectiveDate))}` : 'date non précisée'}</small>`
+          : '<span class="empty">—</span>';
+        const nextHtml = next ? `<div class="next">À venir : ${escapeHtml(next.version)} le ${escapeHtml(formatSiDate(next.effectiveDate))}</div>` : '';
+        return `<td class="env env-${env.key}${current ? ' filled' : ''}">${currentHtml}${nextHtml}</td>`;
+      };
+      const rowsHtml = model.rows.map((row) => `<tr>
+          <td class="software">
+            <strong>${escapeHtml(row.name)}</strong>${row.category ? `<br><small>${escapeHtml(row.category)}</small>` : ''}
+            ${row.inValidation ? '<div class="flag flag-validation">Évolution en validation</div>' : ''}
+            ${row.upcomingProduction ? `<div class="flag flag-upcoming">Mise en prod. le ${escapeHtml(formatSiDate(row.upcomingProduction.effectiveDate))}</div>` : ''}
+            ${row.tasks.length ? `<div class="tasks">${row.tasks.length} tâche${row.tasks.length > 1 ? 's' : ''} ouverte${row.tasks.length > 1 ? 's' : ''} :<ul>${row.tasks.map((task) => `<li>${escapeHtml(task.title || 'Tâche')} <small>(${escapeHtml(getTaskStatusMeta(task.status).label)})</small></li>`).join('')}</ul></div>` : ''}
+          </td>
+          ${SOFTWARE_ENVIRONMENTS.map((env) => cell(row, env)).join('')}
+        </tr>`).join('');
+      const kpis = [
+        ['Logiciels suivis', stats.total],
+        ['En production', stats.inProduction],
+        [`Mises en production ≤ ${SI_UPCOMING_WINDOW_DAYS} j`, stats.upcomingProduction],
+        ['Évolutions en validation', stats.inValidation]
+      ].map(([label, value]) => `<div class="kpi"><div class="kpi-value">${value}</div><div class="kpi-label">${escapeHtml(label)}</div></div>`).join('');
+      const title = `État du SI — ${printedAt.toLocaleDateString('fr-FR')}`;
+      return `<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
+<style>
+@page{size:A4 landscape;margin:12mm}
+body{font-family:'Segoe UI',Arial,sans-serif;color:#1e293b;margin:0;padding:16px;font-size:12px}
+h1{margin:0;font-size:22px}
+.meta{color:#64748b;margin:4px 0 14px}
+.kpis{display:flex;gap:10px;margin-bottom:14px}
+.kpi{flex:1;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px}
+.kpi-value{font-size:20px;font-weight:700}
+.kpi-label{color:#475569;font-size:11px}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #cbd5e1;padding:6px 8px;vertical-align:top;text-align:left}
+thead{display:table-header-group}
+tr{page-break-inside:avoid}
+th{font-size:12px}
+th.env-production{background:#dcfce7;color:#166534}
+th.env-recette{background:#fef3c7;color:#92400e}
+th.env-test{background:#dbeafe;color:#1e40af}
+td.software{width:34%}
+td.env{width:22%}
+td.env-production.filled{background:#f0fdf4}
+td.env-recette.filled{background:#fffbeb}
+td.env-test.filled{background:#eff6ff}
+small{color:#64748b}
+.empty{color:#94a3b8}
+.next{margin-top:4px;color:#6d28d9;font-weight:600;font-size:11px}
+.flag{display:inline-block;margin-top:4px;margin-right:4px;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:600}
+.flag-validation{background:#fef3c7;color:#92400e}
+.flag-upcoming{background:#ede9fe;color:#6d28d9}
+.tasks{margin-top:6px;font-size:11px;color:#334155}
+.tasks ul{margin:2px 0 0 16px;padding:0}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+</style></head><body>
+<h1>État du SI</h1>
+<p class="meta">${escapeHtml(appName)} — édité le ${escapeHtml(printedAt.toLocaleDateString('fr-FR'))} à ${escapeHtml(printedAt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}</p>
+<div class="kpis">${kpis}</div>
+${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENTS.map((env) => `<th class="env-${env.key}">${escapeHtml(env.label)}</th>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table>` : '<p>Aucun logiciel suivi.</p>'}
+</body></html>`;
+    }
+
+    async function exportSiOverviewPdf() {
+      if (!siLastModel) await renderSiOverview();
+      if (!siLastModel) return;
+      let popup = null;
+      try {
+        popup = window.open('', '_blank', 'width=1100,height=800');
+      } catch (_) {
+        popup = null;
+      }
+      if (!popup || !popup.document) {
+        showToast('Impossible d\'ouvrir la fenêtre d\'impression (popup bloquée ?)');
+        return;
+      }
+      const appName = String(appBranding?.appName || '').trim() || 'NEXUS MDA';
+      popup.document.open();
+      popup.document.write(buildSiPrintHtml(siLastModel, appName, new Date()));
+      popup.document.close();
+      setTimeout(() => {
+        try { popup.print(); } catch (_) {}
+      }, 300);
+      showToast('Impression ouverte - choisissez Enregistrer en PDF');
+    }
+
+    function openSiVersionModal({ entryId = '', softwareName = '', environment = 'production' } = {}) {
+      const modal = document.getElementById('modal-si-version');
+      if (!modal) return;
+      const entry = entryId ? siEntriesById.get(entryId) : null;
+      document.getElementById('si-version-title').textContent = entry ? 'Modifier la version' : 'Nouvelle version';
+      document.getElementById('si-version-id').value = entry ? String(entry.softwareId || '') : '';
+      document.getElementById('si-version-software').value = entry ? String(entry.softwareName || '') : softwareName;
+      document.getElementById('si-version-env').value = normalizeSoftwareEnvironment(entry ? entry.environment : environment) || 'production';
+      document.getElementById('si-version-number').value = entry ? String(entry.version || '') : '';
+      document.getElementById('si-version-date').value = entry ? (normalizeCalendarYmd(entry.effectiveDate) || '') : toYmd(new Date());
+      document.getElementById('si-version-notes').value = entry ? String(entry.notes || '') : '';
+      modal.classList.remove('hidden');
+      document.getElementById(softwareName || entry ? 'si-version-number' : 'si-version-software')?.focus();
+    }
+
+    function closeSiVersionModal() {
+      document.getElementById('modal-si-version')?.classList.add('hidden');
+    }
+
+    async function saveSiVersionFromModal() {
+      if (!(await canEditSiVersions())) {
+        showToast('Action réservée aux administrateurs et managers Workflow');
+        return;
+      }
+      const softwareName = String(document.getElementById('si-version-software')?.value || '').trim();
+      const version = String(document.getElementById('si-version-number')?.value || '').trim();
+      if (!softwareName || !version) {
+        showToast('Logiciel et version sont requis');
+        return;
+      }
+      const entryId = String(document.getElementById('si-version-id')?.value || '').trim();
+      await upsertSoftwareVersionCatalogEntry({
+        softwareId: entryId,
+        softwareName,
+        version,
+        environment: document.getElementById('si-version-env')?.value || 'production',
+        effectiveDate: document.getElementById('si-version-date')?.value || '',
+        notes: String(document.getElementById('si-version-notes')?.value || '').trim()
+      }, { renderGlobalSettings: false });
+      closeSiVersionModal();
+      showToast(entryId ? 'Version mise à jour' : 'Version ajoutée');
+      await renderSiOverview();
+    }
+
+    async function deleteSiVersionEntry(entryId) {
+      const entry = siEntriesById.get(entryId);
+      if (!entry || !(await canEditSiVersions())) return;
+      const keptFilesHint = (Array.isArray(entry.docIds) && entry.docIds.length) ? '\nSes fichiers resteront dans la rubrique Documents.' : '';
+      if (!confirm(`Supprimer la version ${entry.version} de ${entry.softwareName} ?${keptFilesHint}`)) return;
+      await removeSoftwareVersionCatalogEntry(entryId, { renderGlobalSettings: false });
+      showToast('Version supprimée');
+      await renderSiOverview();
+    }
+
+    function buildSiDocsModalHtml(entry, docs, canEdit) {
+      const docsHtml = docs.length
+        ? `<ul class="si-docs-list">${docs.map((doc) => {
+          const ref = encodeDocumentPreviewRef({ ...doc, sourceType: 'standalone' });
+          return `<li>
+            <span class="material-symbols-outlined" aria-hidden="true">description</span>
+            <span class="si-docs-item-main">${escapeHtml(doc.name || 'Document')}<small>${escapeHtml(formatFileSize(doc.size))}</small></span>
+            ${isDocumentPreviewable(doc) ? `<button type="button" class="workspace-action-inline" data-si-docs-action="preview" data-si-docs-ref="${ref}">Aperçu</button>` : ''}
+            <button type="button" class="workspace-action-inline" data-si-docs-action="download" data-si-docs-ref="${ref}">Télécharger</button>
+            ${canEdit ? `<button type="button" class="workspace-action-inline" data-action-kind="danger" data-si-docs-action="remove-doc" data-si-docs-id="${escapeHtml(String(doc.id || ''))}">Retirer</button>` : ''}
+          </li>`;
+        }).join('')}</ul>`
+        : '<p class="si-docs-empty">Aucun fichier.</p>';
+      const links = Array.isArray(entry.links) ? entry.links : [];
+      const linksHtml = links.length
+        ? `<ul class="si-docs-list">${links.map((link) => {
+          const url = normalizeSiSafeUrl(link.url);
+          return `<li>
+            <span class="material-symbols-outlined" aria-hidden="true">link</span>
+            <span class="si-docs-item-main">${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label || url)}</a>` : escapeHtml(link.label || '')}<small>${escapeHtml(url)}</small></span>
+            ${canEdit ? `<button type="button" class="workspace-action-inline" data-action-kind="danger" data-si-docs-action="remove-link" data-si-docs-id="${escapeHtml(String(link.id || ''))}">Retirer</button>` : ''}
+          </li>`;
+        }).join('')}</ul>`
+        : '<p class="si-docs-empty">Aucun lien.</p>';
+      const workNotes = (Array.isArray(entry.workNotes) ? entry.workNotes : []).slice()
+        .sort((a, b) => Number(b?.createdAt || 0) - Number(a?.createdAt || 0));
+      const notesHtml = workNotes.length
+        ? `<ul class="si-docs-notes">${workNotes.map((note) => `<li>
+            <p class="si-docs-note-text">${escapeHtml(note.text || '')}</p>
+            <p class="si-docs-note-meta">${escapeHtml(note.authorName || 'Utilisateur')} — ${escapeHtml(new Date(Number(note.createdAt || 0)).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}
+              ${canEdit ? `<button type="button" class="workspace-action-inline" data-action-kind="danger" data-si-docs-action="remove-note" data-si-docs-id="${escapeHtml(String(note.id || ''))}">Retirer</button>` : ''}
+            </p>
+          </li>`).join('')}</ul>`
+        : '<p class="si-docs-empty">Aucune note.</p>';
+      const inputClass = 'px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary';
+      return `
+        <section>
+          <h4 class="si-docs-heading">Fichiers <small>(versés dans la rubrique Documents, thème « ${escapeHtml(SI_DOCS_THEME)} »)</small></h4>
+          ${docsHtml}
+          ${canEdit ? `<label class="si-docs-add"><span class="material-symbols-outlined" aria-hidden="true">upload_file</span>Ajouter des fichiers<input id="si-docs-file-input" type="file" multiple class="hidden"></label>` : ''}
+        </section>
+        <section>
+          <h4 class="si-docs-heading">Liens</h4>
+          ${linksHtml}
+          ${canEdit ? `<div class="si-docs-form">
+            <input id="si-docs-link-label" type="text" maxlength="120" placeholder="Intitulé (optionnel)" class="${inputClass}">
+            <input id="si-docs-link-url" type="url" maxlength="2000" placeholder="https://..." class="${inputClass} flex-1">
+            <button type="button" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold" data-si-docs-action="add-link">Ajouter</button>
+          </div>` : ''}
+        </section>
+        <section>
+          <h4 class="si-docs-heading">Notes de travail</h4>
+          ${notesHtml}
+          ${canEdit ? `<div class="si-docs-form">
+            <textarea id="si-docs-note-text" rows="2" maxlength="2000" placeholder="Ex : anomalie 342 corrigée, à vérifier en recette" class="${inputClass} flex-1"></textarea>
+            <button type="button" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold" data-si-docs-action="add-note">Ajouter</button>
+          </div>` : ''}
+        </section>`;
+    }
+
+    async function renderSiDocsModal() {
+      const entry = siDocsEntryId ? await getDecrypted('softwareVersions', siDocsEntryId, 'softwareId') : null;
+      if (!entry) {
+        closeSiDocsModal();
+        return;
+      }
+      const docsById = new Map((await getAllDecrypted('globalDocs', 'id') || []).map((doc) => [String(doc?.id || ''), doc]));
+      const docs = (Array.isArray(entry.docIds) ? entry.docIds : []).map((id) => docsById.get(String(id))).filter(Boolean);
+      const env = SOFTWARE_ENVIRONMENTS.find((item) => item.key === normalizeSoftwareEnvironment(entry.environment));
+      document.getElementById('si-docs-title').textContent = `${entry.softwareName} — version ${entry.version}`;
+      document.getElementById('si-docs-subtitle').textContent = [
+        env?.label || 'Environnement non précisé',
+        entry.effectiveDate ? `effective le ${formatSiDate(entry.effectiveDate)}` : ''
+      ].filter(Boolean).join(' · ');
+      document.getElementById('si-docs-content').innerHTML = buildSiDocsModalHtml(entry, docs, siCanEdit);
+    }
+
+    async function openSiDocsModal(entryId) {
+      siDocsEntryId = String(entryId || '');
+      await renderSiDocsModal();
+      document.getElementById('modal-si-docs')?.classList.remove('hidden');
+    }
+
+    function closeSiDocsModal() {
+      siDocsEntryId = '';
+      document.getElementById('modal-si-docs')?.classList.add('hidden');
+    }
+
+    /** Modifie fichiers / liens / notes d'une version (droits identiques à la saisie des versions). */
+    async function updateSiVersionAttachments(entryId, mutate) {
+      if (!(await canEditSiVersions())) {
+        showToast('Action réservée aux administrateurs et managers Workflow');
+        return false;
+      }
+      const entry = await getDecrypted('softwareVersions', entryId, 'softwareId');
+      if (!entry) return false;
+      const next = {
+        ...entry,
+        docIds: Array.isArray(entry.docIds) ? entry.docIds.slice() : [],
+        links: Array.isArray(entry.links) ? entry.links.slice() : [],
+        workNotes: Array.isArray(entry.workNotes) ? entry.workNotes.slice() : []
+      };
+      mutate(next);
+      next.updatedAt = Date.now();
+      next.updatedBy = currentUser?.userId || String(entry.updatedBy || '');
+      await putEncrypted('softwareVersions', next, 'softwareId');
+      return true;
+    }
+
+    async function refreshSiAfterAttachmentChange(message) {
+      if (message) showToast(message);
+      await renderSiOverview();
+      await renderSiDocsModal();
+    }
+
+    async function addSiVersionFiles() {
+      const entryId = siDocsEntryId;
+      if (!entryId || !(await canEditSiVersions())) return;
+      const files = await readDocumentFilesFromInput('si-docs-file-input', {
+        projectId: 'global',
+        scope: 'global',
+        rubric: 'si-version',
+        theme: SI_DOCS_THEME
+      });
+      if (!files.length) return;
+      const sharingMode = sharedFolderHandle ? 'shared' : 'private';
+      const createdDocIds = [];
+      try {
+        for (const file of files) {
+          const now = Date.now();
+          const row = {
+            id: uuidv4(),
+            name: file.name,
+            type: file.type || 'application/octet-stream',
+            size: file.size,
+            data: '',
+            storageMode: file.storageMode || '',
+            storageProvider: file.storageProvider || '',
+            storagePath: file.storagePath || '',
+            thumbnailDataUrl: String(file.thumbnailDataUrl || ''),
+            storedAt: Number(file.storedAt || 0) || null,
+            theme: SI_DOCS_THEME,
+            sharingMode,
+            createdAt: now,
+            updatedAt: now
+          };
+          await putEncrypted('globalDocs', row, 'id');
+          invalidateGlobalDocsReadModel();
+          createdDocIds.push(row.id);
+        }
+        const linked = await updateSiVersionAttachments(entryId, (entry) => { entry.docIds.push(...createdDocIds); });
+        if (!linked) throw new Error('Version introuvable');
+      } catch (error) {
+        await cleanupGlobalDocsByIds(createdDocIds);
+        showToast(`Ajout impossible : ${error.message}`);
+        return;
+      }
+      await refreshSiAfterAttachmentChange(`${createdDocIds.length} fichier(s) ajouté(s)`);
+    }
+
+    async function addSiVersionLink() {
+      const url = normalizeSiSafeUrl(document.getElementById('si-docs-link-url')?.value);
+      if (!url) {
+        showToast('Adresse invalide : elle doit commencer par http:// ou https://');
+        return;
+      }
+      const label = String(document.getElementById('si-docs-link-label')?.value || '').trim();
+      const ok = await updateSiVersionAttachments(siDocsEntryId, (entry) => {
+        entry.links.push({ id: uuidv4(), label, url, createdAt: Date.now(), createdBy: currentUser?.userId || '' });
+      });
+      if (ok) await refreshSiAfterAttachmentChange('Lien ajouté');
+    }
+
+    async function addSiVersionWorkNote() {
+      const text = String(document.getElementById('si-docs-note-text')?.value || '').trim();
+      if (!text) {
+        showToast('Saisissez le texte de la note');
+        return;
+      }
+      const ok = await updateSiVersionAttachments(siDocsEntryId, (entry) => {
+        entry.workNotes.push({ id: uuidv4(), text, createdAt: Date.now(), authorId: currentUser?.userId || '', authorName: String(currentUser?.name || '').trim() });
+      });
+      if (ok) await refreshSiAfterAttachmentChange('Note ajoutée');
+    }
+
+    async function removeSiVersionAttachment(kind, itemId) {
+      const messages = {
+        'remove-doc': ['Retirer ce fichier de la version ?\nIl restera disponible dans la rubrique Documents.', 'Fichier retiré'],
+        'remove-link': ['Retirer ce lien ?', 'Lien retiré'],
+        'remove-note': ['Supprimer cette note ?', 'Note supprimée']
+      };
+      const [question, done] = messages[kind] || [];
+      if (!question || !itemId || !confirm(question)) return;
+      const ok = await updateSiVersionAttachments(siDocsEntryId, (entry) => {
+        if (kind === 'remove-doc') entry.docIds = entry.docIds.filter((id) => String(id) !== itemId);
+        if (kind === 'remove-link') entry.links = entry.links.filter((link) => String(link?.id) !== itemId);
+        if (kind === 'remove-note') entry.workNotes = entry.workNotes.filter((note) => String(note?.id) !== itemId);
+      });
+      if (ok) await refreshSiAfterAttachmentChange(done);
+    }
+
+    function bindSiOverviewDom() {
+      document.getElementById('btn-si-add-version')?.addEventListener('click', () => openSiVersionModal());
+      document.getElementById('btn-si-export-pdf')?.addEventListener('click', () => { void exportSiOverviewPdf(); });
+      document.getElementById('btn-si-version-save')?.addEventListener('click', () => { void saveSiVersionFromModal(); });
+      document.getElementById('btn-si-version-cancel')?.addEventListener('click', closeSiVersionModal);
+      registerSafeBackdropClose('modal-si-version', closeSiVersionModal);
+      document.getElementById('btn-si-docs-close')?.addEventListener('click', closeSiDocsModal);
+      registerSafeBackdropClose('modal-si-docs', closeSiDocsModal);
+      const siDocsContent = document.getElementById('si-docs-content');
+      siDocsContent?.addEventListener('change', (event) => {
+        if (event.target instanceof Element && event.target.id === 'si-docs-file-input') void addSiVersionFiles();
+      });
+      siDocsContent?.addEventListener('click', (event) => {
+        const btn = event.target instanceof Element ? event.target.closest('[data-si-docs-action]') : null;
+        if (!btn) return;
+        const action = btn.getAttribute('data-si-docs-action');
+        const ref = String(btn.getAttribute('data-si-docs-ref') || '');
+        if (action === 'preview') void openDocumentPreviewByRef(ref);
+        else if (action === 'download') void downloadDocumentByRef(ref);
+        else if (action === 'add-link') void addSiVersionLink();
+        else if (action === 'add-note') void addSiVersionWorkNote();
+        else void removeSiVersionAttachment(action, String(btn.getAttribute('data-si-docs-id') || ''));
+      });
+      document.getElementById('si-search')?.addEventListener('input', (event) => {
+        siSearchQuery = String(event.target.value || '');
+        void renderSiOverview();
+      });
+      document.getElementById('si-filter')?.addEventListener('change', (event) => {
+        siFilterMode = String(event.target.value || 'all');
+        void renderSiOverview();
+      });
+      document.getElementById('si-overview')?.addEventListener('click', (event) => {
+        const btn = event.target instanceof Element ? event.target.closest('[data-si-action]') : null;
+        if (!btn) return;
+        const action = btn.getAttribute('data-si-action');
+        const entryId = String(btn.getAttribute('data-si-entry-id') || '');
+        if (action === 'add') {
+          openSiVersionModal({
+            softwareName: decodeURIComponent(String(btn.getAttribute('data-si-software') || '')),
+            environment: String(btn.getAttribute('data-si-env') || 'production')
+          });
+        } else if (action === 'add-task') {
+          standaloneTaskMode = true;
+          openTaskModal();
+          const softwareInput = document.getElementById('task-software');
+          if (softwareInput) softwareInput.value = decodeURIComponent(String(btn.getAttribute('data-si-software') || ''));
+          document.getElementById('task-title')?.focus();
+        } else if (action === 'docs') {
+          void openSiDocsModal(entryId);
+        } else if (action === 'open-task') {
+          void openGlobalTaskDetails(String(btn.getAttribute('data-si-task-ref') || ''));
+        } else if (action === 'edit') {
+          openSiVersionModal({ entryId });
+        } else if (action === 'delete') {
+          void deleteSiVersionEntry(entryId);
+        }
+      });
+    }
+
     async function upsertSoftwareVersionCatalogEntry(payload = {}, options = {}) {
       const softwareId = String(payload?.softwareId || payload?.id || '').trim();
       const softwareName = String(payload?.softwareName || '').trim();
@@ -5897,11 +6644,20 @@
       if (softwareId) {
         existing = await getDecrypted('softwareVersions', softwareId, 'softwareId');
       }
+      // Champs absents du payload (ex. modification depuis le Workflow) : valeurs existantes conservées.
+      const environment = normalizeSoftwareEnvironment(payload?.environment !== undefined ? payload.environment : existing?.environment);
+      const effectiveDate = normalizeCalendarYmd(payload?.effectiveDate !== undefined ? payload.effectiveDate : existing?.effectiveDate) || '';
       const row = {
         softwareId: softwareId || uuidv4(),
         softwareName,
         version,
         notes,
+        environment,
+        effectiveDate,
+        // Documents de la version (rubrique État du SI) : gérés à part, toujours conservés ici.
+        docIds: Array.isArray(existing?.docIds) ? existing.docIds : [],
+        links: Array.isArray(existing?.links) ? existing.links : [],
+        workNotes: Array.isArray(existing?.workNotes) ? existing.workNotes : [],
         createdAt: Number(existing?.createdAt || payload?.createdAt || Date.now()) || Date.now(),
         updatedAt: Date.now(),
         updatedBy: currentUser?.userId || String(existing?.updatedBy || '').trim() || ''
@@ -6055,6 +6811,37 @@
     async function getQuickAccessLinks() {
       const row = await getDecrypted('appSettings', QUICK_ACCESS_LINKS_SETTINGS_KEY, 'key');
       return normalizeQuickAccessLinks(row?.value);
+    }
+
+    // Accueil: liens d'accès rapide (bloc "Démarrage rapide"), affichage limité pour ne pas surcharger.
+    const DASHBOARD_QUICK_LINKS_VISIBLE_MAX = 6;
+    let dashboardQuickLinksExpanded = false;
+
+    async function renderDashboardQuickLinks() {
+      const wrap = document.getElementById('dashboard-quick-links');
+      const list = document.getElementById('dashboard-quick-links-list');
+      if (!wrap || !list) return;
+      const links = await getQuickAccessLinks();
+      wrap.classList.toggle('hidden', links.length === 0);
+      if (!links.length) {
+        list.innerHTML = '';
+        return;
+      }
+      const visible = dashboardQuickLinksExpanded ? links : links.slice(0, DASHBOARD_QUICK_LINKS_VISIBLE_MAX);
+      const hiddenCount = links.length - visible.length;
+      const linksHtml = visible.map((link) => {
+        const title = [link.category, link.description].filter(Boolean).join(' — ') || link.url;
+        return `<a class="dashboard-quick-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(title)}"><span class="dashboard-quick-link-name">${escapeHtml(link.name)}</span><span class="material-symbols-outlined" aria-hidden="true">open_in_new</span></a>`;
+      }).join('');
+      const toggleHtml = links.length > DASHBOARD_QUICK_LINKS_VISIBLE_MAX
+        ? `<button type="button" class="dashboard-quick-link dashboard-quick-link-more" onclick="toggleDashboardQuickLinks()" aria-expanded="${dashboardQuickLinksExpanded ? 'true' : 'false'}">${dashboardQuickLinksExpanded ? 'Réduire' : `+${hiddenCount} autre${hiddenCount > 1 ? 's' : ''}`}</button>`
+        : '';
+      list.innerHTML = linksHtml + toggleHtml;
+    }
+
+    function toggleDashboardQuickLinks() {
+      dashboardQuickLinksExpanded = !dashboardQuickLinksExpanded;
+      void renderDashboardQuickLinks();
     }
 
     async function saveQuickAccessLinks(list) {
@@ -6274,6 +7061,8 @@
       const saveBrandingBtn = document.getElementById('btn-save-app-branding');
       const assignAdminBtn = document.getElementById('btn-assign-app-admin');
       const resetBrandingBtn = document.getElementById('btn-reset-app-branding');
+      const superAdminNameInput = document.getElementById('app-super-admin-name-input');
+      const saveSuperAdminBtn = document.getElementById('btn-save-super-admin');
       renderLocalResetInfo();
       if (!themesList || !groupsList || !rolesList || !quickLinksList) return;
       if (!appBranding) {
@@ -6328,6 +7117,11 @@
       if (saveBrandingBtn) saveBrandingBtn.disabled = !canManageBranding;
       if (assignAdminBtn) assignAdminBtn.disabled = !canManageBranding;
       if (resetBrandingBtn) resetBrandingBtn.disabled = !canManageBranding;
+      if (superAdminNameInput) {
+        superAdminNameInput.value = branding.superAdminName;
+        superAdminNameInput.disabled = !canManageBranding;
+      }
+      if (saveSuperAdminBtn) saveSuperAdminBtn.disabled = !canManageBranding;
       if (roleNameInput) roleNameInput.disabled = !canManageBranding;
       if (roleBaseInput) roleBaseInput.disabled = !canManageBranding;
       if (roleAddBtn) roleAddBtn.disabled = !canManageBranding;
@@ -6691,6 +7485,7 @@
         messages: document.getElementById('nav-messages'),
         feed: document.getElementById('nav-feed'),
         rgpd: document.getElementById('nav-rgpd'),
+        si: document.getElementById('nav-si'),
         workflow: document.getElementById('nav-workflow'),
         settings: document.getElementById('nav-settings')
       };
@@ -7130,7 +7925,7 @@
         });
       });
 
-      const globalPosts = await getAllDecrypted('globalPosts', 'postId');
+      const globalPosts = await filterVisibleGlobalPosts(await getAllDecrypted('globalPosts', 'postId'));
       (globalPosts || []).forEach((post) => {
         if (post.deletedAt) return;
         if (!matchesQuery([post.content, post.authorName, ...(post.refs || []).map((r) => r?.label || '')], q)) return;
@@ -8484,7 +9279,7 @@
         return;
       }
 
-      const posts = await getAllDecrypted('globalPosts', 'postId') || [];
+      const posts = await filterVisibleGlobalPosts(await getAllDecrypted('globalPosts', 'postId') || []);
       const majorItems = getDashboardMajorNewsItems(posts, 8);
       const latestManualPost = (Array.isArray(posts) ? posts : [])
         .filter((post) => isManualUserWrittenGlobalFeedPost(post))
@@ -8673,6 +9468,56 @@
       return dueDate ? dueDate.getTime() : Number.POSITIVE_INFINITY;
     }
 
+    // Projet épinglé en tête du carrousel d'accueil (personnel: store `appSettings`, inclus dans l'export JSON).
+    const HOME_PINNED_PROJECT_SETTING_KEY = 'homePinnedProject';
+    let homePinnedProjectId = '';
+
+    async function loadHomePinnedProjectId() {
+      const row = await getDecrypted('appSettings', HOME_PINNED_PROJECT_SETTING_KEY, 'key');
+      homePinnedProjectId = String(row?.projectId || '').trim();
+      return homePinnedProjectId;
+    }
+
+    function orderProjectsWithPinnedFirst(projects, pinnedProjectId) {
+      const list = Array.isArray(projects) ? projects : [];
+      const index = pinnedProjectId ? list.findIndex((project) => project?.projectId === pinnedProjectId) : -1;
+      if (index <= 0) return list;
+      return [list[index], ...list.slice(0, index), ...list.slice(index + 1)];
+    }
+
+    function buildProjectPinButtonHtml(projectId) {
+      const isPinned = !!projectId && projectId === homePinnedProjectId;
+      const label = isPinned ? "Désépingler de l'accueil" : "Épingler en tête de l'accueil";
+      return `<button type="button" class="project-pin-btn ${isPinned ? 'is-pinned' : ''}" onclick="event.stopPropagation(); toggleHomePinnedProject('${escapeHtml(projectId)}')" title="${label}" aria-label="${label}" data-ui-tooltip="${label}" aria-pressed="${isPinned ? 'true' : 'false'}"><span class="material-symbols-outlined" aria-hidden="true">push_pin</span></button>`;
+    }
+
+    function updateProjectPinHeaderButton(projectId) {
+      const btn = document.getElementById('btn-pin-project');
+      if (!btn) return;
+      const isPinned = !!projectId && projectId === homePinnedProjectId;
+      const label = isPinned ? "Désépingler de l'accueil" : "Épingler en tête de l'accueil";
+      const shortLabel = isPinned ? 'Désépingler' : 'Épingler';
+      btn.classList.toggle('is-pinned', isPinned);
+      btn.setAttribute('aria-pressed', isPinned ? 'true' : 'false');
+      btn.setAttribute('data-action-label', shortLabel);
+      btn.setAttribute('data-ui-tooltip', label);
+      btn.title = label;
+      const labelEl = document.getElementById('btn-pin-project-label');
+      if (labelEl) labelEl.textContent = shortLabel;
+    }
+
+    async function toggleHomePinnedProject(projectId) {
+      const id = String(projectId || '').trim();
+      if (!id) return;
+      await loadHomePinnedProjectId();
+      const next = homePinnedProjectId === id ? '' : id;
+      await putEncrypted('appSettings', { key: HOME_PINNED_PROJECT_SETTING_KEY, projectId: next, updatedAt: Date.now() }, 'key');
+      homePinnedProjectId = next;
+      showToast(next ? "Projet épinglé en tête de l'accueil" : "Projet désépinglé de l'accueil");
+      if (currentProjectId) updateProjectPinHeaderButton(currentProjectId);
+      if (isProjectsListViewActive()) await renderProjects();
+    }
+
     function renderProjectsCarousel(projects, stateByProjectId, totalCount = projects.length) {
       carouselAllProjects = projects;
       carouselStateByProjectId = stateByProjectId;
@@ -8764,6 +9609,7 @@
               <div class="project-card-header-main">
                 <span class="material-symbols-outlined text-slate-400">${icon}</span>
                 ${lastAccessedBadge}
+                ${buildProjectPinButtonHtml(project.projectId)}
               </div>
               <div class="project-card-badges project-card-badges-meta">${badge}${localKeyAccessBadge}${priorityBadge}${statusBadge}</div>
             </div>
@@ -8935,6 +9781,7 @@
         ? 'space-y-3'
         : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4';
       updateProjectsViewButtons();
+      if (isDashboardHome) void renderDashboardQuickLinks();
       const allProjectStates = await Promise.all(
         projectsWithDescriptionMeta.map(async (project) => {
           const state = await getProjectState(project.projectId);
@@ -9076,9 +9923,13 @@
         return;
       }
 
+      await loadHomePinnedProjectId();
+      if (isStale()) return;
+
       // Sur le dashboard (sans filtres), afficher un carousel avec les 9 derniers projets
+      // (projet épinglé éventuel en première position).
       if (isDashboardHome && !hasActiveProjectFilters) {
-        const recentProjects = sortedProjects.slice(0, 9);
+        const recentProjects = orderProjectsWithPinnedFirst(sortedProjects, homePinnedProjectId).slice(0, 9);
         if (carousel) {
           renderProjectsCarousel(recentProjects, stateByProjectId, sortedProjects.length);
           carousel.classList.remove('hidden');
@@ -9164,6 +10015,7 @@
               <div class="project-card-header-main">
                 <span class="material-symbols-outlined text-slate-400">${icon}</span>
                 ${lastAccessedBadge}
+                ${buildProjectPinButtonHtml(project.projectId)}
               </div>
               ${projectsBulkSelectionMode ? `
                 <label class="taskmda-bulk-checkbox-wrap" onclick="event.stopPropagation()">
@@ -9412,6 +10264,7 @@
     let projectNoteSelectionMenuPayload = { text: '', html: '', noteId: '' };
     const PROJECT_NOTE_DRAFT_STORAGE_KEY = 'taskmda_project_note_draft_v1';
     let projectTaskPresentationMode = localStorage.getItem('taskmda_project_task_presentation') === 'list' ? 'list' : 'cards';
+    let projectCardsShowClosedTasks = localStorage.getItem('taskmda_project_cards_show_closed') === '1';
     let editingTaskId = null;
     let draggedTaskId = null;
     let timelineFilter = 'all';
@@ -9473,6 +10326,7 @@
     let browserNotifPermissionChecked = false;
     let standaloneTaskMode = false;
     let globalTasksViewMode = localStorage.getItem('taskmda_global_tasks_view') || 'kanban'; // cards | list | kanban | timeline
+    let globalCardsShowClosedTasks = localStorage.getItem('taskmda_global_cards_show_closed') === '1';
     let globalTasksBulkSelectionMode = false;
     let selectedGlobalTaskRefsForBulkDelete = new Set();
     // Cache du dernier contexte de rendu des tâches globales.
@@ -10900,6 +11754,23 @@
       const d = new Date(dueDate);
       if (Number.isNaN(d.getTime())) return null;
       return toYmd(d);
+    }
+
+    /**
+     * Période calendrier d'une tâche à échéance "période" (début ≠ fin).
+     * Les tâches récurrentes restent sur leur prochaine échéance (la période d'origine n'est pas replanifiée).
+     */
+    function getTaskCalendarPeriod(task) {
+      if (!task || task.recurring?.enabled) return null;
+      const deadline = normalizeTaskOrProjectDeadline(task, task.dueDate || '');
+      if (deadline.mode !== 'period' || !deadline.start || !deadline.end || deadline.start === deadline.end) return null;
+      return { start: deadline.start, end: deadline.end };
+    }
+
+    function isTaskOnCalendarDay(task, dayKey) {
+      const period = getTaskCalendarPeriod(task);
+      if (period) return dayKey >= period.start && dayKey <= period.end;
+      return taskDueDateKey(task) === dayKey;
     }
 
     function formatFileSize(size) {
@@ -12714,6 +13585,26 @@ async function setProjectsPage(page) {
       }
       const sorted = Array.from(names).sort((a, b) => a.localeCompare(b, 'fr'));
       datalist.innerHTML = sorted.map((name) => `<option value="${escapeHtml(name)}"></option>`).join('');
+    }
+
+    /**
+     * Suggestions du champ "Tiers": noms déjà utilisés dans les tâches (projets + hors projet).
+     */
+    function collectThirdPartyNames(tasks) {
+      const byKey = new Map();
+      (tasks || []).forEach((task) => {
+        const name = String(task?.thirdPartyName || '').trim();
+        const key = normalizeSearch(name).trim();
+        if (name && !byKey.has(key)) byKey.set(key, name);
+      });
+      return Array.from(byKey.values()).sort((a, b) => a.localeCompare(b, 'fr'));
+    }
+
+    async function refreshTaskThirdPartySuggestions() {
+      const datalist = document.getElementById('task-third-party-options');
+      if (!datalist) return;
+      const names = collectThirdPartyNames(await getGlobalTasksList());
+      datalist.innerHTML = names.map((name) => `<option value="${escapeHtml(name)}"></option>`).join('');
     }
 
     function addQuickTaskAssignee(rawName) {
@@ -16002,6 +16893,7 @@ async function setProjectsPage(page) {
 
     function getMyProjectRole(state = currentProjectState) {
       if (!state?.project || !currentUser?.userId) return null;
+      if (isSuperAdmin()) return 'owner';
       const member = (state?.members || []).find(m => m.userId === currentUser?.userId);
       if (member?.role) return member.role;
       if (state.project.createdBy && state.project.createdBy === currentUser.userId) return 'owner';
@@ -18037,6 +18929,7 @@ async function setProjectsPage(page) {
         refs.badgesEl.innerHTML = `
           <span id="global-task-detail-urgency-chip" class="${urgencyMeta.chipClass}">${urgencyMeta.label}</span>
           <span id="global-task-detail-status-chip" class="${statusMeta.chipClass}">${statusMeta.label}</span>
+          ${buildTaskThirdPartyBadgeHtml(task)}
           ${buildTaskAssigneeKindBadgeHtml(task, state)}
           ${buildTaskHierarchyChipsHtml(task, state)}
           ${sharingModeBadge(sharingMode)}
@@ -18067,6 +18960,51 @@ async function setProjectsPage(page) {
      * - pièces jointes natives de la tâche,
      * - documents projet liés (optionnel, vue projet).
      */
+    /**
+     * Lien d'ouverture/téléchargement d'une pièce jointe de tâche (données intégrées ou fichier du dossier partagé).
+     */
+    function buildTaskAttachmentLinkHtml(fileInput, index) {
+      const file = fileInput || {};
+      const safeHref = sanitizeDownloadHref(file?.data || '', String(file?.type || ''));
+      const href = safeHref ? safeHref.replace(/"/g, '&quot;') : '#';
+      const storagePath = String(file?.storagePath || '').trim();
+      const canOpenFromStorage = !safeHref && storagePath;
+      const attachmentName = escapeHtml(file?.name || `piece-jointe-${index + 1}`);
+      return safeHref ? `
+        <a class="inline-flex items-center gap-1 text-primary hover:underline" href="${href}" download="${attachmentName}">
+          <span class="material-symbols-outlined text-sm">attach_file</span>
+          <span>${attachmentName}</span>
+        </a>
+      ` : `
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 text-primary hover:underline ${canOpenFromStorage ? '' : 'opacity-60 pointer-events-none'}"
+          data-storage-attachment-open="1"
+          data-storage-path="${escapeHtml(storagePath)}"
+          data-storage-name="${attachmentName}"
+          data-storage-type="${escapeHtml(String(file?.type || 'application/octet-stream'))}"
+          ${canOpenFromStorage ? '' : 'disabled'}
+        >
+          <span class="material-symbols-outlined text-sm">attach_file</span>
+          <span>${attachmentName}</span>
+        </button>
+      `;
+    }
+
+    /**
+     * Modale de modification: liste des pièces jointes déjà enregistrées (section "Pièces jointes de travail").
+     */
+    function renderTaskEditAttachments(task) {
+      const container = document.getElementById('task-existing-attachments');
+      if (!container) return;
+      const attachments = Array.isArray(task?.attachments) ? task.attachments : [];
+      container.classList.toggle('hidden', attachments.length === 0);
+      container.innerHTML = attachments.length
+        ? `<p class="text-xs font-semibold text-slate-500 mb-1">Pièces jointes enregistrées (${attachments.length})</p>
+           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">${attachments.map((file, index) => buildTaskAttachmentLinkHtml(file, index)).join('')}</div>`
+        : '';
+    }
+
     function renderGlobalTaskDetailAttachments(task, options = {}) {
       const refs = options.refs || getGlobalTaskDetailModalElements();
       const canEdit = Boolean(options.canEdit);
@@ -18086,33 +19024,9 @@ async function setProjectsPage(page) {
 
       refs.attachmentsEl.innerHTML = allItems.map((item) => {
         if (item.type === 'attachment') {
-          const file = item.file || {};
-          const safeHref = sanitizeDownloadHref(file?.data || '', String(file?.type || ''));
-          const href = safeHref ? safeHref.replace(/"/g, '&quot;') : '#';
-          const storagePath = String(file?.storagePath || '').trim();
-          const canOpenFromStorage = !safeHref && storagePath;
-          const attachmentName = escapeHtml(file?.name || `piece-jointe-${item.index + 1}`);
           return `
             <span class="inline-flex items-center gap-2 mr-3 mb-1">
-              ${safeHref ? `
-                <a class="inline-flex items-center gap-1 text-primary hover:underline" href="${href}" download="${attachmentName}">
-                  <span class="material-symbols-outlined text-sm">attach_file</span>
-                  <span>${attachmentName}</span>
-                </a>
-              ` : `
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1 text-primary hover:underline ${canOpenFromStorage ? '' : 'opacity-60 pointer-events-none'}"
-                  data-storage-attachment-open="1"
-                  data-storage-path="${escapeHtml(storagePath)}"
-                  data-storage-name="${attachmentName}"
-                  data-storage-type="${escapeHtml(String(file?.type || 'application/octet-stream'))}"
-                  ${canOpenFromStorage ? '' : 'disabled'}
-                >
-                  <span class="material-symbols-outlined text-sm">attach_file</span>
-                  <span>${attachmentName}</span>
-                </button>
-              `}
+              ${buildTaskAttachmentLinkHtml(item.file, item.index)}
               ${canEdit ? `<button type="button" class="task-action-btn task-action-btn-danger" onclick="removeAttachment('${escapeHtml(task.taskId)}', ${item.index})">Supprimer</button>` : ''}
             </span>
           `;
@@ -20143,6 +21057,8 @@ async function setProjectsPage(page) {
       refreshProjectHierarchyTaskFilters(effectiveState);
       refreshProjectDocumentTaskOptions(effectiveState);
       await refreshTaskAssigneeOptionsMulti(effectiveState);
+      await loadHomePinnedProjectId();
+      updateProjectPinHeaderButton(projectId);
       const btnEditProject = document.getElementById('btn-edit-project');
       const btnMarkProjectDone = document.getElementById('btn-mark-project-done');
       const btnDeleteProject = document.getElementById('btn-delete-project');
@@ -21330,6 +22246,7 @@ async function setProjectsPage(page) {
       const query = `${globalSearchQuery} ${document.getElementById('global-task-search')?.value || ''}`.trim();
       const status = document.getElementById('global-task-status')?.value || 'all';
       const assigneeKind = String(document.getElementById('global-task-assignee-kind')?.value || 'all').trim();
+      const thirdPartyMode = String(document.getElementById('global-task-third-party')?.value || 'all').trim();
       const theme = document.getElementById('global-task-theme-known')?.value || '';
       const urgencies = getSelectedGlobalTaskUrgencySet();
 
@@ -21338,14 +22255,16 @@ async function setProjectsPage(page) {
         task.description,
         task.sourceProjectName,
         task.theme,
+        task.thirdPartyName,
         getTaskAssigneeName(task, stateByProjectId.get(task.sourceProjectId)),
         sharingModeLabel(task.sharingMode)
       ], query));
       if (status !== 'all') filtered = filtered.filter(task => (task.status || 'todo') === status);
       if (assigneeKind !== 'all') filtered = filtered.filter(task => matchesTaskAssigneeKindFilter(task, stateByProjectId.get(task.sourceProjectId), assigneeKind));
+      filtered = filtered.filter(task => matchesThirdPartyFilter(task, thirdPartyMode));
       if (theme.trim()) filtered = filtered.filter(task => matchesQuery([task.theme], theme));
       filtered = filtered.filter(task => urgencies.has(getTaskUrgencyMeta(task.urgency).key));
-      const mode = ['cards', 'list', 'kanban', 'timeline', 'calendar', 'archives'].includes(globalTasksViewMode) ? globalTasksViewMode : 'cards';
+      const mode =['cards', 'list', 'kanban', 'timeline', 'calendar', 'archives'].includes(globalTasksViewMode) ? globalTasksViewMode : 'cards';
       if (mode !== 'kanban') detachGlobalKanbanInfiniteScroll();
       if (mode === 'calendar') {
         toggleGlobalTasksInlineCalendar(true);
@@ -21362,6 +22281,13 @@ async function setProjectsPage(page) {
       }
 
       filtered = filtered.filter(task => !task.archivedAt);
+      let hiddenClosedCount = 0;
+      if (mode === 'cards') {
+        const split = splitClosedTasksForCards(filtered, status, globalCardsShowClosedTasks);
+        filtered = split.visible;
+        hiddenClosedCount = split.hiddenCount;
+      }
+      updateCardsClosedTasksToggle('global-cards-show-closed', 'global-cards-hidden-count', globalCardsShowClosedTasks, hiddenClosedCount);
       updateTaskCardsLayoutLabel('global-task-layout-label', filtered.length);
       toggleGlobalTasksInlineCalendar(false);
       if (paginationContainer) paginationContainer.classList.toggle('hidden', mode === 'kanban' || mode === 'timeline');
@@ -21371,7 +22297,9 @@ async function setProjectsPage(page) {
         container.innerHTML = buildWorkspaceEmptyState({
           icon: 'assignment',
           title: 'Aucune tâche trouvée',
-          text: 'Ajustez les filtres ou créez une nouvelle tâche transverse.',
+          text: hiddenClosedCount > 0
+            ? `${hiddenClosedCount} tâche(s) suspendue(s) ou terminée(s) masquée(s). Cochez « Afficher suspendues et terminées » pour les voir.`
+            : 'Ajustez les filtres ou créez une nouvelle tâche transverse.',
           ctaLabel: 'Créer une tâche',
           ctaOnclick: "document.getElementById('btn-global-add-task')?.click()"
         });
@@ -21436,7 +22364,7 @@ async function setProjectsPage(page) {
               </div>
               <div class="task-card-badge-right flex items-center justify-end gap-1 shrink-0">
                 ${renderTaskBulkCheckbox(task)}
-                ${buildTaskRecurrenceBadgeHtml(task)}
+                ${buildTaskRecurrenceBadgeHtml(task)}${buildTaskThirdPartyBadgeHtml(task)}
                 ${sharingModeBadge(task.sharingMode)}
                 <span class="${getTaskStatusMeta(task._statusKey).chipClass}">${getTaskStatusMeta(task._statusKey).label}</span>
               </div>
@@ -21481,7 +22409,7 @@ async function setProjectsPage(page) {
                       ${globalTasksBulkSelectionMode ? `<td class="px-3 py-2" onclick="event.stopPropagation()">${renderTaskBulkCheckbox(task)}</td>` : ''}
                       <td class="px-3 py-2">
                         <p class="font-semibold text-slate-800">${escapeHtml(task.title || 'Tache')}</p>
-                        <div class="flex flex-wrap items-center gap-1 mt-1">${buildTaskRecurrenceBadgeHtml(task)}</div>
+                        <div class="flex flex-wrap items-center gap-1 mt-1">${buildTaskRecurrenceBadgeHtml(task)}${buildTaskThirdPartyBadgeHtml(task)}</div>
                         <div class="mt-1 flex flex-wrap items-center gap-1">${renderTaskThemeChipsHtml(task.theme)}</div>
                         ${buildSubtaskProgressHtml(task, true)}
                       </td>
@@ -21514,7 +22442,7 @@ async function setProjectsPage(page) {
                 ${renderTaskBulkCheckbox(task)}
                 <span class="${getTaskStatusMeta(task._statusKey).chipClass}">${getTaskStatusMeta(task._statusKey).label}</span>
               </div>
-              ${buildTaskRecurrenceBadgeHtml(task)}
+              ${buildTaskRecurrenceBadgeHtml(task)}${buildTaskThirdPartyBadgeHtml(task)}
               <h4 class="font-semibold text-slate-900 text-[1.04rem] leading-tight mb-1">${escapeHtml(task.title || 'Tache')}</h4>
               <p class="text-xs text-slate-500 mb-1">${escapeHtml(task.sourceProjectName || 'Hors projet')}</p>
               <div class="mb-2 flex flex-wrap items-center gap-1">${renderTaskThemeChipsHtml(task.theme)}</div>
@@ -21856,7 +22784,7 @@ async function setProjectsPage(page) {
                   <span class="taskmda-bulk-checkbox-label">Sélection</span>
                 </label>
               ` : ''}
-              ${buildTaskRecurrenceBadgeHtml(task)}
+              ${buildTaskRecurrenceBadgeHtml(task)}${buildTaskThirdPartyBadgeHtml(task)}
               ${sharingModeBadge(task.sharingMode)}
               <span class="${getTaskStatusMeta(task.status).chipClass}">${getTaskStatusMeta(task.status).label}</span>
             </div>
@@ -21903,14 +22831,16 @@ async function setProjectsPage(page) {
       const query = `${globalSearchQuery} ${document.getElementById('global-task-search')?.value || ''}`.trim();
       const status = String(document.getElementById('global-task-status')?.value || 'all').trim();
       const assigneeKind = String(document.getElementById('global-task-assignee-kind')?.value || 'all').trim();
+      const thirdPartyMode = String(document.getElementById('global-task-third-party')?.value || 'all').trim();
       const theme = String(document.getElementById('global-task-theme-known')?.value || '').trim();
       const urgencies = getSelectedGlobalTaskUrgencySet();
-      let archived = (allTasks || []).filter(task => task?.archivedAt);
+      let archived = (allTasks || []).filter(task => task?.archivedAt && matchesThirdPartyFilter(task, thirdPartyMode));
       archived = archived.filter(task => matchesQuery([
         task.title,
         task.description,
         task.sourceProjectName,
         task.theme,
+        task.thirdPartyName,
         getTaskAssigneeName(task, stateByProjectId?.get(task.sourceProjectId)),
         sharingModeLabel(task.sharingMode)
       ], query));
@@ -21996,6 +22926,7 @@ async function setProjectsPage(page) {
         task.description,
         task.sourceProjectName,
         task.theme,
+        task.thirdPartyName,
         getTaskAssigneeName(task, stateByProjectId.get(task.sourceProjectId)),
         sharingModeLabel(task.sharingMode)
       ], query));
@@ -22085,18 +23016,26 @@ async function setProjectsPage(page) {
       const standaloneItems = await getAllDecrypted('globalCalendarItems', 'id');
       const taskEntries = all
         .filter(task => task.dueDate && !task.archivedAt)
-        .map(task => ({
-          entryType: 'task',
-          taskRef: buildGlobalTaskRef(task),
-          date: taskDueDateKey(task),
-          title: task.title || 'Tache',
-          status: task.status || 'todo',
-          description: task.description || '',
-          theme: task.theme || 'General',
-          source: task.sourceProjectName || 'Hors projet',
-          sharingMode: task.sharingMode || (task.sourceType === 'standalone' ? 'private' : 'shared'),
-          sortDate: new Date(task.dueDate).getTime()
-        }));
+        .map(task => {
+          const period = getTaskCalendarPeriod(task);
+          return {
+            entryType: 'task',
+            taskRef: buildGlobalTaskRef(task),
+            date: taskDueDateKey(task),
+            isPeriod: !!period,
+            startDate: period?.start || '',
+            endDate: period?.end || '',
+            title: task.title || 'Tache',
+            status: task.status || 'todo',
+            description: task.description || '',
+            theme: task.theme || 'General',
+            source: task.sourceProjectName || 'Hors projet',
+            sharingMode: task.sharingMode || (task.sourceType === 'standalone' ? 'private' : 'shared'),
+            sortDate: period
+              ? (parseCalendarYmdToDate(period.start)?.getTime() || 0)
+              : new Date(task.dueDate).getTime()
+          };
+        });
       const infoEntries = (standaloneItems || []).map(item => ({
         entryType: 'info',
         id: item.id,
@@ -22115,6 +23054,9 @@ async function setProjectsPage(page) {
       }));
 
       const allEntries = [...taskEntries, ...infoEntries].filter((entry) => !entry.archivedAt);
+      // Entrées affichées sur chaque jour de leur plage: infos hors projet et tâches "période".
+      const isRangeEntry = (entry) => entry.entryType === 'info' || entry.isPeriod === true;
+      const getEntryDateLabel = (entry) => (isRangeEntry(entry) ? buildCalendarItemDateLabel(entry) : formatDate(entry.date));
       const availableThemes = allEntries.map((entry) => normalizeCalendarThemeName(entry.theme));
       globalCalendarRuntime?.renderGlobalCalendarThemePins?.(availableThemes);
       const checkedThemeKeys = new Set(globalCalendarPinnedThemeChecks.map(normalizeCalendarThemeKey));
@@ -22123,12 +23065,12 @@ async function setProjectsPage(page) {
         .filter(entry => (
           isYear
             ? (
-              entry.entryType === 'info'
+              isRangeEntry(entry)
                 ? doesCalendarRangeOverlapYear(entry.startDate, entry.endDate, selectedYear)
                 : String(entry.date || '').startsWith(`${selectedYear}-`)
             )
             : (
-              entry.entryType === 'info'
+              isRangeEntry(entry)
                 ? doesCalendarRangeOverlapMonth(entry.startDate, entry.endDate, month)
                 : String(entry.date || '').startsWith(month)
             )
@@ -22143,7 +23085,7 @@ async function setProjectsPage(page) {
           entry.theme,
           entry.source,
           sharingModeLabel(entry.sharingMode),
-          entry.entryType === 'info' ? buildCalendarItemDateLabel(entry) : formatDate(entry.date)
+          getEntryDateLabel(entry)
         ], q))
         .sort((a, b) => a.sortDate - b.sortDate);
 
@@ -22214,7 +23156,7 @@ async function setProjectsPage(page) {
         const entriesByDay = new Map();
 
         mixed.forEach(entry => {
-          if (entry.entryType === 'info') {
+          if (isRangeEntry(entry)) {
             const keys = getCalendarRangeDayKeysInMonth(entry.startDate, entry.endDate, month);
             keys.forEach((key) => {
               if (!entriesByDay.has(key)) entriesByDay.set(key, []);
@@ -22314,7 +23256,7 @@ async function setProjectsPage(page) {
               <span class="inline-flex text-[10px] px-2 py-1 rounded-full font-semibold ${isSharedEntry(entry) ? 'calendar-chip-shared' : 'calendar-chip-private'}">${isSharedEntry(entry) ? 'Collaborative' : 'Privée'}</span>
             </div>
             <p class="text-xs text-slate-500 mt-1">${escapeHtml(entry.source || 'Hors projet')} - ${escapeHtml(entry.theme || 'Général')}</p>
-            <p class="text-xs text-slate-500 mt-1">${escapeHtml(entry.entryType === 'info' ? buildCalendarItemDateLabel(entry) : formatDate(entry.date))}</p>
+            <p class="text-xs text-slate-500 mt-1">${escapeHtml(getEntryDateLabel(entry))}</p>
             <p class="text-sm text-slate-600 mt-1">${escapeHtml(entry.description || '')}</p>
             ${entry.entryType === 'info' && entry.id ? `
               <div class="mt-2 flex flex-wrap gap-2 text-xs">
@@ -22337,7 +23279,7 @@ async function setProjectsPage(page) {
         const mapByMonth = new Map(monthEntries.map((bucket) => [bucket.monthKey, bucket]));
 
         mixed.forEach((entry) => {
-          if (entry.entryType === 'info') {
+          if (isRangeEntry(entry)) {
             for (let idx = 0; idx < 12; idx++) {
               const monthKey = `${selectedYear}-${String(idx + 1).padStart(2, '0')}`;
               if (doesCalendarRangeOverlapMonth(entry.startDate, entry.endDate, monthKey)) {
@@ -22421,7 +23363,7 @@ async function setProjectsPage(page) {
               <span class="inline-flex text-[10px] px-2 py-1 rounded-full font-semibold ${isSharedEntry(entry) ? 'calendar-chip-shared' : 'calendar-chip-private'}">${isSharedEntry(entry) ? 'Collaborative' : 'Privée'}</span>
             </div>
             <p class="text-xs text-slate-500 mt-1">${escapeHtml(entry.source || 'Hors projet')} - ${escapeHtml(entry.theme || 'Général')}</p>
-            <p class="text-xs text-slate-500 mt-1">${escapeHtml(entry.entryType === 'info' ? buildCalendarItemDateLabel(entry) : formatDate(entry.date))}</p>
+            <p class="text-xs text-slate-500 mt-1">${escapeHtml(getEntryDateLabel(entry))}</p>
             <p class="text-sm text-slate-600 mt-1">${escapeHtml(entry.description || '')}</p>
           </div>
         `).join('');
@@ -22432,13 +23374,13 @@ async function setProjectsPage(page) {
         <div class="calendar-entry-card ${isSharedEntry(entry) ? 'calendar-entry-card-shared' : 'calendar-entry-card-private'} ${getEntryOpenAction(entry) ? 'cursor-pointer' : ''}" ${getEntryOpenAction(entry) ? `onclick="${getEntryOpenAction(entry)}" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${getEntryOpenAction(entry)};}"` : ''}>
           <div class="flex items-center justify-between gap-2">
             <h4 class="font-semibold text-slate-800">${buildCompletedDot(entry)}${escapeHtml(entry.title || 'Element')}</h4>
-            <span class="text-xs text-slate-500">${escapeHtml(entry.entryType === 'info' ? buildCalendarItemDateLabel(entry) : formatDate(entry.date))}</span>
+            <span class="text-xs text-slate-500">${escapeHtml(getEntryDateLabel(entry))}</span>
           </div>
           <p class="text-xs text-slate-500 mt-1">${escapeHtml(entry.source || 'Hors projet')} - ${escapeHtml(entry.theme || 'Général')}</p>
           <p class="text-sm text-slate-600 mt-1">${escapeHtml(entry.description || '')}</p>
           <div class="mt-2 flex flex-wrap gap-1">
             <span class="inline-flex text-[10px] px-2 py-1 rounded-full ${entry.entryType === 'task' ? 'calendar-chip-task' : 'calendar-chip-info'} font-semibold">
-              ${entry.entryType === 'task' ? 'Date limite tâche' : 'Info hors projet'}
+              ${entry.entryType === 'task' ? (entry.isPeriod ? 'Période tâche' : 'Date limite tâche') : 'Info hors projet'}
             </span>
             <span class="inline-flex text-[10px] px-2 py-1 rounded-full font-semibold ${isSharedEntry(entry) ? 'calendar-chip-shared' : 'calendar-chip-private'}">${isSharedEntry(entry) ? 'Collaborative' : 'Privée'}</span>
           </div>
@@ -22636,12 +23578,15 @@ async function setProjectsPage(page) {
     window.editGlobalTask = editGlobalTask;
     window.markGlobalTaskDone = markGlobalTaskDone;
     window.markProjectDoneFromDashboard = markProjectDoneFromDashboard;
+    window.toggleHomePinnedProject = toggleHomePinnedProject;
+    window.toggleDashboardQuickLinks = toggleDashboardQuickLinks;
     window.archiveGlobalTask = archiveGlobalTask;
     window.restoreGlobalTask = restoreGlobalTask;
     window.deleteGlobalTask = deleteGlobalTask;
     window.toggleGlobalTaskBulkSelection = toggleGlobalTaskBulkSelection;
     window.convertTaskToProject = convertTaskToProject;
     window.openGlobalTaskDetails = openGlobalTaskDetails;
+    window.openFeedRelayModal = openFeedRelayModal;
     window.openProjectTaskDetails = openProjectTaskDetails;
     window.removeAttachment = removeAttachment;
     window.openProjectTaskCreateModalWithStatus = openProjectTaskCreateModalWithStatus;
@@ -24039,7 +24984,8 @@ async function setProjectsPage(page) {
         const identity = resolveKnownUserIdentity(msg.fromUserId, msg.fromName || '');
         const identityName = mine ? (currentUser?.name || identity.name || 'Vous') : (identity.name || fallbackDirectoryName(msg.fromUserId));
         const timeLabel = formatMessageDateTime(Number(msg.createdAt || Date.now()));
-        const isEditing = mine && editingGlobalMessageId === String(msg.messageId || '');
+        const canManage = mine || isSuperAdmin();
+        const isEditing = canManage && editingGlobalMessageId === String(msg.messageId || '');
         const editorHtml = isEditing
           ? `
             <div class="space-y-2">
@@ -24081,8 +25027,8 @@ async function setProjectsPage(page) {
             <div class="discussion-message-actions flex items-center gap-2 text-xs">
               ${replyBtn}
               ${reactBtn}
-              ${mine ? `<button onclick="startEditGlobalMessage('${escapeHtml(String(msg.messageId || ''))}')" class="workspace-action-inline" data-action-kind="edit">Editer</button>` : ''}
-              ${mine ? `<button onclick="deleteGlobalMessage('${escapeHtml(String(msg.messageId || ''))}')" class="workspace-action-inline" data-action-kind="danger">Supprimer</button>` : ''}
+              ${canManage ? `<button onclick="startEditGlobalMessage('${escapeHtml(String(msg.messageId || ''))}')" class="workspace-action-inline" data-action-kind="edit">Editer</button>` : ''}
+              ${canManage ? `<button onclick="deleteGlobalMessage('${escapeHtml(String(msg.messageId || ''))}')" class="workspace-action-inline" data-action-kind="danger">Supprimer</button>` : ''}
             </div>
           `
           : '';
@@ -24413,6 +25359,7 @@ async function setProjectsPage(page) {
       if (!sharedFolderHandle) return { loaded: 0 };
       await ensureKnownGlobalPostIdsLoaded();
       let loaded = 0;
+      let audienceContext = null;
       try {
         const globalDir = await sharedFolderHandle.getDirectoryHandle('global', { create: true });
         const feedDir = await globalDir.getDirectoryHandle('feed', { create: true });
@@ -24431,10 +25378,12 @@ async function setProjectsPage(page) {
           const post = parsed.payload;
           const postId = String(post.postId || '').trim();
           if (!postId || knownGlobalPostIds.has(postId)) continue;
-          await putEncrypted('globalPosts', {
+          const audienceUnits = normalizeFeedAudienceUnits(post.audienceUnits);
+          const storedPost = {
             postId,
             authorUserId: String(post.authorUserId || ''),
             authorName: String(post.authorName || ''),
+            title: String(post.title || ''),
             content: String(post.content || ''),
             mentions: Array.isArray(post.mentions) ? post.mentions.map((id) => String(id || '').trim()).filter(Boolean) : [],
             refs: Array.isArray(post.refs) ? post.refs : [],
@@ -24442,8 +25391,11 @@ async function setProjectsPage(page) {
             source: 'shared',
             isAuto: Boolean(post.isAuto),
             autoKind: String(post.autoKind || '').trim(),
-            sourceEventId: String(post.sourceEventId || '').trim()
-          }, 'postId');
+            sourceEventId: String(post.sourceEventId || '').trim(),
+            audienceUnits,
+            relay: normalizeFeedRelay(post.relay)
+          };
+          await putEncrypted('globalPosts', storedPost, 'postId');
           invalidateGlobalFeedReadModel();
           knownGlobalPostIds.add(postId);
           loaded += 1;
@@ -24460,6 +25412,20 @@ async function setProjectsPage(page) {
               dedupeKey: `global-post-mention:${postId}:${me}`,
               linkLabel: "Ouvrir le post"
             });
+          } else if (me && audienceUnits.length && String(post.authorUserId || '') !== me) {
+            audienceContext = audienceContext || await buildFeedAudienceContext();
+            if (isGlobalPostForMyUnitsInContext(storedPost, audienceContext)) {
+              const unitsLabel = audienceUnits.map((unit) => unit.label).filter(Boolean).join(', ');
+              addNotification('Information', `${storedPost.relay ? 'Information transmise' : 'Nouvelle information'} pour ${unitsLabel || 'votre unité'}`, null, {
+                targetView: 'feed',
+                targetType: 'global-post',
+                targetId: postId,
+                actorUserId: post.authorUserId || '',
+                actorName: post.authorName || '',
+                dedupeKey: `global-post-audience:${postId}:${me}`,
+                linkLabel: "Ouvrir le post"
+              });
+            }
           }
         }
       } catch (error) {
@@ -24471,6 +25437,283 @@ async function setProjectsPage(page) {
         await renderGlobalFeed();
       }
       return { loaded };
+    }
+
+    // ============================================================================
+    // DIFFUSION CIBLÉE DU FIL D'INFO : unités = communautés / services / groupes du Workflow.
+    // Filtre d'affichage uniquement : les fichiers du dossier partagé restent lisibles.
+    // ============================================================================
+    const FEED_UNIT_TYPE_LABELS = Object.freeze({ community: 'Communauté', service: 'Service', group: 'Groupe' });
+    const FEED_AUDIENCE_PICKERS = Object.freeze({
+      composer: { selectId: 'global-feed-audience-select', chipsId: 'global-feed-audience-chips', emptyLabel: 'Tout le monde (information publique)' },
+      relay: { selectId: 'feed-relay-audience-select', chipsId: 'feed-relay-audience-chips', emptyLabel: 'Aucune unité choisie' }
+    });
+    let feedAudienceContextCache = null;
+    const feedAudienceDrafts = { composer: [], relay: [] };
+    let feedRelayPostId = '';
+
+    function listFeedUnitIds(values) {
+      const out = [];
+      const visit = (value) => {
+        if (Array.isArray(value)) {
+          value.forEach(visit);
+          return;
+        }
+        String(value ?? '').split(',').forEach((part) => {
+          const id = part.trim();
+          if (id) out.push(id);
+        });
+      };
+      visit(values);
+      return Array.from(new Set(out));
+    }
+
+    function buildFeedUnitDirectory(communities, services, groups) {
+      const units = [];
+      (communities || []).forEach((row) => {
+        if (row?.id) units.push({ key: `community:${row.id}`, type: 'community', label: String(row.name || 'Communauté').trim(), parentKey: '' });
+      });
+      (services || []).forEach((row) => {
+        if (row?.id) units.push({ key: `service:${row.id}`, type: 'service', label: String(row.name || 'Service').trim(), parentKey: row.communityId ? `community:${row.communityId}` : '' });
+      });
+      (groups || []).forEach((row) => {
+        if (row?.id) units.push({ key: `group:${row.id}`, type: 'group', label: String(row.name || 'Groupe').trim(), parentKey: row.serviceId ? `service:${row.serviceId}` : '' });
+      });
+      return { units, byKey: new Map(units.map((unit) => [unit.key, unit])) };
+    }
+
+    /**
+     * Unités dont l'utilisateur est membre, étendues vers le haut (groupe → service → communauté) :
+     * une information ciblant une unité touche ainsi toutes les unités qu'elle contient.
+     */
+    function computeFeedMemberUnitKeys(myAgents, groups, directory) {
+      const keys = new Set();
+      const agentIds = new Set((myAgents || []).map((agent) => String(agent?.id || '')).filter(Boolean));
+      (myAgents || []).forEach((agent) => {
+        listFeedUnitIds([agent?.communityId, agent?.communityIds]).forEach((id) => keys.add(`community:${id}`));
+        listFeedUnitIds([agent?.serviceId, agent?.serviceIds]).forEach((id) => keys.add(`service:${id}`));
+        listFeedUnitIds(agent?.groupIds).forEach((id) => keys.add(`group:${id}`));
+      });
+      (groups || []).forEach((group) => {
+        if (group?.id && listFeedUnitIds(group.memberAgentIds).some((id) => agentIds.has(id))) keys.add(`group:${group.id}`);
+      });
+      Array.from(keys).forEach((key) => {
+        let parentKey = directory.byKey.get(key)?.parentKey || '';
+        for (let depth = 0; parentKey && depth < 5; depth += 1) {
+          keys.add(parentKey);
+          parentKey = directory.byKey.get(parentKey)?.parentKey || '';
+        }
+      });
+      return keys;
+    }
+
+    function getFeedPostAudience(post) {
+      return Array.isArray(post?.audienceUnits) ? post.audienceUnits : [];
+    }
+
+    function isGlobalPostForMyUnitsInContext(post, ctx) {
+      return getFeedPostAudience(post).some((unit) => ctx.memberKeys.has(String(unit?.key || '')));
+    }
+
+    // Visible : information publique, ou auteur, personne mentionnée, membre d'une unité ciblée, super-admin.
+    function isGlobalPostVisibleInContext(post, ctx) {
+      if (!getFeedPostAudience(post).length || ctx.isSuperAdmin) return true;
+      const me = ctx.userId;
+      if (me && String(post?.authorUserId || '') === me) return true;
+      if (me && (Array.isArray(post?.mentions) ? post.mentions : []).map((id) => String(id || '')).includes(me)) return true;
+      return isGlobalPostForMyUnitsInContext(post, ctx);
+    }
+
+    async function buildFeedAudienceContext() {
+      const [communities, services, groups, agents] = await Promise.all([
+        getAllDecrypted('workflowCommunities', 'id'),
+        getAllDecrypted('workflowServices', 'id'),
+        getAllDecrypted('workflowGroups', 'id'),
+        getAllDecrypted('workflowAgents', 'id')
+      ]);
+      const directory = buildFeedUnitDirectory(communities, services, groups);
+      const myAgents = window.TaskMDAWorkflow?.getWorkflowAgentsForIdentity?.(agents, currentUser?.userId, currentUser?.name) || [];
+      feedAudienceContextCache = {
+        directory,
+        memberKeys: computeFeedMemberUnitKeys(myAgents, groups, directory),
+        userId: String(currentUser?.userId || ''),
+        isSuperAdmin: isSuperAdmin()
+      };
+      return feedAudienceContextCache;
+    }
+
+    async function filterVisibleGlobalPosts(posts) {
+      const ctx = await buildFeedAudienceContext();
+      return (Array.isArray(posts) ? posts : []).filter((post) => isGlobalPostVisibleInContext(post, ctx));
+    }
+
+    async function canViewGlobalPost(post) {
+      return isGlobalPostVisibleInContext(post, await buildFeedAudienceContext());
+    }
+
+    function isGlobalPostForMyUnits(post) {
+      return !!feedAudienceContextCache && isGlobalPostForMyUnitsInContext(post, feedAudienceContextCache);
+    }
+
+    function normalizeFeedAudienceUnits(raw) {
+      const seen = new Set();
+      return (Array.isArray(raw) ? raw : []).map((unit) => {
+        const key = String(unit?.key || '').trim();
+        const type = key.split(':')[0];
+        if (!/^(community|service|group):.+$/.test(key) || seen.has(key)) return null;
+        seen.add(key);
+        return { key, type, label: String(unit?.label || '').trim().slice(0, 120) };
+      }).filter(Boolean);
+    }
+
+    function normalizeFeedRelay(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      return {
+        originPostId: String(raw.originPostId || '').trim(),
+        originAuthorName: String(raw.originAuthorName || '').trim().slice(0, 120),
+        originCreatedAt: Number(raw.originCreatedAt || 0) || null,
+        byName: String(raw.byName || '').trim().slice(0, 120),
+        comment: String(raw.comment || '').trim().slice(0, 1000)
+      };
+    }
+
+    function formatFeedAudienceUnitLabel(unit) {
+      return `${FEED_UNIT_TYPE_LABELS[unit?.type] || 'Unité'} · ${String(unit?.label || '').trim() || 'Sans nom'}`;
+    }
+
+    function buildFeedAudienceHtml(post) {
+      const audience = normalizeFeedAudienceUnits(post?.audienceUnits);
+      const relay = normalizeFeedRelay(post?.relay);
+      if (!audience.length && !relay) return '';
+      const chipsHtml = audience.length
+        ? `<div class="feed-audience-chips"><span class="feed-audience-label">Pour :</span>${audience.map((unit) => `<span class="feed-audience-chip feed-audience-chip-${unit.type}">${escapeHtml(formatFeedAudienceUnitLabel(unit))}</span>`).join('')}</div>`
+        : '';
+      const relayHtml = relay
+        ? `<div class="feed-relay-trace">
+            <span class="material-symbols-outlined" aria-hidden="true">forward</span>
+            <div>
+              <p>Transmis par <strong>${escapeHtml(relay.byName || 'un utilisateur')}</strong> — information d'origine : ${escapeHtml(relay.originAuthorName || 'auteur inconnu')}${relay.originCreatedAt ? `, le ${escapeHtml(new Date(relay.originCreatedAt).toLocaleDateString('fr-FR'))}` : ''}</p>
+              ${relay.comment ? `<p class="feed-relay-comment">« ${escapeHtml(relay.comment)} »</p>` : ''}
+            </div>
+          </div>`
+        : '';
+      return `<div class="feed-audience" onclick="event.stopPropagation();">${chipsHtml}${relayHtml}</div>`;
+    }
+
+    function refreshFeedAudiencePicker(pickerKey) {
+      const picker = FEED_AUDIENCE_PICKERS[pickerKey];
+      const select = document.getElementById(picker?.selectId || '');
+      const chips = document.getElementById(picker?.chipsId || '');
+      if (!picker || !select || !chips) return;
+      const draft = feedAudienceDrafts[pickerKey];
+      const selected = new Set(draft.map((unit) => unit.key));
+      const units = feedAudienceContextCache?.directory?.units || [];
+      const optgroups = Object.entries(FEED_UNIT_TYPE_LABELS).map(([type, label]) => {
+        const options = units.filter((unit) => unit.type === type && !selected.has(unit.key))
+          .sort((a, b) => a.label.localeCompare(b.label, 'fr'))
+          .map((unit) => `<option value="${escapeHtml(unit.key)}">${escapeHtml(unit.label)}</option>`).join('');
+        return options ? `<optgroup label="${escapeHtml(label)}s">${options}</optgroup>` : '';
+      }).join('');
+      select.innerHTML = `<option value="">${units.length ? 'Ajouter une unité destinataire…' : 'Aucune unité : renseignez Workflow › Structure'}</option>${optgroups}`;
+      select.disabled = !units.length;
+      chips.innerHTML = draft.length
+        ? draft.map((unit) => `<span class="feed-audience-chip feed-audience-chip-${unit.type}">${escapeHtml(formatFeedAudienceUnitLabel(unit))}<button type="button" data-feed-audience-picker="${pickerKey}" data-feed-audience-remove="${escapeHtml(unit.key)}" aria-label="Retirer ${escapeHtml(unit.label)}">×</button></span>`).join('')
+        : `<span class="feed-audience-empty">${escapeHtml(picker.emptyLabel)}</span>`;
+    }
+
+    function setFeedAudienceDraft(pickerKey, units) {
+      feedAudienceDrafts[pickerKey] = normalizeFeedAudienceUnits(units);
+      refreshFeedAudiencePicker(pickerKey);
+    }
+
+    async function openFeedRelayModal(postId) {
+      const post = await getDecrypted('globalPosts', String(postId || ''), 'postId');
+      if (!post || post.deletedAt || !(await canViewGlobalPost(post))) {
+        showToast('Post introuvable');
+        return;
+      }
+      feedRelayPostId = String(post.postId);
+      document.getElementById('feed-relay-source').textContent = String(post.title || '').trim()
+        || String(getProjectDescriptionPlainText(post.content || '') || '').trim().slice(0, 140)
+        || 'Information';
+      document.getElementById('feed-relay-comment').value = '';
+      setFeedAudienceDraft('relay', []);
+      document.getElementById('modal-feed-relay')?.classList.remove('hidden');
+    }
+
+    function closeFeedRelayModal() {
+      feedRelayPostId = '';
+      document.getElementById('modal-feed-relay')?.classList.add('hidden');
+    }
+
+    /**
+     * Transmission : nouvelle publication (les modifications ne sont pas resynchronisées entre postes),
+     * même contenu, nouvelles unités destinataires, trace de l'origine. Les mentions ne sont pas renotifiées.
+     */
+    async function sendFeedRelay() {
+      const original = feedRelayPostId ? await getDecrypted('globalPosts', feedRelayPostId, 'postId') : null;
+      if (!original || original.deletedAt || !(await canViewGlobalPost(original))) {
+        showToast('Post introuvable');
+        return;
+      }
+      const audienceUnits = feedAudienceDrafts.relay.slice();
+      if (!audienceUnits.length) {
+        showToast('Choisissez au moins une unité destinataire');
+        return;
+      }
+      const me = String(currentUser?.userId || '');
+      const authorName = String(currentUser?.name || fallbackDirectoryName(me));
+      const originRelay = normalizeFeedRelay(original.relay);
+      const post = {
+        postId: uuidv4(),
+        authorUserId: me,
+        authorName,
+        title: String(original.title || '').trim(),
+        content: String(original.content || ''),
+        linkedDocIds: Array.isArray(original.linkedDocIds) ? original.linkedDocIds.slice() : [],
+        mentions: [],
+        refs: Array.isArray(original.refs) ? original.refs.slice() : [],
+        summaryWordCount: getFeedSummaryWordCount(),
+        summary: '',
+        createdAt: Date.now(),
+        source: sharedFolderHandle ? 'shared' : 'local',
+        audienceUnits,
+        relay: {
+          originPostId: originRelay?.originPostId || String(original.postId),
+          originAuthorName: originRelay?.originAuthorName || String(original.authorName || fallbackDirectoryName(original.authorUserId || '')),
+          originCreatedAt: originRelay?.originCreatedAt || Number(original.createdAt || 0) || null,
+          byName: authorName,
+          comment: String(document.getElementById('feed-relay-comment')?.value || '').trim().slice(0, 1000)
+        }
+      };
+      post.summary = computeGlobalFeedPostAutoSummary(post, post.summaryWordCount) || '';
+      await putEncrypted('globalPosts', post, 'postId');
+      invalidateGlobalFeedReadModel();
+      knownGlobalPostIds.add(post.postId);
+      if (sharedFolderHandle) await writeGlobalFeedPostToSharedFolder(post);
+      closeFeedRelayModal();
+      showToast(`Information transmise à ${audienceUnits.length} unité${audienceUnits.length > 1 ? 's' : ''}`);
+      await renderGlobalFeed();
+    }
+
+    function bindFeedAudienceDom() {
+      Object.entries(FEED_AUDIENCE_PICKERS).forEach(([pickerKey, picker]) => {
+        document.getElementById(picker.selectId)?.addEventListener('change', (event) => {
+          const key = String(event.target.value || '');
+          const unit = feedAudienceContextCache?.directory?.byKey?.get(key);
+          if (unit) setFeedAudienceDraft(pickerKey, [...feedAudienceDrafts[pickerKey], unit]);
+          event.target.value = '';
+        });
+        document.getElementById(picker.chipsId)?.addEventListener('click', (event) => {
+          const btn = event.target instanceof Element ? event.target.closest('[data-feed-audience-remove]') : null;
+          if (!btn) return;
+          const key = String(btn.getAttribute('data-feed-audience-remove') || '');
+          setFeedAudienceDraft(pickerKey, feedAudienceDrafts[pickerKey].filter((unit) => unit.key !== key));
+        });
+      });
+      document.getElementById('btn-feed-relay-cancel')?.addEventListener('click', closeFeedRelayModal);
+      document.getElementById('btn-feed-relay-send')?.addEventListener('click', () => { void sendFeedRelay(); });
+      registerSafeBackdropClose('modal-feed-relay', closeFeedRelayModal);
     }
 
     function resolveWorkflowStoreByEntityType(entityType) {
@@ -24694,6 +25937,8 @@ async function setProjectsPage(page) {
         .filter((i) => !i.archivedAt)
         .map((i) => `<option value="${escapeHtml(i.id)}">${escapeHtml(`${i.title || 'Info'} • ${buildCalendarItemDateLabel(i)}`)}</option>`).join('')}`;
 
+      await buildFeedAudienceContext();
+      refreshFeedAudiencePicker('composer');
       await updateGlobalFeedMentionCounter();
       return mentionCatalog;
     }
@@ -24850,6 +26095,7 @@ async function setProjectsPage(page) {
       const draftCreatedDocIds = consumeGlobalFeedDraftCreatedDocIds();
       await cleanupGlobalDocsByIds(draftCreatedDocIds);
       resetGlobalFeedLinkedDocIdsDraft();
+      setFeedAudienceDraft('composer', []);
       document.getElementById('global-feed-composer-title').textContent = "Nouveau post d'information";
       document.getElementById('global-feed-post-btn-label').textContent = "Publier";
       document.getElementById('global-feed-post-btn-icon').textContent = "send";
@@ -24885,7 +26131,7 @@ async function setProjectsPage(page) {
     async function startEditGlobalFeedPost(postId) {
       const existing = await getDecrypted('globalPosts', postId, 'postId');
       if (!existing || existing.deletedAt || existing.isAuto) return;
-      if (String(existing.authorUserId || '') !== String(currentUser?.userId || '')) {
+      if (String(existing.authorUserId || '') !== String(currentUser?.userId || '') && !isSuperAdmin()) {
         showToast('Action non autorisée');
         return;
       }
@@ -24925,6 +26171,7 @@ async function setProjectsPage(page) {
       const linkedFromContent = extractLinkedGlobalDocIdsFromHtml(String(existing.content || ''));
       const linkedStored = Array.isArray(existing.linkedDocIds) ? existing.linkedDocIds : [];
       setGlobalFeedLinkedDocIdsDraft([...linkedStored, ...linkedFromContent]);
+      setFeedAudienceDraft('composer', existing.audienceUnits);
       updateGlobalFeedMentionCounter();
       document.querySelector('.feed-composer-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -24933,7 +26180,7 @@ async function setProjectsPage(page) {
       if (!confirm('Supprimer ce post ?')) return;
       const existing = await getDecrypted('globalPosts', postId, 'postId');
       if (!existing || existing.deletedAt) return;
-      if (String(existing.authorUserId || '') !== String(currentUser?.userId || '')) {
+      if (String(existing.authorUserId || '') !== String(currentUser?.userId || '') && !isSuperAdmin()) {
         showToast('Action non autorisée');
         return;
       }
@@ -25964,7 +27211,7 @@ async function setProjectsPage(page) {
       if (!id) return;
       const msg = await getDecrypted('globalMessages', id, 'messageId');
       if (!msg || msg.deletedAt) return;
-      if (String(msg.fromUserId || '') !== String(currentUser?.userId || '')) {
+      if (String(msg.fromUserId || '') !== String(currentUser?.userId || '') && !isSuperAdmin()) {
         showToast('Action non autorisée');
         return;
       }
@@ -25985,7 +27232,7 @@ async function setProjectsPage(page) {
       if (!id || editingGlobalMessageId !== id) return;
       const existing = await getDecrypted('globalMessages', id, 'messageId');
       if (!existing || existing.deletedAt) return;
-      if (String(existing.fromUserId || '') !== String(currentUser?.userId || '')) {
+      if (String(existing.fromUserId || '') !== String(currentUser?.userId || '') && !isSuperAdmin()) {
         showToast('Action non autorisée');
         return;
       }
@@ -26017,7 +27264,7 @@ async function setProjectsPage(page) {
       if (!id) return;
       const existing = await getDecrypted('globalMessages', id, 'messageId');
       if (!existing || existing.deletedAt) return;
-      if (String(existing.fromUserId || '') !== String(currentUser?.userId || '')) {
+      if (String(existing.fromUserId || '') !== String(currentUser?.userId || '') && !isSuperAdmin()) {
         showToast('Action non autorisée');
         return;
       }
@@ -27278,6 +28525,7 @@ async function setProjectsPage(page) {
         messages: ['Messagerie hors projet', 'Canal general (tous) ou discussion privee entre agents connus du dossier collaboratif.'],
         feed: ["Fil d'information transverse", 'Activités automatiques (créations projet/tâche) + posts manuels, mentions et références croisées.'],
         rgpd: ['RGPD', 'Registre, détection semi-automatique, contrôles de conformité et journal des activités.'],
+        si: ['État du SI', 'Versions en vigueur des logiciels par environnement (production, recette, test) et prochaines évolutions.'],
         settings: ['Référentiels globaux', 'Gestion transverse des groupes et thématiques réutilisables.']
       };
       const [title, subtitle] = mapping[view] || mapping.tasks;
@@ -27291,6 +28539,7 @@ async function setProjectsPage(page) {
       document.getElementById('global-messages-section')?.classList.toggle('hidden', view !== 'messages');
       document.getElementById('global-feed-section')?.classList.toggle('hidden', view !== 'feed');
       document.getElementById('global-rgpd-section')?.classList.toggle('hidden', view !== 'rgpd');
+      document.getElementById('global-si-section')?.classList.toggle('hidden', view !== 'si');
       document.getElementById('global-settings-section')?.classList.toggle('hidden', view !== 'settings');
       updateGlobalTasksViewButtons();
       applyWorkspaceWidthMode();
@@ -27365,7 +28614,9 @@ async function setProjectsPage(page) {
                   ? 'feed'
                   : view === 'rgpd'
                     ? 'rgpd'
-                    : 'settings');
+                    : view === 'si'
+                      ? 'si'
+                      : 'settings');
 
       if (view === 'tasks') await renderGlobalTasks();
       if (view === 'workflow') {
@@ -27396,6 +28647,7 @@ async function setProjectsPage(page) {
       }
       if (view === 'feed') await renderGlobalFeed();
       if (view === 'rgpd') await renderRgpdWorkspace();
+      if (view === 'si') await renderSiOverview();
       if (view === 'settings') await renderGlobalSettings();
       if (previousWorkspaceView !== view) {
         trackUxMetric('switchGlobalWorkspace');
@@ -27537,11 +28789,49 @@ async function setProjectsPage(page) {
       }
     }
 
+    const CARDS_HIDDEN_TASK_STATUSES = new Set(['suspendu', 'termine']);
+
+    /**
+     * Sous-vue Cartes: masque par défaut les tâches suspendues/terminées,
+     * sauf option d'affichage active ou filtre de statut explicite.
+     */
+    function splitClosedTasksForCards(tasks, statusFilter, showClosed) {
+      if (showClosed || (statusFilter && statusFilter !== 'all')) return { visible: tasks, hiddenCount: 0 };
+      const visible = tasks.filter((task) => !CARDS_HIDDEN_TASK_STATUSES.has(task.status || 'todo'));
+      return { visible, hiddenCount: tasks.length - visible.length };
+    }
+
+    function updateCardsClosedTasksToggle(inputId, countId, checked, hiddenCount) {
+      const input = document.getElementById(inputId);
+      if (input) input.checked = checked;
+      const countEl = document.getElementById(countId);
+      if (countEl) countEl.textContent = hiddenCount > 0 ? `(${hiddenCount} masquée${hiddenCount > 1 ? 's' : ''})` : '';
+    }
+
+    function setProjectCardsShowClosedTasks(enabled) {
+      projectCardsShowClosedTasks = !!enabled;
+      localStorage.setItem('taskmda_project_cards_show_closed', projectCardsShowClosedTasks ? '1' : '0');
+      tasksPage = 1;
+      if (workspaceMode === 'project' && activeProjectView === 'list' && currentProjectState) {
+        renderTasks(currentProjectState.tasks || []);
+      }
+    }
+
+    function setGlobalCardsShowClosedTasks(enabled) {
+      globalCardsShowClosedTasks = !!enabled;
+      localStorage.setItem('taskmda_global_cards_show_closed', globalCardsShowClosedTasks ? '1' : '0');
+      globalTasksPage = 1;
+      if (isGlobalTasksViewActive() && globalTasksViewMode === 'cards') {
+        renderGlobalTasks();
+      }
+    }
+
     function getProjectTaskFilters() {
       return {
         query: String(document.getElementById('project-task-search')?.value || '').trim(),
         status: String(document.getElementById('project-task-status')?.value || 'all').trim(),
         assigneeKind: String(document.getElementById('project-task-assignee-kind')?.value || 'all').trim(),
+        thirdParty: String(document.getElementById('project-task-third-party')?.value || 'all').trim(),
         epicId: String(document.getElementById('project-task-filter-epic')?.value || 'all').trim(),
         featureId: String(document.getElementById('project-task-filter-feature')?.value || 'all').trim(),
         theme: String(document.getElementById('project-task-theme-filter')?.value || '').trim()
@@ -27574,6 +28864,7 @@ async function setProjectsPage(page) {
         task.description,
         getTaskAssigneeName(task, currentProjectState),
         task.theme,
+        task.thirdPartyName,
         getTaskGroupName(task, currentProjectState)
       ], `${globalSearchQuery} ${filters.query}`.trim()));
       if (filters.status && filters.status !== 'all') {
@@ -27582,6 +28873,7 @@ async function setProjectsPage(page) {
       if (filters.assigneeKind && filters.assigneeKind !== 'all') {
         filtered = filtered.filter((task) => matchesTaskAssigneeKindFilter(task, currentProjectState, filters.assigneeKind));
       }
+      filtered = filtered.filter((task) => matchesThirdPartyFilter(task, filters.thirdParty));
       if (filters.epicId && filters.epicId !== 'all') {
         const activeFeatures = (currentProjectState?.features || [])
           .filter((feature) => String(feature?.status || 'active').trim() !== 'archived');
@@ -27610,6 +28902,27 @@ async function setProjectsPage(page) {
       return filtered;
     }
 
+    function isThirdPartyTask(task) {
+      return task?.thirdParty === true;
+    }
+
+    /**
+     * Filtre "réalisation": `all` | `own` (hors tiers) | `third-party`.
+     */
+    function matchesThirdPartyFilter(task, mode) {
+      if (mode === 'third-party') return isThirdPartyTask(task);
+      if (mode === 'own') return !isThirdPartyTask(task);
+      return true;
+    }
+
+    function buildTaskThirdPartyBadgeHtml(task) {
+      if (!isThirdPartyTask(task)) return '';
+      const name = String(task?.thirdPartyName || '').trim();
+      const title = name ? `Réalisée par un tiers : ${name}` : 'Réalisée par un tiers';
+      const nameHtml = name ? `<span class="task-third-party-chip-name">${escapeHtml(name)}</span>` : '';
+      return `<span class="task-third-party-chip" title="${escapeHtml(title)}"><span class="material-symbols-outlined text-sm" aria-hidden="true">handshake</span>Tiers${name ? ' :' : ''}${nameHtml}</span>`;
+    }
+
     function buildTaskRecurrenceBadgeHtml(task) {
       if (!task?.recurring?.enabled) return '';
       const label = window.TaskMDARecurrence?.formatRecurrenceLabel?.(task.recurring) || '';
@@ -27630,11 +28943,20 @@ async function setProjectsPage(page) {
       if (paginationContainer) paginationContainer.innerHTML = '';
       applyProjectTaskCardsLayoutClass();
       updateProjectTaskLayoutButtons();
-      const filteredTasks = filterProjectTasksByControls(tasks);
+      let filteredTasks = filterProjectTasksByControls(tasks);
+      let hiddenClosedCount = 0;
+      if (projectTaskPresentationMode === 'cards') {
+        const split = splitClosedTasksForCards(filteredTasks, getProjectTaskFilters().status, projectCardsShowClosedTasks);
+        filteredTasks = split.visible;
+        hiddenClosedCount = split.hiddenCount;
+      }
+      updateCardsClosedTasksToggle('project-cards-show-closed', 'project-cards-hidden-count', projectCardsShowClosedTasks, hiddenClosedCount);
       updateTaskCardsLayoutLabel('project-task-layout-label', filteredTasks.length);
 
       if (filteredTasks.length === 0) {
-        container.innerHTML = '<p class="text-gray-500 text-center py-8">Aucune tâche pour le moment</p>';
+        container.innerHTML = hiddenClosedCount > 0
+          ? `<p class="text-gray-500 text-center py-8">Aucune tâche active (${hiddenClosedCount} suspendue(s) ou terminée(s) masquée(s))</p>`
+          : '<p class="text-gray-500 text-center py-8">Aucune tâche pour le moment</p>';
         return;
       }
 
@@ -27676,7 +28998,7 @@ async function setProjectsPage(page) {
                 ${renderTaskThemeChipsHtml(task.theme)}
                 ${buildTaskHierarchyChipsHtml(task, currentProjectState)}
                 <span class="${statusMeta.chipClass}">${statusMeta.label}</span>
-                ${buildTaskRecurrenceBadgeHtml(task)}
+                ${buildTaskRecurrenceBadgeHtml(task)}${buildTaskThirdPartyBadgeHtml(task)}
               </div>
               <h4 class="text-base font-bold truncate">${escapeHtml(task.title)}</h4>
               <p class="text-sm text-slate-500 truncate">${escapeHtml(task.description || '')}</p>
@@ -27709,7 +29031,7 @@ async function setProjectsPage(page) {
                 ${renderTaskThemeChipsHtml(task.theme)}
                 ${buildTaskHierarchyChipsHtml(task, currentProjectState)}
                 ${getTaskGroupName(task, currentProjectState) ? `<span class="task-group-chip">${escapeHtml(getTaskGroupName(task, currentProjectState) || 'Groupe')}</span>` : ''}
-                ${buildTaskRecurrenceBadgeHtml(task)}
+                ${buildTaskRecurrenceBadgeHtml(task)}${buildTaskThirdPartyBadgeHtml(task)}
               </div>
               <h4 class="text-lg font-bold">${escapeHtml(task.title)}</h4>
             </div>
@@ -27897,7 +29219,7 @@ async function setProjectsPage(page) {
                 <span class="${getTaskStatusMeta(task.status).chipClass}">${getTaskStatusMeta(task.status).label}</span>
               </div>
               ${buildTaskHierarchyChipsHtml(task, currentProjectState) ? `<div class="mb-2">${buildTaskHierarchyChipsHtml(task, currentProjectState)}</div>` : ''}
-              ${buildTaskRecurrenceBadgeHtml(task)}
+              ${buildTaskRecurrenceBadgeHtml(task)}${buildTaskThirdPartyBadgeHtml(task)}
               <h4 class="font-semibold text-sm mb-1">${escapeHtml(task.title)}</h4>
               <p class="text-xs text-gray-500 mb-2">${escapeHtml(task.description || '')}</p>
               ${buildSubtaskProgressHtml(task, true)}
@@ -28147,7 +29469,7 @@ async function setProjectsPage(page) {
       }
 
       if (calendarDayFilterEnabled && selectedCalendarDayKey) {
-        items = items.filter(task => taskDueDateKey(task) === selectedCalendarDayKey);
+        items = items.filter(task => isTaskOnCalendarDay(task, selectedCalendarDayKey));
       }
 
       const filters = [
@@ -28220,18 +29542,28 @@ async function setProjectsPage(page) {
       }
 
       const tasksByDay = new Map();
+      const displayedMonthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
       (tasks || []).forEach(task => {
-        const key = taskDueDateKey(task);
-        if (!key) return;
-        if (!tasksByDay.has(key)) tasksByDay.set(key, []);
-        tasksByDay.get(key).push(task);
+        const period = getTaskCalendarPeriod(task);
+        const keys = period
+          ? getCalendarRangeDayKeysInMonth(period.start, period.end, displayedMonthKey)
+          : [taskDueDateKey(task)].filter(Boolean);
+        keys.forEach((key) => {
+          if (!tasksByDay.has(key)) tasksByDay.set(key, []);
+          tasksByDay.get(key).push(task);
+        });
       });
 
       if (isYearMode) {
         const months = Array.from({ length: 12 }, (_, idx) => {
           const monthKey = `${year}-${String(idx + 1).padStart(2, '0')}`;
           const monthTasks = (tasks || [])
-            .filter((task) => String(taskDueDateKey(task) || '').startsWith(monthKey))
+            .filter((task) => {
+              const period = getTaskCalendarPeriod(task);
+              return period
+                ? doesCalendarRangeOverlapMonth(period.start, period.end, monthKey)
+                : String(taskDueDateKey(task) || '').startsWith(monthKey);
+            })
             .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
           return {
             monthKey,
@@ -31710,7 +33042,8 @@ async function setProjectsPage(page) {
       ? window.TaskMDAProjectViewsUI.createModule({
           setProjectView,
           setProjectTaskPresentationMode,
-          setProjectTaskCardsColumns
+          setProjectTaskCardsColumns,
+          setProjectCardsShowClosedTasks
         })
       : null;
 
@@ -32008,7 +33341,8 @@ async function setProjectsPage(page) {
           setProjectSubnavLayout,
           toggleProjectWorkFocus,
           toggleProjectSettingsFocus,
-          setGlobalTaskCardsColumns
+          setGlobalTaskCardsColumns,
+          setGlobalCardsShowClosedTasks
         })
       : null;
 
@@ -32348,6 +33682,9 @@ async function setProjectsPage(page) {
           buildTaskAssigneeSelectValue,
           refreshTaskAssigneeOptionsMulti,
           refreshTaskQuickAssigneeSuggestions,
+          refreshTaskThirdPartySuggestions,
+          refreshTaskSoftwareSuggestions,
+          renderTaskEditAttachments,
           setProjectDescriptionEditorContent,
           normalizeSearch,
           normalizeSharingMode,
@@ -32404,7 +33741,10 @@ async function setProjectsPage(page) {
             if (!postId) return;
             knownGlobalPostIds.add(postId);
           },
-          renderGlobalTasks,
+          renderGlobalTasks: async () => {
+            await renderGlobalTasks();
+            if (workspaceMode === 'global' && globalWorkspaceView === 'si') await renderSiOverview();
+          },
           refreshStats,
           releaseActiveTaskEditLock,
           setTaskDeadlineModeUi,
@@ -32888,6 +34228,7 @@ async function setProjectsPage(page) {
             getGlobalFeedLinkedDocIdsDraft
           },
           actions: {
+            isSuperAdmin,
             renderGlobalFeed,
             pickGlobalFeedDigestImportMode,
             insertMentionTokenInGlobalFeed,
@@ -32947,7 +34288,13 @@ async function setProjectsPage(page) {
             setProjectNotesFocusNoteId: setProjectNotesFocusNoteIdState,
             expandGlobalFeedPostCard,
             isTabEnabled,
-            getDefaultTab
+            getDefaultTab,
+            filterVisibleGlobalPosts,
+            canViewGlobalPost,
+            isGlobalPostForMyUnits,
+            buildFeedAudienceHtml,
+            getGlobalFeedAudienceDraft: () => feedAudienceDrafts.composer.slice(),
+            resetGlobalFeedAudienceDraft: () => setFeedAudienceDraft('composer', [])
           },
           helpers: {
             showToast,
@@ -33543,6 +34890,7 @@ async function setProjectsPage(page) {
         saveAppBrandingFromSettings,
         resetAllLocalTestData,
         assignAppAdminFromSettings,
+        saveSuperAdminNameFromSettings,
         setGlobalSettingsTab,
         toggleGlobalSettingsHelp: () => {
           globalSettingsHelpOpen = !globalSettingsHelpOpen;
@@ -33561,6 +34909,7 @@ async function setProjectsPage(page) {
     document.getElementById('btn-read-project')?.addEventListener('click', () => openProjectReadModal(currentProjectId));
     document.getElementById('btn-close-project-read-modal')?.addEventListener('click', () => closeProjectReadModal());
     document.getElementById('btn-mark-project-done')?.addEventListener('click', () => markProjectDoneFromDashboard(currentProjectId));
+    document.getElementById('btn-pin-project')?.addEventListener('click', () => toggleHomePinnedProject(currentProjectId));
     document.getElementById('btn-delete-project')?.addEventListener('click', () => deleteCurrentProject());
     document.getElementById('btn-projects-bulk-select-toggle')?.addEventListener('click', async () => {
       const next = !projectsBulkSelectionMode;
@@ -33616,6 +34965,20 @@ async function setProjectsPage(page) {
     document.getElementById('btn-task-files-link')?.addEventListener('click', async () => {
       await linkTaskDocuments();
     });
+    document.getElementById('task-description-editor')?.addEventListener('dragover', (event) => {
+      if (Array.from(event.dataTransfer?.types || []).includes('Files')) event.preventDefault();
+    }, true);
+    document.getElementById('task-description-editor')?.addEventListener('drop', (event) => {
+      void handleTaskDescriptionFileDrop(event);
+    }, true);
+    document.addEventListener('click', (event) => {
+      const link = event.target instanceof Element ? event.target.closest('a[href^="#task-attachment:"]') : null;
+      const attachmentId = parseTaskInlineAttachmentId(link?.getAttribute('href'));
+      if (!attachmentId) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void openTaskInlineAttachment(attachmentId);
+    }, true);
     document.getElementById('btn-project-create-doc-link')?.addEventListener('click', async () => {
       await linkCreateProjectDocuments();
     });
@@ -33637,6 +35000,8 @@ async function setProjectsPage(page) {
       }
     });
     shellUiRuntime?.bindShellNavigation?.();
+    bindSiOverviewDom();
+    bindFeedAudienceDom();
     shellNotificationsRuntime?.bindDom?.();
     headerSearchRuntime?.bindDom?.();
     globalCalendarRuntime?.bindDom();
@@ -35114,6 +36479,9 @@ async function setProjectsPage(page) {
         deadlineEnd: normalizedDeadline.end || null,
         status: taskData.status || 'todo',
         urgency: taskData.urgency || 'medium',
+        thirdParty: taskData.thirdParty === true,
+        thirdPartyName: taskData.thirdParty === true ? (String(taskData.thirdPartyName || '').trim() || null) : null,
+        softwareName: String(taskData.softwareName || '').trim() || null,
         subtasks: taskData.subtasks || [],
         attachments: taskData.attachments || [],
         theme: taskData.theme || 'Général',
@@ -35143,6 +36511,9 @@ async function setProjectsPage(page) {
     });
     document.getElementById('task-deadline-mode')?.addEventListener('change', (e) => {
       taskLifecycleDomainRuntime?.handleTaskDeadlineModeChange?.(e);
+    });
+    document.getElementById('task-third-party')?.addEventListener('change', (e) => {
+      taskLifecycleDomainRuntime?.handleTaskThirdPartyChange?.(e);
     });
     document.getElementById('btn-open-task-theme-manager')?.addEventListener('click', async () => {
       await taskLifecycleDomainRuntime?.openTaskThemeManager?.();
@@ -35493,7 +36864,16 @@ async function setProjectsPage(page) {
     async function readTaskFiles() {
       // Compatibility wrapper: legacy call sites still call this local function.
       if (attachmentsUiRuntime?.readTaskFiles) {
+        const sourceFiles = Array.from(document.getElementById('task-files')?.files || []);
         const uploaded = await attachmentsUiRuntime.readTaskFiles();
+        // Report de l'identifiant des fichiers déposés dans le texte (même ordre que le champ fichiers).
+        sourceFiles.forEach((file, index) => {
+          const inlineId = taskInlineAttachmentIdByFile.get(file);
+          if (inlineId && uploaded[index]) {
+            uploaded[index].id = inlineId;
+            taskInlinePendingFileById.delete(inlineId);
+          }
+        });
         const merged = mergeLinkedDocumentsWithUploads(uploaded, pendingLinkedTaskDocs);
         pendingLinkedTaskDocs = [];
         refreshLinkedPendingSummaries();
@@ -35747,6 +37127,136 @@ async function setProjectsPage(page) {
       pendingLinkedTaskDocs = pendingLinkedTaskDocs.concat(linkedDocs);
       refreshLinkedPendingSummaries();
       showToast(`${linkedDocs.length} fichier(s) lié(s) ajouté(s) à la tâche`);
+    }
+
+    // Fichiers déposés dans le texte d'une tâche: pièce jointe + référence persistante dans la description.
+    const TASK_INLINE_ATTACHMENT_HREF_PREFIX = '#task-attachment:';
+    const taskInlineAttachmentIdByFile = new WeakMap();
+    const taskInlinePendingFileById = new Map();
+
+    function buildTaskInlineAttachmentHref(attachmentId) {
+      return `${TASK_INLINE_ATTACHMENT_HREF_PREFIX}${attachmentId}`;
+    }
+
+    function parseTaskInlineAttachmentId(href) {
+      const raw = String(href || '').trim();
+      if (!raw.startsWith(TASK_INLINE_ATTACHMENT_HREF_PREFIX)) return '';
+      const id = raw.slice(TASK_INLINE_ATTACHMENT_HREF_PREFIX.length);
+      return /^[a-z0-9-]{1,80}$/i.test(id) ? id : '';
+    }
+
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(reader.error || new Error('Lecture du fichier impossible'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function getQuillIndexFromPoint(quill, x, y) {
+      const range = document.caretRangeFromPoint?.(x, y);
+      const node = range?.startContainer;
+      if (!node || node.nodeType !== Node.TEXT_NODE || !quill.root.contains(node)) return null;
+      const blot = window.Quill?.find?.(node, true);
+      if (!blot || typeof blot.offset !== 'function') return null;
+      return blot.offset(quill.scroll) + range.startOffset;
+    }
+
+    function appendFilesToTaskFilesInput(files) {
+      const input = document.getElementById('task-files');
+      if (!input) return;
+      const dt = new DataTransfer();
+      Array.from(input.files || []).forEach((file) => dt.items.add(file));
+      files.forEach((file) => dt.items.add(file));
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    async function handleTaskDescriptionFileDrop(event) {
+      const files = Array.from(event.dataTransfer?.files || []);
+      if (!files.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const quill = projectDescriptionQuillEditors.get('task-description-editor');
+      if (!quill) return;
+      const canAttach = Boolean(sharedFolderHandle);
+      const attachable = canAttach ? files : files.filter((file) => String(file.type || '').startsWith('image/'));
+      if (attachable.length < files.length) {
+        showToast('Liez un dossier partagé pour joindre des documents à une tâche (seules les images ont été insérées).');
+      }
+      if (!attachable.length) return;
+      if (!Array.from(document.getElementById('task-files')?.files || []).length) taskInlinePendingFileById.clear();
+
+      let index = getQuillIndexFromPoint(quill, event.clientX, event.clientY);
+      if (!Number.isFinite(index)) index = quill.getSelection(true)?.index ?? Math.max(0, quill.getLength() - 1);
+      for (const file of attachable) {
+        if (String(file.type || '').startsWith('image/')) {
+          try {
+            const dataUrl = await readFileAsDataUrl(file);
+            quill.insertEmbed(index, 'image', dataUrl, 'user');
+            index += 1;
+          } catch (error) {
+            showToast(`Image illisible : ${file.name}`);
+            continue;
+          }
+        } else {
+          const attachmentId = uuidv4();
+          taskInlineAttachmentIdByFile.set(file, attachmentId);
+          taskInlinePendingFileById.set(attachmentId, file);
+          const label = `📎 ${file.name}`;
+          quill.insertText(index, label, { link: buildTaskInlineAttachmentHref(attachmentId) }, 'user');
+          index += label.length;
+        }
+        quill.insertText(index, ' ', { link: false }, 'user');
+        index += 1;
+      }
+      quill.setSelection(index, 0, 'user');
+      if (canAttach) appendFilesToTaskFilesInput(attachable);
+      showToast(`${attachable.length} fichier(s) ajouté(s) à la tâche`);
+    }
+
+    function downloadDataUrl(dataUrl, fileName, mimeType) {
+      const href = sanitizeDownloadHref(dataUrl, mimeType);
+      if (!href) {
+        showToast('Fichier illisible');
+        return;
+      }
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+
+    async function openTaskInlineAttachment(attachmentId) {
+      const pendingFile = taskInlinePendingFileById.get(attachmentId);
+      if (pendingFile) {
+        const url = URL.createObjectURL(pendingFile);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = pendingFile.name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      }
+      const tasks = await getGlobalTasksList();
+      for (const task of tasks) {
+        const attachment = (task.attachments || []).find((item) => String(item?.id || '') === attachmentId);
+        if (!attachment) continue;
+        const name = String(attachment.name || 'fichier');
+        const type = String(attachment.type || 'application/octet-stream');
+        if (String(attachment.storagePath || '').trim()) {
+          await openStoredAttachmentFromPath(attachment.storagePath, name, type);
+        } else {
+          downloadDataUrl(attachment.data || '', name, type);
+        }
+        return;
+      }
+      showToast('Pièce jointe introuvable (supprimée ou non encore enregistrée)');
     }
 
     async function linkCreateProjectDocuments() {

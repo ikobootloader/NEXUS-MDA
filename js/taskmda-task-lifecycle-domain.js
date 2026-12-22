@@ -129,6 +129,8 @@
         : selectedAssigneeValues;
       opts.refreshTaskAssigneeOptionsMulti?.(standaloneTaskMode ? null : getCurrentProjectState(), effectiveSelectedAssigneeValues);
       opts.refreshTaskQuickAssigneeSuggestions?.(standaloneTaskMode ? null : getCurrentProjectState());
+      opts.refreshTaskThirdPartySuggestions?.();
+      opts.refreshTaskSoftwareSuggestions?.();
       if (titleEl) titleEl.textContent = standaloneTaskMode ? 'Nouvelle tâche hors projet' : 'Nouvelle tâche';
 
       if (task) {
@@ -146,8 +148,12 @@
         opts.populateTaskDeadlineForm?.(task);
         document.getElementById('task-status').value = task.status || 'todo';
         document.getElementById('task-urgency').value = task.urgency || 'medium';
+        syncTaskThirdPartyFields(task.thirdParty === true, task.thirdPartyName);
+        const taskSoftwareInput = document.getElementById('task-software');
+        if (taskSoftwareInput) taskSoftwareInput.value = String(task.softwareName || '').trim();
         document.getElementById('task-subtasks').value = (task.subtasks || []).map((st) => st.label).join('\n');
         document.getElementById('task-files').value = '';
+        opts.renderTaskEditAttachments?.(task);
         const taskEditorImageInput = document.getElementById('task-description-image-input');
         if (taskEditorImageInput) taskEditorImageInput.value = '';
         document.getElementById('task-share-docs').checked = true;
@@ -195,8 +201,12 @@
       opts.populateTaskDeadlineForm?.(null);
       document.getElementById('task-status').value = defaultStatus;
       document.getElementById('task-urgency').value = 'medium';
+      syncTaskThirdPartyFields(false, '');
+      const taskSoftwareInput = document.getElementById('task-software');
+      if (taskSoftwareInput) taskSoftwareInput.value = '';
       document.getElementById('task-subtasks').value = '';
       document.getElementById('task-files').value = '';
+      opts.renderTaskEditAttachments?.(null);
       const taskEditorImageInput = document.getElementById('task-description-image-input');
       if (taskEditorImageInput) taskEditorImageInput.value = '';
       document.getElementById('task-share-docs').checked = true;
@@ -453,6 +463,7 @@
       const taskDeadline = opts.readTaskDeadlineFromForm?.() || {};
 
       const normalizedTheme = normalizeTaskThemeValue(document.getElementById('task-theme')?.value || '', 'General');
+      const thirdParty = document.getElementById('task-third-party')?.checked === true;
       const payload = {
         title,
         internalReference: String(document.getElementById('task-internal-reference')?.value || '').trim() || null,
@@ -471,6 +482,9 @@
         deadlineEnd: taskDeadline.deadlineEnd,
         status: document.getElementById('task-status')?.value || 'todo',
         urgency: document.getElementById('task-urgency')?.value || 'medium',
+        thirdParty,
+        thirdPartyName: thirdParty ? (String(document.getElementById('task-third-party-name')?.value || '').trim() || null) : null,
+        softwareName: String(document.getElementById('task-software')?.value || '').trim() || null,
         theme: normalizedTheme,
         groupId: resolvedGroupId || null,
         groupName: resolvedGroupName || null,
@@ -527,6 +541,9 @@
           deadlineEnd: payload.deadlineEnd || null,
           status: payload.status,
           urgency: payload.urgency,
+          thirdParty: payload.thirdParty,
+          thirdPartyName: payload.thirdPartyName,
+          softwareName: payload.softwareName,
           subtasks: mergedStandaloneSubtasks,
           attachments: attachments.length > 0
             ? ([...(existingStandalone?.attachments || []), ...attachments])
@@ -702,6 +719,20 @@
       await opts.refreshTaskGroupSelectionPreview?.(getCurrentProjectState());
     }
 
+    function syncTaskThirdPartyFields(checked, name) {
+      const checkbox = document.getElementById('task-third-party');
+      const nameInput = document.getElementById('task-third-party-name');
+      if (checkbox) checkbox.checked = checked;
+      if (nameInput && name !== undefined) nameInput.value = String(name || '').trim();
+      document.getElementById('task-third-party-name-wrap')?.classList.toggle('hidden', !checked);
+    }
+
+    function handleTaskThirdPartyChange(event) {
+      const checked = event?.target?.checked === true;
+      syncTaskThirdPartyFields(checked);
+      if (checked) document.getElementById('task-third-party-name')?.focus();
+    }
+
     function handleTaskDeadlineModeChange(event) {
       opts.setTaskDeadlineModeUi?.(event?.target?.value || 'date');
     }
@@ -825,6 +856,7 @@
       handleQuickAssigneeKeydown,
       handleTaskGroupChange,
       handleTaskDeadlineModeChange,
+      handleTaskThirdPartyChange,
       openTaskThemeManager,
       removeAttachment,
       confirmTaskConvertFromModal,

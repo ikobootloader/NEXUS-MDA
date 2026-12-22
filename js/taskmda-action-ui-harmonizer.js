@@ -489,6 +489,7 @@
         ['btn-save-doc-editor', 'save', 'Enregistrer'],
         ['btn-save-app-branding', 'save', 'Enregistrer'],
         ['btn-assign-app-admin', 'manage', 'Définir admin'],
+        ['btn-save-super-admin', 'manage', 'Définir super-admin'],
         ['btn-reset-app-branding', 'default', 'Valeurs par défaut'],
         ['btn-reset-test-data', 'danger', 'Réinitialiser les données locales'],
         ['btn-via-annuaire-ror-save', 'save', 'Enregistrer'],

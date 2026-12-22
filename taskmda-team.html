@@ -241,6 +241,7 @@
         <a href="#" id="nav-messages" class="nav-link"><span class="material-symbols-outlined">chat</span><span class="nav-link-label">Messagerie</span></a>
         <a href="#" id="nav-feed" class="nav-link"><span class="material-symbols-outlined">campaign</span><span class="nav-link-label">Fil d'info</span></a>
         <a href="#" id="nav-rgpd" class="nav-link"><span class="material-symbols-outlined">gpp_good</span><span class="nav-link-label">RGPD</span></a>
+        <a href="#" id="nav-si" class="nav-link"><span class="material-symbols-outlined">dns</span><span class="nav-link-label">État du SI</span></a>
         <a href="#" id="nav-settings" class="nav-link"><span class="material-symbols-outlined">tune</span><span class="nav-link-label">Référentiels</span></a>
       </nav>
       <button id="sidebar-create-project" class="sidebar-cta"><span class="material-symbols-outlined sidebar-btn-icon" aria-hidden="true">add_circle</span><span class="sidebar-btn-label">Nouveau Projet</span></button>
@@ -295,6 +296,10 @@
           <p class="text-blue-100 mb-6 max-w-xl">Créez un projet solo ou collaboratif chiffré E2E, puis pilotez via Liste/Kanban/Timeline/Documents/Discussion.</p>
           <div class="flex flex-wrap gap-3">
             <button id="btn-create-project" class="dashboard-hero-cta px-5 py-3 rounded-xl font-semibold">Créer un nouveau projet</button>
+          </div>
+          <div id="dashboard-quick-links" class="dashboard-quick-links hidden">
+            <p class="dashboard-quick-links-title"><span class="material-symbols-outlined" aria-hidden="true">link</span>Accès rapides</p>
+            <div id="dashboard-quick-links-list" class="dashboard-quick-links-list"></div>
           </div>
         </div>
         </div>
@@ -509,6 +514,11 @@
             </div>
             <div id="global-task-layout-toolbar" class="project-task-layout-toolbar mb-3 hidden">
               <span id="global-task-layout-label" class="project-task-layout-label">Affichage cartes</span>
+              <label class="project-task-closed-toggle" title="Par défaut, les tâches suspendues et terminées sont masquées dans les cartes (sauf filtre de statut explicite)">
+                <input id="global-cards-show-closed" type="checkbox">
+                <span>Afficher suspendues et terminées</span>
+                <span id="global-cards-hidden-count" class="project-task-closed-count"></span>
+              </label>
               <div class="project-task-layout-buttons" role="group" aria-label="Densité d'affichage des tâches transverses">
                 <button id="global-task-view-1" type="button" class="project-task-layout-btn view-tab-active" title="Vue détaillée 1 colonne" aria-label="Vue 1 colonne"><span class="material-symbols-outlined">view_agenda</span></button>
                 <button id="global-task-view-2" type="button" class="project-task-layout-btn" title="Vue 2 colonnes" aria-label="Vue 2 colonnes"><span class="material-symbols-outlined">view_column_2</span></button>
@@ -536,6 +546,14 @@
                     <option value="members">Membres uniquement</option>
                     <option value="agents">Agents uniquement</option>
                     <option value="mixed">Mixte agent+membre</option>
+                  </select>
+                </label>
+                <label class="global-task-select-wrap" for="global-task-third-party">
+                  <span class="material-symbols-outlined global-task-select-icon" aria-hidden="true">handshake</span>
+                  <select id="global-task-third-party" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Filtrer les tâches réalisées par un tiers">
+                    <option value="all">Toutes réalisations</option>
+                    <option value="own">Hors tiers</option>
+                    <option value="third-party">Réalisées par un tiers</option>
                   </select>
                 </label>
                 <label class="global-task-select-wrap" for="global-task-theme-known">
@@ -981,6 +999,12 @@
                       <button id="btn-global-feed-insert-mention" class="feed-mention-insert-btn px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Insérer @mention</button>
                     </div>
                     <p class="text-xs text-slate-500">Les agents mentionnés reçoivent une notification automatique.</p>
+                    <div class="feed-audience-picker">
+                      <label for="global-feed-audience-select" class="block text-xs font-semibold text-slate-600 mb-1">Destinataires</label>
+                      <select id="global-feed-audience-select" class="px-3 py-2 border border-slate-300 rounded-lg text-sm w-full"></select>
+                      <div id="global-feed-audience-chips" class="feed-audience-chips mt-2"></div>
+                      <p class="text-[11px] text-slate-500 mt-1">Sans destinataire, l'information est visible par tous. Avec des unités, seuls leurs membres (unités incluses comprises), les personnes mentionnées et le super-admin la voient dans l'application.</p>
+                    </div>
                     <select id="global-feed-project-ref" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
                       <option value="">Référence projet (optionnel)</option>
                     </select>
@@ -1018,6 +1042,7 @@
                     <button id="global-feed-filter-mentions" class="feed-filter-btn" type="button">Mes mentions</button>
                     <button id="global-feed-filter-project-refs" class="feed-filter-btn" type="button">Références projet</button>
                     <button id="global-feed-filter-task-refs" class="feed-filter-btn" type="button">Références tâches</button>
+                    <button id="global-feed-filter-units" class="feed-filter-btn" type="button" title="Informations adressées à vos unités (Workflow › Structure)">Mes unités</button>
                   </div>
                   <div id="global-feed-summary" class="feed-summary"></div>
                 </div>
@@ -1092,6 +1117,31 @@
               </div>
             </div>
             <div id="global-notes-pagination" class="mt-4 flex items-center justify-between gap-3 text-xs text-slate-500"></div>
+          </div>
+
+          <div id="global-si-section" class="panel p-3 hidden">
+            <div class="si-toolbar">
+              <div class="si-legend" aria-label="Légende des environnements">
+                <span class="si-env-chip si-env-chip-production">Production</span>
+                <span class="si-env-chip si-env-chip-recette">Recette</span>
+                <span class="si-env-chip si-env-chip-test">Test</span>
+                <span class="si-legend-next"><span class="material-symbols-outlined" aria-hidden="true">schedule</span>version à venir</span>
+              </div>
+              <div class="si-toolbar-actions">
+                <input id="si-search" type="search" placeholder="Rechercher un logiciel" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <select id="si-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Filtrer les logiciels">
+                  <option value="all">Tous les logiciels</option>
+                  <option value="validation">Évolutions en validation</option>
+                  <option value="upcoming">Mises en production à venir</option>
+                </select>
+                <button id="btn-si-export-pdf" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="export" data-action-label="Export PDF" aria-label="Exporter l'état du SI en PDF">
+                  <span class="material-symbols-outlined taskmda-action-icon">picture_as_pdf</span>
+                  <span class="taskmda-action-label">Export PDF</span>
+                </button>
+                <button id="btn-si-add-version" type="button" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold hidden">Ajouter une version</button>
+              </div>
+            </div>
+            <div id="si-overview"></div>
           </div>
 
           <div id="global-rgpd-section" class="panel p-3 hidden">
@@ -1305,6 +1355,11 @@
                   <select id="app-admin-user-select" class="px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
                   <button id="btn-assign-app-admin" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Definir Admin</button>
                   <button id="btn-reset-app-branding" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Valeurs par defaut</button>
+                </div>
+                <p class="text-xs text-slate-500 mt-3 mb-2">Super-admin : l'utilisateur dont le nom affiché correspond (casse et accents ignorés) dispose de tous les droits, y compris sur les données des autres utilisateurs.</p>
+                <div class="grid grid-cols-1 xl:grid-cols-[1fr_auto] gap-2">
+                  <input id="app-super-admin-name-input" type="text" maxlength="80" placeholder="Nom affiché du super-admin" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                  <button id="btn-save-super-admin" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Definir Super-admin</button>
                 </div>
                 <div class="mt-4 pt-3 border-t border-slate-200">
                   <p class="text-xs text-slate-500 mb-2">Environnement de test: suppression locale complète (IndexedDB + stockage navigateur).</p>
@@ -1649,6 +1704,10 @@
                   <span class="material-symbols-outlined">visibility</span>
                   <span>Lire</span>
                 </button>
+                <button id="btn-pin-project" type="button" class="task-action-btn task-action-btn-subtle project-pin-header-btn" data-action-kind="manage" aria-pressed="false" title="Épingler en tête de l'accueil">
+                  <span class="material-symbols-outlined" aria-hidden="true">push_pin</span>
+                  <span id="btn-pin-project-label">Épingler</span>
+                </button>
                 <button id="btn-edit-project" class="task-action-btn" data-action-kind="edit">Modifier</button>
                 <button id="btn-mark-project-done" class="task-action-btn task-action-btn-subtle" data-action-kind="success">
                   <span class="material-symbols-outlined">task_alt</span>
@@ -1902,6 +1961,11 @@
               <div id="project-work-commandbar" class="project-work-commandbar">
                 <div class="project-task-layout-toolbar mb-3">
                   <span id="project-task-layout-label" class="project-task-layout-label">Affichage cartes</span>
+                  <label class="project-task-closed-toggle" title="Par défaut, les tâches suspendues et terminées sont masquées dans les cartes (sauf filtre de statut explicite)">
+                    <input id="project-cards-show-closed" type="checkbox">
+                    <span>Afficher suspendues et terminées</span>
+                    <span id="project-cards-hidden-count" class="project-task-closed-count"></span>
+                  </label>
                   <div class="project-task-layout-buttons" role="group" aria-label="Densité d'affichage des tâches">
                     <button id="project-task-view-1" type="button" class="project-task-layout-btn view-tab-active" title="Vue détaillée 1 colonne" aria-label="Vue 1 colonne"><span class="material-symbols-outlined">view_agenda</span></button>
                     <button id="project-task-view-2" type="button" class="project-task-layout-btn" title="Vue 2 colonnes" aria-label="Vue 2 colonnes"><span class="material-symbols-outlined">view_column_2</span></button>
@@ -1909,7 +1973,7 @@
                     <button id="project-task-view-4" type="button" class="project-task-layout-btn" title="Vue 4 colonnes ultra compacte" aria-label="Vue 4 colonnes"><span class="material-symbols-outlined">grid_view</span></button>
                   </div>
                 </div>
-                <div id="project-task-filter-row" class="mb-4 grid grid-cols-1 md:grid-cols-7 gap-2">
+                <div id="project-task-filter-row" class="mb-4 grid grid-cols-1 md:grid-cols-4 xl:grid-cols-8 gap-2">
                   <input id="project-task-search" type="text" placeholder="Recherche tâches (titre, assigné, groupe, thème)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
                   <select id="project-task-status" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
                     <option value="all">Tous statuts</option>
@@ -1923,6 +1987,11 @@
                     <option value="members">Membres uniquement</option>
                     <option value="agents">Agents uniquement</option>
                     <option value="mixed">Mixte agent+membre</option>
+                  </select>
+                  <select id="project-task-third-party" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Filtrer les tâches réalisées par un tiers">
+                    <option value="all">Toutes réalisations</option>
+                    <option value="own">Hors tiers</option>
+                    <option value="third-party">Réalisées par un tiers</option>
                   </select>
                   <select id="project-task-filter-epic" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Filtrer par epic">
                     <option value="all">Tous epics</option>
@@ -2881,6 +2950,24 @@
             <option value="shared">Collaborative</option>
           </select>
         </div>
+        <!-- Logiciel concerné (rubrique État du SI) -->
+        <div class="border-t pt-4 mt-4">
+          <label for="task-software" class="block text-sm font-semibold mb-2" title="Rattache la tâche à un logiciel : elle apparaît dans la rubrique État du SI tant qu'elle est ouverte">Logiciel concerné (optionnel)</label>
+          <input id="task-software" type="text" maxlength="120" list="task-software-options" placeholder="Ex : GED, logiciel métier..." class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+          <datalist id="task-software-options"></datalist>
+        </div>
+        <!-- Réalisation par un tiers -->
+        <div class="border-t pt-4 mt-4">
+          <label class="flex items-center gap-2 text-sm font-semibold" title="Action réalisée par une autre personne ou structure, dont vous suivez l'avancement et l'échéance">
+            <input id="task-third-party" type="checkbox" class="w-4 h-4 rounded">
+            <span>Réalisée par un tiers</span>
+          </label>
+          <div id="task-third-party-name-wrap" class="hidden mt-3">
+            <label for="task-third-party-name" class="block text-sm font-semibold mb-2">Tiers (optionnel)</label>
+            <input id="task-third-party-name" type="text" maxlength="120" list="task-third-party-options" placeholder="Ex : Conseil départemental, prestataire, établissement..." class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+            <datalist id="task-third-party-options"></datalist>
+          </div>
+        </div>
         <!-- Récurrence -->
         <div class="border-t pt-4 mt-4">
           <label class="flex items-center gap-2 text-sm font-semibold mb-4">
@@ -2964,6 +3051,7 @@
         </div>
         <div>
           <label class="block text-sm font-semibold mb-2">Pièces jointes de travail</label>
+          <div id="task-existing-attachments" class="hidden mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"></div>
           <button id="btn-task-files-link" type="button" class="task-action-btn task-action-btn-subtle px-3 py-2 text-sm font-semibold inline-flex items-center gap-2 mb-2"><span class="material-symbols-outlined text-[18px]">link</span><span>Lier fichiers</span></button>
           <input id="task-files" type="file" multiple class="js-file-drop-input w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50" data-drop-label="Deposez des pieces jointes pour la tache">
           <label class="mt-2 inline-flex items-center gap-2 text-sm text-slate-700"><input id="task-share-docs" type="checkbox" checked> <span>Publier aussi dans Documents</span></label>
@@ -3428,6 +3516,82 @@
   </div>
 
   <div id="mobile-overlay" class="hidden fixed inset-0 bg-black/40 z-40"></div>
+
+  <div id="modal-si-version" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
+      <h3 id="si-version-title" class="section-title text-2xl font-extrabold mb-4">Nouvelle version</h3>
+      <input id="si-version-id" type="hidden">
+      <div class="space-y-4">
+        <div>
+          <label for="si-version-software" class="block text-sm font-semibold mb-2">Logiciel</label>
+          <input id="si-version-software" type="text" list="si-software-options" maxlength="120" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Nom du logiciel">
+          <datalist id="si-software-options"></datalist>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="si-version-env" class="block text-sm font-semibold mb-2">Environnement</label>
+            <select id="si-version-env" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+              <option value="production">Production</option>
+              <option value="recette">Recette</option>
+              <option value="test">Test</option>
+            </select>
+          </div>
+          <div>
+            <label for="si-version-number" class="block text-sm font-semibold mb-2">Version</label>
+            <input id="si-version-number" type="text" maxlength="60" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Ex : 4.2.1 ou « Version hiver 2026 »">
+          </div>
+        </div>
+        <div>
+          <label for="si-version-date" class="block text-sm font-semibold mb-2">Date d'effectivité</label>
+          <input id="si-version-date" type="date" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+          <p class="text-[11px] text-slate-500 mt-1">Une date future affiche la version comme « à venir » jusqu'à cette date.</p>
+        </div>
+        <div>
+          <label for="si-version-notes" class="block text-sm font-semibold mb-2">Notes (optionnel)</label>
+          <input id="si-version-notes" type="text" maxlength="240" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Ex : nouvelles fonctionnalités, correctifs, ticket éditeur">
+        </div>
+      </div>
+      <div class="mt-6 flex justify-end gap-2">
+        <button id="btn-si-version-cancel" type="button" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Annuler</button>
+        <button id="btn-si-version-save" type="button" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-feed-relay" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
+      <h3 class="section-title text-2xl font-extrabold mb-1">Transmettre l'information</h3>
+      <p class="text-sm text-slate-500 mb-4">Information : <span id="feed-relay-source" class="font-semibold text-slate-700"></span></p>
+      <div class="space-y-4">
+        <div class="feed-audience-picker">
+          <label for="feed-relay-audience-select" class="block text-sm font-semibold mb-2">Unités destinataires</label>
+          <select id="feed-relay-audience-select" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"></select>
+          <div id="feed-relay-audience-chips" class="feed-audience-chips mt-2"></div>
+        </div>
+        <div>
+          <label for="feed-relay-comment" class="block text-sm font-semibold mb-2">Commentaire (optionnel)</label>
+          <textarea id="feed-relay-comment" rows="3" maxlength="1000" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Ex : pour information, à appliquer dès lundi"></textarea>
+        </div>
+        <p class="text-[11px] text-slate-500">Une nouvelle publication est créée avec la mention « Transmis par » et l'auteur d'origine. Les personnes mentionnées dans l'original ne sont pas notifiées à nouveau.</p>
+      </div>
+      <div class="mt-6 flex justify-end gap-2">
+        <button id="btn-feed-relay-cancel" type="button" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Annuler</button>
+        <button id="btn-feed-relay-send" type="button" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold">Transmettre</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- z-40 : l'aperçu de document (modal-doc-preview, z-50) s'affiche par-dessus -->
+  <div id="modal-si-docs" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-40 p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-2xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
+      <h3 id="si-docs-title" class="section-title text-2xl font-extrabold mb-1">Documents de la version</h3>
+      <p id="si-docs-subtitle" class="text-sm text-slate-500 mb-4"></p>
+      <div id="si-docs-content" class="space-y-5"></div>
+      <div class="mt-6 flex justify-end">
+        <button id="btn-si-docs-close" type="button" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Fermer</button>
+      </div>
+    </div>
+  </div>
 
   <div id="modal-edit-user-name" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-4xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">

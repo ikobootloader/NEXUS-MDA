@@ -616,6 +616,17 @@
       if (!quillCtor.imports?.['modules/imageResize'] && window.ImageResize) {
         quillCtor.register('modules/imageResize', window.ImageResize);
       }
+      // Liens internes vers une pièce jointe de tâche (`#task-attachment:<id>`): le filtre de protocole
+      // de Quill les remplacerait par `about:blank` lorsque l'application est ouverte en `file://`.
+      const linkFormat = quillCtor.import?.('formats/link');
+      if (linkFormat && !linkFormat.taskAttachmentLinkAllowed) {
+        const baseSanitize = linkFormat.sanitize;
+        linkFormat.sanitize = function sanitizeWithTaskAttachmentLinks(url) {
+          if (/^#task-attachment:[a-z0-9-]{1,80}$/i.test(String(url || ''))) return url;
+          return baseSanitize.call(this, url);
+        };
+        linkFormat.taskAttachmentLinkAllowed = true;
+      }
       const modules = {
         toolbar: {
           container: [
@@ -837,4 +848,7 @@
     global.clearProjectEditorImageSelection = clearProjectEditorImageSelection;
     global.updateProjectEditorImageOverlayPosition = updateProjectEditorImageOverlayPosition;
     global.setProjectEditorImageSelection = setProjectEditorImageSelection;
+    // Utilisés par sanitizeProjectDescriptionHtml (taskmda-team.js) pour la largeur des images.
+    global.normalizeProjectImageWidthPercent = normalizeProjectImageWidthPercent;
+    global.parseImageWidthPercentFromStyle = parseImageWidthPercentFromStyle;
 }(window));

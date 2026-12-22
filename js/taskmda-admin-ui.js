@@ -32,6 +32,7 @@
 
     bindGlobalNav('nav-workflow', 'workflow');
     bindGlobalNav('nav-rgpd', 'rgpd');
+    bindGlobalNav('nav-si', 'si');
     bindGlobalNav('nav-settings', 'settings');
 
     function bindRgpdTab(buttonId, mode) {
@@ -183,6 +184,9 @@
     });
     document.getElementById('btn-assign-app-admin')?.addEventListener('click', () => {
       opts.assignAppAdminFromSettings?.();
+    });
+    document.getElementById('btn-save-super-admin')?.addEventListener('click', () => {
+      opts.saveSuperAdminNameFromSettings?.();
     });
 
     document.getElementById('global-settings-tab-branding')?.addEventListener('click', () => opts.setGlobalSettingsTab?.('branding'));

@@ -1885,6 +1885,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
           existing.content = actions.applyProfanityFilterToHtml?.(content) || content;
           existing.mentions = mentions;
           existing.refs = refs;
+          existing.audienceUnits = actions.getGlobalFeedAudienceDraft?.() || existing.audienceUnits || [];
           existing.linkedDocIds = Array.from(new Set([...existingLinkedDocIds, ...linkedDocIds]));
           existing.summaryWordCount = actions.getFeedSummaryWordCount?.();
           existing.summary = actions.computeGlobalFeedPostAutoSummary?.(existing, existing.summaryWordCount) || '';
@@ -1927,6 +1928,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         linkedDocIds,
         mentions,
         refs,
+        audienceUnits: actions.getGlobalFeedAudienceDraft?.() || [],
         summaryWordCount: actions.getFeedSummaryWordCount?.(),
         summary: '',
         createdAt: Date.now(),
@@ -1952,6 +1954,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         }
       }
       actions.resetGlobalFeedLinkedDocIdsDraft?.();
+      actions.resetGlobalFeedAudienceDraft?.();
       if (state.getSharedFolderHandle?.()) {
         actions.writeGlobalFeedPostToSharedFolder?.(post);
       }
@@ -2089,7 +2092,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
       if (!pid) return;
       const notesShared = global.TaskMDANotesShared;
       const post = await actions.getGlobalPostById?.(pid);
-      if (!post || post.deletedAt) {
+      if (!post || post.deletedAt || (actions.canViewGlobalPost && !(await actions.canViewGlobalPost(post)))) {
         helpers.showToast?.('Post introuvable');
         return;
       }
@@ -2181,7 +2184,8 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         manual: document.getElementById('global-feed-filter-manual'),
         mentions: document.getElementById('global-feed-filter-mentions'),
         'project-refs': document.getElementById('global-feed-filter-project-refs'),
-        'task-refs': document.getElementById('global-feed-filter-task-refs')
+        'task-refs': document.getElementById('global-feed-filter-task-refs'),
+        units: document.getElementById('global-feed-filter-units')
       };
       let mode = String(state.getGlobalFeedFilterMode?.() || 'all');
       if (!actions.isTabEnabled?.('globalFeed', mode)) {
@@ -2230,7 +2234,9 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         state.setGlobalFeedMentionCatalogCache?.(mentionCatalog);
       }
       const query = String(searchInput?.value || '').trim();
-      const postsAll = (await actions.getAllGlobalPosts?.() || [])
+      const postsRaw = await actions.getAllGlobalPosts?.() || [];
+      const postsVisible = actions.filterVisibleGlobalPosts ? await actions.filterVisibleGlobalPosts(postsRaw) : postsRaw;
+      const postsAll = postsVisible
         .filter((p) => !p.deletedAt)
         .filter((p) => helpers.matchesQuery?.([
           p.title,
@@ -2255,6 +2261,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         if (filterMode === 'mentions') return isMention;
         if (filterMode === 'project-refs') return hasProjectRef;
         if (filterMode === 'task-refs') return hasTaskRef;
+        if (filterMode === 'units') return !!actions.isGlobalPostForMyUnits?.(post);
         return true;
       });
       const sortMode = String(state.getGlobalFeedSortMode?.() || 'desc');
@@ -2502,6 +2509,8 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         const linkedDocs = await resolveLinkedDocsForFeedPost(post, allDocs);
         const isFocused = String(state.getGlobalFeedFocusPostId?.() || '') === postId;
         const isAuto = Boolean(post.isAuto || post.sourceEventId);
+        const isMine = String(post.authorUserId || '') === String(state.getCurrentUserId?.() || '');
+        const canManagePost = !isAuto && (isMine || !!actions.isSuperAdmin?.());
         const typeLabel = isAuto ? 'Activité auto' : 'Post manuel';
         const typeClass = isAuto ? 'feed-item-type-auto' : 'feed-item-type-manual';
         const noteCardHtml = renderFeedNoteCardHtml(post, refs, linkedDocs, isFocused, typeLabel, typeClass);
@@ -2522,12 +2531,13 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
                 </div>
               </div>
               <div class="flex items-center gap-2">
-                ${!isAuto && String(post.authorUserId || '') === String(state.getCurrentUserId?.() || '') ? `
+                ${canManagePost ? `
                   <button onclick="event.stopPropagation(); openGlobalFeedPostReadModal('${postId}')" class="workspace-action-inline" data-action-kind="open" title="Lire">Lire</button>
                   <button onclick="event.stopPropagation(); startEditGlobalFeedPost('${postId}')" class="workspace-action-inline" data-action-kind="edit" title="Éditer">Éditer</button>
                   <button onclick="event.stopPropagation(); deleteGlobalFeedPost('${postId}')" class="workspace-action-inline" data-action-kind="danger" title="Supprimer">Supprimer</button>
                 ` : ''}
-                ${String(post.authorUserId || '') !== String(state.getCurrentUserId?.() || '') ? `<button onclick="event.stopPropagation(); openGlobalFeedPostReadModal('${postId}')" class="workspace-action-inline" data-action-kind="open" title="Lire">Lire</button>` : ''}
+                ${!canManagePost && !isMine ? `<button onclick="event.stopPropagation(); openGlobalFeedPostReadModal('${postId}')" class="workspace-action-inline" data-action-kind="open" title="Lire">Lire</button>` : ''}
+                ${!isAuto ? `<button onclick="event.stopPropagation(); openFeedRelayModal('${postId}')" class="workspace-action-inline" title="Transmettre à d'autres unités">Transmettre</button>` : ''}
                 <div class="relative inline-block">
                   <button type="button" class="workspace-action-inline" data-action-kind="export" data-action-label="Menu d'export" onclick="toggleGlobalFeedExportMenu('${helpers.escapeHtml?.(postId)}', event)" aria-haspopup="true" aria-expanded="false" id="feed-export-menu-btn-${helpers.escapeHtml?.(postId)}">
                     Exporter
@@ -2543,6 +2553,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
                 <span class="feed-item-type ${typeClass}">${typeLabel}</span>
               </div>
             </div>
+            ${actions.buildFeedAudienceHtml?.(post) || ''}
             <div class="feed-item-body">
               <div class="collapsible-wrapper">
                 <div class="collapsible-content is-collapsed">

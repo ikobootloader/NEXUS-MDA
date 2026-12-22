@@ -267,6 +267,19 @@
   // ============================================================================
 
   /**
+   * Libelle de date d'une alerte: date de modification du fichier sur le disque,
+   * ou date de detection si elle est indisponible (fichier supprime).
+   */
+  function formatEventDateLabel(event) {
+    const fileTs = Number(event?.newModified || 0);
+    const ts = fileTs > 0 ? fileTs : Number(event?.detectedAt || 0) || Date.now();
+    const d = new Date(ts);
+    const day = d.toLocaleDateString('fr-FR');
+    const time = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    return `${fileTs > 0 ? 'modifié' : 'détecté'} le ${day} à ${time}`;
+  }
+
+  /**
    * Cree une notification pour un evenement de fichier
    * Injecte dans le panneau Notifications (cloche) via le bridge CustomEvent
    */
@@ -283,7 +296,7 @@
     };
 
     const title = `${icons[event.eventType] || '[Alerte]'} ${labels[event.eventType] || 'Changement fichier'}`;
-    const body = `${event.fileName} - Observateur : ${watcher.name}`;
+    const body = `${event.fileName} - ${formatEventDateLabel(event)} - Observateur : ${watcher.name}`;
 
     // Injection dans le panneau Notifications (cloche) via le bridge
     window.dispatchEvent(new CustomEvent('taskmda:inject-notification', {
@@ -328,7 +341,7 @@
       modified: '[Alerte] Fichier modifie',
       deleted: '[Alerte]? Fichier supprime'
     };
-    const msg = `${labels[event.eventType] || 'Changement'} : ${event.fileName}`;
+    const msg = `${labels[event.eventType] || 'Changement'} : ${event.fileName} (${formatEventDateLabel(event)})`;
     if (typeof showToast === 'function') {
       showToast(msg);
     }

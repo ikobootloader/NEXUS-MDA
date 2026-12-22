@@ -367,6 +367,43 @@
     return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   }
 
+  const SOFTWARE_ENVIRONMENT_LABELS = Object.freeze({
+    production: 'Production',
+    recette: 'Recette',
+    test: 'Test'
+  });
+
+  /**
+   * R\u00e8gle "manager workflow": agent li\u00e9 \u00e0 l'utilisateur (userId ou handle) portant un indice
+   * de r\u00f4le manager/admin ou un intitul\u00e9 manager/responsable. Partag\u00e9e avec la rubrique "\u00c9tat du SI".
+   */
+  // Fiches agent correspondant à un utilisateur : lien explicite (metadata.userId) ou identifiant/nom = handle.
+  function getWorkflowAgentsForIdentity(agents, rawUserId, rawUserName) {
+    const currentId = String(rawUserId || '').trim();
+    const currentName = normalize(rawUserName || '');
+    return (Array.isArray(agents) ? agents : []).filter((agent) => {
+      const metadataUserId = String(agent?.metadata?.userId || '').trim();
+      const handle = normalize(agent?.handle || '');
+      return (metadataUserId && metadataUserId === currentId)
+        || (currentName && handle === currentName)
+        || (currentId && handle === normalize(currentId));
+    });
+  }
+
+  function isWorkflowManagerForIdentity(agents, rawUserId, rawUserName) {
+    return getWorkflowAgentsForIdentity(agents, rawUserId, rawUserName).some((agent) => {
+      const title = normalize(agent?.title || '');
+      const hints = Array.isArray(agent?.rbacHints) ? agent.rbacHints.map((hint) => normalize(hint)) : [];
+      const managerHint = hints.includes('manager')
+        || hints.includes('workflow_manager')
+        || hints.includes('admin')
+        || hints.includes('workflow_admin')
+        || title.includes('manager')
+        || title.includes('responsable');
+      return managerHint;
+    });
+  }
+
   function esc(value) {
     return String(value || '')
       .replace(/&/g, '&amp;')
@@ -2141,24 +2178,11 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
 
     function resolveWorkflowPermissions() {
       const admin = typeof api.canEditWorkflow === 'function' ? !!api.canEditWorkflow() : true;
-      const currentId = String(currentUserId() || '').trim();
-      const currentName = normalize(typeof api.currentUserName === 'function' ? api.currentUserName() : '');
-      const manager = (state.collections.agents || []).some((agent) => {
-        const metadataUserId = String(agent?.metadata?.userId || '').trim();
-        const handle = normalize(agent?.handle || '');
-        const title = normalize(agent?.title || '');
-        const hints = Array.isArray(agent?.rbacHints) ? agent.rbacHints.map((hint) => normalize(hint)) : [];
-        const identityMatch = (metadataUserId && metadataUserId === currentId)
-          || (currentName && handle === currentName)
-          || (currentId && handle === normalize(currentId));
-        const managerHint = hints.includes('manager')
-          || hints.includes('workflow_manager')
-          || hints.includes('admin')
-          || hints.includes('workflow_admin')
-          || title.includes('manager')
-          || title.includes('responsable');
-        return identityMatch && managerHint;
-      });
+      const manager = isWorkflowManagerForIdentity(
+        state.collections.agents,
+        currentUserId(),
+        typeof api.currentUserName === 'function' ? api.currentUserName() : ''
+      );
       state.permissions = {
         isAdmin: admin,
         isWorkflowManager: manager
@@ -8713,14 +8737,20 @@ ${clone.outerHTML}
           ${softwareVersionMatches.length ? `
           <div class="overflow-x-auto" style="margin-top:0.4rem;">
             <table class="min-w-full text-xs">
-              <thead><tr><th class="px-2 py-1 text-left">Version</th><th class="px-2 py-1 text-left">Maj</th><th class="px-2 py-1 text-left">Notes</th>${editable ? '<th class="px-2 py-1 text-right">Actions</th>' : ''}</tr></thead>
-              <tbody>${softwareVersionMatches.map((row) => `<tr><td class="px-2 py-1">${esc(String(row.version || '-'))}</td><td class="px-2 py-1">${esc(row.updatedAt ? new Date(Number(row.updatedAt)).toLocaleString('fr-FR') : '-')}</td><td class="px-2 py-1">${esc(String(row.notes || '-'))}</td>${editable ? `<td class="px-2 py-1 text-right"><button type="button" class="workflow-btn-light text-xs px-2 py-1" data-wf-software-version-edit="${esc(String(row.softwareId || ''))}">Modifier</button> <button type="button" class="workflow-btn-light text-xs px-2 py-1" data-wf-software-version-delete="${esc(String(row.softwareId || ''))}">Supprimer</button></td>` : ''}</tr>`).join('')}</tbody>
+              <thead><tr><th class="px-2 py-1 text-left">Version</th><th class="px-2 py-1 text-left">Environnement</th><th class="px-2 py-1 text-left">Effective le</th><th class="px-2 py-1 text-left">Maj</th><th class="px-2 py-1 text-left">Notes</th>${editable ? '<th class="px-2 py-1 text-right">Actions</th>' : ''}</tr></thead>
+              <tbody>${softwareVersionMatches.map((row) => `<tr><td class="px-2 py-1">${esc(String(row.version || '-'))}</td><td class="px-2 py-1">${esc(SOFTWARE_ENVIRONMENT_LABELS[String(row.environment || '')] || '-')}</td><td class="px-2 py-1">${esc(/^\d{4}-\d{2}-\d{2}$/.test(String(row.effectiveDate || '')) ? String(row.effectiveDate).split('-').reverse().join('/') : '-')}</td><td class="px-2 py-1">${esc(row.updatedAt ? new Date(Number(row.updatedAt)).toLocaleString('fr-FR') : '-')}</td><td class="px-2 py-1">${esc(String(row.notes || '-'))}</td>${editable ? `<td class="px-2 py-1 text-right"><button type="button" class="workflow-btn-light text-xs px-2 py-1" data-wf-software-version-edit="${esc(String(row.softwareId || ''))}">Modifier</button> <button type="button" class="workflow-btn-light text-xs px-2 py-1" data-wf-software-version-delete="${esc(String(row.softwareId || ''))}">Supprimer</button></td>` : ''}</tr>`).join('')}</tbody>
             </table>
           </div>
           ` : '<p class="workflow-card-sub">Aucune entree referentielle pour ce logiciel.</p>'}
           ${editable ? `
             <div class="workflow-perm-create-grid" style="margin-top:0.45rem;">
               <input id="wf-software-version-input" class="workflow-form-input" type="text" placeholder="Version (ex: 3.4.1)">
+              <select id="wf-software-version-env-input" class="workflow-form-input" title="Environnement">
+                <option value="production">Production</option>
+                <option value="recette">Recette</option>
+                <option value="test">Test</option>
+              </select>
+              <input id="wf-software-version-date-input" class="workflow-form-input" type="date" title="Date d'effectivité">
               <input id="wf-software-version-notes-input" class="workflow-form-input" type="text" placeholder="Notes version (optionnel)">
               <button id="btn-wf-software-version-add" type="button" class="btn-primary px-3 py-2 rounded-lg text-white text-xs font-semibold">Ajouter version</button>
             </div>
@@ -9088,6 +9118,8 @@ ${clone.outerHTML}
           }
           const version = String(document.getElementById('wf-software-version-input')?.value || '').trim();
           const notes = String(document.getElementById('wf-software-version-notes-input')?.value || '').trim();
+          const environment = String(document.getElementById('wf-software-version-env-input')?.value || '').trim();
+          const effectiveDate = String(document.getElementById('wf-software-version-date-input')?.value || '').trim();
           if (!version) {
             toast('Version requise');
             return;
@@ -9095,7 +9127,9 @@ ${clone.outerHTML}
           await api.upsertSoftwareVersionEntry({
             softwareName: String(item.name || '').trim() || String(id),
             version,
-            notes
+            notes,
+            environment,
+            effectiveDate
           });
           await logAudit('software_version_create_inline', 'software', id, { version, notes });
           await refreshSoftwareDetail();
@@ -13126,7 +13160,9 @@ ${clone.outerHTML}
   }
 
   global.TaskMDAWorkflow = {
-    createModule
+    createModule,
+    isWorkflowManagerForIdentity,
+    getWorkflowAgentsForIdentity
   };
 }(window));
 

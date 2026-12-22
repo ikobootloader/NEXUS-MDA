@@ -67,6 +67,7 @@
 ### 📊 Gestion de projets
 
 - **Création** de projets solo ou collaboratifs
+- **Épinglage** d'un projet en tête du carrousel de la page d'accueil (personnel)
 - **Vues multiples** : liste, kanban, timeline, calendrier
 - **Éditeur enrichi** : insertion d'images, titres hiérarchiques (H1/H2/H3)
 - **Gestion documentaire** : versionnement et association aux tâches
@@ -79,6 +80,8 @@
 - **Archivage** et restauration avec historique
 - **Conversion** tâche → projet en un clic
 - **Vues transverses** : consolidation multi-projets
+- **Réalisée par un tiers** : case dans l'édition d'une tâche avec nom du tiers optionnel (suggestions des tiers déjà utilisés), badge `Tiers : Nom` et filtre dédié pour suivre les actions portées par d'autres (échéances suivies normalement)
+- **Sous-vue Cartes** : tâches suspendues et terminées masquées par défaut (option `Afficher suspendues et terminées`, ou filtre de statut explicite)
 
 ### 🗂️ Organisation
 
@@ -96,7 +99,8 @@ Vue complète de l'organisation avec :
 #### Référentiels
 
 - **Thématiques** et groupes métier réutilisables
-- **Versions logicielles** : registre centralisé
+- **Versions logicielles** : registre centralisé (environnement et date d'effectivité)
+- **État du SI** : rubrique dédiée présentant, pour chaque logiciel, la version en vigueur en production, recette et test, les prochaines mises en production et les évolutions en validation, les tâches ouvertes rattachées à chaque logiciel, les documents de chaque version (fichiers, liens, notes de travail), avec export PDF
 - **Annuaire ESMS** : recherche PA/PH via FINESS
 - **Générateur d'emails** : templates personnalisables
 - **Surveillance de fichiers** : monitoring automatique
@@ -115,8 +119,9 @@ Vue complète de l'organisation avec :
 - **Groupes** métier et utilisateurs
 - **RBAC** : owner, manager, member
 - **Rôles globaux** : admin application, manager workflow
+- **Super-administrateur natif** : l'utilisateur dont le nom affiché correspond au super-admin configuré (par défaut `Frédérick MURAT`) dispose de tous les droits sur toutes les données présentes sur son poste, y compris celles des autres utilisateurs ; nom modifiable par un Admin application dans `Référentiels > Identité application`
 - **Messagerie** directe inter-agents
-- **Fil d'info** : posts collaboratifs avec mentions
+- **Fil d'info** : posts collaboratifs avec mentions ; diffusion ciblée vers des unités du Workflow (communautés, services, groupes), onglet `Mes unités`, transmission d'une information d'un service à un autre avec trace de l'origine
 
 ### 📄 Gestion documentaire
 
@@ -254,6 +259,80 @@ projects/
 ---
 
 ## 🆕 Nouveautés récentes
+
+### Décembre 2026
+
+#### ✅ Fil d'info : diffusion ciblée par unité et transmission entre services
+
+- Les unités de diffusion sont les communautés, services et groupes de `Workflow › Structure` ; un utilisateur en est membre via sa fiche agent (lien utilisateur ou nom identique au handle).
+- Champ `Destinataires` dans l'éditeur du fil : sans unité, l'information est publique ; avec des unités, elle n'apparaît qu'à leurs membres (unités incluses comprises : cibler une communauté touche tous ses services et groupes), à l'auteur, aux personnes mentionnées et au super-admin.
+- Onglet `Mes unités` ; notification à la réception d'une information adressée à l'une de ses unités.
+- Bouton `Transmettre` : republie l'information vers d'autres unités, avec un commentaire facultatif et la mention « Transmis par … — information d'origine : … ».
+- Important : il s'agit d'un filtre d'affichage, pas d'une confidentialité (les fichiers du dossier partagé restent lisibles). Une publication modifiée après envoi n'est pas resynchronisée sur les autres postes.
+
+#### ✅ Rubrique « État du SI »
+
+- Nouvelle entrée `État du SI` dans la navigation : vue synthétique des versions logicielles pour un public non technique.
+- Indicateurs clés (logiciels suivis, en production, mises en production sous 30 jours, évolutions en validation) et tableau `Logiciel × Production / Recette / Test` avec version en vigueur, date d'effectivité et version à venir.
+- Saisie (modale `Nouvelle version`) réservée aux Admins application et managers Workflow ; consultation pour tous.
+- Mêmes données que Workflow > Logiciels métiers, désormais enrichies de l'environnement et de la date d'effectivité.
+- Tâches rattachées : champ `Logiciel concerné` (optionnel, avec suggestions) dans la fenêtre de tâche, pour les tâches projet comme hors projet. Chaque ligne logiciel affiche ses tâches ouvertes (ni suspendues, ni terminées, ni archivées), cliquables, et un bouton `+ Tâche` qui crée une tâche hors projet déjà rattachée.
+- Documents de version : chaque version (case Production / Recette / Test ou ligne de l'historique) peut recevoir des fichiers (versés dans la rubrique `Documents`, thème `État du SI`), des liens web et des notes de travail datées. Ajout et retrait par les mêmes profils que la saisie des versions ; consultation et téléchargement pour tous. Retirer un fichier ou supprimer une version ne supprime pas le fichier de `Documents`.
+- Bouton `Export PDF` : document A4 paysage de l'état global (indicateurs, tous les logiciels quels que soient la recherche et le filtre, versions par environnement, versions à venir, tâches ouvertes), via la fenêtre d'impression du navigateur (`Enregistrer en PDF`).
+
+#### ✅ Accès rapides sur la page d'accueil
+
+- Les liens d'accès rapide paramétrés dans `Référentiels` apparaissent en bas du bloc `Démarrage rapide`.
+- 6 liens visibles au maximum, bouton `+N autres` pour afficher le reste ; rangée masquée s'il n'y a aucun lien.
+- Ouverture dans un nouvel onglet ; catégorie et description en infobulle.
+
+#### ✅ Fichiers glissés-déposés dans le texte d'une tâche
+
+- Un fichier déposé dans la description d'une tâche devient une pièce jointe de la tâche et reste visible dans le texte après réouverture : image affichée, autre document sous forme de lien `📎 nom`.
+- Le lien ouvre le fichier depuis la modale de modification comme depuis la lecture.
+- En modification, la section `Pièces jointes de travail` liste aussi toutes les pièces jointes enregistrées (liens d'ouverture), même si leur lien a été retiré du texte.
+- Nécessite un dossier partagé lié pour les documents (sans dossier, seules les images sont insérées dans le texte).
+
+#### ✅ Calendrier : tâches étalées sur toute leur période
+
+- Une tâche dont l'échéance est une période (début → fin) apparaît sur chaque case du calendrier entre ces deux dates, avec les mêmes informations et couleurs que le jour d'échéance.
+- S'applique au calendrier transverse (vues Mois, Liste, Année) et au calendrier des projets (onglet Timeline, y compris le filtre par jour).
+- Les échéances au mois/à l'année et les tâches récurrentes restent affichées sur leur date d'échéance.
+
+#### ✅ Projet épinglé en tête du carrousel d'accueil
+
+- Icône punaise sur les cartes du carrousel et de la liste Projets, et bouton `Épingler` dans l'en-tête d'un projet.
+- Le projet épinglé s'affiche en première position (à gauche) du carrousel de la page d'accueil, même s'il ne fait pas partie des 9 plus récents.
+- Un seul projet épinglé à la fois ; épinglage personnel, conservé dans l'export JSON.
+
+#### ✅ Tâches réalisées par un tiers
+
+- Case `Réalisée par un tiers` dans la création/édition d'une tâche (projet ou hors projet).
+- Champ optionnel `Tiers` (saisie libre) proposé quand la case est cochée, avec suggestions des tiers déjà utilisés ; le nom est trouvable via la recherche des tâches.
+- Badge `Tiers : Nom` (ou `Tiers`) sur les cartes, la liste, le Kanban, la Timeline et le détail de la tâche.
+- Filtre `Toutes réalisations / Hors tiers / Réalisées par un tiers` dans `Tâches transverses` et dans les projets.
+- Indépendant du statut : l'avancement du tiers reste suivi (À faire, En cours, Suspendu, Terminé), et les échéances déclenchent rappels et relances comme pour toute tâche.
+
+#### ✅ Cartes : tâches suspendues et terminées masquées par défaut
+
+- Rubriques `Tâches transverses` et `Projet`, sous-vue `Cartes` uniquement.
+- Case `Afficher suspendues et terminées` dans la barre `Affichage cartes`, avec le nombre de tâches masquées ; préférence mémorisée par rubrique.
+- Choisir `Suspendu` ou `Terminé` dans le filtre de statut affiche ces tâches même si l'option est décochée.
+
+#### ✅ Identité du super-admin configurable
+
+- `Référentiels > Identité application` : champ `Nom affiché du super-admin` + bouton `Definir Super-admin` (réservé aux Admins application).
+- Le nom est enregistré dans la configuration applicative : poste local, export JSON et dossier partagé (appliqué à tous les postes connectés).
+- Repli sur `Frédérick MURAT` si aucune configuration n'est disponible.
+- Correctif : sur un poste neuf, la configuration partagée existante n'est plus écrasée par la configuration générée par défaut.
+
+#### ✅ Super-administrateur natif
+
+- L'utilisateur dont le nom affiché est `Frédérick MURAT` (casse/accents ignorés) est reconnu super-administrateur sans dépendre de l'identifiant admin enregistré.
+- Droits recouvrés automatiquement après perte des données navigateur et rechargement d'un export JSON.
+- Il est admin application et propriétaire de fait de tous les projets locaux ; il peut modifier/supprimer tâches, notes (y compris privées), documents, messages et posts des autres utilisateurs, ainsi que le workflow et le RGPD.
+- Limites : uniquement les données présentes et déchiffrables sur son poste ; les verrous d'édition concurrente restent respectés.
+- ⚠️ Identification par nom affiché : tout utilisateur qui se renomme ainsi obtient ces droits sur son poste.
 
 ### Juin 2026
 

@@ -135,6 +135,7 @@
     bindFeedFilter('global-feed-filter-mentions', 'mentions');
     bindFeedFilter('global-feed-filter-project-refs', 'project-refs');
     bindFeedFilter('global-feed-filter-task-refs', 'task-refs');
+    bindFeedFilter('global-feed-filter-units', 'units');
 
     document.getElementById('global-feed-input')?.addEventListener('input', () => {
       opts.updateGlobalFeedMentionCounter?.();

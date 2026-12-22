@@ -181,6 +181,9 @@
       document.getElementById('project-task-view-2')?.addEventListener('click', () => opts.setProjectTaskCardsColumns?.(2));
       document.getElementById('project-task-view-3')?.addEventListener('click', () => opts.setProjectTaskCardsColumns?.(3));
       document.getElementById('project-task-view-4')?.addEventListener('click', () => opts.setProjectTaskCardsColumns?.(4));
+      document.getElementById('project-cards-show-closed')?.addEventListener('change', (event) => {
+        opts.setProjectCardsShowClosedTasks?.(event.target.checked);
+      });
     }
 
     return {
@@ -828,6 +831,9 @@
           opts.setGlobalTaskCardsColumns?.(columns);
         });
       });
+      document.getElementById('global-cards-show-closed')?.addEventListener('change', (event) => {
+        opts.setGlobalCardsShowClosedTasks?.(event.target.checked);
+      });
     }
 
     return {
@@ -1354,6 +1360,11 @@
       opts.renderGlobalTasks?.();
     });
 
+    document.getElementById('global-task-third-party')?.addEventListener('change', () => {
+      setGlobalTasksPage(1);
+      opts.renderGlobalTasks?.();
+    });
+
     document.getElementById('global-task-theme-known')?.addEventListener('change', () => {
       setGlobalTasksPage(1);
       opts.renderGlobalTasks?.();
@@ -1415,11 +1426,13 @@
       const searchInput = document.getElementById('global-task-search');
       const statusInput = document.getElementById('global-task-status');
       const assigneeKindInput = document.getElementById('global-task-assignee-kind');
+      const thirdPartyInput = document.getElementById('global-task-third-party');
       const knownThemeInput = document.getElementById('global-task-theme-known');
       const urgencyChecks = Array.from(document.querySelectorAll('input[data-global-task-urgency]'));
       if (searchInput) searchInput.value = '';
       if (statusInput) statusInput.value = 'all';
       if (assigneeKindInput) assigneeKindInput.value = 'all';
+      if (thirdPartyInput) thirdPartyInput.value = 'all';
       if (knownThemeInput) knownThemeInput.value = '';
       urgencyChecks.forEach((input) => {
         if (input instanceof HTMLInputElement) input.checked = true;
@@ -1445,6 +1458,7 @@
     document.getElementById('project-task-search')?.addEventListener('input', rerenderProjectTasksFromFilters);
     document.getElementById('project-task-status')?.addEventListener('change', rerenderProjectTasksFromFilters);
     document.getElementById('project-task-assignee-kind')?.addEventListener('change', rerenderProjectTasksFromFilters);
+    document.getElementById('project-task-third-party')?.addEventListener('change', rerenderProjectTasksFromFilters);
     document.getElementById('project-task-theme-filter')?.addEventListener('input', () => {
       opts.syncThemePickerSelectionFromInput?.('project-task-theme-known', 'project-task-theme-filter');
       rerenderProjectTasksFromFilters();

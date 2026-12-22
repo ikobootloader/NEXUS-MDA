@@ -65,6 +65,7 @@
         messages: document.getElementById('nav-messages'),
         feed: document.getElementById('nav-feed'),
         rgpd: document.getElementById('nav-rgpd'),
+        si: document.getElementById('nav-si'),
         workflow: document.getElementById('nav-workflow'),
         settings: document.getElementById('nav-settings')
       };

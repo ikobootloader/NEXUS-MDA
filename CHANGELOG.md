@@ -1,5 +1,297 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (Fil d'info : diffusion ciblée par unité et transmission entre services)
+
+- Unités de diffusion = structure existante du Workflow (`Communauté › Service › Groupe › Agent`), sans nouvelle saisie :
+  - appartenance d'un utilisateur calculée depuis ses fiches agent (lien `metadata.userId`, ou identifiant/nom égal au `handle`) : services, groupes, communautés de la fiche + groupes dont il est membre (`memberAgentIds`), étendus vers le haut (groupe → service → communauté) ;
+  - `js/taskmda-workflow.js` : nouvelle fonction partagée `getWorkflowAgentsForIdentity()` (exposée sur `TaskMDAWorkflow`), réutilisée par `isWorkflowManagerForIdentity()` (comportement inchangé).
+- Publication ciblée (`taskmda-team.html`, `js/taskmda-global.js`, `js/taskmda-team.js`) :
+  - nouveau champ `Destinataires` dans l'éditeur du fil : ajout d'unités (communautés, services, groupes) en pastilles ; sans destinataire, l'information reste publique ;
+  - champ de publication `audienceUnits` (`{ key, type, label }`), repris en modification ;
+  - pastilles `Pour : Service · …` sur la carte.
+- Visibilité (filtre d'affichage) : information ciblée visible par les membres des unités ciblées et des unités qu'elles contiennent, l'auteur, les personnes mentionnées et le super-admin. Appliquée au fil, aux actualités de l'accueil, à la recherche globale et à la fenêtre de lecture. **Pas une confidentialité** : les fichiers du dossier partagé restent lisibles.
+- Nouvel onglet de filtre `Mes unités` (informations adressées à mes unités), géré par les options de vues.
+- Transmission (« push ») : bouton `Transmettre` sur les posts manuels, fenêtre `Transmettre l'information` (unités destinataires, commentaire facultatif) :
+  - crée une **nouvelle publication** (les modifications de posts ne sont pas resynchronisées entre postes) : même titre, contenu, références et pièces jointes ; nouvelles unités destinataires ; trace `Transmis par … — information d'origine : auteur, date` et commentaire ;
+  - l'auteur d'origine est conservé le long d'une chaîne de transmissions ; les personnes mentionnées dans l'original ne sont pas renotifiées ;
+  - ouverte à toute personne qui voit l'information, vers toute unité.
+- Synchronisation du dossier partagé (`syncGlobalFeedFromSharedFolder`) : transporte désormais `title` (auparavant perdu à la réception), `audienceUnits` (normalisées) et `relay` ; notification `Nouvelle information pour …` / `Information transmise pour …` aux membres des unités ciblées (hors auteur, hors mention déjà notifiée).
+- Limites connues (préexistantes, non modifiées) : une publication modifiée après envoi n'est pas resynchronisée sur les autres postes (y compris ses destinataires) ; les pièces jointes (`linkedDocIds`) ne sont pas transportées par la synchronisation du fil.
+- Vérification :
+  - `node --check` OK sur `js/taskmda-team.js`, `js/taskmda-global.js`, `js/taskmda-workflow.js`, `js/taskmda-comms-ui.js`
+  - test isolé OK sur les fonctions réelles (module Workflow chargé) : identité agent, appartenance (CSV, `memberAgentIds`, remontée hiérarchique, utilisateur sans fiche), visibilité (public, communauté → service, groupe voisin et service voisin exclus, pas d'héritage vers le haut, auteur, mention, super-admin), filtre `Mes unités`, normalisation et échappement, sélecteur, transmission (refus si invisible, unité obligatoire, contenu repris, mentions non reprises, original intact, origine conservée en chaîne, écriture dossier partagé), synchronisation (titre, unités, relais, notifications ciblées), câblage
+  - non-régression OK (État du SI : documents, tâches/PDF, vue ; accès rapides, images, pièces jointes, calendrier, épinglage, tiers, Cartes, super-admin, alertes fichiers)
+
+## Mise à jour incrémentale - Décembre 2026 (État du SI : documents de version)
+
+- Chaque version de logiciel peut porter des documents afférents :
+  - fichiers (notes de version, plans, procès-verbaux...) : versés dans la rubrique `Documents` (thème `État du SI`, partagés si un dossier partagé est connecté), via le circuit de stockage existant (`readDocumentFilesFromInput`) ; aperçu et téléchargement par les fonctions existantes ;
+  - liens web (`http://` / `https://` uniquement, ouverts dans un nouvel onglet) avec intitulé facultatif ;
+  - notes de travail courtes, avec auteur et date, de la plus récente à la plus ancienne.
+- Rubrique `État du SI` (`js/taskmda-team.js`, `taskmda-team.html`, `css/taskmda-team.css`) :
+  - bouton `N documents` dans chaque case Production / Recette / Test (version en vigueur) et nouvelle colonne `Documents` dans l'historique (toutes les versions, y compris à venir) ;
+  - nouvelle fenêtre `Documents de la version` (`modal-si-docs`) : fichiers, liens, notes ; ajout et retrait réservés aux mêmes profils que la saisie des versions (Admin application, super-admin, managers Workflow), consultation et téléchargement pour tous ;
+  - le bouton n'apparaît pour un lecteur que si la version a des documents ;
+  - fenêtre en `z-40` pour que l'aperçu de document (`z-50`) s'affiche par-dessus.
+- Données : la fiche version (`softwareVersions`) gagne `docIds` (identifiants de documents), `links` et `workNotes`. `upsertSoftwareVersionCatalogEntry()` les conserve toujours (modification de la version depuis la rubrique ou le Workflow).
+- Règles de suppression (prudentes) :
+  - `Retirer` un fichier le détache de la version ; il reste dans la rubrique `Documents` ;
+  - supprimer une version laisse ses fichiers dans `Documents` (le message de confirmation le précise) ;
+  - un fichier supprimé depuis `Documents` disparaît simplement de la version (non compté, non affiché) ;
+  - si la version a disparu pendant l'envoi, les fichiers déjà créés sont nettoyés.
+- Vérification :
+  - `node --check js/taskmda-team.js` OK
+  - test isolé OK sur les fonctions réelles : compteur (fichiers disparus ignorés), visibilité du bouton selon les droits, filtrage des URL (`javascript:`, `data:`, guillemets refusés), HTML de la fenêtre (échappement, aperçu seulement si prévisualisable, formulaires et retraits absents en lecture seule), ajout/retrait de liens et notes, conservation des autres champs, conservation par `upsertSoftwareVersionCatalogEntry`, envoi de fichiers (thème, partage, chemin de stockage), retrait sans suppression, nettoyage si version disparue, refus sans droits, câblage
+  - non-régression OK (tâches/PDF État du SI, État du SI, accès rapides, images, pièces jointes, calendrier, épinglage, tiers, Cartes, super-admin, alertes fichiers)
+
+## Mise à jour incrémentale - Décembre 2026 (État du SI : tâches rattachées et export PDF)
+
+- Rattachement d'une tâche à un logiciel :
+  - nouveau champ `Logiciel concerné` (optionnel, suggestions = logiciels de l'État du SI) dans la fenêtre de création/modification de tâche (`taskmda-team.html`), pour les tâches projet et hors projet ;
+  - nouveau champ de tâche `softwareName` (nom du logiciel, rapproché sans tenir compte de la casse ni des accents) : lu/écrit par `js/taskmda-task-lifecycle-domain.js` (payload, tâche hors projet), conservé par `normalizeNexusTask` ; les tâches projet le transportent via les événements `CREATE_TASK` / `UPDATE_TASK`.
+- Rubrique `État du SI` (`js/taskmda-team.js`, `css/taskmda-team.css`) :
+  - chaque ligne logiciel affiche le nombre de tâches ouvertes (ni suspendues, ni terminées, ni archivées : `isSiOpenTask`) et leur liste dépliable (titre cliquable vers le détail de la tâche, projet, statut) ;
+  - bouton `+ Tâche` par logiciel, ouvert à tous : fenêtre `Nouvelle tâche hors projet` avec le logiciel prérempli ;
+  - un logiciel cité uniquement dans une tâche apparaît aussi dans le tableau ;
+  - `buildSiOverviewModel(software, versions, today, { openTasks, upcomingWindowDays })` : options regroupées en objet (seul appelant : la rubrique) ;
+  - la vue se rafraîchit après l'enregistrement d'une tâche hors projet si elle est affichée.
+- Export PDF de l'état global du SI : bouton `Export PDF` (accessible à tous), document A4 paysage (`buildSiPrintHtml`) avec nom de l'application, date d'édition, indicateurs et tableau complet (tous les logiciels, sans tenir compte de la recherche et du filtre affichés), versions en vigueur et à venir, repères, tâches ouvertes. Même mécanisme que l'export PDF des notes : fenêtre d'impression du navigateur, choisir `Enregistrer en PDF`. L'historique des versions n'est pas repris.
+- Vérification :
+  - `node --check` OK sur `js/taskmda-team.js`, `js/taskmda-task-lifecycle-domain.js`
+  - test isolé OK sur les fonctions réelles : filtre des tâches ouvertes, rattachement insensible à la casse, ligne créée pour un logiciel hors catalogue, modèle inchangé sans tâches, HTML de la ligne (singulier/pluriel, échappement, actions), document imprimable (format, date, contenu, échappement), câblage formulaire/enregistrement/rafraîchissement/export
+  - non-régression OK (État du SI, accès rapides, images, pièces jointes, calendrier, épinglage, tiers, Cartes, super-admin, alertes fichiers)
+
+## Mise à jour incrémentale - Décembre 2026 (Nouvelle rubrique « État du SI »)
+
+- Nouvelle rubrique transverse `État du SI` (navigation latérale, icône `dns`), lisible d'un coup d'œil :
+  - indicateurs : logiciels suivis, logiciels en production, mises en production prévues sous 30 jours, évolutions en validation (version en recette ou en test différente de la production) ;
+  - tableau `Logiciel × Production / Recette / Test` : version en vigueur et date d'effectivité par environnement (code couleur vert / ambre / bleu), version à venir signalée en violet avec sa date ;
+  - repères par logiciel : `Évolution en validation`, `Mise en prod. le …` ; historique dépliable de toutes les versions ;
+  - recherche, filtre (`Évolutions en validation`, `Mises en production à venir`), légende ;
+  - saisie via la modale `Nouvelle version` (logiciel avec suggestions, environnement, version, date d'effectivité, notes), bouton `+` au survol de chaque case, modification et suppression depuis l'historique.
+- Règles de calcul (`buildSiOverviewModel`, `js/taskmda-team.js`) :
+  - logiciels = logiciels déclarés dans Workflow > Logiciels métiers + noms présents dans l'historique des versions (fusion casse/accents ignorés) ;
+  - version en vigueur = date d'effectivité la plus récente ≤ aujourd'hui (à défaut, version sans date la plus récemment modifiée) ; version à venir = prochaine date future ;
+  - les entrées sans environnement sont signalées dans l'historique (`N sans environnement`).
+- Données : enrichissement du référentiel existant `softwareVersions` avec `environment` (`production` / `recette` / `test`) et `effectiveDate` ; `upsertSoftwareVersionCatalogEntry()` conserve ces champs quand l'appelant ne les fournit pas (modification depuis le Workflow). Aucune migration : les anciennes entrées apparaissent comme « sans environnement ».
+- Droits : saisie réservée aux mêmes profils que le Workflow (Admin application, super-admin, managers Workflow), consultation pour tous.
+  - `js/taskmda-workflow.js` : la règle « manager Workflow » est extraite dans `isWorkflowManagerForIdentity()` (exposée sur `TaskMDAWorkflow`), utilisée à l'identique par le Workflow et par la rubrique.
+- Workflow > fiche logiciel : historique des versions enrichi des colonnes `Environnement` et `Effective le` ; formulaire d'ajout complété (environnement, date d'effectivité).
+- Intégration : `VIEW_SECTION_META`, profil de vues essentiel, réglage de largeur, navigation active (`js/taskmda-team.js`, `js/taskmda-shell.js`), liaison de navigation (`js/taskmda-admin-ui.js`), styles clair/sombre (`css/taskmda-team.css`).
+- Vérification :
+  - `node --check` OK sur `js/taskmda-team.js`, `js/taskmda-workflow.js`, `js/taskmda-shell.js`, `js/taskmda-admin-ui.js`
+  - test isolé OK sur les fonctions réelles : modèle (union Workflow/historique, fusion des doublons, version en vigueur/à venir, fenêtre de 30 jours, validation, entrées sans date ou sans environnement, indicateurs), règle manager partagée (module Workflow chargé), conservation de l'environnement et de la date à l'enregistrement, rejet des valeurs invalides, câblage navigation/HTML
+  - non-régression OK (accès rapides, images, pièces jointes, calendrier, épinglage, tiers, Cartes, super-admin, alertes fichiers)
+
+## Mise à jour incrémentale - Décembre 2026 (Accès rapides sur la page d'accueil)
+
+- Bloc `Démarrage rapide` de la page d'accueil (`taskmda-team.html`, `js/taskmda-team.js`, `css/taskmda-team.css`) :
+  - nouvelle rangée `Accès rapides` (`dashboard-quick-links`) affichant les liens d'accès rapide paramétrés dans `Référentiels` ;
+  - liens compacts en pastilles, ouverts dans un nouvel onglet (`noopener noreferrer`), infobulle « catégorie — description » (ou URL à défaut), nom tronqué au-delà de 220 px ;
+  - affichage limité à 6 liens, puis bouton `+N autres` / `Réduire` pour déplier le reste ;
+  - rangée masquée lorsqu'aucun lien n'est paramétré ;
+  - ordre identique à la liste des Référentiels ; rendu rafraîchi à chaque affichage de l'accueil (`renderDashboardQuickLinks()` dans `renderProjects`).
+- Vérification :
+  - `node --check js/taskmda-team.js` OK
+  - test isolé OK : aucun lien (masqué), quelques liens, limite à 6 et dépliage/repli, singulier/pluriel, échappement du nom et de l'infobulle, ouverture sécurisée, câblage dans le bloc Démarrage rapide
+  - non-régression OK (images, pièces jointes, calendrier, épinglage, tiers, Cartes, super-admin, alertes fichiers)
+
+## Mise à jour incrémentale - Décembre 2026 (Correctif : ReferenceError sur les images des textes riches)
+
+- Symptôme : `Uncaught (in promise) ReferenceError: parseImageWidthPercentFromStyle is not defined` (ou `normalizeProjectImageWidthPercent`) dès qu'un texte riche contenant une image est nettoyé (`sanitizeProjectDescriptionHtml`, `js/taskmda-team.js`) : enregistrement ou affichage interrompu (tâches, projets, notes, fil d'info).
+- Cause : régression du refactor « Editor module boundary » (mai 2026). L'encapsulation de `js/taskmda-editor.js` dans une IIFE a rendu ces deux fonctions privées, sans les ré-exposer parmi les alias globaux de compatibilité, alors que `safeImageWidthPercent()` de `js/taskmda-team.js` les appelle toujours.
+- Correctif (`js/taskmda-editor.js`) : ré-exposition de `normalizeProjectImageWidthPercent` et `parseImageWidthPercentFromStyle` avec les autres alias globaux.
+- Contrôle complémentaire : aucune autre fonction privée du module éditeur n'est appelée depuis `js/taskmda-team.js` sans définition locale.
+- Vérification :
+  - test de reproduction (module éditeur réel + `safeImageWidthPercent` réel) : `ReferenceError` avant correctif, OK après (largeur via style, attribut `data-desc-image-width`, attribut `width` borné, défaut)
+  - `node --check js/taskmda-editor.js` OK ; non-régression OK (glisser-déposer)
+
+## Mise à jour incrémentale - Décembre 2026 (Pièces jointes enregistrées visibles en modification)
+
+- Modale de modification d'une tâche (`taskmda-team.html`, `js/taskmda-task-lifecycle-domain.js`, `js/taskmda-team.js`) :
+  - la section `Pièces jointes de travail` affiche désormais les pièces jointes déjà enregistrées (`task-existing-attachments`), sous forme de liens d'ouverture/téléchargement ;
+  - les fichiers restent accessibles en modification même si leur lien `📎` a été retiré du texte ;
+  - liste masquée pour une nouvelle tâche ou une tâche sans pièce jointe.
+- Refactor sans changement visuel : `buildTaskAttachmentLinkHtml(file, index)` mutualise le lien de pièce jointe entre la modale de lecture (`renderGlobalTaskDetailAttachments`) et la nouvelle liste `renderTaskEditAttachments(task)`.
+- Non concerné : la suppression d'une pièce jointe reste disponible depuis la modale de lecture.
+- Vérification :
+  - `node --check` OK sur `js/taskmda-team.js` et `js/taskmda-task-lifecycle-domain.js`
+  - test isolé OK : lien fichier stocké (échappement, activation), lien de données intégrées, pièce jointe incomplète (désactivée), liste en modification (affichée, masquée, vidée), câblage création/modification, réutilisation par la modale de lecture
+  - non-régression OK (glisser-déposer, calendrier, épinglage, tiers, Cartes, super-admin, alertes fichiers)
+
+## Mise à jour incrémentale - Décembre 2026 (Correctif : fichiers glissés-déposés dans le texte d'une tâche)
+
+- Cause :
+  - aucun traitement applicatif du dépôt sur l'éditeur de description de tâche : le navigateur y insérait une référence locale temporaire (`blob:` / `file:`), affichée pendant la saisie mais supprimée à l'enregistrement par le filtre de Quill et par `sanitizeProjectDescriptionHtml` ;
+  - de plus, en `file://`, le filtre de liens de Quill remplace tout lien interne `#…` par `about:blank`.
+- Correctif (`js/taskmda-team.js`) :
+  - `handleTaskDescriptionFileDrop()` : le dépôt sur le texte de la tâche est pris en charge (navigateur neutralisé) ; chaque fichier est ajouté aux pièces jointes de la tâche (champ `task-files`, sélection existante conservée) ;
+  - dans le texte, à l'endroit du dépôt : image affichée (intégrée), autre fichier inséré sous forme de lien `📎 nom` vers `#task-attachment:<id>` ;
+  - `readTaskFiles()` reporte l'identifiant sur la pièce jointe enregistrée (champ `id`) ;
+  - clic sur un lien `📎` (modale de modification comme de lecture) : `openTaskInlineAttachment()` ouvre le fichier stocké dans le dossier partagé, ou le fichier pas encore enregistré ;
+  - sans dossier partagé (pièces jointes indisponibles) : les images sont insérées dans le texte, les autres fichiers sont refusés avec un message.
+- Éditeur (`js/taskmda-editor.js`) : le filtre de liens de Quill accepte les liens `#task-attachment:<id>` (identifiant strictement contrôlé) ; les autres liens gardent le filtrage d'origine.
+- Limites :
+  - une image déposée est à la fois intégrée au texte et enregistrée en pièce jointe (stockage en double) ;
+  - les fichiers déposés avant ce correctif ne peuvent pas être réaffichés dans le texte (la référence avait été supprimée) ; ils restent dans les pièces jointes ;
+  - le collage (Ctrl+V) d'un fichier n'est pas concerné.
+- Vérification :
+  - `node --check` OK sur `js/taskmda-team.js` et `js/taskmda-editor.js`
+  - test isolé OK : construction/lecture des liens (identifiant non sûr rejeté), conservation par le nettoyage HTML (`blob:`/`file:` toujours supprimés), correctif du filtre Quill (idempotent, liens normaux et `javascript:` inchangés), report des identifiants dans l'ordre des fichiers, neutralisation synchrone du navigateur, cas sans dossier partagé
+  - non-régression OK (calendrier, épinglage, tiers, Cartes, super-admin, alertes fichiers)
+  - le glisser-déposer réel n'est pas simulable hors navigateur : à valider en conditions réelles
+
+## Mise à jour incrémentale - Décembre 2026 (Calendrier : tâches étalées sur toute leur période)
+
+- Helpers (`js/taskmda-team.js`) :
+  - `getTaskCalendarPeriod(task)` : période `{ start, end }` d'une tâche à échéance « période » (début ≠ fin, bornes réordonnées si inversées) ; `null` pour les échéances date/mois/année, les périodes d'un seul jour et les tâches récurrentes ;
+  - `isTaskOnCalendarDay(task, dayKey)` : présence d'une tâche sur un jour (plage pour une période, échéance sinon).
+- Calendrier transverse (`renderGlobalCalendar`) :
+  - les tâches « période » sont affichées sur chaque case de leur période, avec le même rendu que le jour d'échéance (titre, couleur collaborative/privée, compteurs, couleur de case), comme les informations hors projet ;
+  - visibles dans chaque mois et chaque année qu'elles chevauchent (vues Mois, Liste, Année) ; tri par date de début ;
+  - libellé de date `début → fin` dans le détail du jour, la vue Année et la Liste (pris en compte par la recherche) ; pastille `Période tâche` en vue Liste.
+- Calendrier projet (onglet Timeline, `renderCalendar`) :
+  - compteur de chaque case et agenda du jour incluant les tâches « période » sur toute leur durée ;
+  - vue Année : tâche comptée dans chaque mois chevauché ;
+  - filtre de la Timeline par jour sélectionné : inclut les tâches dont la période couvre ce jour.
+- Non concerné : échéances au mois ou à l'année (non étalées, pour ne pas encombrer chaque case du mois) ; tâches récurrentes (restent sur leur prochaine échéance, la période d'origine n'étant pas replanifiée).
+- Vérification :
+  - `node --check js/taskmda-team.js` OK
+  - test isolé OK sur les fonctions réelles : détection de période (date, période d'un jour, bornes inversées, récurrente, mois), présence jour par jour (bornes incluses), découpage sur deux mois, câblage des vues transverse et projet
+  - non-régression OK (épinglage, tiers, masquage Cartes, super-admin)
+
+## Mise à jour incrémentale - Décembre 2026 (Date sur les alertes de fichiers)
+
+- Surveillance de fichiers (`js/taskmda-file-watcher.js`) :
+  - ajout de `formatEventDateLabel(event)` : date/heure de modification du fichier sur le disque (`modifié le JJ/MM/AAAA à HH:MM`), ou date de détection (`détecté le …`) si aucune date disque n'est disponible (fichier supprimé) ;
+  - la notification de la cloche affiche désormais `Fichier - modifié le … - Observateur : …` ;
+  - le toast temps réel affiche `… : Fichier (modifié le …)`.
+- Effet attendu : la date réelle du changement est visible même quand la détection intervient plus tard (vérification périodique, application fermée entre-temps).
+- Vérification :
+  - `node --check js/taskmda-file-watcher.js` OK
+  - test isolé OK : priorité à la date disque (créé/modifié), repli sur la date de détection (supprimé), données incomplètes, format français, câblage notification et toast
+
+## Mise à jour incrémentale - Décembre 2026 (Projet épinglé en tête du carrousel d'accueil)
+
+- Carrousel de la page d'accueil (`js/taskmda-team.js`) :
+  - un projet peut être épinglé : il s'affiche en première position (à gauche, page 1), les autres suivent dans l'ordre habituel ; le carrousel conserve 9 projets au maximum ;
+  - un seul projet épinglé : en épingler un autre remplace le précédent ; recliquer désépingle ;
+  - un projet épinglé absent des 9 plus récents entre dans le carrousel ; un projet épinglé supprimé, archivé ou inaccessible est ignoré.
+- Stockage : épinglage personnel, enregistré dans `appSettings` (clé `homePinnedProject`) ; inclus dans l'export/import JSON, non propagé aux autres utilisateurs.
+- Boutons (`js/taskmda-team.js`, `taskmda-team.html`, `css/taskmda-team.css`) :
+  - icône punaise (`project-pin-btn`) dans l'en-tête des cartes du carrousel et de la liste Projets, pleine et ambrée quand le projet est épinglé ; le clic n'ouvre pas le projet ;
+  - bouton `Épingler` / `Désépingler` (`btn-pin-project`) dans l'en-tête du projet ouvert ;
+  - helpers `loadHomePinnedProjectId()`, `orderProjectsWithPinnedFirst()`, `buildProjectPinButtonHtml()`, `updateProjectPinHeaderButton()`, `toggleHomePinnedProject()` (exposé sur `window`) ;
+  - libellés et infobulles mis à jour selon l'état ; styles clair/sombre.
+- Non concerné : l'ordre de la liste Projets reste inchangé (seul le carrousel d'accueil est réordonné).
+- Point signalé, non modifié : `goToCarouselPage` est appelé par les indicateurs de page du carrousel (`onclick`) sans être exposé sur `window`, ce qui rend probablement ces indicateurs inopérants (les flèches précédent/suivant fonctionnent).
+- Vérification :
+  - `node --check js/taskmda-team.js` OK
+  - test isolé OK : ordre (aucun épinglage, déjà premier, hors des 9 plus récents, projet inconnu), épinglage unique, bascule, persistance et relecture, rafraîchissement, bouton (état, accessibilité, clic sans ouverture), câblage carrousel/liste/en-tête
+  - non-régression OK (tiers, masquage Cartes, super-admin)
+
+## Mise à jour incrémentale - Décembre 2026 (Choix du tiers d'une tâche)
+
+- Modale tâche (`taskmda-team.html`, `js/taskmda-task-lifecycle-domain.js`) :
+  - champ optionnel `Tiers` (`task-third-party-name`, saisie libre, 120 caractères max) affiché uniquement quand `Réalisée par un tiers` est cochée ;
+  - suggestions (`datalist` `task-third-party-options`) alimentées par les noms de tiers déjà utilisés dans les tâches projet et hors projet ;
+  - nouveau champ `thirdPartyName` enregistré pour les tâches projet et hors projet ; vidé (`null`) si la case est décochée ;
+  - helpers `syncTaskThirdPartyFields()` et `handleTaskThirdPartyChange()` (focus sur le champ à l'activation de la case).
+- Affichage et recherche (`js/taskmda-team.js`, `css/taskmda-team.css`) :
+  - `collectThirdPartyNames()` / `refreshTaskThirdPartySuggestions()` : suggestions dédoublonnées (casse/accents ignorés) et triées ;
+  - badge `Tiers : Nom` (nom échappé, tronqué au-delà de 180 px, nom complet en infobulle), `Tiers` seul si aucun nom ;
+  - le nom du tiers est pris en compte par la recherche des tâches (transverse, Archives, projet).
+- Import de tâches (`normalizeNexusTask`) : `thirdPartyName` conservé.
+- Compatibilité : les tâches déjà marquées « tiers » sans nom affichent `Tiers` comme avant.
+- Vérification :
+  - `node --check` OK sur `js/taskmda-team.js`, `js/taskmda-project.js`, `js/taskmda-task-lifecycle-domain.js`
+  - test isolé OK : badge avec/sans nom et échappement HTML, nom ignoré si case décochée, suggestions (dédoublonnage, tri, vides), lecture/écriture modale, liaisons, champs de recherche, unicité des identifiants HTML
+  - non-régression OK (super-admin, masquage Cartes)
+
+## Mise à jour incrémentale - Décembre 2026 (Tâches réalisées par un tiers)
+
+- Choix de conception : un indicateur indépendant du statut plutôt qu'un nouveau statut « Prévue ».
+  - Les 4 statuts (`todo`, `en-cours`, `suspendu`, `termine`), le Kanban et les statistiques restent inchangés ;
+  - l'avancement réel de l'action confiée au tiers reste suivi par le statut, et l'information « tiers » est conservée une fois la tâche terminée.
+- Modale tâche (`taskmda-team.html`, `js/taskmda-task-lifecycle-domain.js`) :
+  - case `Réalisée par un tiers` (`task-third-party`), au-dessus de `Tâche récurrente` ;
+  - champ `thirdParty` (booléen) enregistré pour les tâches projet (événements `CREATE_TASK` / `UPDATE_TASK`) et hors projet (store `globalTasks`) ; pré-rempli à l'édition, décoché à la création.
+- Affichage (`js/taskmda-team.js`, `css/taskmda-team.css`) :
+  - helpers `isThirdPartyTask()`, `matchesThirdPartyFilter()`, `buildTaskThirdPartyBadgeHtml()` ;
+  - badge `Tiers` (style `task-third-party-chip`, clair/sombre) affiché à côté du badge récurrence dans les cartes, la liste, le Kanban et la Timeline (transverse et projet), ainsi que dans l'en-tête du détail de tâche.
+- Filtres (`taskmda-team.html`, `js/taskmda-team.js`, `js/taskmda-project.js`) :
+  - nouveau filtre `Toutes réalisations / Hors tiers / Réalisées par un tiers` dans `Tâches transverses` (`global-task-third-party`, y compris Archives, pris en compte par `Réinitialiser`) et dans `Projet` (`project-task-third-party`, appliqué aux Cartes, Liste, Kanban, Gantt, Timeline) ;
+  - grille des filtres transverses passée à 5 colonnes (recherche sur toute la largeur entre 981 et 1280 px) ; grille des filtres projet passée à `md:grid-cols-4 xl:grid-cols-8`.
+- Import de tâches (`normalizeNexusTask`) : le champ `thirdParty` est conservé.
+- Comportement inchangé pour les échéances : rappels de retard, statut « en retard » et relances s'appliquent normalement aux tâches réalisées par un tiers. Elles restent visibles dans la sous-vue Cartes.
+- Compatibilité : les tâches existantes (sans champ) sont considérées « hors tiers ».
+- Vérification :
+  - `node --check` OK sur `js/taskmda-team.js`, `js/taskmda-project.js`, `js/taskmda-task-lifecycle-domain.js`
+  - test isolé OK : détection du champ (y compris tâches anciennes), 3 modes de filtre, badge, couplage badge récurrence/badge tiers (7 emplacements + détail), lecture/écriture modale, préservation à l'import, unicité des identifiants HTML
+  - non-régression OK sur les tests des interventions précédentes (super-admin, masquage Cartes)
+
+## Mise à jour incrémentale - Décembre 2026 (Cartes : tâches suspendues et terminées masquées par défaut)
+
+- Sous-vue `Cartes` des rubriques `Tâches transverses` et `Projet` (`js/taskmda-team.js`) :
+  - ajout de `splitClosedTasksForCards()` : les tâches au statut `suspendu` ou `termine` sont masquées par défaut ;
+  - elles restent visibles si l'option `Afficher suspendues et terminées` est cochée ou si un statut précis est choisi dans le filtre de statut ;
+  - compteur `(N masquée(s))` à côté de l'option, et message d'état vide explicite quand toutes les tâches filtrées sont masquées ;
+  - préférence mémorisée séparément par rubrique (`localStorage` : `taskmda_global_cards_show_closed`, `taskmda_project_cards_show_closed`) via `setGlobalCardsShowClosedTasks()` / `setProjectCardsShowClosedTasks()` (retour en page 1 au changement).
+- Interface (`taskmda-team.html`, `css/taskmda-team.css`, `js/taskmda-project.js`) :
+  - case à cocher ajoutée dans la barre `Affichage cartes` (visible uniquement en sous-vue Cartes), styles clair/sombre ;
+  - liaisons `change` ajoutées dans `TaskMDAProjectViewsUI` (projet) et `TaskMDALayoutTogglesUI` (transverse).
+- Non concernés : sous-vues Liste, Kanban, Timeline, Gantt, Calendrier et Archives (affichage inchangé).
+- Vérification :
+  - `node --check js/taskmda-team.js` OK
+  - `node --check js/taskmda-project.js` OK
+  - test isolé de `splitClosedTasksForCards` (masquage par défaut, option cochée, filtre de statut explicite, liste vide) OK
+
+## Mise à jour incrémentale - Décembre 2026 (Identité du super-admin configurable)
+
+- Référentiels > Identité application (`taskmda-team.html`, `js/taskmda-admin-ui.js`, `js/taskmda-action-ui-harmonizer.js`) :
+  - ajout du champ `app-super-admin-name-input` et du bouton `Definir Super-admin` (`btn-save-super-admin`) ;
+  - champ et bouton actifs pour tout Admin application (super-admin inclus), en lecture seule sinon.
+- Configuration (`js/taskmda-team.js`) :
+  - `normalizeAppBrandingConfig()` intègre `superAdminName` (repli sur `DEFAULT_SUPER_ADMIN_DISPLAY_NAME` = `Frédérick MURAT`) ;
+  - `isSuperAdmin()` compare le nom affiché de l'utilisateur à `appBranding.superAdminName` via le helper `normalizePersonName()` ;
+  - ajout de `saveSuperAdminNameFromSettings()` : contrôle Admin application, nom non vide et différent, confirmation, enregistrement local + synchronisation dans `config/app-branding.json` du dossier partagé ;
+  - le nom est inclus dans l'export/import JSON (store `appSettings`) ; l'import recharge désormais la configuration (`loadAppBrandingConfig`) pour appliquer immédiatement le super-admin restauré.
+- Correctif (`loadAppBrandingConfig`) :
+  - la configuration générée par défaut sur un poste neuf est datée `updatedAt: 1` au lieu de l'heure courante ;
+  - effet : à la connexion du dossier partagé, la configuration partagée existante (super-admin, Admin application, identité, habilitations) n'est plus ignorée au profit de la config par défaut locale.
+- Effet attendu :
+  - l'identité du super-admin est modifiable depuis l'application et s'applique à tous les postes connectés au dossier partagé ;
+  - sans aucune configuration disponible, `Frédérick MURAT` reste super-admin par défaut.
+- Points d'attention :
+  - tout Admin application peut modifier ce nom, donc s'attribuer tous les droits (choix assumé) ;
+  - l'ancien super-admin perd ses droits étendus dès l'enregistrement (sauf s'il reste Admin application).
+- Vérification :
+  - `node --check` OK sur `js/taskmda-team.js`, `js/taskmda-admin-ui.js`, `js/taskmda-action-ui-harmonizer.js`, `js/taskmda-global.js`
+  - test isolé OK : repli par défaut, nom configuré, perte des droits de l'ancien nom, non-escalade d'un autre `userId`, priorité de la config partagée sur la config générée d'un poste neuf, priorité conservée d'une config locale plus récente
+
+## Mise à jour incrémentale - Décembre 2026 (Super-administrateur natif Frédérick MURAT)
+
+- Droits (`js/taskmda-team.js`) :
+  - ajout de `SUPER_ADMIN_DISPLAY_NAME` et `isSuperAdmin(user)` : l'utilisateur dont le nom affiché est `Frédérick MURAT` (casse, accents et espaces ignorés) est super-administrateur ;
+  - `isAppAdmin()` retourne `true` pour le super-administrateur, indépendamment de `adminUserId` (branding local ou `config/app-branding.json` du dossier partagé) ;
+  - `getMyProjectRole()` retourne `owner` pour le super-administrateur sur tout projet : édition/suppression du projet, des tâches, notes, documents, messages, membres, invitations, groupes, épics/features, lecture de l'activité ;
+  - `hasProjectAccess()` donne au super-administrateur l'accès à tout projet présent localement (y compris ceux dont il n'est pas membre) ;
+  - messagerie transverse : édition/suppression des messages des autres utilisateurs (gardes + boutons) ;
+  - fil d'info : édition/suppression des posts manuels des autres utilisateurs (gardes) ; action `isSuperAdmin` transmise au module `TaskMDAGlobalFeed`.
+- Fil d'info (`js/taskmda-global.js`) :
+  - boutons `Éditer` / `Supprimer` affichés au super-administrateur sur les posts manuels des autres utilisateurs.
+- Effet attendu :
+  - les droits sont recouvrés automatiquement après perte des données navigateur et rechargement d'un export JSON (le nom est restauré avec le profil) ;
+  - workflow, RGPD, référentiels, réglages applicatifs, notes globales privées des autres : couverts via `isAppAdmin()`.
+- Limites :
+  - seules les données présentes et déchiffrables sur le poste sont concernées (pas d'accès aux données restées sur le navigateur d'un autre utilisateur ni aux projets partagés dont la clé n'est pas importée) ;
+  - les verrous d'édition concurrente détenus par un autre utilisateur restent respectés ;
+  - identification par nom affiché : tout utilisateur qui se renomme `Frédérick MURAT` obtient ces droits sur son poste (choix assumé, pas d'authentification centrale).
+- Vérification :
+  - `node --check js/taskmda-team.js` OK
+  - `node --check js/taskmda-global.js` OK
+  - test isolé de `isSuperAdmin` / `isAppAdmin` (variantes de nom, non-escalade d'un autre `userId`, admin historique conservé) OK
+
 ## Mise à jour incrémentale - Juin 2026 (Dashboard: retours ligne cartes fil d'info)
 
 - Dashboard / Actualités majeures (`js/taskmda-team.js`) :
