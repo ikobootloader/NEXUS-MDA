@@ -96,6 +96,23 @@ Vue complète de l'organisation avec :
 - **Plans de contingence** : gestion de crise et exercices
 - **Analyses avancées** : matrices croisées, détection d'anomalies
 
+#### Cartographie
+
+Carte interactive des structures d'accompagnement par département :
+- **Sélection** d'un ou plusieurs départements sur la carte (Ctrl + clic pour en ajouter) ou dans la liste
+- **Sources en direct** : guichets publics (Annuaire de l'administration) et établissements ayant un n° FINESS (API Recherche d'entreprises, complétée par le répertoire FINESS d'Opendatasoft : catégorie, téléphone, établissements sans SIRET actif) et, pour les IME, ITEP, etc., leur courriel (Annuaire de l'éducation) ; CCAS, insertion et médiation numérique (data·inclusion)
+- **Dix thématiques** filtrables, plus « Autres » (panneau repliable, `Tout désélectionner`) ; nombre de structures trouvées ; recherche par nom, commune, gestionnaire ou n° FINESS
+- **Fiche détaillée** : coordonnées, horaires, FINESS, SIRET, liens ViaTrajectoire (handicap), Service-public, Annuaire des entreprises, itinéraire
+- **Fonds de carte** : Plan IGN, fond épuré (cours d'eau, bâti et noms de lieux, sans routes), photographies aériennes, OpenStreetMap (nécessite WebGL, sinon non proposé), axes routiers superposables
+- **Import Excel ou CSV** (bouton `Données…`) avec correspondance des colonnes : ajouter des structures (géocodage des adresses) ou **compléter les fiches existantes** par n° FINESS (courriel, téléphone, site) ; **export GeoJSON**
+- **Contacts des établissements pour personnes âgées** : ouvrir le lien CNSA de la fenêtre `Données…`, enregistrer la page (Ctrl + S), puis importer le fichier `.json`
+- **Sous-rubrique `Base Adresse Nationale`** : recherche d'adresses, de rues, de lieux-dits et de communes (un département ou toute la France) sur la même carte ; un clic sur la carte donne l'adresse la plus proche
+- **Trajet optimisé** (même sous-rubrique) : un départ et jusqu'à 15 destinations ; NEXUS calcule l'ordre de passage le plus rapide ou le plus court, avec retour au départ en option, et affiche le tracé, les étapes numérotées, les distances et les durées (hors trafic). Le trajet n'est pas enregistré
+- **Coût du carburant** d'un trajet : prix moyen en temps réel des stations du département de départ, carburant et consommation modifiables (par défaut, moyenne des voitures en circulation)
+- **Structures à proximité** : depuis la fiche d'une adresse, l'onglet `Structures` n'affiche que celles situées dans un rayon de 1 à 20 km (à vol d'oiseau), de la plus proche à la plus éloignée, avec les filtres par thématique ; les départements voisins touchés par le rayon sont chargés
+- **Plein écran** : la rubrique occupe tout l'écran, sans en-tête ni menu ; sortie par le même bouton ou la touche Échap
+- Limites : répertoire FINESS d'Opendatasoft arrêté à mai 2026 (les fiches dont le SIRET est fermé portent la mention « À vérifier ») ; contours d'outre-mer non dessinés
+
 #### Référentiels
 
 - **Thématiques** réutilisables, partagées entre postes (création ouverte à tous, modification et suppression réservées à l'Admin application) ; les **groupes** sont ceux de Workflow › Structure (communautés, services, groupes), partagés entre postes et utilisés pour les tâches, la messagerie et les groupes de projet
@@ -184,6 +201,7 @@ L'application est structurée en modules spécialisés :
 - `taskmda-admin-ui.js` - UI administration et habilitations
 - `taskmda-notes-shared.js` - Composants de notes partagées
 - `taskmda-via-annuaire.js` - Annuaire ESMS
+- `taskmda-cartography.js` - Cartographie des structures (carte, API publiques, import de fichiers) ; réglages en tête de fichier (`CFG`, `THEMES`, `PIVOT`, `FINESS_CAT`, `NAF`, `RESEAUX`, `PRODUCTEURS`)
 - `taskmda-email-generator.js` - Générateur emails
 - `taskmda-file-watcher.js` - Surveillance fichiers
 - `taskmda-document-storage.js` - Stockage documents
@@ -261,6 +279,13 @@ projects/
 ## 🆕 Nouveautés récentes
 
 ### Décembre 2026
+
+#### ✅ Rubrique « Cartographie »
+
+- L'application autonome `carto-structures-mda` est intégrée nativement : entrée `Cartographie` dans la navigation, mêmes fonctionnalités, thème clair/sombre et affichage mobile de NEXUS.
+- Les structures importées par CSV sont conservées dans la base chiffrée du poste et incluses dans l'export JSON. Elles ne sont pas partagées entre postes.
+- Les imports déjà présents dans l'ancienne application sont repris à la première ouverture, si le navigateur est le même.
+- Rubrique activable, épinglable et réglable en largeur dans `Référentiels > Options de vues`.
 
 #### ✅ Workflow : statuts en français, Journal lisible
 
@@ -710,7 +735,8 @@ Vue synthétique de pilotage :
 
 ### Confidentialité
 
-- Aucune donnée transmise à des tiers
+- Aucune donnée métier (projets, tâches, notes, messages, RGPD) transmise à des tiers
+- La rubrique `Cartographie` interroge des services publics en ligne : le département choisi (API Annuaire de l'administration, Recherche d'entreprises, Annuaire de l'éducation, Opendatasoft pour le répertoire FINESS et data.gouv.fr pour data·inclusion), les adresses recherchées ou les points cliqués dans `Base Adresse Nationale` (Géoplateforme, IGN), les coordonnées des étapes d'un trajet (sans nom ni libellé, même service), le département de départ d'un trajet (prix des carburants, `data.economie.gouv.fr`), la zone affichée (tuiles IGN, ou OpenFreeMap pour le fond OpenStreetMap) et, pour un import CSV sans coordonnées, les adresses à géocoder (Base Adresse Nationale, Géoplateforme). Ne pas importer d'adresses de particuliers sans latitude/longitude.
 - Stockage 100% local ou réseau partagé
 - Clés en mémoire uniquement (jamais sur disque)
 - Verrouillage par mot de passe utilisateur
@@ -786,6 +812,15 @@ Pour toute question ou problème :
 2. Vérifier les [limites connues](#️-limites-connues)
 3. Activer le [mode debug](#-débogage)
 4. Contacter l'équipe de support interne
+
+---
+
+## 📦 Composants et données de la Cartographie
+
+- Leaflet 1.9.4 (BSD-2-Clause) et Leaflet.markercluster 1.5.3 (MIT)
+- MapLibre GL JS 5.24.2 (BSD-3-Clause) et maplibre-gl-leaflet 0.1.4 (ISC), pour le fond OpenStreetMap servi par [OpenFreeMap](https://openfreemap.org/)
+- Contours des départements : [france-geojson](https://github.com/gregoiredavid/france-geojson), d'après IGN ADMIN EXPRESS
+- Données : Service-Public.gouv.fr / DILA, API Recherche d'entreprises (DINUM), [répertoire FINESS](https://data.opendatasoft.com/explore/dataset/healthref-france-finess%40public/) (ministère chargé de la Santé, via Opendatasoft, Licence Ouverte), [data·inclusion](https://www.data.gouv.fr/datasets/referentiel-de-loffre-dinsertion-liste-des-structures-et-services-dinsertion/) (Licence Ouverte), [Annuaire de l'éducation](https://www.data.gouv.fr/datasets/annuaire-de-leducation/), Base Adresse Nationale, itinéraires de la Géoplateforme (IGN, BD TOPO), [prix des carburants](https://data.economie.gouv.fr/explore/dataset/prix-des-carburants-en-france-flux-instantane-v2/) (ministère chargé de l'Économie) ; fonds de carte IGN et OpenStreetMap
 
 ---
 

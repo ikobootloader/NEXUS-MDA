@@ -66,6 +66,7 @@
         feed: document.getElementById('nav-feed'),
         rgpd: document.getElementById('nav-rgpd'),
         si: document.getElementById('nav-si'),
+        cartography: document.getElementById('nav-cartography'),
         workflow: document.getElementById('nav-workflow'),
         settings: document.getElementById('nav-settings')
       };

@@ -1,5 +1,116 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (Cartographie : coût du carburant et structures à proximité)
+
+- Trajet : coût du carburant sous le total, calculé avec le prix moyen en temps réel des stations du département de départ (`data.economie.gouv.fr`), à défaut de la France. Carburant et consommation modifiables ; par défaut 6,7 L/100 km en essence et 5,9 en gazole (moyennes du parc en circulation, SDES reprises par le CCFA). Carburant seul : ni usure, ni assurance, ni péages.
+- Structures à proximité : bouton dans la fiche d'une adresse. L'onglet `Structures` se limite à un rayon de 1, 2, 5, 10 ou 20 km (à vol d'oiseau), trié par distance ; les filtres et les compteurs par thématique s'y appliquent. Les départements voisins touchés par le rayon sont chargés.
+
+## Mise à jour incrémentale - Décembre 2026 (Cartographie : plein écran)
+
+- Bouton « Plein écran » à droite des onglets de `Cartographie` : en-tête, menu et titre de NEXUS sont masqués, la carte et le panneau occupent tout l'écran. Sortie par le même bouton ou la touche Échap ; retour automatique à l'affichage normal si la rubrique est quittée ou la session verrouillée.
+- Si le navigateur refuse son plein écran, l'en-tête et le menu de NEXUS sont tout de même masqués dans la fenêtre.
+
+## Mise à jour incrémentale - Décembre 2026 (Cartographie : trajet optimisé)
+
+- `Base Adresse Nationale` (`js/taskmda-cartography.js`) : le bouton « + » d'un résultat, ou celui de la fiche d'une adresse, compose un trajet (départ, puis 15 destinations au plus). « Calculer le meilleur trajet » donne l'ordre de passage optimal et l'affiche sur la carte : tracé, étapes numérotées avec leur adresse, distance et durée de chaque étape, total.
+- Panneau : le trajet garde toute la hauteur ; les adresses trouvées ne le remplacent que pendant une recherche (retour par « Revenir au trajet » ou dès l'ajout). Une adresse cliquée sur la carte s'ouvre dans sa fiche sans toucher au panneau.
+- Options : le plus rapide ou le plus court, retour au départ. Les changer recalcule le trajet affiché.
+- Retour au départ distingué de l'aller : tracé rose en pointillés, plus fin et posé sur le tracé bleu quand une rue sert deux fois, avec une légende sur la carte et la même couleur dans la liste des étapes.
+- Écarts avec `recommandations_techniques_optimisation_itineraires.md` :
+  - itinéraires de la Géoplateforme (IGN, service public) au lieu du serveur de démonstration d'OSRM ; ce service n'ayant pas de matrice, les coûts sont obtenus en enchaînant les liaisons (16 par appel, 15 appels au plus) ;
+  - algorithme exact Held-Karp dès cette version, au lieu de tester toutes les permutations ;
+  - géocodage par la Base Adresse Nationale, déjà en place, au lieu de Nominatim.
+- Icône d'information à côté de la consigne : au clic, une fenêtre présente les technologies employées (Base Adresse Nationale, itinéraires IGN avec Valhalla et BD TOPO, Held-Karp, Leaflet) et les limites du calcul.
+- Une destination sans accès routier depuis le départ est nommée dans le message d'erreur.
+- Demi-tour possible à chaque étape (hors sens unique) : le moteur Valhalla de l'IGN remplace son moteur OSRM, qui obligeait à repartir dans le sens d'arrivée et allongeait le parcours. L'ordre retenu est désormais le meilleur ordre réel sur les 9 trajets comparés à tous les ordres possibles (écart de 0 à 1 % auparavant). Les durées affichées changent, chaque moteur ayant ses propres estimations de vitesse.
+- Appels au service d'itinéraires espacés (5 par seconde au plus) pour respecter sa limite de débit.
+- Limites : durées hors trafic ; 15 à 20 secondes de calcul pour 15 destinations ; trajet non enregistré ; pas de déplacement des étapes à la souris ni d'ordre imposé.
+
+## Mise à jour incrémentale - Décembre 2026 (Cartographie : répertoire FINESS complet et recherche d'adresses)
+
+- Établissements FINESS (`js/taskmda-cartography.js`) : l'API Recherche d'entreprises, qui ignore les établissements sans SIRET actif, est complétée par le répertoire FINESS d'Opendatasoft, déjà utilisé par l'annuaire des Référentiels.
+  - Orne : les 568 établissements du répertoire sont présents, contre 384 auparavant ;
+  - type et thématique tirés de la catégorie FINESS (SESSAD, SAVS, CSAPA…) plutôt que du code d'activité ; liens ViaTrajectoire ajustés en conséquence ;
+  - mention « À vérifier » sur les fiches ajoutées dont le SIRET est fermé ;
+  - téléphones lus dans ce même répertoire, à la place de celui d'Atlasanté (mêmes données, un service de moins à autoriser).
+- Nouvelle sous-rubrique `Base Adresse Nationale` : recherche d'adresses pendant la saisie, limitée à un département ou étendue à toute la France, sur la carte de la rubrique ; un clic sur la carte donne l'adresse la plus proche. Service officiel de géocodage de la Géoplateforme (`data.geopf.fr/geocodage`), qui remplace `api-adresse.data.gouv.fr`.
+- Référentiels > Annuaire > Adresses (`js/taskmda-via-annuaire.js`) : bascule vers ce même service, l'ancienne adresse pouvant être arrêtée ; paramètres et résultats inchangés.
+- Géocodage des imports : la Géoplateforme est interrogée en premier, l'ancienne adresse en secours.
+- Limite : le répertoire d'Opendatasoft s'arrête à mai 2026.
+
+## Mise à jour incrémentale - Décembre 2026 (Cartographie : courriels et nouvelles structures)
+
+- Nouvelles sources en direct (`js/taskmda-cartography.js`) :
+  - Annuaire de l'éducation : courriel et site des établissements FINESS qui y figurent (IME, ITEP…), rapprochés par SIRET ;
+  - data·inclusion : CCAS, structures d'insertion, médiation numérique, aide aux aidants. Une structure déjà connue (même SIRET, même nom et code postal, ou même réseau à moins de 500 m) complète la fiche existante au lieu de créer un doublon. Thématique déduite du réseau, à défaut du producteur (`RESEAUX`, `PRODUCTEURS`).
+- Import (`Données…`) : fichiers Excel acceptés en plus du CSV ; nouvel usage « Compléter les fiches », qui ajoute courriel, téléphone et site par n° FINESS sans créer de structure (zéro initial supprimé par Excel rétabli). Le fichier `.json` de l'annuaire des personnes âgées (CNSA), non lisible en direct depuis un navigateur, s'importe tel quel.
+- Contacts importés enregistrés dans la base chiffrée (`cartographyContacts`), inclus dans l'export JSON ; `Vider les imports` les supprime aussi.
+- Fiche : le courriel est cliquable et ouvre un nouveau message dans la messagerie du poste.
+- Une source complémentaire indisponible n'empêche pas l'affichage des autres et est signalée dans « Sources ».
+- Limites : peu de courriels pour les établissements d'adultes handicapés (à importer depuis un fichier ViaTrajectoire) ; quelques doublons possibles quand le nom ou l'adresse diffèrent entre les sources.
+
+## Mise à jour incrémentale - Décembre 2026 (Cartographie : téléphone des établissements FINESS)
+
+- Fiches et export GeoJSON (`js/taskmda-cartography.js`) : le téléphone des établissements FINESS, jusqu'ici absent, est lu en direct dans le référentiel FINESS publié par Atlasanté sur data.gouv.fr (rapprochement par n° FINESS, source citée dans la fiche). Si ce service ne répond pas, les établissements s'affichent sans téléphone et la ligne « Sources » le signale.
+- Courriel non repris : FINESS ne le renseigne presque jamais, et l'API de ViaTrajectoire, qui le fournit, n'accepte dans un navigateur que les appels de son propre site (CORS).
+- Limite : le référentiel est mis à jour périodiquement (données de mai 2026 lors de l'intégration).
+
+## Mise à jour incrémentale - Décembre 2026 (Cartographie : liste de résultats plus lisible)
+
+- Panneau latéral (`taskmda-team.html`, `js/taskmda-cartography.js`, `css/taskmda-team.css`) : la place revient aux résultats, auparavant réduits à deux lignes visibles.
+  - thématiques repliées par défaut sur une ligne (nombre de thématiques cochées, pastilles de couleur en légende) ; lien `Tout désélectionner` dans le panneau ouvert, qui devient `Tout sélectionner` quand rien n'est coché ;
+  - sources réduites à une ligne en bas du panneau (dernier message), dépliées automatiquement en cas d'erreur et repliées une fois l'erreur levée ;
+  - nombre de structures trouvées au-dessus de la liste ;
+  - lignes plus espacées, noms limités à deux lignes (nom complet en infobulle), structure ouverte surlignée ; un clic sur un marqueur fait défiler la liste jusqu'à elle.
+- Correctif : le détail des sources d'un département déjà chargé disparaissait quand on y revenait.
+- Vérification (Chromium) : 13/13 sur le panneau, non-régression 23/23 et animation de chargement 2/2 ; données réelles de l'Orne : 6 structures visibles sans défiler sur 327 en 1500×950, les 4 résultats de « ime » visibles d'un coup ; 4 structures visibles en 1366×700 avec des noms tous longs ; rendus clair et sombre contrôlés.
+
+## Mise à jour incrémentale - Décembre 2026 (Cartographie : animation de chargement)
+
+- Bouton `Charger` : roue animée et libellé « Chargement… » pendant toute la durée du chargement, qu'il soit lancé par le bouton, un clic sur la carte, la liste des départements ou la fenêtre `Données…`. Le bouton est désactivé pendant ce temps, ce qui évite de le relancer par un double-clic (`js/taskmda-cartography.js`, `withLoading` ; `css/taskmda-team.css`).
+- Vérification (Chromium, API simulées et ralenties) : animation présente pendant le chargement et retirée ensuite, y compris en cas d'erreur des API et de deux chargements simultanés ; non-régression de la rubrique 23/23.
+
+## Mise à jour incrémentale - Décembre 2026 (Cartographie : fonds OpenStreetMap et épuré)
+
+- Fond OpenStreetMap, image « 403 Access blocked » (`js/taskmda-cartography.js`) :
+  - cause : `tile.openstreetmap.org` refuse les requêtes sans en-tête `Referer`, ce qui est toujours le cas d'une page ouverte par double-clic (`file://`). L'application d'origine a le même défaut ;
+  - correctif : données OpenStreetMap servies par OpenFreeMap (gratuit, sans clé, usage professionnel autorisé), libellés en français. Tuiles vectorielles affichées par MapLibre (`vendor/maplibre-gl.js`, `vendor/maplibre-gl.css`, `vendor/leaflet-maplibre-gl.js`) ;
+  - version 5 de MapLibre et non 6 : la 6 n'existe qu'en modules ES, bloqués par les navigateurs en `file://` ;
+  - OpenStreetMap France écarté : ses conditions excluent les applications à mot de passe et les intranets ;
+  - sans WebGL (poste verrouillé), ce fond n'est pas proposé.
+- Fond épuré, blanc une fois zoomé :
+  - cause : seuls les contours des départements étaient dessinés, donc rien à l'échelle d'une commune ;
+  - correctif : calques IGN transparents sans routes (cours d'eau, bâti, noms de lieux) à partir du zoom 8. Hors connexion, seuls les contours restent visibles.
+- Axes routiers superposés : plus vides au zoom maximal (19), le calque IGN s'arrêtant au niveau 18.
+- Vérification :
+  - blocage reproduit : sans `Referer`, OSM renvoie l'image « 403 » à un navigateur normal ;
+  - Chromium en `file://`, services réels : OSM (affichage, crédit, retour au fond IGN, redimensionnement rubrique masquée, aucun appel à `openstreetmap.org`), fond épuré et OSM contrôlés sur captures aux échelles département et rue, superposition des deux fonds exacte, absence de WebGL ;
+  - non-régression de la rubrique : 23/23.
+
+## Mise à jour incrémentale - Décembre 2026 (Rubrique « Cartographie »)
+
+- Intégration native de l'application autonome `carto-structures-mda-main/cartographie-mda.html` (sans iframe ni extension) :
+  - module `js/taskmda-cartography.js` (`TaskMDACartography.createModule`) : carte, sélection de départements, API publiques, filtres, recherche, fiche, import CSV, export GeoJSON. Référentiels (`CFG`, `THEMES`, `PIVOT`, `FINESS_CAT`, `NAF`, colonnes CSV, départements) identiques à l'original ;
+  - bibliothèques et contours extraits de l'original dans `vendor/` : `leaflet.js`, `leaflet.markercluster.js`, `leaflet.css`, `departements-france.js` ;
+  - `taskmda-team.html` : entrée `nav-cartography`, section `global-cartography-section`, modales `modal-carto-data` et `modal-carto-mapping`, ligne dans l'aide ; `css/taskmda-team.css` : styles `carto-*` sur les variables du thème (clair, sombre, mobile) ;
+  - navigation, options de vues, préréglages et largeur : `js/taskmda-team.js`, `js/taskmda-shell.js`, `js/taskmda-admin-ui.js`.
+- Options de vues enregistrées avant l'ajout : une rubrique absente de l'état d'épinglage est masquée de la barre latérale par `ensureViewSectionIntegrity`. `Cartographie` fait exception (visible et en pleine largeur par défaut) ; un choix explicite de l'Admin est respecté.
+- Différences avec l'application autonome :
+  - structures importées enregistrées dans `appSettings` (clé `cartographyImports`), donc chiffrées et incluses dans l'export JSON, au lieu du `localStorage` en clair. Reprise unique des imports existants (`cartoMDA.imports`, laissés en place pour l'ancienne application) ;
+  - correctif : dans l'original, un deuxième import CSV dans la même session s'affichait sans être enregistré (référence circulaire aux marqueurs, erreur ignorée), et était perdu à la fermeture. Un échec d'enregistrement est désormais signalé ;
+  - confirmation avant de vider les imports ; liens des fiches limités à http(s).
+- Constats non modifiés :
+  - `État du SI` est masqué de la barre latérale avec les options enregistrées dans la sauvegarde du 22/12/2026, pour la même raison d'épinglage. À épingler dans `Référentiels > Options de vues` ;
+  - le modèle `modele-import.csv` cité par le README de l'application autonome est absent de son dossier.
+- Vérification :
+  - `node --check` OK sur les 4 fichiers JS et les 3 fichiers `vendor/` ; constantes comparées à l'original : identiques ;
+  - Chromium, application réelle en `file://`, profils neufs : 46/46.
+    - API réelles, Orne : 10/10 (747 guichets, 349 établissements, recherche sans accent, fiche, pointeur, tuiles, Échap) ; rendus clair, sombre et mobile contrôlés ;
+    - API simulées : 23/23 (reprise des anciens imports, filtres, injection HTML et lien `javascript:` neutralisés, Ctrl + clic, colonnes reconnues, géocodage, export, chiffrement en base, persistance de deux imports, vidage durable, redimensionnement rubrique masquée) ;
+    - options de vues : 13/13 (options réelles de la sauvegarde, détachement et largeur respectés, une seule section affichée dans 9 rubriques) ;
+  - défaut du deuxième import reproduit dans l'application d'origine (2 affichées, 1 enregistrée) ;
+  - non testé : dépôt d'un fichier par glisser-déposer (l'import a été testé par le sélecteur de fichier), Firefox, proxy d'entreprise.
+
 ## Mise à jour incrémentale - Décembre 2026 (Workflow : traduction des codes affichés ; postes par défaut en double)
 
 - Postes par défaut en double (`js/taskmda-workflow.js`, `loadCollections`) :

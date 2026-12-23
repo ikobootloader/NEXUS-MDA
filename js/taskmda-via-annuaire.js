@@ -209,7 +209,7 @@
         if (input.postcode) params.set('postcode', input.postcode);
         if (input.city) params.set('city', input.city);
         if (input.type) params.set('type', input.type);
-        const url = `https://api-adresse.data.gouv.fr/search/?${params.toString()}`;
+        const url = `https://data.geopf.fr/geocodage/search?${params.toString()}`;
         const payload = await actions.fetchJsonWithTimeout?.(url, { method: 'GET' }, 15000);
         const features = Array.isArray(payload?.features) ? payload.features : [];
         const rows = features.map((feature) => {

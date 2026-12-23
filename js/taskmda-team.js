@@ -3005,6 +3005,7 @@
           feed: { label: "Fil d'info", buttonId: 'nav-feed' },
           rgpd: { label: 'RGPD', buttonId: 'nav-rgpd' },
           si: { label: 'État du SI', buttonId: 'nav-si' },
+          cartography: { label: 'Cartographie', buttonId: 'nav-cartography' },
           settings: { label: 'Référentiels', buttonId: 'nav-settings' }
         }
       },
@@ -3157,7 +3158,7 @@
     };
 
     const VIEW_ESSENTIAL_TABS = {
-      globalHub: ['tasks', 'notes', 'workflow', 'calendar', 'docs', 'messages', 'feed', 'rgpd', 'si', 'settings'],
+      globalHub: ['tasks', 'notes', 'workflow', 'calendar', 'docs', 'messages', 'feed', 'rgpd', 'si', 'cartography', 'settings'],
       globalTasks: ['cards', 'kanban', 'timeline'],
       globalNotes: ['all', 'mine'],
       project: ['overview', 'cards', 'kanban', 'timeline', 'notes'],
@@ -3179,6 +3180,7 @@
       feed: { label: "Fil d'info" },
       rgpd: { label: 'RGPD' },
       si: { label: 'Etat du SI' },
+      cartography: { label: 'Cartographie' },
       settings: { label: 'Referentiels' }
     });
 
@@ -3215,7 +3217,8 @@
     }
 
     function normalizeWorkspaceWideSections(rawSections = {}) {
-      return coreNormalizeWorkspaceWideSections(rawSections, WORKSPACE_WIDTH_SECTION_META);
+      // Cartographie : pleine largeur par défaut, y compris pour les options enregistrées avant son ajout.
+      return coreNormalizeWorkspaceWideSections({ cartography: true, ...rawSections }, WORKSPACE_WIDTH_SECTION_META);
     }
 
     function getWorkflowActionButtonsMode() {
@@ -3270,6 +3273,7 @@
         'nav-feed': 'feed',
         'nav-rgpd': 'rgpd',
         'nav-si': 'si',
+        'nav-cartography': 'cartography',
         'nav-settings': 'settings'
       };
       return byId[id] || '';
@@ -3558,6 +3562,9 @@
       keys.forEach((tabKey) => {
         if (hasPinnedState && tabKey in safe.pinned) {
           result.pinned[tabKey] = Boolean(safe.pinned[tabKey]);
+        } else if (sectionKey === 'globalHub' && tabKey === 'cartography') {
+          // Visible dans la barre latérale tant que l'Admin ne l'a pas détachée (options enregistrées avant son ajout).
+          result.pinned[tabKey] = true;
         } else {
           // Default behavior: first 4 enabled tabs are pinned, rest are unpinned
           const enabledIndex = enabledKeys.indexOf(tabKey);
@@ -7502,6 +7509,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         feed: document.getElementById('nav-feed'),
         rgpd: document.getElementById('nav-rgpd'),
         si: document.getElementById('nav-si'),
+        cartography: document.getElementById('nav-cartography'),
         workflow: document.getElementById('nav-workflow'),
         settings: document.getElementById('nav-settings')
       };
@@ -10634,6 +10642,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     const VIA_ANNUAIRE_PUBLIC_MAX_SCAN = 2500;
     const VIA_ANNUAIRE_ROR_FHIR_ENDPOINTS = ['https://gateway.api.esante.gouv.fr/fhir/v2'];
     const VIA_ANNUAIRE_ROR_SETTINGS_KEY = 'viaAnnuaireRorSettings';
+    const CARTOGRAPHY_IMPORTS_SETTINGS_KEY = 'cartographyImports';
+    const CARTOGRAPHY_CONTACTS_SETTINGS_KEY = 'cartographyContacts';
     const VIA_ANNUAIRE_CONFIG_EXPANDED_KEY = 'taskmda_via_annuaire_config_expanded_v1';
     const VIA_ANNUAIRE_FALLBACK_DEPARTEMENTS = [
       { id: '61', nom: 'Orne (61)', region: 'NORMANDIE' }
@@ -28764,6 +28774,7 @@ async function setProjectsPage(page) {
         feed: ["Fil d'information transverse", 'Activités automatiques (créations projet/tâche) + posts manuels, mentions et références croisées.'],
         rgpd: ['RGPD', 'Registre, détection semi-automatique, contrôles de conformité et journal des activités.'],
         si: ['État du SI', 'Versions en vigueur des logiciels par environnement (production, recette, test) et prochaines évolutions.'],
+        cartography: ['Cartographie', "Structures d'accompagnement par département et recherche d'adresses (BAN)."],
         settings: ['Référentiels globaux', 'Gestion transverse des groupes et thématiques réutilisables.']
       };
       const [title, subtitle] = mapping[view] || mapping.tasks;
@@ -28778,6 +28789,7 @@ async function setProjectsPage(page) {
       document.getElementById('global-feed-section')?.classList.toggle('hidden', view !== 'feed');
       document.getElementById('global-rgpd-section')?.classList.toggle('hidden', view !== 'rgpd');
       document.getElementById('global-si-section')?.classList.toggle('hidden', view !== 'si');
+      document.getElementById('global-cartography-section')?.classList.toggle('hidden', view !== 'cartography');
       document.getElementById('global-settings-section')?.classList.toggle('hidden', view !== 'settings');
       updateGlobalTasksViewButtons();
       applyWorkspaceWidthMode();
@@ -28854,7 +28866,9 @@ async function setProjectsPage(page) {
                     ? 'rgpd'
                     : view === 'si'
                       ? 'si'
-                      : 'settings');
+                      : view === 'cartography'
+                        ? 'cartography'
+                        : 'settings');
 
       if (view === 'tasks') await renderGlobalTasks();
       if (view === 'workflow') {
@@ -28886,6 +28900,7 @@ async function setProjectsPage(page) {
       if (view === 'feed') await renderGlobalFeed();
       if (view === 'rgpd') await renderRgpdWorkspace();
       if (view === 'si') await renderSiOverview();
+      if (view === 'cartography') await cartographyRuntime?.render();
       if (view === 'settings') await renderGlobalSettings();
       if (previousWorkspaceView !== view) {
         trackUxMetric('switchGlobalWorkspace');
@@ -33091,6 +33106,7 @@ async function setProjectsPage(page) {
           { domain: 'global-feed', moduleName: 'TaskMDAGlobalFeed', methodName: 'createModule', required: false },
           { domain: 'global-messages', moduleName: 'TaskMDAGlobalMessages', methodName: 'createModule', required: false },
           { domain: 'via-annuaire-ui', moduleName: 'TaskMDAViaAnnuaireUI', methodName: 'createModule', required: false },
+          { domain: 'cartography', moduleName: 'TaskMDACartography', methodName: 'createModule', required: false },
           { domain: 'email-generator', moduleName: 'TaskMDAEmailGenerator', methodName: 'createModule', required: false },
           { domain: 'app-init', moduleName: 'TaskMDAAppInit', methodName: 'createModule', required: true }
         ])
@@ -34626,6 +34642,17 @@ async function setProjectsPage(page) {
             getTaskTitle: () => String(editingTaskId || '').trim(),
             getStatus: () => String(document.getElementById('project-task-status')?.value || '').trim()
           }
+        })
+      : null;
+
+    const cartographyRuntime = window.TaskMDACartography?.createModule
+      ? window.TaskMDACartography.createModule({
+          loadImportsRow: () => getDecrypted('appSettings', CARTOGRAPHY_IMPORTS_SETTINGS_KEY, 'key'),
+          saveImports: (items) => putEncrypted('appSettings', { key: CARTOGRAPHY_IMPORTS_SETTINGS_KEY, items, updatedAt: Date.now() }, 'key'),
+          loadContactsRow: () => getDecrypted('appSettings', CARTOGRAPHY_CONTACTS_SETTINGS_KEY, 'key'),
+          saveContacts: (contacts) => putEncrypted('appSettings', { key: CARTOGRAPHY_CONTACTS_SETTINGS_KEY, contacts, updatedAt: Date.now() }, 'key'),
+          downloadBlobFile,
+          registerSafeBackdropClose
         })
       : null;
 

@@ -33,6 +33,7 @@
     bindGlobalNav('nav-workflow', 'workflow');
     bindGlobalNav('nav-rgpd', 'rgpd');
     bindGlobalNav('nav-si', 'si');
+    bindGlobalNav('nav-cartography', 'cartography');
     bindGlobalNav('nav-settings', 'settings');
 
     function bindRgpdTab(buttonId, mode) {

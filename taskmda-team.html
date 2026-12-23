@@ -38,6 +38,13 @@
   <script src="vendor/quill-image-resize.min.js"></script>
   <script src="vendor/html2canvas.min.js"></script>
   <script src="vendor/html2pdf.bundle.min.js"></script>
+  <link href="vendor/leaflet.css" rel="stylesheet">
+  <script src="vendor/leaflet.js"></script>
+  <script src="vendor/leaflet.markercluster.js"></script>
+  <link href="vendor/maplibre-gl.css" rel="stylesheet">
+  <script src="vendor/maplibre-gl.js"></script>
+  <script src="vendor/leaflet-maplibre-gl.js"></script>
+  <script src="vendor/departements-france.js"></script>
   <script>
     window.uuidv4 = function() {
       return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function(c) {
@@ -156,6 +163,7 @@
           <li>Restitution PDF: export fiche processus, fiche service, fiche agent et fiche logiciel métier.</li>
           <li>Bouton d injection d un jeu d exemple complet pour modéliser une organisation (communautés, services, groupes, agents, rôles, processus, étapes, flux, modèles, tâches, procédures, logiciels).</li>
           <li>Référentiels globaux: identité, thématiques, groupes, habilitations et options de vues.</li>
+          <li>Cartographie: structures d'accompagnement par département (guichets publics, établissements FINESS, import de fichiers), fiches détaillées et export GeoJSON ; recherche d'adresses dans la Base Adresse Nationale.</li>
           <li>Workflow: les logiciels métiers intègrent directement le suivi des versions dans leur fiche.</li>
           <li>Profil et sécurité: email/photo, export/import JSON, export CSV, changement mot de passe, clé de récupération.</li>
           <li>Mode sombre, responsive design, synchronisation collaborative sans serveur (FSA) et chiffrement local.</li>
@@ -242,6 +250,7 @@
         <a href="#" id="nav-feed" class="nav-link"><span class="material-symbols-outlined">campaign</span><span class="nav-link-label">Fil d'info</span></a>
         <a href="#" id="nav-rgpd" class="nav-link"><span class="material-symbols-outlined">gpp_good</span><span class="nav-link-label">RGPD</span></a>
         <a href="#" id="nav-si" class="nav-link"><span class="material-symbols-outlined">dns</span><span class="nav-link-label">État du SI</span></a>
+        <a href="#" id="nav-cartography" class="nav-link"><span class="material-symbols-outlined">map</span><span class="nav-link-label">Cartographie</span></a>
         <a href="#" id="nav-settings" class="nav-link"><span class="material-symbols-outlined">tune</span><span class="nav-link-label">Référentiels</span></a>
       </nav>
       <button id="sidebar-create-project" class="sidebar-cta"><span class="material-symbols-outlined sidebar-btn-icon" aria-hidden="true">add_circle</span><span class="sidebar-btn-label">Nouveau Projet</span></button>
@@ -1142,6 +1151,93 @@
               </div>
             </div>
             <div id="si-overview"></div>
+          </div>
+
+          <div id="global-cartography-section" class="panel p-3 hidden">
+            <div class="flex items-center gap-2 mb-3">
+              <div class="project-view-tabs flex flex-1 items-center gap-2 text-xs overflow-x-auto" role="tablist" aria-label="Sous-rubriques Cartographie">
+                <button id="carto-tab-structures" type="button" role="tab" aria-selected="true" class="project-view-tab view-tab-active px-3 py-1.5 rounded-lg text-slate-700 font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">map</span> Structures</button>
+                <button id="carto-tab-adresses" type="button" role="tab" aria-selected="false" class="project-view-tab px-3 py-1.5 rounded-lg text-slate-700 font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">search</span> Base Adresse Nationale</button>
+              </div>
+              <button id="carto-fullscreen" type="button" title="Plein écran" aria-pressed="false" class="carto-fullscreen-btn px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50"><span id="carto-fullscreen-icon" class="material-symbols-outlined" aria-hidden="true">fullscreen</span> <span id="carto-fullscreen-text">Plein écran</span></button>
+            </div>
+            <div id="carto-toolbar-adresses" class="carto-toolbar hidden">
+              <p class="text-sm text-slate-500">Recherchez une adresse ou cliquez sur la carte. Avec « + », composez un trajet : le départ d'abord, puis les destinations.</p>
+              <button id="carto-route-info-open" type="button" class="carto-info-btn" title="Comment le trajet est-il calculé ?" aria-label="Comment le trajet est-il calculé ?" aria-haspopup="dialog"><span class="material-symbols-outlined" aria-hidden="true">info</span></button>
+            </div>
+            <div id="carto-toolbar-structures" class="carto-toolbar">
+              <p class="text-sm text-slate-500">Cliquez un département sur la carte pour le sélectionner ; Ctrl + clic pour en ajouter d'autres.</p>
+              <div class="carto-toolbar-actions">
+                <label for="carto-dep" class="text-sm font-semibold text-slate-700">Département</label>
+                <select id="carto-dep" class="px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
+                <button id="carto-load" type="button" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold">Charger</button>
+                <button id="carto-unselect" type="button" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50">Désélectionner</button>
+                <button id="carto-data-open" type="button" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50">Données…</button>
+              </div>
+            </div>
+            <div class="carto-layout">
+              <aside id="carto-side-adresses" class="carto-side hidden">
+                <div class="carto-block space-y-2">
+                  <input id="carto-ban-search" type="search" maxlength="200" placeholder="Ex. : 36 rue Saint-Blaise Alençon" aria-label="Rechercher une adresse" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                  <select id="carto-ban-dep" aria-label="Limiter à un département" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
+                </div>
+                <button id="carto-ban-back" type="button" class="carto-back hidden">← Revenir au trajet</button>
+                <p id="carto-ban-count" class="carto-count-line hidden" aria-live="polite"></p>
+                <div id="carto-ban-list" class="carto-list" aria-label="Adresses"><p>Saisissez au moins 3 caractères, ou cliquez sur la carte.</p></div>
+                <section id="carto-trip" class="carto-trip hidden" aria-label="Trajet">
+                  <h4>Trajet<button id="carto-trip-clear" type="button" class="carto-link">Effacer</button></h4>
+                  <ol id="carto-trip-list"></ol>
+                  <div class="carto-trip-actions">
+                    <div class="carto-trip-options">
+                      <select id="carto-trip-mode" aria-label="Critère du meilleur trajet" class="px-2 py-1 border border-slate-300 rounded-lg text-sm">
+                        <option value="fastest">Le plus rapide</option>
+                        <option value="shortest">Le plus court</option>
+                      </select>
+                      <label><input id="carto-trip-back" type="checkbox"> Retour au départ</label>
+                    </div>
+                    <button id="carto-trip-run" type="button" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold">Calculer le meilleur trajet</button>
+                    <p id="carto-trip-status" role="status"></p>
+                    <details id="carto-fuel" class="carto-fuel hidden">
+                      <summary id="carto-fuel-cost"></summary>
+                      <div class="carto-trip-options">
+                        <select id="carto-fuel-type" aria-label="Carburant" class="px-2 py-1 border border-slate-300 rounded-lg text-sm"></select>
+                        <label><input id="carto-fuel-use" type="number" min="1" max="30" step="0.1" aria-label="Consommation en litres aux 100 km" class="px-2 py-1 border border-slate-300 rounded-lg text-sm"> L/100 km</label>
+                      </div>
+                      <p id="carto-fuel-note"></p>
+                    </details>
+                  </div>
+                </section>
+                <p class="carto-sources">Sources · Base Adresse Nationale et itinéraires de la Géoplateforme (IGN)</p>
+              </aside>
+              <aside id="carto-side-structures" class="carto-side">
+                <div id="carto-near" class="carto-block carto-near hidden">
+                  <button id="carto-near-close" type="button" title="Quitter la recherche à proximité" aria-label="Quitter la recherche à proximité">×</button>
+                  <label>À moins de <select id="carto-near-radius" class="px-2 py-1 border border-slate-300 rounded-lg text-sm"><option value="1">1 km</option><option value="2">2 km</option><option value="5" selected>5 km</option><option value="10">10 km</option><option value="20">20 km</option></select> de</label>
+                  <b id="carto-near-label"></b>
+                </div>
+                <div class="carto-block">
+                  <input id="carto-search" type="search" placeholder="Rechercher un nom, une commune…" aria-label="Rechercher une structure" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <details class="carto-block carto-filters">
+                  <summary>Thématiques<span id="carto-themes-summary" class="carto-themes-summary"></span><span id="carto-themes-dots" class="carto-themes-dots" aria-hidden="true"></span></summary>
+                  <button id="carto-themes-toggle" type="button" class="carto-link">Tout désélectionner</button>
+                  <div id="carto-themes"></div>
+                </details>
+                <p id="carto-count" class="carto-count-line hidden" aria-live="polite"></p>
+                <div id="carto-list" class="carto-list" aria-label="Structures"></div>
+                <details id="carto-sources" class="carto-sources">
+                  <summary>Sources · <span id="carto-status-last">Choisissez un département puis « Charger ».</span></summary>
+                  <div id="carto-status" class="carto-status"></div>
+                </details>
+              </aside>
+              <div class="carto-map-wrap">
+                <div id="carto-map" class="carto-map"></div>
+                <section id="carto-fiche" class="carto-fiche hidden" aria-live="polite">
+                  <button id="carto-fiche-close" type="button" class="carto-fiche-close" aria-label="Fermer la fiche">×</button>
+                  <div id="carto-fiche-body"></div>
+                </section>
+              </div>
+            </div>
           </div>
 
           <div id="global-rgpd-section" class="panel p-3 hidden">
@@ -3573,6 +3669,87 @@
     </div>
   </div>
 
+  <div id="modal-carto-route-info" role="dialog" aria-modal="true" aria-labelledby="carto-route-info-title" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
+      <h3 id="carto-route-info-title" class="section-title text-2xl font-extrabold mb-4">Comment le trajet est-il calculé ?</h3>
+      <div class="space-y-4 text-sm">
+        <section>
+          <h4 class="font-bold text-slate-800 mb-1">1. Adresses — Base Adresse Nationale</h4>
+          <p class="text-slate-500">Les adresses et leurs coordonnées viennent de la base officielle, via le service de géocodage de la Géoplateforme (IGN).</p>
+        </section>
+        <section>
+          <h4 class="font-bold text-slate-800 mb-1">2. Distances et durées — itinéraires de l'IGN</h4>
+          <p class="text-slate-500">Le service public de la Géoplateforme calcule les trajets en voiture entre toutes les étapes, dans les deux sens, avec le moteur libre Valhalla et le réseau routier BD TOPO. Le véhicule peut faire demi-tour à chaque étape, sauf en sens unique.</p>
+        </section>
+        <section>
+          <h4 class="font-bold text-slate-800 mb-1">3. Ordre des étapes — algorithme de Held-Karp</h4>
+          <p class="text-slate-500">NEXUS cherche, sur votre poste, l'ordre de passage le plus rapide ou le plus court. La méthode tient compte de tous les ordres possibles, jusqu'à 15 destinations.</p>
+        </section>
+        <section>
+          <h4 class="font-bold text-slate-800 mb-1">4. Carte — Leaflet</h4>
+          <p class="text-slate-500">Le tracé fourni par l'IGN est affiché avec la bibliothèque libre Leaflet.</p>
+        </section>
+        <section>
+          <h4 class="font-bold text-slate-800 mb-1">5. Coût du carburant — prix-carburants.gouv.fr</h4>
+          <p class="text-slate-500">Distance × consommation × prix moyen actuel des stations du département de départ. La consommation proposée est la moyenne des voitures en circulation (6,7 L/100 km en essence, 5,9 en gazole) ; elle est modifiable. L'usure, l'assurance et les péages ne sont pas compris.</p>
+        </section>
+        <section>
+          <h4 class="font-bold text-slate-800 mb-1">À savoir</h4>
+          <p class="text-slate-500">Les durées ne tiennent pas compte du trafic. L'IGN reçoit les adresses recherchées et les coordonnées des étapes ; NEXUS n'enregistre pas le trajet.</p>
+        </section>
+      </div>
+      <div class="flex justify-end mt-6">
+        <button id="carto-route-info-close" type="button" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 font-semibold">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-carto-data" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-2xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
+      <h3 class="section-title text-2xl font-extrabold mb-4">Sources de données</h3>
+      <div class="space-y-5 text-sm">
+        <section>
+          <h4 class="font-bold text-slate-800 mb-1">Établissements FINESS — API Recherche d'entreprises</h4>
+          <p class="text-slate-500 mb-2">Interroge en direct l'API publique de l'État (établissements ayant un n° FINESS, filtrés par département), complétée par le répertoire FINESS (Opendatasoft) : catégories, téléphones et établissements sans SIRET actif. La thématique est déduite de la catégorie FINESS, à défaut du code d'activité (NAF).</p>
+          <label class="flex items-center gap-2 mb-2"><input type="checkbox" id="carto-auto-esms" checked> Charger automatiquement à chaque sélection de département</label>
+          <button id="carto-load-esms" type="button" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Charger pour la sélection</button>
+        </section>
+        <section>
+          <h4 class="font-bold text-slate-800 mb-1">Importer un fichier (Excel ou CSV)</h4>
+          <p class="text-slate-500 mb-2"><b>Ajouter des structures</b> : extraction FINESS, saisies manuelles (C360, permanences, associations…). CSV : séparateur <code>;</code> ou <code>,</code>, encodage UTF-8. Colonnes reconnues : <code class="carto-csv-model">finess;nom;categorie;thematique;type;adresse;code_postal;commune;telephone;courriel;site;horaires;latitude;longitude</code></p>
+          <p class="text-slate-500 mb-2"><b>Compléter les fiches existantes</b> : un fichier avec le n° FINESS et le courriel, le téléphone ou le site (ViaTrajectoire, par exemple). Préférez le courriel de l'établissement à celui d'une personne.</p>
+          <p class="text-slate-500 mb-2"><b>Établissements pour personnes âgées</b> : <a id="carto-contacts-link" href="#" target="_blank" rel="noopener" class="text-primary font-semibold underline">ouvrir les contacts du département (CNSA)</a>, enregistrer la page avec Ctrl + S, puis déposer le fichier <code>.json</code> ci-dessous.</p>
+          <button id="carto-drop" type="button" class="carto-drop">Glisser-déposer un fichier ici, ou cliquer pour le choisir</button>
+          <input id="carto-file" type="file" accept=".csv,.txt,.xlsx,.xls,.xlsm,.json" hidden>
+        </section>
+        <section>
+          <h4 class="font-bold text-slate-800 mb-2">Exporter / réinitialiser</h4>
+          <div class="flex flex-wrap gap-2">
+            <button id="carto-export" type="button" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Exporter en GeoJSON</button>
+            <button id="carto-clear-imports" type="button" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Vider les imports</button>
+          </div>
+        </section>
+        <div id="carto-data-status" class="carto-status"></div>
+      </div>
+      <div class="mt-6 flex justify-end">
+        <button id="carto-data-close" type="button" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-carto-mapping" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
+      <h3 class="section-title text-2xl font-extrabold mb-1">Correspondance des colonnes</h3>
+      <p id="carto-mapping-info" class="text-sm text-slate-500 mb-4"></p>
+      <div id="carto-mapping-grid" class="carto-mapping-grid"></div>
+      <p id="carto-mapping-geo" class="text-[11px] text-slate-500 mt-3">Sans latitude/longitude, les adresses sont géocodées via la Base Adresse Nationale (quelques secondes pour 100 lignes).</p>
+      <div class="mt-6 flex justify-end gap-2">
+        <button id="carto-mapping-cancel" type="button" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Annuler</button>
+        <button id="carto-mapping-ok" type="button" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold">Importer</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-edit-user-name" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-4xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
       <h3 class="section-title text-2xl font-extrabold mb-4">Profil & sauvegarde</h3>
@@ -4066,7 +4243,8 @@
   <script src="js/taskmda-file-watcher.js"></script>
   <script src="js/taskmda-core-utils.js?v=20260501-01"></script>
   <script src="js/taskmda-runtime-contract.js?v=20260501-01"></script>
-  <script src="js/taskmda-via-annuaire.js?v=20260501-01"></script>
+  <script src="js/taskmda-via-annuaire.js?v=20261223-01"></script>
+  <script src="js/taskmda-cartography.js?v=20261223-11"></script>
   <script src="js/taskmda-read-modal-zoom.js?v=20260505-01"></script>
   <script src="js/taskmda-action-ui-harmonizer.js?v=20260510-01"></script>
   <script src="js/taskmda-modal-ui-harmonizer.js?v=20260510-01"></script>
