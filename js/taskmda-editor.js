@@ -5,6 +5,11 @@
 (function initTaskMDAEditorModule(global) {
   'use strict';
 
+  // Accessibilité clavier : Tab quitte l'éditeur au lieu d'insérer une tabulation (tous les éditeurs Quill).
+  // L'indentation des listes et des blocs de code par Tab, gérée par d'autres raccourcis de Quill, est conservée.
+  const quillKeyboard = global.Quill?.import?.('modules/keyboard');
+  if (quillKeyboard) quillKeyboard.DEFAULTS.bindings.tab.handler = () => true;
+
     function insertHtmlAtCursor(html) {
       const selection = window.getSelection();
       if (!selection || selection.rangeCount === 0) return false;

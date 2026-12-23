@@ -216,6 +216,7 @@ L'application est structurée en modules spécialisés :
 - `taskmda-runtime-contract.js` - Contrat d'orchestration
 - `taskmda-shell.js` - Shell transverse
 - `taskmda-app-init.js` - Initialisation
+- `taskmda-backup.js` - Sauvegarde automatique chiffrée
 - `taskmda-read-modal-zoom.js` - Accessibilité zoom de lecture
 - `taskmda-ui.js` - Composants UI
 - `taskmda-theme.js` - Gestion des thèmes
@@ -279,6 +280,20 @@ projects/
 ## 🆕 Nouveautés récentes
 
 ### Décembre 2026
+
+#### ✅ Sauvegarde automatique restaurable
+
+- À activer dans le profil, `Sauvegarde automatique` : choisir un mot de passe et un dossier, de préférence un lecteur réseau lui-même sauvegardé, distinct du dossier partagé.
+- Une copie chiffrée par jour, mise à jour environ toutes les heures ; les 7 dernières sont conservées, puis 1 par semaine sur 4 semaines.
+- Une alerte s'affiche dans l'en-tête si la copie n'a pas pu être faite ; un clic relance la sauvegarde ou l'autorisation.
+- Sur un poste neuf ou un navigateur vidé : `Restaurer une sauvegarde` dès l'écran de création du mot de passe, puis choisir le fichier `nexus-mda_AAAA-MM-JJ.enc.json` le plus récent.
+
+#### ✅ Ergonomie : clavier, menu et indicateurs
+
+- Toutes les rubriques sont visibles dans le menu d'un poste neuf ; l'Admin peut en détacher dans `Référentiels > Options de vues`.
+- Ctrl + K ouvre la palette de commandes ; Tab permet de sortir d'un éditeur de texte.
+- Fermer une fenêtre de tâche avec Échap ou un clic à côté demande confirmation si une saisie est en cours.
+- L'avancement d'un projet correspond à la part de ses tâches terminées ; la Timeline sépare les tâches terminées des retards.
 
 #### ✅ Rubrique « Cartographie »
 
@@ -727,9 +742,10 @@ Vue synthétique de pilotage :
 - Fil d'info, messagerie, Workflow, versions de l'État du SI et thématiques sont partagés en clair dans le dossier ; la diffusion ciblée du fil est un filtre d'affichage, pas une confidentialité.
 - Décisions et évolutions envisagées : voir [`DECISIONS_SECURITE.md`](DECISIONS_SECURITE.md).
 
-### Sauvegardes exportées
+### Sauvegardes
 
 - L'export JSON (profil utilisateur) est chiffré par un mot de passe d'export saisi à l'export (PBKDF2-SHA256, 600 000 itérations, AES-256-GCM) : il contient toutes les données et les clés des projets partagés.
+- La sauvegarde automatique utilise le même format, avec son propre mot de passe. La clé dérivée est conservée dans la base locale, chiffrée comme les autres données.
 - Sans ce mot de passe, la sauvegarde est irrécupérable. Les anciens exports en clair restent importables.
 - À l'import, un fichier dont le nombre d'itérations sort de la plage 100 000 – 1 000 000 est refusé (protection contre un fichier modifié qui monopoliserait le processeur).
 
@@ -738,7 +754,7 @@ Vue synthétique de pilotage :
 - Aucune donnée métier (projets, tâches, notes, messages, RGPD) transmise à des tiers
 - La rubrique `Cartographie` interroge des services publics en ligne : le département choisi (API Annuaire de l'administration, Recherche d'entreprises, Annuaire de l'éducation, Opendatasoft pour le répertoire FINESS et data.gouv.fr pour data·inclusion), les adresses recherchées ou les points cliqués dans `Base Adresse Nationale` (Géoplateforme, IGN), les coordonnées des étapes d'un trajet (sans nom ni libellé, même service), le département de départ d'un trajet (prix des carburants, `data.economie.gouv.fr`), la zone affichée (tuiles IGN, ou OpenFreeMap pour le fond OpenStreetMap) et, pour un import CSV sans coordonnées, les adresses à géocoder (Base Adresse Nationale, Géoplateforme). Ne pas importer d'adresses de particuliers sans latitude/longitude.
 - Stockage 100% local ou réseau partagé
-- Clés en mémoire uniquement (jamais sur disque)
+- Clé de session en mémoire uniquement (jamais sur disque)
 - Verrouillage par mot de passe utilisateur
 
 ### Récupération
@@ -776,6 +792,7 @@ Consulter [`docs/QA_REGRESSION_CHECKLIST.md`](docs/QA_REGRESSION_CHECKLIST.md) p
 | **Authentification** | Pas d'authentification centralisée (application locale) |
 | **Collaboration** | Dépendante du dossier partagé et permissions poste |
 | **Navigateur** | Optimisé pour Chrome/Edge (File System Access API) |
+| **Sauvegarde automatique** | Seulement quand l'application est ouverte ; fichiers joints du dossier partagé non inclus |
 
 ---
 

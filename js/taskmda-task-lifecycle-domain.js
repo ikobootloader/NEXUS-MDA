@@ -100,6 +100,7 @@
       const modal = document.getElementById('modal-new-task');
       if (!modal) return;
       modal.classList.remove('hidden');
+      delete modal.dataset.dirty;
       opts.updateEditLockBadges?.();
       const titleEl = modal.querySelector('h3');
       const standaloneModeWrap = document.getElementById('task-standalone-mode-wrap');

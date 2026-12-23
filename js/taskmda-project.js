@@ -2268,7 +2268,7 @@
       const input = document.getElementById('task-files');
       const shareToDocs = !!document.getElementById('task-share-docs')?.checked;
       const files = Array.from(input?.files || []);
-      if (!canUseSharedFilesystemStorage()) {
+      if (files.length > 0 && !canUseSharedFilesystemStorage()) {
         throw new Error('Versement indisponible: liez un dossier partage.');
       }
 
@@ -2299,7 +2299,7 @@
       const targetInputId = String(inputId || 'message-files') || 'message-files';
       const input = document.getElementById(targetInputId);
       const files = Array.from(input?.files || []);
-      if (!canUseSharedFilesystemStorage()) {
+      if (files.length > 0 && !canUseSharedFilesystemStorage()) {
         throw new Error('Versement indisponible: liez un dossier partage.');
       }
 

@@ -159,11 +159,22 @@
   const IMPORT_MIN_ITERATIONS = 100_000;
   const IMPORT_MAX_ITERATIONS = 1_000_000;
 
-  async function encryptWithPassword(data, password) {
+  // Clé dérivée du mot de passe, conservable (chiffrée) pour sauvegarder sans le redemander.
+  async function createBackupKey(password) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const key = await deriveKey(String(password || ''), salt, EXPORT_ITERATIONS);
+    const raw = await crypto.subtle.exportKey('raw', key);
+    return { keyHex: bufToHex(new Uint8Array(raw)), iterations: EXPORT_ITERATIONS, saltHex: bufToHex(salt) };
+  }
+
+  async function encryptWithBackupKey(data, { keyHex, iterations, saltHex }) {
+    const key = await crypto.subtle.importKey('raw', hexToBuf(keyHex), 'AES-GCM', false, ['encrypt']);
     const { iv, ct } = await encryptWithAesKey(data, key);
-    return { kdf: 'PBKDF2-SHA256', iterations: EXPORT_ITERATIONS, saltHex: bufToHex(salt), iv, ct };
+    return { kdf: 'PBKDF2-SHA256', iterations, saltHex, iv, ct };
+  }
+
+  async function encryptWithPassword(data, password) {
+    return encryptWithBackupKey(data, await createBackupKey(password));
   }
 
   async function decryptWithPassword(payload, password) {
@@ -247,7 +258,16 @@
     }
   }
 
-  const bufToHex = b => Array.from(b).map(x => x.toString(16).padStart(2,'0')).join('');
+  const HEX_DIGITS = new TextEncoder().encode('0123456789abcdef');
+  // Passe par un tableau d'octets : la sauvegarde automatique convertit plusieurs Mo sans figer l'écran.
+  function bufToHex(b) {
+    const out = new Uint8Array(b.length * 2);
+    for (let i = 0; i < b.length; i += 1) {
+      out[i * 2] = HEX_DIGITS[b[i] >> 4];
+      out[i * 2 + 1] = HEX_DIGITS[b[i] & 15];
+    }
+    return new TextDecoder().decode(out);
+  }
 
   function hexToBuf(h) {
     const raw = String(h || '').trim();
@@ -364,6 +384,7 @@
     const lockIcon = lockBtn?.querySelector('.material-symbols-outlined');
     const lockText = lockBtn?.querySelector('span:last-child');
     const forgotBtn = document.getElementById('lockForgotBtn');
+    document.getElementById('lock-restore-wrap')?.classList.toggle('hidden', mode !== 'create');
 
     if (mode === 'create') {
       const lockTitle = document.getElementById('lockTitle');
@@ -781,6 +802,8 @@
     // Sauvegardes exportées (mot de passe d'export)
     encryptWithPassword,
     decryptWithPassword,
+    createBackupKey,
+    encryptWithBackupKey,
 
     // Gestion de l'écran de verrouillage
     showLockScreen,

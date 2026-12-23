@@ -2027,6 +2027,13 @@ html.dark .taskmda-modal-close-btn:hover {
   min-width: min(360px, 42vw);
 }
 
+/* Alerte de sauvegarde affichée : la recherche lui cède de la place au lieu de recouvrir le titre. */
+@media (min-width: 1281px) {
+  .topbar:has(#btn-backup-alert:not(.hidden)) .topbar-search {
+    min-width: 120px;
+  }
+}
+
 #global-tasks-section:not(.hidden) {
   display: flex;
   flex-direction: column;
@@ -13047,6 +13054,7 @@ html.dark .view-preset-btn:hover:not(:disabled) {
     padding-left: 8px !important;
     padding-right: 8px !important;
   }
+  #btn-backup-alert span:last-child,
   #sync-status span:last-child {
     display: none;
   }

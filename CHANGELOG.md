@@ -1,5 +1,37 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (Sauvegarde automatique restaurable)
+
+- Profil > `Sauvegarde automatique` (nouveau module `js/taskmda-backup.js`) : copie chiffrée dans un dossier choisi par l'utilisateur, faite à l'ouverture puis environ toutes les heures tant que l'application est ouverte.
+  - un fichier par jour, `NEXUS-MDA-sauvegardes/<nom>-<poste>/nexus-mda_AAAA-MM-JJ.enc.json`, au format de l'export JSON ;
+  - conservation : les 7 dernières copies, puis 1 par semaine sur 4 semaines. Chaque copie est relue avant toute suppression d'une plus ancienne ; seuls les fichiers de ce nom sont supprimés ;
+  - mot de passe choisi une seule fois. La clé qui en est dérivée est conservée dans la base locale, chiffrée par la session (`createBackupKey`, `encryptWithBackupKey` dans `js/taskmda-crypto.js`) ;
+  - le dossier partagé de l'équipe et ses sous-dossiers sont refusés.
+- En-tête : alerte cliquable si la copie échoue, si l'accès au dossier est à réautoriser ou si le dossier est à choisir. Un échec crée aussi une notification.
+- Premier lancement : bouton `Restaurer une sauvegarde`. Après restauration, seul le dossier est à choisir de nouveau.
+- Import JSON :
+  - l'identité restaurée était perdue au déverrouillage suivant (l'ancienne était rétablie) : elle est désormais enregistrée ;
+  - un mot de passe erroné peut être ressaisi sans choisir de nouveau le fichier ;
+  - les options de vues restaurées s'appliquent aussitôt ;
+  - la sauvegarde automatique déjà active sur le poste le reste.
+- Fenêtre du mot de passe de sauvegarde : Entrée valide (elle annulait sans le signaler).
+- Conversion hexadécimale du chiffrement environ 50 fois plus rapide (20 Mo : 63 ms au lieu de 3,3 s), à résultat identique.
+- Vérifications (Chrome, données fictives, dossier simulé) : 27 contrôles de sauvegarde et 22 de non-régression OK. Non testés : lecteur réseau réel, fenêtre d'autorisation réelle de Chrome.
+- Limites : aucune copie quand l'application est fermée ; les fichiers joints déposés dans le dossier partagé ne sont pas inclus.
+- La copie `backups/users/<id>/user-data.latest.enc.json` du dossier partagé est inchangée ; chiffrée par la clé du poste, elle n'est pas restaurable après un effacement du navigateur.
+
+## Mise à jour incrémentale - Décembre 2026 (Ergonomie : huit anomalies corrigées)
+
+- Menu latéral : Documents, Messagerie, Fil d'info, RGPD et État du SI étaient masqués sur un poste neuf (seules les quatre premières rubriques étaient épinglées par défaut). Toutes sont désormais visibles tant que l'Admin ne les détache pas. Les options de vues déjà enregistrées ne sont pas modifiées : une rubrique masquée se réaffiche dans `Référentiels > Options de vues`.
+- Fenêtre de tâche : Échap ou un clic hors de la fenêtre demande confirmation si une saisie est en cours. Le bouton `Annuler` ferme toujours directement.
+- Ctrl + K ouvre de nouveau la palette de commandes (hors champ de saisie).
+- Éditeurs de texte (`js/taskmda-editor.js`) : Tab et Maj + Tab passent au champ suivant ou précédent au lieu d'insérer une tabulation. Dans une liste ou un bloc de code, Tab indente toujours.
+- Tâches > Timeline : les tâches terminées ne figurent plus dans « En retard » ; elles sont regroupées dans « Terminées ».
+- Tableau de bord : « Tâches en cours » ne compte que les tâches au statut En cours, non archivées.
+- Cartes de projet : la barre d'avancement indique la part de tâches terminées (100 % pour un projet terminé, 0 % sans tâche) au lieu d'une valeur fixe par statut ; sa couleur suit toujours le statut.
+- Import JSON de tâches : une tâche NEXUS « en-cours » n'est plus prise pour l'autre format accepté, ce qui effaçait échéance, responsable et thème.
+- Usage sans dossier partagé (`js/taskmda-project.js`) : l'enregistrement d'une tâche et l'envoi d'un message étaient refusés même sans pièce jointe (« Versement indisponible »). Le dossier partagé n'est plus exigé que pour joindre un fichier.
+
 ## Mise à jour incrémentale - Décembre 2026 (Cartographie : coût du carburant et structures à proximité)
 
 - Trajet : coût du carburant sous le total, calculé avec le prix moyen en temps réel des stations du département de départ (`data.economie.gouv.fr`), à défaut de la France. Carburant et consommation modifiables ; par défaut 6,7 L/100 km en essence et 5,9 en gazole (moyennes du parc en circulation, SDES reprises par le CCFA). Carburant seul : ni usure, ni assurance, ni péages.

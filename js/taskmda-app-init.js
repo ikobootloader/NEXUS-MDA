@@ -191,6 +191,19 @@
 
         const hasSalt = global.TaskMDACrypto.hasSalt();
         global.TaskMDACrypto.showLockScreen(hasSalt ? 'unlock' : 'create');
+        // Premier lancement : sauvegarde à restaurer, importée une fois le mot de passe de ce poste créé.
+        let restoreFile = null;
+        const restoreInput = document.getElementById('lock-restore-input');
+        document.getElementById('lock-restore-btn')?.addEventListener('click', () => restoreInput?.click());
+        restoreInput?.addEventListener('change', () => {
+          restoreFile = restoreInput.files?.[0] || null;
+          const info = document.getElementById('lock-restore-info');
+          if (!info) return;
+          info.textContent = restoreFile
+            ? `${restoreFile.name} sera restaurée. Créez d'abord ci-dessus le mot de passe de ce poste ; celui de la sauvegarde sera demandé ensuite.`
+            : '';
+          info.classList.toggle('hidden', !restoreFile);
+        });
         const lockBtn = document.getElementById('lockBtn');
         if (lockBtn) {
           lockBtn.onclick = () => {
@@ -200,6 +213,7 @@
                 opts.showRecoveryKeyInstructions?.(result?.recoveryCode || '', 'Cle de recuperation initiale');
               }
               await initApp();
+              if (!hasSalt && restoreFile) await opts.restoreBackupFile?.(restoreFile);
             });
           };
         }

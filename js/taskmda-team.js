@@ -3562,8 +3562,8 @@
       keys.forEach((tabKey) => {
         if (hasPinnedState && tabKey in safe.pinned) {
           result.pinned[tabKey] = Boolean(safe.pinned[tabKey]);
-        } else if (sectionKey === 'globalHub' && tabKey === 'cartography') {
-          // Visible dans la barre latérale tant que l'Admin ne l'a pas détachée (options enregistrées avant son ajout).
+        } else if (sectionKey === 'globalHub') {
+          // La barre latérale n'a pas de menu « Plus » : une rubrique y reste visible tant que l'Admin ne l'a pas détachée.
           result.pinned[tabKey] = true;
         } else {
           // Default behavior: first 4 enabled tabs are pinned, rest are unpinned
@@ -5224,7 +5224,7 @@
      * Demande le mot de passe d'une sauvegarde exportée (saisie masquée, 8 caractères minimum ; confirmation à l'export).
      * Résout `null` si l'utilisateur annule.
      */
-    function askBackupPassword({ title, confirm = false }) {
+    function askBackupPassword({ title, confirm = false, error = '' }) {
       return new Promise((resolve) => {
         let result = null;
         const dialog = document.createElement('dialog');
@@ -5237,9 +5237,9 @@
             <p class="text-xs text-slate-500">${confirm
               ? 'La sauvegarde contient toutes vos données et les clés des projets partagés. Sans ce mot de passe, elle est irrécupérable : conservez-le hors ligne.'
               : 'Mot de passe choisi lors de l\'export de cette sauvegarde.'}</p>
-            <p data-backup-error class="text-xs text-red-600 hidden"></p>
+            <p data-backup-error class="text-xs text-red-600${error ? '' : ' hidden'}">${escapeHtml(error)}</p>
             <div class="flex justify-end gap-2">
-              <button value="cancel" type="submit" class="task-action-btn">Annuler</button>
+              <button data-backup-cancel type="button" class="task-action-btn">Annuler</button>
               <button value="ok" type="submit" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold">Valider</button>
             </div>
           </form>`;
@@ -5251,12 +5251,13 @@
           errorBox.classList.remove('hidden');
         };
         form.addEventListener('submit', (event) => {
-          if (event.submitter?.value !== 'ok') return;
           const pwd = String(form.elements.pwd.value || '');
           if (pwd.length < 8) return fail(event, 'Le mot de passe doit contenir au moins 8 caractères.');
           if (confirm && pwd !== String(form.elements.confirmPwd.value || '')) return fail(event, 'Les mots de passe ne correspondent pas.');
           result = pwd;
         });
+        // Type « button » : la touche Entrée déclenche le premier bouton d'envoi, qui doit rester « Valider ».
+        dialog.querySelector('[data-backup-cancel]').addEventListener('click', () => dialog.close());
         dialog.addEventListener('close', () => {
           dialog.remove();
           resolve(result);
@@ -5298,19 +5299,28 @@
       }
       // Déchiffrement avant toute modification de la base : un mot de passe faux ou une annulation ne touche à rien.
       if (parsed?.type === 'taskmda_user_backup_encrypted') {
-        const password = await askBackupPassword({ title: 'Mot de passe de la sauvegarde' });
-        if (!password) return;
-        try {
-          parsed = await window.TaskMDACrypto.decryptWithPassword(parsed.encrypted, password);
-        } catch {
-          throw new Error('Mot de passe incorrect ou sauvegarde endommagée');
-        }
+        const { encrypted } = parsed;
+        let error = '';
+        do {
+          const password = await askBackupPassword({ title: 'Mot de passe de la sauvegarde', error });
+          if (!password) return;
+          try {
+            parsed = await window.TaskMDACrypto.decryptWithPassword(encrypted, password);
+            error = '';
+          } catch {
+            error = 'Mot de passe incorrect ou sauvegarde endommagée';
+          }
+        } while (error);
       }
       if (!parsed || typeof parsed !== 'object' || !parsed.stores || typeof parsed.stores !== 'object') {
         throw new Error('Format de sauvegarde non reconnu');
       }
 
+      // Les réglages de sauvegarde automatique de ce poste priment sur ceux du fichier importé.
+      const autoBackupConfig = await getDecrypted('appSettings', 'autoBackup', 'key');
       await replaceStoresAtomically(parsed.stores);
+      if (autoBackupConfig) await putEncrypted('appSettings', autoBackupConfig, 'key');
+      await autoBackupRuntime?.load();
 
       const preferredUserId = parsed?.meta?.exportedByUserId;
       if (preferredUserId) {
@@ -5320,7 +5330,10 @@
       await refreshGlobalTaxonomyCache();
       await refreshDirectoryFromKnownSources();
       currentUser = await initializeCurrentUser();
+      // Sans cela, l'identité d'avant l'import est rétablie au déverrouillage suivant.
+      await saveEncryptedConfig();
       await loadAppBrandingConfig({ ensureRemote: false });
+      await loadViewOptions();
       refreshGlobalMessageHiddenGroupsForCurrentUser();
       updateUserInfo();
       await refreshStats();
@@ -5328,6 +5341,16 @@
         await renderProjects();
       }
       showToast('Import JSON terminé');
+    }
+
+    async function restoreBackupFile(file) {
+      try {
+        await importUserDataJsonFromFile(file);
+        showDashboard();
+      } catch (error) {
+        console.error('Error restoring backup:', error);
+        showToast(error?.message || 'Erreur restauration');
+      }
     }
 
     async function exportProjectsAndTasksCsv() {
@@ -8016,13 +8039,14 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         const projects = await getAllProjects();
         document.getElementById('stat-projects').textContent = projects.length;
 
+        const isTaskInProgress = (task) => task.status === 'en-cours' && !task.archivedAt;
         let totalTasks = 0;
         let totalMessages = 0;
         const uniqueMembers = new Set();
         for (const project of projects) {
           const state = await getProjectState(project.projectId);
           if (state) {
-            totalTasks += state.tasks.length;
+            totalTasks += state.tasks.filter(isTaskInProgress).length;
             totalMessages += state.messages.length;
             (state.members || []).forEach(member => {
               if (member?.userId) uniqueMembers.add(member.userId);
@@ -8030,7 +8054,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           }
         }
         const standaloneTasks = await getAllDecrypted('globalTasks', 'id');
-        totalTasks += (standaloneTasks || []).length;
+        totalTasks += (standaloneTasks || []).filter(isTaskInProgress).length;
 
         document.getElementById('stat-tasks').textContent = totalTasks;
         document.getElementById('stat-messages').textContent = totalMessages;
@@ -8644,15 +8668,16 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
     async function runBackupReminderCheck() {
       try {
+        if (autoBackupRuntime?.isEnabled()) return;
         if (!shouldShowBackupReminder()) return;
         if (Math.random() > 0.33) return;
         if (!(await hasBackupWorthyData())) return;
-        const body = 'Exportez vos donnees utilisateur en JSON pour limiter le risque de perte en cas de suppression des donnees de site (IndexedDB incluse).';
-        showToast('Sauvegarde conseillee: export JSON disponible dans le profil');
+        const body = 'Activez la sauvegarde automatique dans votre profil, ou exportez vos donnees utilisateur en JSON, pour limiter le risque de perte en cas de suppression des donnees de site (IndexedDB incluse).';
+        showToast('Sauvegarde conseillee: sauvegarde automatique ou export JSON dans le profil');
         addNotification('Sauvegarde conseillee', body, null, {
           actorName: 'Système',
           targetView: 'profile',
-          linkLabel: 'Ouvrir profil (export JSON)'
+          linkLabel: 'Ouvrir profil (sauvegarde)'
         });
         markBackupReminderShown();
       } catch (error) {
@@ -8661,6 +8686,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     }
 
     function startBackupReminders() {
+      autoBackupRuntime?.start();
       if (backupReminderInterval) return;
       setTimeout(() => {
         runBackupReminderCheck();
@@ -8671,6 +8697,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     }
 
     function stopBackupReminders() {
+      autoBackupRuntime?.stop();
       if (!backupReminderInterval) return;
       clearInterval(backupReminderInterval);
       backupReminderInterval = null;
@@ -9594,13 +9621,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
             : status === 'planifie'
               ? '<span class="workspace-chip workspace-chip-status-planifie">Planifie</span>'
               : '<span class="workspace-chip workspace-chip-status-active">En cours</span>';
-        const progressClass = status === 'urgent'
-          ? 'bg-red-500 w-[82%]'
-          : status === 'termine'
-            ? 'bg-emerald-500 w-full'
-            : status === 'planifie'
-              ? 'bg-amber-500 w-[28%]'
-              : 'bg-primary w-[58%]';
+        const progressClass = getProjectStatusProgressClass(status);
+        const progressPercent = getProjectProgressPercent(state, status);
         const participantRows = (state?.members || []).map(member => ({
           userId: member.userId,
           name: member.displayName || ''
@@ -9692,7 +9714,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
             </div>
             <div class="project-card-footer">
               <div class="project-progress-bar">
-                <div class="project-progress-fill ${progressClass}"></div>
+                <div class="project-progress-fill ${progressClass}" style="width: ${progressPercent}%"></div>
               </div>
               <div class="project-status-label">${status}</div>
             </div>
@@ -10000,13 +10022,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
             : status === 'planifie'
               ? '<span class="workspace-chip workspace-chip-status-planifie">Planifie</span>'
               : '<span class="workspace-chip workspace-chip-status-active">En cours</span>';
-        const progressClass = status === 'urgent'
-          ? 'bg-red-500 w-[82%]'
-          : status === 'termine'
-            ? 'bg-emerald-500 w-full'
-            : status === 'planifie'
-              ? 'bg-amber-500 w-[28%]'
-              : 'bg-primary w-[58%]';
+        const progressClass = getProjectStatusProgressClass(status);
+        const progressPercent = getProjectProgressPercent(state, status);
         const participantRows = (state?.members || []).map(member => ({
           userId: member.userId,
           name: member.displayName || ''
@@ -10104,7 +10121,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
             </div>
             <div class="project-card-footer">
               <div class="project-progress-bar">
-                <div class="project-progress-fill ${progressClass}"></div>
+                <div class="project-progress-fill ${progressClass}" style="width: ${progressPercent}%"></div>
               </div>
               <div class="project-status-label">${status}</div>
             </div>
@@ -10151,10 +10168,17 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     }
     function getProjectStatusProgressClass(statusValue = 'en-cours') {
       const status = String(statusValue || 'en-cours');
-      if (status === 'urgent') return 'bg-red-500 w-[82%]';
-      if (status === 'termine') return 'bg-emerald-500 w-full';
-      if (status === 'planifie') return 'bg-amber-500 w-[28%]';
-      return 'bg-primary w-[58%]';
+      if (status === 'urgent') return 'bg-red-500';
+      if (status === 'termine') return 'bg-emerald-500';
+      if (status === 'planifie') return 'bg-amber-500';
+      return 'bg-primary';
+    }
+    // Avancement réel : part des tâches terminées. Un projet terminé est à 100 %, un projet sans tâche à 0 %.
+    function getProjectProgressPercent(state, statusValue = 'en-cours') {
+      if (statusValue === 'termine') return 100;
+      const tasks = (state?.tasks || []).filter(task => !task.archivedAt);
+      if (tasks.length === 0) return 0;
+      return Math.round((tasks.filter(task => task.status === 'termine').length / tasks.length) * 100);
     }
     function tryPatchProjectCardStatusIncremental(projectId, nextStatus = 'en-cours') {
       if (!isProjectsListViewActive()) return false;
@@ -10176,6 +10200,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       const progressFill = card.querySelector('.project-progress-fill');
       if (progressFill) {
         progressFill.className = `project-progress-fill ${getProjectStatusProgressClass(status)}`;
+        if (status === 'termine') progressFill.style.width = '100%';
       }
       const statusLabel = card.querySelector('.project-status-label');
       if (statusLabel) {
@@ -10356,7 +10381,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       overdue: false,
       today: false,
       upcoming: false,
-      nodue: false
+      nodue: false,
+      done: false
     };
     let globalCalendarViewMode = 'grid'; // list | grid | year
     let globalCalendarSelectedDay = null;
@@ -22541,8 +22567,9 @@ async function setProjectsPage(page) {
           return;
         }
         container.className = 'space-y-4';
-        const withDate = prepared.filter(task => Number.isFinite(task._dueTs)).sort((a, b) => a._dueTs - b._dueTs);
-        const withoutDate = prepared.filter(task => !Number.isFinite(task._dueTs));
+        const openTasks = prepared.filter(task => task.status !== 'termine');
+        const withDate = openTasks.filter(task => Number.isFinite(task._dueTs)).sort((a, b) => a._dueTs - b._dueTs);
+        const withoutDate = openTasks.filter(task => !Number.isFinite(task._dueTs));
         const now = new Date();
         const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
         const todayEnd = todayStart + (24 * 60 * 60 * 1000) - 1;
@@ -22550,7 +22577,8 @@ async function setProjectsPage(page) {
           { key: 'overdue', label: 'En retard', items: withDate.filter(task => task._dueTs < todayStart) },
           { key: 'today', label: 'Aujourd hui', items: withDate.filter(task => task._dueTs >= todayStart && task._dueTs <= todayEnd) },
           { key: 'upcoming', label: 'A venir', items: withDate.filter(task => task._dueTs > todayEnd) },
-          { key: 'nodue', label: 'Sans echeance', items: withoutDate }
+          { key: 'nodue', label: 'Sans echeance', items: withoutDate },
+          { key: 'done', label: 'Terminées', items: prepared.filter(task => task.status === 'termine') }
         ];
         const displayMode = globalTimelineDisplayMode === 'list' ? 'list' : 'columns';
         const modeBtnClass = (target) => `px-3 py-1.5 rounded-lg text-xs font-semibold ${displayMode === target ? 'bg-primary text-white' : 'bg-slate-100 text-slate-700'}`;
@@ -22560,7 +22588,7 @@ async function setProjectsPage(page) {
             <div class="flex items-center justify-between gap-2">
               <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Timeline</p>
               <div class="inline-flex items-center gap-2">
-                <button id="global-timeline-mode-columns" type="button" class="${modeBtnClass('columns')}">Vue 4 colonnes</button>
+                <button id="global-timeline-mode-columns" type="button" class="${modeBtnClass('columns')}">Vue colonnes</button>
                 <button id="global-timeline-mode-list" type="button" class="${modeBtnClass('list')}">Vue liste</button>
               </div>
             </div>
@@ -22616,7 +22644,7 @@ async function setProjectsPage(page) {
             <div class="flex items-center justify-between gap-2">
               <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Timeline</p>
               <div class="inline-flex items-center gap-2">
-                <button id="global-timeline-mode-columns" type="button" class="${modeBtnClass('columns')}">Vue 4 colonnes</button>
+                <button id="global-timeline-mode-columns" type="button" class="${modeBtnClass('columns')}">Vue colonnes</button>
                 <button id="global-timeline-mode-list" type="button" class="${modeBtnClass('list')}">Vue liste</button>
               </div>
             </div>
@@ -34147,8 +34175,24 @@ async function setProjectsPage(page) {
         })
       : null;
 
+    const autoBackupRuntime = window.TaskMDABackup?.createModule
+      ? window.TaskMDABackup.createModule({
+          buildSnapshot: () => buildUserDataSnapshot(1),
+          loadConfig: () => getDecrypted('appSettings', 'autoBackup', 'key'),
+          saveConfig: (row) => putEncrypted('appSettings', row, 'key'),
+          deleteConfig: () => deleteFromStore('appSettings', 'autoBackup'),
+          getSharedFolderHandle: getSavedSharedFolderHandle,
+          // Un sous-dossier par personne et par poste : un poste vide n'écrase jamais les copies d'un autre.
+          getSubfolderName: () => `${sanitizeFilenameSegment(currentUser?.name)}-${getCurrentClientId().slice(0, 8)}`,
+          askPassword: askBackupPassword,
+          addNotification: (...args) => addNotification(...args),
+          showToast
+        })
+      : null;
+
     const appInitRuntime = window.TaskMDAAppInit?.createModule
       ? window.TaskMDAAppInit.createModule({
+          restoreBackupFile,
           checkDependencies,
           initTheme,
           debugLog,
@@ -36604,8 +36648,10 @@ async function setProjectsPage(page) {
 
       for (const taskData of tasks) {
         try {
+          // 'en-cours' existe dans les deux formats : seul, il ne suffit pas à reconnaître une variante.
           const isVariantFormat = taskData.requester || taskData.type || taskData.customRef
-            || (taskData.status && ['en-cours', 'en-attente', 'realise'].includes(taskData.status));
+            || taskData.deadline || taskData.comment || taskData.recurrence
+            || ['en-attente', 'realise'].includes(taskData.status);
 
           const incomingTask = isVariantFormat
             ? convertVariantTaskToNexus(taskData)
@@ -36913,7 +36959,8 @@ async function setProjectsPage(page) {
         closeMessageImagePreview();
         return;
       }
-      const quickModalOpen = !document.getElementById('quick-command-modal')?.classList.contains('hidden');
+      // La palette n'est créée qu'à sa première ouverture : absente = fermée.
+      const quickModalOpen = document.getElementById('quick-command-modal')?.classList.contains('hidden') === false;
       if (key === 'escape' && quickModalOpen) {
         e.preventDefault();
         closeQuickCommandModal();
@@ -36980,9 +37027,19 @@ async function setProjectsPage(page) {
       editingStandaloneTaskId = null;
     }
 
+    // Saisie en cours dans la fenêtre de tâche : marquée ici, remise à zéro à chaque ouverture (openTaskModal).
+    const taskModal = document.getElementById('modal-new-task');
+    ['input', 'change'].forEach((type) => taskModal.addEventListener(type, () => { taskModal.dataset.dirty = '1'; }));
+
+    function confirmTaskModalDiscard() {
+      if (taskModal.classList.contains('hidden') || taskModal.dataset.dirty !== '1') return true;
+      return window.confirm('Fermer sans enregistrer ?\n\nLes modifications de cette tâche seront perdues.');
+    }
+
     // Close modals on escape key
     document.addEventListener('keydown', async (e) => {
       if (e.key === 'Escape') {
+        if (!confirmTaskModalDiscard()) return;
         await closeTaskModalAndResetWithFallback();
         await releaseActiveProjectEditLock();
         if (activeCalendarEditLock?.itemId) {
@@ -37020,6 +37077,7 @@ async function setProjectsPage(page) {
     });
 
     registerSafeBackdropClose('modal-new-task', async () => {
+        if (!confirmTaskModalDiscard()) return;
         await closeTaskModalAndResetWithFallback();
     });
     registerSafeBackdropClose('modal-global-task-details', async () => {
