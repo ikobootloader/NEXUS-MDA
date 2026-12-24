@@ -58,7 +58,7 @@
       const titleText = String(note.title || '').trim() || 'Note sans titre';
       const metaText = `${author} • ${new Date(Number(note.updatedAt || note.createdAt || Date.now())).toLocaleString('fr-FR')}`;
       const badgeItems = [
-        { label: visibility === 'transverse' ? 'Transverse' : 'Privee', className: visibility === 'transverse' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700' },
+        { label: visibility === 'transverse' ? 'Transverse' : 'Privée', className: visibility === 'transverse' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700' },
         note.shareToGlobalFeed ? { label: 'Dans le fil', className: 'bg-indigo-100 text-indigo-700' } : null,
         theme ? { label: theme, className: 'bg-emerald-100 text-emerald-700' } : null
       ].filter(Boolean);
@@ -77,12 +77,12 @@
                 previewPayload: { refPayload: ref },
                 downloadPayload: { refPayload: ref },
                 deletePayload: actions.canManageGlobalNote?.(note) ? { noteId: nid, docId: doc.id } : null
-              }], { previewLabel: 'Ouvrir', downloadLabel: 'Telecharger' });
+              }], { previewLabel: 'Ouvrir', downloadLabel: 'Télécharger' });
             }
             return `<div class="flex flex-wrap items-center gap-2"><span class="inline-flex text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold">${helpers.escapeHtml?.(doc.name) || doc.name}</span></div>`;
           }).join('')}</div>`
-        : '<p class="text-xs text-slate-500 mt-1">Aucun document lie</p>';
-      const linksHtml = `<p class="text-xs text-slate-500">Aucune tache liee</p>${docsHtml}`;
+        : '<p class="text-xs text-slate-500 mt-1">Aucun document lié</p>';
+      const linksHtml = `<p class="text-xs text-slate-500">Aucune tâche liée</p>${docsHtml}`;
 
       if (notesShared?.applyReadModalContent) {
         notesShared.applyReadModalContent({

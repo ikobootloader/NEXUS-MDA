@@ -1,0 +1,1210 @@
+/**
+ * NexusAPI : point d'accès unique aux données pour les rubriques de l'application.
+ * Domaines disponibles : `projects` et leurs `members`, ainsi que `tasks`, `notes`, `documents` et `messages`, de projet et hors projet, et `calendar`.
+ *
+ * Une tâche se désigne par sa référence (`buildGlobalTaskRef`) ou par `{ projectId, taskId }` / `{ id }`,
+ * une note par `{ projectId, noteId }`, un document par `{ projectId, docId }` ou, hors projet, par leur identifiant.
+ * Chaque écriture contrôle droits, verrou et contenu, enregistre, partage, puis renvoie
+ * `{ ok: true, task | note | document | project, ... }` ou `{ ok: false, reason, message }`
+ * (`reason` : not-found | forbidden | locked | invalid | failed).
+ * Une modification est visible dans `list()` avant la fin de l'enregistrement ; son résultat porte `undo()`.
+ *
+ * Options communes :
+ * - `silent` : ne pas afficher le motif d'un refus ;
+ * - `system` : traitement automatique ou déjà autorisé par l'appelant (ni droit, ni verrou, ni animation).
+ */
+(function initNexusApiModule(global) {
+  'use strict';
+
+  const CHANNEL_NAME = 'nexus-mda-data';
+  const TASK_STORES = ['localState', 'globalTasks'];
+  const CACHED_STORES = [...TASK_STORES, 'globalNotes', 'globalDocs', 'globalMessages', 'globalCalendarItems'];
+  const PROTECTED_FIELDS = ['id', 'taskId', 'createdAt', 'createdBy'];
+  // Champs ouverts aux responsables de la tâche, même s'ils ne peuvent pas la modifier entièrement.
+  const CONTRIBUTOR_FIELDS = new Set(['subtasks', 'attachments']);
+  const NOTE_PROTECTED_FIELDS = ['noteId', 'createdAt', 'createdBy', 'createdByName'];
+  // Classement personnel d'une note : sans effet sur le Fil d'info.
+  const NOTE_SORT_FIELDS = new Set(['favoriteAt', 'pinnedAt']);
+  const DOCUMENT_PROTECTED_FIELDS = ['id', 'docId', 'createdAt', 'createdBy', 'removedAt', 'removedBy', 'removedByName', 'removalReason'];
+  // Rubriques où un fichier du dossier partagé peut être cité.
+  const FILE_STORES = ['localState', 'globalTasks', 'globalDocs', 'globalNotes', 'globalPosts', 'globalMessages'];
+  const PROJECT_PROTECTED_FIELDS = ['projectId', 'createdAt', 'createdBy', 'deletedAt', 'archivedAt', 'archivedBy', 'archivedForAllAt', 'archivedForAllBy', 'archivedForAllByName', 'archiveReason'];
+  const REFUSALS = {
+    forbidden: 'Action non autorisée',
+    failed: 'Enregistrement impossible, la modification est annulée'
+  };
+  const ARCHIVED_PROJECT = 'Projet archivé pour tous : il doit être restauré pour être modifié';
+  const TASK_REFUSALS = { 'not-found': 'Tâche introuvable', invalid: 'Le titre est requis' };
+  const NOTE_REFUSALS = { 'not-found': 'Note introuvable', invalid: 'Ajoutez un titre ou un contenu' };
+  const DOCUMENT_REFUSALS = { 'not-found': 'Document introuvable', invalid: 'Le nom du document est requis' };
+  const MESSAGE_REFUSALS = { 'not-found': 'Message introuvable', invalid: 'Le message ne peut pas être vide' };
+  const CALENDAR_REFUSALS = { 'not-found': 'Information introuvable', invalid: 'Titre et date de début requis, fin non antérieure au début' };
+  const MEMBER_REFUSALS = { 'not-found': 'Membre introuvable', invalid: 'Rôle inconnu' };
+  const PROJECT_REFUSALS = { 'not-found': 'Projet introuvable', invalid: 'Le nom du projet est requis' };
+
+  function createModule(opts) {
+    const cache = new Map();
+    const listeners = new Set();
+    const channel = typeof global.BroadcastChannel === 'function' ? new global.BroadcastChannel(CHANNEL_NAME) : null;
+
+    // ------------------------------------------------------------------ Lecture
+
+    function readStore(storeName) {
+      if (!opts.isUnlocked()) {
+        cache.clear();
+        return Promise.resolve([]);
+      }
+      if (!cache.has(storeName)) {
+        const reading = opts.readAll(storeName);
+        cache.set(storeName, reading);
+        reading.catch(() => {
+          if (cache.get(storeName) === reading) cache.delete(storeName);
+        });
+      }
+      return cache.get(storeName);
+    }
+
+    function emit(change) {
+      listeners.forEach((listener) => {
+        try {
+          listener(change);
+        } catch (error) {
+          console.error('[NexusAPI] abonné en erreur', error);
+        }
+      });
+    }
+
+    /** Appelé par la couche de stockage après chaque écriture, d'où qu'elle vienne. */
+    function storeChanged(storeName) {
+      if (!CACHED_STORES.includes(storeName)) return;
+      cache.delete(storeName);
+      channel?.postMessage(storeName);
+      emit({ storeName, origin: 'local' });
+    }
+
+    channel?.addEventListener('message', ({ data: storeName }) => {
+      if (!CACHED_STORES.includes(storeName)) return;
+      cache.delete(storeName);
+      emit({ storeName, origin: 'tab' });
+    });
+
+    /**
+     * `listener({ origin, storeName })` après une écriture (origin : local | tab), ou
+     * `listener({ origin: 'pending', kind: 'task' | 'note' | 'document' | 'project' | 'member' | 'message' | 'calendarItem', projectId })` quand une modification en attente apparaît ou est retirée.
+     * Renvoie la fonction de désabonnement.
+     */
+    function subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }
+
+    /** États des projets accessibles, modifications en cours comprises ; un projet en cours de suppression n'y est plus. */
+    async function readVisibleStates() {
+      const waiting = new Map(projectWriter.pending);
+      return applyPendingProjects(opts.filterVisibleStates(await readStore('localState')), waiting);
+    }
+
+    function applyPendingProjects(states, source = projectWriter.pending) {
+      if (!source.size) return states;
+      return states.flatMap((state) => projectWriter.applyPending(null, [state.project], source)
+        .map((project) => (project === state.project ? state : { ...state, project })));
+    }
+
+    // --------------------------------------------- Écriture commune aux domaines
+
+    function refuse(reason, options, message = REFUSALS[reason]) {
+      // Le verrou est déjà signalé par `checkLock`, avec le nom de la personne.
+      if (!options.silent && reason !== 'locked') opts.notify(message);
+      return { ok: false, reason, message };
+    }
+
+    /** Refus faute de droit ; un projet archivé pour tous en est la raison la plus probable. */
+    function forbid(state, options) {
+      return refuse('forbidden', options, state?.project?.archivedForAllAt ? ARCHIVED_PROJECT : REFUSALS.forbidden);
+    }
+
+    async function publish(projectId, type, payload, options = {}) {
+      const event = opts.createEvent(type, projectId, opts.getUserId(), payload);
+      await opts.publishEvent(event);
+      if (options.share !== false) void opts.share(projectId, [event]);
+      return event;
+    }
+
+    /**
+     * Affichage immédiat, enregistrement, puis retour arrière en cas d'échec.
+     * - `kind` : nom de l'enregistrement dans les résultats (`task`, `note`, `document`, `project`, `member`, `message`, `calendarItem`) ;
+     * - `keyOf(projectId, record)` : clé unique ;
+     * - `recheck(found, options)` : relit l'enregistrement et revérifie les droits avant une annulation ;
+     * - `persist(found, changes, options)` et `remove(found, options)` : écriture réelle.
+     */
+    function createWriter({ kind, keyOf, recheck, persist, remove }) {
+      // Modifications affichées mais pas encore enregistrées : clé -> { changes } ou { removed }.
+      const pending = new Map();
+
+      /** Applique à des enregistrements lus dans le stockage les modifications en cours. */
+      function applyPending(projectId, records, source = pending) {
+        if (!source.size) return records;
+        return records.flatMap((record) => {
+          const entry = source.get(keyOf(projectId, record));
+          if (!entry) return [record];
+          return entry.removed ? [] : [{ ...record, ...entry.changes }];
+        });
+      }
+
+      function showPending(found, entry) {
+        const key = keyOf(found.projectId, found[kind]);
+        const announce = () => emit({ origin: 'pending', kind, projectId: found.projectId || null });
+        pending.set(key, entry);
+        announce();
+        return {
+          settle: () => { if (pending.get(key) === entry) pending.delete(key); },
+          revert() { this.settle(); announce(); }
+        };
+      }
+
+      /** Affiche la modification, l'enregistre, et la retire de l'écran si l'enregistrement échoue. */
+      async function write(found, changes, options) {
+        if (options.system) return persist(found, changes, options);
+        const shown = showPending(found, { changes });
+        try {
+          const saved = await persist(found, changes, options);
+          shown.settle();
+          return { ...saved, undo: () => undo(found, changes, options) };
+        } catch (error) {
+          console.error('[NexusAPI] enregistrement impossible', error);
+          shown.revert();
+          return refuse('failed', options);
+        }
+      }
+
+      /** Remet les seuls champs modifiés à leur valeur précédente. */
+      async function undo(before, changes, options) {
+        const current = await recheck(before, options);
+        if (!current.ok) return current;
+        const previous = Object.entries(changes).map(([field, value]) => [field, before[kind][field] ?? (Array.isArray(value) ? [] : null)]);
+        return write(current, global.TaskMDAListMerge.keepOthersItems(current[kind], Object.fromEntries(previous), changes), options);
+      }
+
+      /** Masque l'enregistrement, ou affiche `entry` ; rien n'est effacé ni partagé avant `commit()`. */
+      function removeLater(found, options, entry = { removed: true }) {
+        const shown = showPending(found, entry);
+        return {
+          ...found,
+          async undo() {
+            shown.revert();
+            return found;
+          },
+          async commit() {
+            let removed;
+            try {
+              removed = await remove(found, options);
+            } catch (error) {
+              console.error('[NexusAPI] suppression impossible', error);
+              removed = refuse('failed', options);
+            }
+            if (removed.ok) shown.settle();
+            else shown.revert();
+            return removed;
+          }
+        };
+      }
+
+      return { pending, applyPending, write, removeLater };
+    }
+
+    // -------------------------------------------------------------------- Tâches
+
+    const taskWriter = createWriter({
+      kind: 'task',
+      keyOf: (projectId, task) => (projectId ? `${projectId}/${task.taskId}` : task.id),
+      recheck: (before, options) => check(before.ref, 'contribute', { ...options, label: 'Annulation' }),
+      persist,
+      remove: (found, options) => remove(found.ref, options)
+    });
+    const { applyPending, write } = taskWriter;
+
+    /** Tâches visibles, projets et hors projet, de la plus récente à la plus ancienne. Lecture seule. */
+    async function list() {
+      // Photographié avant la lecture : une écriture qui s'achève entre-temps reste prise en compte.
+      const waiting = new Map(taskWriter.pending);
+      const [states, standaloneTasks] = await Promise.all([readVisibleStates(), readStore('globalTasks')]);
+      const tasks = states.flatMap((state) => applyPending(state.project.projectId, state.tasks || [], waiting).map((task) => ({
+        ...task,
+        sourceType: 'project',
+        sourceProjectId: state.project.projectId,
+        sourceProjectName: state.project.name,
+        theme: task.theme || state.project.name,
+        sharingMode: state.project.sharingMode || 'shared'
+      }))).concat(applyPending(null, standaloneTasks, waiting).map((task) => ({
+        ...task,
+        sourceType: 'standalone',
+        sourceProjectId: null,
+        sourceProjectName: 'Hors projet',
+        theme: task.theme || 'Général',
+        sharingMode: task.sharingMode || 'private'
+      })));
+      tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      return { tasks, stateByProjectId: new Map(states.map((state) => [state.project.projectId, state])) };
+    }
+
+    function toRef(target) {
+      if (typeof target === 'string') return target;
+      const projectId = target?.projectId || null;
+      return opts.buildRef({
+        sourceType: projectId ? 'project' : 'standalone',
+        sourceProjectId: projectId,
+        taskId: target?.taskId || null,
+        id: target?.id || null
+      });
+    }
+
+    const RIGHTS = {
+      edit: opts.canEdit,
+      contribute: opts.canChangeStatus,
+      remove: opts.canDelete
+    };
+
+    /** Vérifie qu'une action (`edit`, `contribute`, `remove`) est possible, sans rien enregistrer. */
+    async function check(target, right, options = {}) {
+      const ref = toRef(target);
+      const found = await opts.resolve(ref);
+      if (!found?.task) return refuse('not-found', options, TASK_REFUSALS['not-found']);
+      if (found.sourceType === 'project' && !options.system) {
+        if (!RIGHTS[right](found.task, found.state)) return forbid(found.state, options);
+        if (!opts.checkLock(found.state, found.task.taskId, options.label || 'Modification')) {
+          return refuse('locked', options, 'Tâche en cours de modification par une autre personne');
+        }
+      }
+      return { ok: true, ref, ...found };
+    }
+
+    /** Un formulaire renvoie tous ses champs : seuls ceux qui changent partent, pour ne pas annuler ceux d'un collègue. */
+    function onlyChanged(before, changes) {
+      return Object.fromEntries(Object.entries(changes)
+        .filter(([field, value]) => JSON.stringify(value) !== JSON.stringify(before[field])));
+    }
+
+    async function persist(found, changes, options = {}) {
+      const { task } = found;
+      if (found.sourceType === 'project') {
+        const event = await publish(found.projectId, opts.EventTypes.UPDATE_TASK, {
+          taskId: task.taskId, changes: onlyChanged(task, changes), ...(options.handover ? { handover: true } : {})
+        });
+        return { ...found, event, task: { ...task, ...changes, updatedAt: event.timestamp } };
+      }
+      const next = { ...task, ...changes, updatedAt: Date.now() };
+      if (changes.status && !('completedAt' in changes)) {
+        next.completedAt = changes.status === 'termine' ? (task.completedAt || Date.now()) : null;
+      }
+      await opts.writeStandalone(next);
+      return { ...found, task: next };
+    }
+
+    function celebrate(found, options) {
+      if (found.sourceType === 'standalone' && !options.system) opts.onStandaloneCompleted(found.task.id);
+    }
+
+    const isDone = (task) => opts.normalizeStatus(task.status) === 'termine';
+    const isBlank = (value) => !String(value || '').trim();
+
+    /** `options.seen` : listes telles qu'elles étaient affichées ; ce que des collègues y ont changé depuis est gardé. */
+    async function update(target, rawChanges, options = {}) {
+      const changes = { ...rawChanges };
+      PROTECTED_FIELDS.forEach((field) => delete changes[field]);
+      const right = Object.keys(changes).every((field) => CONTRIBUTOR_FIELDS.has(field)) ? 'contribute' : 'edit';
+      const found = await check(target, right, options);
+      if (!found.ok) return found;
+      if ('title' in changes && isBlank(changes.title)) return refuse('invalid', options, TASK_REFUSALS.invalid);
+      if ('status' in changes) changes.status = opts.normalizeStatus(changes.status);
+      return write(found, global.TaskMDAListMerge.keepOthersItems(found.task, changes, options.seen), options);
+    }
+
+    /** Change le statut ; une tâche récurrente terminée est replanifiée (`transition.nextDueDate`). */
+    async function setStatus(target, status, options = {}) {
+      const found = await check(target, 'contribute', { label: 'Changement de statut', ...options });
+      if (!found.ok) return found;
+      if (opts.normalizeStatus(found.task.status) === opts.normalizeStatus(status)) return { ...found, unchanged: true };
+      const transition = opts.buildStatusTransition(found.task, status);
+      if (transition.didCompleteOccurrence) celebrate(found, options);
+      return { ...await write(found, transition.changes, options), transition };
+    }
+
+    async function archive(target, options = {}) {
+      const found = await check(target, 'edit', { label: 'Archivage', ...options });
+      if (!found.ok) return found;
+      if (!isDone(found.task)) celebrate(found, options);
+      const now = Date.now();
+      return write(found, {
+        status: 'termine',
+        completedAt: Number(options.completedAt || found.task.completedAt) || now,
+        archivedAt: now,
+        ...options.changes
+      }, options);
+    }
+
+    async function restore(target, options = {}) {
+      const found = await check(target, 'contribute', { label: 'Restauration', ...options });
+      return found.ok ? write(found, { archivedAt: null }, options) : found;
+    }
+
+    /** Crée une tâche hors projet, ou dans `options.projectId`. `share: false` : l'appelant partage l'événement renvoyé. */
+    async function create(data, options = {}) {
+      try {
+        return await insert(data, options);
+      } catch (error) {
+        if (options.system) throw error;
+        console.error('[NexusAPI] création impossible', error);
+        return refuse('failed', options, "Enregistrement impossible, la tâche n'est pas créée");
+      }
+    }
+
+    async function insert(data, options) {
+      if (isBlank(data?.title)) return refuse('invalid', options, TASK_REFUSALS.invalid);
+      const status = opts.normalizeStatus(data.status);
+      const { projectId } = options;
+      if (!projectId) {
+        const now = Date.now();
+        const task = { ...data, status, id: opts.uuid(), createdAt: now, updatedAt: now };
+        if (status === 'termine') task.completedAt = data.completedAt || now;
+        await opts.writeStandalone(task);
+        return { ok: true, task, ref: toRef({ id: task.id }), sourceType: 'standalone' };
+      }
+      const state = await opts.getProjectState(projectId);
+      if (!state?.project) return refuse('not-found', options, PROJECT_REFUSALS['not-found']);
+      if (!options.system && !opts.canCreate(state)) return forbid(state, options);
+      const taskId = data.taskId || opts.uuid();
+      const event = await publish(projectId, opts.EventTypes.CREATE_TASK, {
+        createdBy: opts.getUserId(), ...data, status, taskId
+      }, options);
+      return { ok: true, event, task: event.payload, ref: toRef({ projectId, taskId }), sourceType: 'project', projectId };
+    }
+
+    /** Suppression définitive et immédiate. La demande de confirmation reste à la charge de l'écran. */
+    async function remove(target, options = {}) {
+      const found = await check(target, 'remove', { label: 'Suppression', ...options });
+      if (!found.ok) return found;
+      if (found.sourceType === 'project') {
+        await publish(found.projectId, opts.EventTypes.DELETE_TASK, { taskId: found.task.taskId });
+      } else {
+        await opts.deleteStandalone(found.task.id);
+      }
+      return found;
+    }
+
+    /**
+     * Suppression différée : la tâche disparaît des listes, mais rien n'est effacé ni partagé
+     * avant `commit()`. `undo()` la fait réapparaître.
+     */
+    async function removeLater(target, options = {}) {
+      const found = await check(target, 'remove', { label: 'Suppression', ...options });
+      return found.ok ? taskWriter.removeLater(found, options) : found;
+    }
+
+    /** Enregistre telle quelle une tâche hors projet complète (import, reprise d'identités). */
+    async function saveStandaloneRecord(task) {
+      if (!task?.id) throw new Error('Tâche sans identifiant');
+      await opts.writeStandalone(task);
+    }
+
+    // --------------------------------------------------------------------- Notes
+
+    const isEmptyNote = (note) => isBlank(note.title) && isBlank(note.content);
+    const noteWriter = createWriter({
+      kind: 'note',
+      keyOf: (projectId, note) => (projectId ? `${projectId}/${note.noteId}` : note.noteId),
+      recheck: (before, options) => checkNote(before, options),
+      persist: persistNote,
+      remove: removeNote
+    });
+
+    /**
+     * Notes visibles : hors projet, puis celles des projets accessibles (`sourceProjectId`).
+     * `projects: false` s'en tient aux notes hors projet. Lecture seule.
+     */
+    async function listNotes({ projects = true } = {}) {
+      const waiting = new Map(noteWriter.pending);
+      const [standaloneNotes, states] = await Promise.all([readStore('globalNotes'), projects ? readVisibleStates() : []]);
+      return {
+        notes: noteWriter.applyPending(null, standaloneNotes, waiting).filter(opts.canReadNote)
+          .concat(states.flatMap((state) => noteWriter.applyPending(state.project.projectId, state.notes || [], waiting)
+            .map((note) => ({ ...note, sourceProjectId: state.project.projectId })))),
+        stateByProjectId: new Map(states.map((state) => [state.project.projectId, state]))
+      };
+    }
+
+    async function findNote(target) {
+      const projectId = target?.projectId || null;
+      const noteId = String(target?.noteId || target?.note?.noteId || (typeof target === 'string' ? target : ''));
+      const isWanted = (note) => String(note.noteId) === noteId;
+      if (projectId) {
+        const state = await opts.getProjectState(projectId);
+        return { projectId, state, note: (state?.project && state.notes || []).find(isWanted) };
+      }
+      return { projectId, note: (await readStore('globalNotes')).filter(opts.canReadNote).find(isWanted) };
+    }
+
+    /** Lit une note visible, ou `null`. */
+    async function getNote(target) {
+      const { projectId, note } = await findNote(target);
+      return note ? noteWriter.applyPending(projectId, [note])[0] || null : null;
+    }
+
+    async function checkNote(target, options) {
+      const found = await findNote(target);
+      if (!found.note) return refuse('not-found', options, NOTE_REFUSALS['not-found']);
+      if (!opts.canManageNote(found.note, found.state)) return forbid(found.state, options);
+      return { ok: true, ...found };
+    }
+
+    /** Fil d'info et documents liés suivent la note ; leur échec n'annule pas l'enregistrement de celle-ci. */
+    async function syncNoteLinks(found, changes) {
+      try {
+        await opts.onNoteSaved(found, changes);
+      } catch (error) {
+        console.error('[NexusAPI] liens de la note non mis à jour', error);
+        opts.notify("Note enregistrée, mais le Fil d'info ou ses documents n'ont pas pu être mis à jour");
+      }
+    }
+
+    async function persistNote(found, changes) {
+      let updatedAt = Date.now();
+      if (found.projectId) {
+        const event = await publish(found.projectId, opts.EventTypes.UPDATE_NOTE, { noteId: found.note.noteId, changes: onlyChanged(found.note, changes) });
+        updatedAt = event.timestamp;
+      } else {
+        await opts.writeNote({ ...found.note, ...changes, updatedAt });
+      }
+      const saved = { ...found, note: { ...found.note, ...changes, updatedAt } };
+      if (Object.keys(changes).some((field) => !NOTE_SORT_FIELDS.has(field))) await syncNoteLinks(saved, changes);
+      return saved;
+    }
+
+    async function updateNote(target, rawChanges, options = {}) {
+      const changes = { ...rawChanges };
+      NOTE_PROTECTED_FIELDS.forEach((field) => delete changes[field]);
+      const found = await checkNote(target, options);
+      if (!found.ok) return found;
+      if (isEmptyNote({ ...found.note, ...changes }) && !isEmptyNote(found.note)) return refuse('invalid', options, NOTE_REFUSALS.invalid);
+      return noteWriter.write(found, changes, options);
+    }
+
+    /** Crée une note hors projet, ou dans `options.projectId`. `hasDocuments` autorise une note sans texte. */
+    async function createNote(data, options = {}) {
+      if (isEmptyNote(data) && !options.hasDocuments) return refuse('invalid', options, NOTE_REFUSALS.invalid);
+      const { projectId = null } = options;
+      const state = projectId ? await opts.getProjectState(projectId) : null;
+      if (projectId && !state?.project) return refuse('not-found', options, PROJECT_REFUSALS['not-found']);
+      if (projectId && !opts.canCreateNote(state)) return forbid(state, options);
+      const note = { ...data, noteId: data.noteId || opts.uuid(), ...opts.getAuthor() };
+      try {
+        if (projectId) {
+          await publish(projectId, opts.EventTypes.CREATE_NOTE, note);
+        } else {
+          const now = Date.now();
+          Object.assign(note, { createdAt: now, updatedAt: now, archivedAt: null });
+          await opts.writeNote(note);
+        }
+      } catch (error) {
+        console.error('[NexusAPI] création impossible', error);
+        return refuse('failed', options, "Enregistrement impossible, la note n'est pas créée");
+      }
+      await syncNoteLinks({ projectId, note }, note);
+      return { ok: true, projectId, note };
+    }
+
+    async function archiveNote(target, options = {}) {
+      return updateNote(target, { archivedAt: Date.now(), pinnedAt: null, shareToGlobalFeed: false }, options);
+    }
+
+    async function removeNote(target, options = {}) {
+      const found = await checkNote(target, options);
+      if (!found.ok) return found;
+      if (found.projectId) await publish(found.projectId, opts.EventTypes.DELETE_NOTE, { noteId: found.note.noteId });
+      else await opts.deleteNote(found.note.noteId);
+      await syncNoteLinks({ ...found, removed: true }, {});
+      return found;
+    }
+
+    async function removeNoteLater(target, options = {}) {
+      const found = await checkNote(target, options);
+      return found.ok ? noteWriter.removeLater(found, options) : found;
+    }
+
+    // ----------------------------------------------------------------- Documents
+
+    const documentWriter = createWriter({
+      kind: 'document',
+      keyOf: (projectId, document) => (projectId ? `${projectId}/${document.docId}` : document.id),
+      recheck: (before, options) => checkDocument(before, options),
+      persist: persistDocument,
+      remove: (found, options) => (options.trash ? persistTrash(found, options) : removeDocument(found, options))
+    });
+
+    const hiddenKey = (projectId, document) => `${projectId}/${document.docId}`;
+
+    /** Documents d'un projet à afficher : sans ceux en cours de retrait, ni ceux que la personne a retirés de sa vue. */
+    function shownDocuments(projectId, documents, waiting) {
+      const hidden = opts.readHiddenDocuments();
+      return documentWriter.applyPending(projectId, documents, waiting).filter((document) => !hidden.has(hiddenKey(projectId, document)));
+    }
+
+    /**
+     * Documents visibles : hors projet, puis ceux des projets accessibles (`sourceProjectId`).
+     * `projects: false` s'en tient aux documents hors projet. Les pièces jointes appartiennent à leur tâche. Lecture seule.
+     */
+    async function listDocuments({ projects = true } = {}) {
+      const waiting = new Map(documentWriter.pending);
+      const [standaloneDocuments, states] = await Promise.all([readStore('globalDocs'), projects ? readVisibleStates() : []]);
+      return {
+        documents: documentWriter.applyPending(null, standaloneDocuments, waiting)
+          .concat(states.flatMap((state) => shownDocuments(state.project.projectId, state.documents || [], waiting)
+            .map((document) => ({ ...document, sourceProjectId: state.project.projectId })))),
+        stateByProjectId: new Map(states.map((state) => [state.project.projectId, state]))
+      };
+    }
+
+    /** `removed` : cherche dans la corbeille du projet. */
+    async function findDocument(target, removed = false) {
+      const projectId = target?.projectId || null;
+      if (projectId) {
+        const docId = String(target.docId || target.document?.docId || '');
+        const state = await opts.getProjectState(projectId);
+        const documents = state?.project && (removed ? state.removedDocuments : state.documents) || [];
+        return { projectId, state, document: documents.find((item) => String(item.docId) === docId) };
+      }
+      const id = String(target?.id || target?.document?.id || (typeof target === 'string' ? target : ''));
+      return { projectId, document: (await readStore('globalDocs')).find((item) => String(item.id) === id) };
+    }
+
+    /** Lit un document visible, ou `null`. */
+    async function getDocument(target) {
+      const { projectId, document } = await findDocument(target);
+      return document ? documentWriter.applyPending(projectId, [document])[0] || null : null;
+    }
+
+    /** Un document hors projet n'existe que sur ce poste : il n'a pas d'autre responsable que son utilisateur. */
+    async function checkDocument(target, options) {
+      const found = await findDocument(target);
+      if (!found.document) return refuse('not-found', options, DOCUMENT_REFUSALS['not-found']);
+      if (found.projectId && !options.system && !opts.canManageDocument(found.document, found.state)) return forbid(found.state, options);
+      return { ok: true, ...found };
+    }
+
+    async function persistDocument(found, changes) {
+      let updatedAt = Date.now();
+      if (found.projectId) {
+        const event = await publish(found.projectId, opts.EventTypes.UPDATE_DOCUMENT, { docId: found.document.docId, changes: onlyChanged(found.document, changes) });
+        updatedAt = event.timestamp;
+      } else {
+        await opts.writeDocument({ ...found.document, ...changes, updatedAt });
+      }
+      return { ...found, document: { ...found.document, ...changes, updatedAt } };
+    }
+
+    /**
+     * Modifie un document. Son fichier suit la thématique dans le dossier partagé, et son nom avec `renameFile`.
+     * Pas d'`undo()` : le fichier a pu changer de place.
+     */
+    async function updateDocument(target, rawChanges, options = {}) {
+      const changes = { ...rawChanges };
+      DOCUMENT_PROTECTED_FIELDS.forEach((field) => delete changes[field]);
+      if ('name' in changes && isBlank(changes.name)) return refuse('invalid', options, DOCUMENT_REFUSALS.invalid);
+      const found = await checkDocument(target, options);
+      if (!found.ok) return found;
+      const renamed = options.renameFile && 'name' in changes && changes.name !== found.document.name;
+      if (renamed || 'theme' in changes) Object.assign(changes, await opts.relocateDocument(found.document, changes, found.projectId, renamed));
+      const { undo, ...saved } = await documentWriter.write(found, changes, options);
+      return saved;
+    }
+
+    /** Crée un document hors projet, ou dans `options.projectId`. `share: false` : l'appelant partage l'événement renvoyé. */
+    async function createDocument(data, options = {}) {
+      if (isBlank(data?.name)) return refuse('invalid', options, DOCUMENT_REFUSALS.invalid);
+      const { projectId = null } = options;
+      if (projectId && !options.system) {
+        const state = await opts.getProjectState(projectId);
+        if (!state?.project) return refuse('not-found', options, PROJECT_REFUSALS['not-found']);
+        if (!opts.canCreateDocument(state)) return forbid(state, options);
+      }
+      try {
+        if (projectId) {
+          const event = await publish(projectId, opts.EventTypes.CREATE_DOCUMENT, { ...data, docId: data.docId || opts.uuid() }, options);
+          return { ok: true, projectId, event, document: event.payload };
+        }
+        const { docId, uploadedAt, ...content } = data;
+        const now = Date.now();
+        const document = { ...content, id: opts.uuid(), createdAt: now, updatedAt: now };
+        await opts.writeDocument(document);
+        return { ok: true, projectId, document };
+      } catch (error) {
+        console.error('[NexusAPI] création impossible', error);
+        return refuse('failed', options, "Enregistrement impossible, le document n'est pas ajouté");
+      }
+    }
+
+    /** Déplace un document vers un autre projet, ou hors projet si `projectId` est vide. Rien n'est touché avant la vérification des droits. */
+    async function moveDocument(target, projectId, changes = {}, options = {}) {
+      const found = await checkDocument(target, options);
+      if (!found.ok) return found;
+      if (projectId) {
+        const state = await opts.getProjectState(projectId);
+        if (!state?.project || !opts.canCreateDocument(state)) return refuse('forbidden', options, 'Action non autorisée sur le projet cible');
+      }
+      const { id, docId, createdAt, createdBy, updatedAt, linkedTaskIds, ...content } = found.document;
+      const created = await createDocument({
+        ...content,
+        ...changes,
+        ...await opts.relocateDocument(found.document, changes, projectId || null, true)
+      }, { ...options, projectId: projectId || null });
+      if (!created.ok) return created;
+      const removed = await removeDocument(found, { ...options, system: true });
+      return removed.ok ? created : removed;
+    }
+
+    /** Supprime la fiche du document ; son fichier reste dans le dossier partagé. */
+    async function removeDocument(target, options = {}) {
+      const found = await checkDocument(target, options);
+      if (!found.ok) return found;
+      if (found.projectId) await publish(found.projectId, opts.EventTypes.DELETE_DOCUMENT, { docId: found.document.docId });
+      else await opts.deleteDocument(found.document.id);
+      return found;
+    }
+
+    async function removeDocumentLater(target, options = {}) {
+      const found = await checkDocument(target, options);
+      return found.ok ? documentWriter.removeLater(found, options) : found;
+    }
+
+    // ------------------------------------------ Documents de projet : retrait et corbeille
+
+    /** Met un document à la corbeille du projet, pour tous ses membres, à l'appel de `commit()`. La raison est facultative. */
+    async function trashDocument(target, reason = '', options = {}) {
+      const found = await checkDocument(target, options);
+      return found.ok ? documentWriter.removeLater(found, { ...options, trash: { reason: String(reason).trim() } }) : found;
+    }
+
+    async function persistTrash(target, options) {
+      const found = await checkDocument(target, options);
+      if (!found.ok) return found;
+      return persistDocument(found, {
+        removedAt: Date.now(),
+        removedBy: opts.getUserId(),
+        removedByName: opts.getAuthor().createdByName,
+        removalReason: options.trash.reason
+      });
+    }
+
+    const canErase = (document, state) => opts.canManageDocument(document, state);
+    /** La personne qui a retiré un document peut toujours revenir en arrière. */
+    const canRestore = (document, state) => canErase(document, state) || document.removedBy === opts.getUserId();
+
+    async function checkRemovedDocument(target, allowed, options) {
+      const found = await findDocument(target, true);
+      if (!found.document) return refuse('not-found', options, DOCUMENT_REFUSALS['not-found']);
+      return allowed(found.document, found.state) ? { ok: true, ...found } : forbid(found.state, options);
+    }
+
+    async function restoreDocument(target, options = {}) {
+      const found = await checkRemovedDocument(target, canRestore, options);
+      if (!found.ok) return found;
+      const { undo, ...saved } = await documentWriter.write(found, { removedAt: null, removedBy: null, removedByName: null, removalReason: null }, options);
+      return saved;
+    }
+
+    /** Le fichier est-il cité ailleurs que par ce document, dans ce qui est présent sur ce poste ? */
+    async function isFileUsedElsewhere({ projectId, document }) {
+      const quoted = JSON.stringify(document.storagePath);
+      const stores = await Promise.all(FILE_STORES.map((storeName) => opts.readAll(storeName)));
+      return stores.flat().some((record) => {
+        const others = record.project?.projectId === projectId
+          ? { ...record, removedDocuments: record.removedDocuments.filter((item) => item.docId !== document.docId) }
+          : record;
+        return JSON.stringify(others).includes(quoted);
+      });
+    }
+
+    /** Efface pour tous un document de la corbeille et son fichier. `fileKept` : le fichier sert encore ailleurs. */
+    async function eraseDocument(target, options = {}) {
+      const found = await checkRemovedDocument(target, canErase, options);
+      if (!found.ok) return found;
+      try {
+        let fileKept = false;
+        if (found.document.storagePath) {
+          fileKept = await isFileUsedElsewhere(found);
+          if (!fileKept && !await opts.eraseDocumentFile(found.document.storagePath)) {
+            return refuse('offline', options, 'Connectez le dossier partagé pour effacer aussi le fichier');
+          }
+        }
+        await publish(found.projectId, opts.EventTypes.DELETE_DOCUMENT, { docId: found.document.docId });
+        return { ...found, fileKept };
+      } catch (error) {
+        console.error('[NexusAPI] effacement impossible', error);
+        return refuse('failed', options, 'Effacement impossible, le document reste dans la corbeille');
+      }
+    }
+
+    /** Retire un document de la seule vue de la personne, ou l'y remet. Rien n'est partagé. */
+    async function setDocumentHidden(target, isHidden, options = {}) {
+      const found = await findDocument(target);
+      if (!found.projectId || !found.document) return refuse('not-found', options, DOCUMENT_REFUSALS['not-found']);
+      const hidden = opts.readHiddenDocuments();
+      hidden[isHidden ? 'add' : 'delete'](hiddenKey(found.projectId, found.document));
+      opts.writeHiddenDocuments(hidden);
+      emit({ origin: 'pending', kind: 'document', projectId: found.projectId });
+      return { ok: true, ...found, undo: () => setDocumentHidden(target, !isHidden, options) };
+    }
+
+    /** Documents mis à l'écart dans les projets accessibles : `removed` (corbeille) et `hidden` (pour soi seul). Lecture seule. */
+    async function listSetAside() {
+      const states = await readVisibleStates();
+      const hiddenKeys = opts.readHiddenDocuments();
+      const fromStates = (pick) => states.flatMap((state) => pick(state).map((document) => ({
+        ...document,
+        sourceType: 'project-doc',
+        sourceProjectId: state.project.projectId,
+        sourceProjectName: state.project.name,
+        canRestore: !!document.removedAt && canRestore(document, state),
+        canErase: !!document.removedAt && canErase(document, state)
+      })));
+      return {
+        removed: fromStates((state) => state.removedDocuments || []).sort((a, b) => b.removedAt - a.removedAt),
+        hidden: fromStates((state) => (state.documents || []).filter((document) => hiddenKeys.has(hiddenKey(state.project.projectId, document))))
+      };
+    }
+
+    // ------------------------------------------------------------------ Messages
+
+    const messageWriter = createWriter({
+      kind: 'message',
+      keyOf: (projectId, message) => (projectId ? `${projectId}/${message.messageId}` : message.messageId),
+      recheck: (before, options) => checkMessage(before, opts.canManageMessage, options),
+      persist: persistMessage,
+      remove: removeMessage
+    });
+
+    /** Messages hors projet que la personne peut lire. Ceux d'un projet se lisent dans son état. Lecture seule. */
+    async function listMessages() {
+      const waiting = new Map(messageWriter.pending);
+      const messages = await readStore('globalMessages');
+      return messageWriter.applyPending(null, messages, waiting).filter((message) => !message.deletedAt && opts.canReadMessage(message));
+    }
+
+    async function checkMessage(target, allowed, options) {
+      const projectId = target?.projectId || null;
+      const messageId = String(target?.messageId || target?.message?.messageId || '');
+      const state = projectId ? await opts.getProjectState(projectId) : null;
+      const messages = projectId ? (state?.project && state.messages) || [] : await readStore('globalMessages');
+      const message = messages.find((item) => String(item.messageId) === messageId && !item.deletedAt);
+      if (!message) return refuse('not-found', options, MESSAGE_REFUSALS['not-found']);
+      return allowed(message, state) ? { ok: true, projectId, state, message } : forbid(state, options);
+    }
+
+    async function persistMessage(found, changes) {
+      const { projectId, message } = found;
+      if (projectId) {
+        await publish(projectId, opts.EventTypes.UPDATE_MESSAGE, { messageId: message.messageId, changes });
+        return { ...found, message: { ...message, ...changes } };
+      }
+      const now = Date.now();
+      const next = { ...message, ...changes, ...('content' in changes ? { editedAt: now } : {}), updatedAt: now };
+      await opts.writeMessage(next);
+      opts.shareMessage(next);
+      return { ...found, message: next };
+    }
+
+    /** Envoie un message dans `options.projectId`, ou hors projet (`data` porte alors la conversation et ses destinataires). */
+    async function sendMessage(data, options = {}) {
+      if (isBlank(data.content) && isBlank(data.contentHtml) && !data.attachments?.length) return refuse('invalid', options, MESSAGE_REFUSALS.invalid);
+      const { projectId = null } = options;
+      if (projectId) {
+        const state = await opts.getProjectState(projectId);
+        if (!state?.project || !opts.canSendMessage(state)) return forbid(state, options);
+      }
+      const { createdBy, createdByName } = opts.getAuthor();
+      try {
+        if (projectId) {
+          const event = await publish(projectId, opts.EventTypes.SEND_MESSAGE, { ...data, authorName: createdByName, reactions: {} });
+          return { ok: true, projectId, message: { ...event.payload, messageId: event.eventId } };
+        }
+        const now = Date.now();
+        const message = { ...data, messageId: opts.uuid(), fromUserId: createdBy, fromName: createdByName, reactions: {}, createdAt: now, updatedAt: now };
+        await opts.writeMessage(message);
+        opts.shareMessage(message);
+        return { ok: true, projectId, message };
+      } catch (error) {
+        console.error('[NexusAPI] envoi impossible', error);
+        return refuse('failed', options, "Enregistrement impossible, le message n'est pas envoyé");
+      }
+    }
+
+    /** Remplace le texte d'un message ; sa mise en forme d'origine ne correspondrait plus. */
+    async function updateMessage(target, content, options = {}) {
+      if (isBlank(content)) return refuse('invalid', options, MESSAGE_REFUSALS.invalid);
+      const found = await checkMessage(target, opts.canManageMessage, options);
+      return found.ok ? messageWriter.write(found, { content, contentHtml: '' }, options) : found;
+    }
+
+    /** Pose, remplace ou retire la réaction de la personne : une seule par message. */
+    async function reactToMessage(target, emoji, options = {}) {
+      const found = await checkMessage(target, opts.canReactToMessage, options);
+      if (!found.ok) return found;
+      const me = opts.getUserId();
+      const before = opts.normalizeReactions(found.message.reactions);
+      const reactions = Object.fromEntries(Object.entries(before)
+        .map(([key, userIds]) => [key, userIds.filter((userId) => userId !== me)])
+        .filter(([, userIds]) => userIds.length));
+      if (!before[emoji]?.includes(me)) reactions[emoji] = [...(reactions[emoji] || []), me];
+      return messageWriter.write(found, { reactions }, options);
+    }
+
+    /** Un message hors projet supprimé garde sa trace, sans son contenu, pour disparaître aussi des autres postes. */
+    async function removeMessage(target, options = {}) {
+      const found = await checkMessage(target, opts.canManageMessage, options);
+      if (!found.ok) return found;
+      if (found.projectId) {
+        await publish(found.projectId, opts.EventTypes.DELETE_MESSAGE, { messageId: found.message.messageId });
+        return found;
+      }
+      const now = Date.now();
+      const emptied = { ...found.message, content: '', contentHtml: '', attachments: [], reactions: {}, replyTo: null, deletedAt: now, updatedAt: now };
+      await opts.writeMessage(emptied);
+      opts.shareMessage(emptied);
+      return found;
+    }
+
+    async function removeMessageLater(target, options = {}) {
+      const found = await checkMessage(target, opts.canManageMessage, options);
+      return found.ok ? messageWriter.removeLater(found, options) : found;
+    }
+
+    // ---------------------------------------- Informations de calendrier hors projet
+
+    const calendarWriter = createWriter({
+      kind: 'calendarItem',
+      keyOf: (projectId, item) => item.id,
+      recheck: (before, options) => checkCalendarItem(before.calendarItem.id, options),
+      persist: persistCalendarItem,
+      remove: (found, options) => removeCalendarItem(found.calendarItem.id, options)
+    });
+
+    /** Informations présentes sur ce poste, archives comprises. Lecture seule. */
+    async function listCalendarItems() {
+      const waiting = new Map(calendarWriter.pending);
+      return calendarWriter.applyPending(null, await readStore('globalCalendarItems'), waiting);
+    }
+
+    async function checkCalendarItem(id, options) {
+      const calendarItem = (await readStore('globalCalendarItems')).find((item) => item.id === id);
+      if (!calendarItem) return refuse('not-found', options, CALENDAR_REFUSALS['not-found']);
+      if (!await opts.checkCalendarLock(id, options.label || 'Modification')) {
+        return refuse('locked', options, 'Information en cours de modification par une autre personne');
+      }
+      return { ok: true, calendarItem };
+    }
+
+    function isValidCalendarItem(item) {
+      const start = item.startDate || item.date; // une information ancienne peut n'avoir que `date`
+      return !isBlank(item.title) && !isBlank(start) && (item.endDate || start) >= start;
+    }
+
+    async function persistCalendarItem(found, changes) {
+      const calendarItem = { ...found.calendarItem, ...changes, updatedAt: Date.now() };
+      await opts.writeCalendarItem(calendarItem);
+      return { ...found, calendarItem };
+    }
+
+    async function createCalendarItem(data, options = {}) {
+      if (!isValidCalendarItem(data)) return refuse('invalid', options, CALENDAR_REFUSALS.invalid);
+      const now = Date.now();
+      try {
+        return await persistCalendarItem({ ok: true, calendarItem: { ...data, id: opts.uuid(), createdAt: now, archivedAt: null } }, {});
+      } catch (error) {
+        console.error('[NexusAPI] création impossible', error);
+        return refuse('failed', options, "Enregistrement impossible, l'information n'est pas ajoutée");
+      }
+    }
+
+    async function updateCalendarItem(id, changes, options = {}) {
+      const found = await checkCalendarItem(id, options);
+      if (!found.ok) return found;
+      const checked = ['title', 'startDate', 'endDate'].some((field) => field in changes);
+      if (checked && !isValidCalendarItem({ ...found.calendarItem, ...changes })) return refuse('invalid', options, CALENDAR_REFUSALS.invalid);
+      return calendarWriter.write(found, changes, options);
+    }
+
+    async function removeCalendarItem(id, options = {}) {
+      const found = await checkCalendarItem(id, options);
+      if (found.ok) await opts.deleteCalendarItem(id);
+      return found;
+    }
+
+    async function removeCalendarItemLater(id, options = {}) {
+      const found = await checkCalendarItem(id, { label: 'Suppression', ...options });
+      return found.ok ? calendarWriter.removeLater(found, options) : found;
+    }
+
+    // ------------------------------------------------------------------- Projets
+
+    const PROJECT_RIGHTS = {
+      edit: opts.canEditProject,
+      remove: opts.canDeleteProject,
+      restore: opts.canRestoreProject,
+      // Archiver pour soi range le projet sur ce poste, sans effet pour les autres membres : l'accès au projet suffit.
+      archive: () => true
+    };
+    const projectWriter = createWriter({
+      kind: 'project',
+      keyOf: (_, project) => project.projectId,
+      recheck: (before, options) => checkProject(before.projectId, before.right, { ...options, label: 'Annulation' }),
+      persist: persistProject,
+      remove: (found, options) => (options.archive ? persistArchiveForAll(found, options) : removeProject(found.projectId, options))
+    });
+
+    /** Projets accessibles, archivés compris. Lecture seule. */
+    async function listProjects() {
+      const states = await readVisibleStates();
+      return {
+        projects: states.map((state) => state.project),
+        stateByProjectId: new Map(states.map((state) => [state.project.projectId, state]))
+      };
+    }
+
+    async function getProject(projectId) {
+      return (await listProjects()).projects.find((project) => project.projectId === projectId) || null;
+    }
+
+    async function checkProject(projectId, right, options) {
+      const state = await opts.getProjectState(projectId);
+      if (!state?.project) return refuse('not-found', options, PROJECT_REFUSALS['not-found']);
+      if (!PROJECT_RIGHTS[right](state)) return right === 'edit' ? forbid(state, options) : refuse('forbidden', options);
+      if (right !== 'archive' && !opts.checkProjectLock(state, options.label || 'Modification du projet')) {
+        return refuse('locked', options, 'Projet en cours de modification par une autre personne');
+      }
+      return { ok: true, projectId, right, state, project: state.project };
+    }
+
+    async function persistProject(found, changes, options = {}) {
+      if (found.right === 'archive') {
+        await opts.writeProjectArchive(found.projectId, changes);
+        return { ...found, project: { ...found.project, ...changes } };
+      }
+      const event = await publish(found.projectId, opts.EventTypes.UPDATE_PROJECT, { changes: onlyChanged(found.project, changes) }, options);
+      return { ...found, event, project: { ...found.project, ...changes, updatedAt: event.timestamp } };
+    }
+
+    /** `share: false` : l'appelant partage l'événement renvoyé (`event`). */
+    async function updateProject(projectId, rawChanges, options = {}) {
+      const changes = { ...rawChanges };
+      PROJECT_PROTECTED_FIELDS.forEach((field) => delete changes[field]);
+      if ('name' in changes && isBlank(changes.name)) return refuse('invalid', options, PROJECT_REFUSALS.invalid);
+      const found = await checkProject(projectId, 'edit', options);
+      return found.ok ? projectWriter.write(found, changes, options) : found;
+    }
+
+    async function setProjectArchive(projectId, changes, options) {
+      const found = await checkProject(projectId, 'archive', options);
+      return found.ok ? projectWriter.write(found, changes, options) : found;
+    }
+
+    /** Archive un projet pour tous ses membres, à l'appel de `commit()`. La raison est facultative. */
+    async function archiveProjectForAll(projectId, reason = '', options = {}) {
+      const found = await checkProject(projectId, 'edit', { label: 'Archivage du projet', ...options });
+      if (!found.ok) return found;
+      const archive = {
+        archivedForAllAt: Date.now(),
+        archivedForAllBy: opts.getUserId(),
+        archivedForAllByName: opts.getAuthor().createdByName,
+        archiveReason: String(reason).trim()
+      };
+      return projectWriter.removeLater(found, { ...options, archive }, { changes: archive });
+    }
+
+    async function persistArchiveForAll({ projectId }, options) {
+      const found = await checkProject(projectId, 'edit', { label: 'Archivage du projet', ...options });
+      return found.ok ? persistProject(found, options.archive, options) : found;
+    }
+
+    /** L'archivage personnel de chaque membre n'est pas modifié. */
+    async function restoreProjectForAll(projectId, options = {}) {
+      const found = await checkProject(projectId, 'restore', { label: 'Restauration du projet', ...options });
+      if (!found.ok) return found;
+      const changes = { archivedForAllAt: null, archivedForAllBy: null, archivedForAllByName: null, archiveReason: null };
+      const { undo, ...saved } = await projectWriter.write(found, changes, options);
+      return saved;
+    }
+
+    /**
+     * Crée un projet dont l'utilisateur est propriétaire, avec ses groupes et thématiques.
+     * Rien n'est partagé : l'appelant met en place la clé puis copie `events` dans le dossier partagé.
+     */
+    async function createProject(data, { projectId = opts.uuid(), groups = [], themes = [], ...options } = {}) {
+      if (isBlank(data?.name)) return refuse('invalid', options, PROJECT_REFUSALS.invalid);
+      const { EventTypes } = opts;
+      const { createdBy, createdByName } = opts.getAuthor();
+      const steps = [
+        [EventTypes.CREATE_PROJECT, { createdByName, ...data }],
+        [EventTypes.ADD_MEMBER, { userId: createdBy, role: 'owner', displayName: createdByName }],
+        ...groups.map((group) => [EventTypes.CREATE_GROUP, { groupId: group.groupId || opts.uuid(), name: group.name, description: group.description || '' }]),
+        ...themes.map((theme) => [EventTypes.ADD_THEME, { theme }])
+      ];
+      try {
+        const events = [];
+        for (const [type, payload] of steps) events.push(await publish(projectId, type, payload, { share: false }));
+        return { ok: true, projectId, events };
+      } catch (error) {
+        console.error('[NexusAPI] création impossible', error);
+        return refuse('failed', options, "Enregistrement impossible, le projet n'est pas créé");
+      }
+    }
+
+    /** Suppression définitive, pour tous les membres. La demande de confirmation reste à la charge de l'écran. */
+    async function removeProject(projectId, options = {}) {
+      const found = await checkProject(projectId, 'remove', { label: 'Suppression du projet', ...options });
+      if (!found.ok) return found;
+      await publish(projectId, opts.EventTypes.DELETE_PROJECT, { reason: options.reason || 'manual_delete' });
+      return found;
+    }
+
+    async function removeProjectLater(projectId, options = {}) {
+      const found = await checkProject(projectId, 'remove', { label: 'Suppression du projet', ...options });
+      return found.ok ? projectWriter.removeLater(found, options) : found;
+    }
+
+    // -------------------------------------------------------- Membres d'un projet
+
+    const memberWriter = createWriter({
+      kind: 'member',
+      keyOf: (projectId, member) => `${projectId}/${member.userId}`,
+      recheck: (before, options) => checkMember(before.projectId, before.member.userId, before.member.role, options),
+      persist: persistMemberRole,
+      remove: (found, options) => removeMember(found.projectId, found.member.userId, options)
+    });
+
+    /** `nextRole` : rôle après l'action, `null` pour un retrait. */
+    async function checkMember(projectId, userId, nextRole, options) {
+      const state = await opts.getProjectState(projectId);
+      const member = (state?.members || []).find((item) => item.userId === userId);
+      if (!member) return refuse('not-found', options, MEMBER_REFUSALS['not-found']);
+      if (!opts.canManageMember(member, nextRole, state)) return forbid(state, options);
+      const staysOwned = nextRole === 'owner' || state.members.some((item) => item !== member && item.role === 'owner');
+      if (member.role === 'owner' && !staysOwned) return refuse('invalid', options, 'Le projet doit garder au moins un propriétaire');
+      return { ok: true, projectId, member, members: state.members };
+    }
+
+    /** `ADD_MEMBER` met à jour un membre déjà présent, y compris dans les versions précédentes de l'application. */
+    async function persistMemberRole(found, changes) {
+      const { userId, displayName } = found.member;
+      await publish(found.projectId, opts.EventTypes.ADD_MEMBER, { userId, displayName, ...changes, roleChanged: true });
+      return { ...found, member: { ...found.member, ...changes } };
+    }
+
+    /** `roleKey` : `owner`, `manager`, `member` ou une habilitation personnalisée. */
+    async function setMemberRole(projectId, userId, roleKey, options = {}) {
+      const changes = opts.resolveMemberRole(roleKey);
+      if (!changes) return refuse('invalid', options, MEMBER_REFUSALS.invalid);
+      const found = await checkMember(projectId, userId, changes.role, options);
+      return found.ok ? memberWriter.write(found, changes, options) : found;
+    }
+
+    // Une tâche ancienne ou importée peut ne porter que le nom de la personne.
+    const isMemberEntry = (entry, member) => (entry.userId || entry.agentId
+      ? entry.userId === member.userId
+      : opts.isSameName(entry.name, member.displayName));
+
+    /** Tâches du projet, ni terminées ni archivées, attribuées à ce membre. */
+    async function listMemberTasks(projectId, userId) {
+      const state = await opts.getProjectState(projectId);
+      const member = (state?.members || []).find((item) => item.userId === userId);
+      if (!member) return [];
+      return state.tasks.filter((task) => !isDone(task) && !task.archivedAt
+        && opts.getAssignees(task, state).some((entry) => isMemberEntry(entry, member)));
+    }
+
+    /** Remplace ce membre par `newUserId` dans ses tâches en cours, ou le retire seulement si `newUserId` est `null`. */
+    async function reassignTasks({ projectId, member }, newUserId, options) {
+      const state = await opts.getProjectState(projectId);
+      const next = newUserId && state.members.find((item) => item.userId === newUserId);
+      let count = 0;
+      const tasks = await listMemberTasks(projectId, member.userId);
+      for (const task of tasks) {
+        const entries = opts.getAssignees(task, state);
+        const position = entries.findIndex((entry) => isMemberEntry(entry, member));
+        const assignees = entries.filter((entry) => !isMemberEntry(entry, member));
+        if (next && !assignees.some((entry) => entry.userId === newUserId)) {
+          assignees.splice(position, 0, { agentId: null, userId: newUserId, name: next.displayName, email: '' });
+        }
+        const changes = { assignees, assignee: assignees[0]?.name || '', assigneeUserId: assignees[0]?.userId || null };
+        if ((await update({ projectId, taskId: task.taskId }, changes, { ...options, label: 'Réattribution', handover: true })).ok) count += 1;
+      }
+      return { reassigned: count, notReassigned: tasks.length - count };
+    }
+
+    /** `reassignTo` : nouveau responsable des tâches en cours, `null` pour aucun ; sans cette option, elles ne changent pas. */
+    async function checkRemoval(projectId, userId, options) {
+      const found = await checkMember(projectId, userId, null, options);
+      if (!found.ok || !options.reassignTo) return found;
+      const isMember = options.reassignTo !== userId && found.members.some((item) => item.userId === options.reassignTo);
+      return isMember ? found : refuse('invalid', options, 'Le nouveau responsable doit être membre du projet');
+    }
+
+    async function removeMember(projectId, userId, options = {}) {
+      const found = await checkRemoval(projectId, userId, options);
+      if (!found.ok) return found;
+      const handover = 'reassignTo' in options ? await reassignTasks(found, options.reassignTo, options) : {};
+      const entrusted = options.reassignTo && handover.reassigned ? { handover: { userId: options.reassignTo, count: handover.reassigned } } : {};
+      await publish(projectId, opts.EventTypes.REMOVE_MEMBER, { userId, ...entrusted });
+      return { ...found, ...handover };
+    }
+
+    async function removeMemberLater(projectId, userId, options = {}) {
+      const found = await checkRemoval(projectId, userId, options);
+      return found.ok ? memberWriter.removeLater(found, options) : found;
+    }
+
+    return {
+      storeChanged,
+      subscribe,
+      applyPending,
+      applyPendingNotes: (projectId, notes) => noteWriter.applyPending(projectId, notes),
+      applyPendingDocuments: (projectId, documents) => shownDocuments(projectId, documents),
+      applyPendingProjects,
+      applyPendingMembers: (projectId, members) => memberWriter.applyPending(projectId, members),
+      applyPendingMessages: (projectId, messages) => messageWriter.applyPending(projectId, messages),
+      clearCache: () => {
+        cache.clear();
+        [taskWriter, noteWriter, documentWriter, projectWriter, memberWriter, messageWriter, calendarWriter].forEach((writer) => writer.pending.clear());
+      },
+      projects: Object.freeze({
+        list: listProjects, get: getProject, create: createProject, update: updateProject,
+        archive: (projectId, options = {}) => setProjectArchive(projectId, { archivedAt: Date.now(), archivedBy: opts.getUserId() }, options),
+        restore: (projectId, options = {}) => setProjectArchive(projectId, { archivedAt: null, archivedBy: null }, options),
+        archiveForAll: archiveProjectForAll, restoreForAll: restoreProjectForAll,
+        remove: removeProject, removeLater: removeProjectLater
+      }),
+      members: Object.freeze({ setRole: setMemberRole, listOpenTasks: listMemberTasks, remove: removeMember, removeLater: removeMemberLater }),
+      documents: Object.freeze({
+        list: listDocuments, get: getDocument, create: createDocument, update: updateDocument, move: moveDocument,
+        remove: removeDocument, removeLater: removeDocumentLater,
+        trash: trashDocument, restore: restoreDocument, erase: eraseDocument, listSetAside,
+        hide: (target, options) => setDocumentHidden(target, true, options),
+        show: (target, options) => setDocumentHidden(target, false, options)
+      }),
+      messages: Object.freeze({
+        list: listMessages, send: sendMessage, update: updateMessage, react: reactToMessage, remove: removeMessage, removeLater: removeMessageLater
+      }),
+      calendar: Object.freeze({
+        list: listCalendarItems, create: createCalendarItem, update: updateCalendarItem,
+        archive: (id, options) => updateCalendarItem(id, { archivedAt: Date.now() }, { label: 'Archivage', ...options }),
+        remove: removeCalendarItem, removeLater: removeCalendarItemLater
+      }),
+      notes: Object.freeze({
+        list: listNotes, get: getNote, create: createNote, update: updateNote, archive: archiveNote,
+        restore: (target, options) => updateNote(target, { archivedAt: null }, options),
+        remove: removeNote, removeLater: removeNoteLater
+      }),
+      tasks: Object.freeze({ list, create, update, setStatus, archive, restore, remove, removeLater, saveStandaloneRecord })
+    };
+  }
+
+  global.TaskMDANexusApi = { createModule };
+}(window));

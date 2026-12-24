@@ -11,12 +11,12 @@
 
     const DEFAULT_TEMPLATE = {
       id: 'default',
-      name: 'Template par defaut',
+      name: 'Template par défaut',
       to: '',
       cc: '',
       bcc: '',
       subject: 'Information {{app_name}} - {{date}}',
-      bodyHtml: '<p>Bonjour,</p><p>Message a personnaliser.</p><p>Cordialement,<br>{{user_name}}</p>'
+      bodyHtml: '<p>Bonjour,</p><p>Message à personnaliser.</p><p>Cordialement,<br>{{user_name}}</p>'
     };
 
     function normalizeState(raw) {
@@ -154,7 +154,7 @@
       state.selectedTemplateId = next.id;
       await saveState();
       await render();
-      helpers.showToast?.('Template cree');
+      helpers.showToast?.('Template créé');
     }
 
     async function saveTemplate() {
@@ -164,7 +164,7 @@
       await saveState();
       renderTemplateSelect();
       renderPreview();
-      helpers.showToast?.('Template enregistre');
+      helpers.showToast?.('Template enregistré');
     }
 
     async function deleteTemplate() {
@@ -177,10 +177,10 @@
       state.selectedTemplateId = state.templates[0]?.id || DEFAULT_TEMPLATE.id;
       await saveState();
       await render();
-      helpers.showToast?.('Template supprime');
+      helpers.showToast?.('Template supprimé');
     }
 
-    function applyEditorCommand(cmd) {
+    async function applyEditorCommand(cmd) {
       const editor = document.getElementById('email-generator-editor');
       if (editor && savedEditorRange) {
         const selection = global.getSelection?.();
@@ -191,18 +191,18 @@
       }
       if (editor) editor.focus();
       if (cmd === 'createLink') {
-        const url = prompt('URL du lien');
-        if (!url) return;
-        document.execCommand('createLink', false, url);
+        const answer = await global.TaskMDAUI.ask({ title: 'Insérer un lien', fields: [{ name: 'url', label: 'Adresse du lien', placeholder: 'https://…', required: true }], confirmLabel: 'Insérer' });
+        if (!answer) return;
+        document.execCommand('createLink', false, answer.url);
         return;
       }
       document.execCommand(cmd, false, null);
     }
 
-    function insertVariableToken() {
-      const token = prompt('Variable (ex: {{user_name}})', '{{user_name}}');
-      if (!token) return;
-      document.execCommand('insertText', false, token);
+    async function insertVariableToken() {
+      const answer = await global.TaskMDAUI.ask({ title: 'Insérer une variable', fields: [{ name: 'token', label: 'Variable', value: '{{user_name}}', required: true }], confirmLabel: 'Insérer' });
+      if (!answer) return;
+      document.execCommand('insertText', false, answer.token);
       renderPreview();
     }
 
@@ -211,7 +211,7 @@
       const tpl = currentTemplate();
       const html = applyVars(tpl?.bodyHtml || '', computeVars());
       await navigator.clipboard.writeText(html);
-      helpers.showToast?.('HTML copie');
+      helpers.showToast?.('HTML copié');
     }
 
     async function copyText() {
@@ -219,7 +219,7 @@
       const tmp = global.TaskMDACoreUtils.parseHtmlInert(applyVars(currentTemplate()?.bodyHtml || '', computeVars()));
       const text = (tmp.textContent || tmp.innerText || '').trim();
       await navigator.clipboard.writeText(text);
-      helpers.showToast?.('Texte copie');
+      helpers.showToast?.('Texte copié');
     }
 
     function openMailto() {
@@ -269,12 +269,12 @@
       document.getElementById('email-generator-toolbar')?.addEventListener('mousedown', (e) => {
         e.preventDefault();
       });
-      document.getElementById('email-generator-toolbar')?.addEventListener('click', (e) => {
+      document.getElementById('email-generator-toolbar')?.addEventListener('click', async (e) => {
         const button = e?.target instanceof Element ? e.target.closest('[data-email-cmd]') : null;
         if (!button) return;
         const cmd = String(button.getAttribute('data-email-cmd') || '').trim();
         if (!cmd) return;
-        applyEditorCommand(cmd);
+        await applyEditorCommand(cmd);
         renderPreview();
       });
       document.getElementById('btn-email-generator-insert-var')?.addEventListener('click', () => {

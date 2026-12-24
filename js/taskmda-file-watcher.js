@@ -285,9 +285,9 @@
    */
   function createNotificationForEvent(watcher, event) {
     const labels = {
-      created: 'Nouveau fichier detecte',
-      modified: 'Fichier modifie',
-      deleted: 'Fichier supprime'
+      created: 'Nouveau fichier détecté',
+      modified: 'Fichier modifié',
+      deleted: 'Fichier supprimé'
     };
     const icons = {
       created: '[Alerte]',
@@ -338,8 +338,8 @@
   function showRealtimeToastForEvent(watcher, event) {
     const labels = {
       created: '[Nouveau fichier]',
-      modified: '[Alerte] Fichier modifie',
-      deleted: '[Alerte]? Fichier supprime'
+      modified: '[Alerte] Fichier modifié',
+      deleted: '[Alerte]? Fichier supprimé'
     };
     const msg = `${labels[event.eventType] || 'Changement'} : ${event.fileName} (${formatEventDateLabel(event)})`;
     if (typeof showToast === 'function') {
@@ -1166,7 +1166,7 @@
       return;
     }
 
-    if (!confirm('Voulez-vous vraiment supprimer cet observateur ?')) return;
+    if (!await window.TaskMDAUI.askDelete('Supprimer cet observateur ?')) return;
 
     try {
       const db = await getDatabase();
@@ -1214,7 +1214,7 @@
   async function selectWatcherFolder() {
     try {
       if (!('showDirectoryPicker' in window)) {
-        alert('Votre navigateur ne supporte pas la sélection de dossiers.\nUtilisez Chrome ou Edge récent.');
+        void window.TaskMDAUI.tell('Votre navigateur ne permet pas de choisir un dossier', 'Utilisez une version récente de Chrome ou Edge.');
         return;
       }
 

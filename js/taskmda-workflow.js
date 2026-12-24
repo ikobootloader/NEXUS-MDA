@@ -149,7 +149,7 @@
       if (!taskIds.has(String(task.id))) return;
       if (task.linkedProcedureId) {
         applicative.push({
-          label: 'Tache -> Procedure',
+          label: 'Tache -> Procédure',
           source: { type: 'task', id: task.id, name: task.title || task.id },
           target: { type: 'procedure', id: task.linkedProcedureId, name: maps.procedureById?.get(task.linkedProcedureId)?.title || task.linkedProcedureId }
         });
@@ -246,7 +246,7 @@
           <h6>Historique</h6>
           ${pagination && Number(pagination.totalPages || 1) > 1 ? `
             <div class="workflow-history-pager">
-              <button type="button" class="workflow-btn-light" data-wf-history-page-action="prev" ${pagination.currentPage <= 1 ? 'disabled' : ''}>Precedent</button>
+              <button type="button" class="workflow-btn-light" data-wf-history-page-action="prev" ${pagination.currentPage <= 1 ? 'disabled' : ''}>Précédent</button>
               <span class="workflow-card-sub">${safeEsc(String(pagination.start || 0))}-${safeEsc(String(pagination.end || 0))} / ${safeEsc(String(pagination.totalItems || list.length || 0))}</span>
               <button type="button" class="workflow-btn-light" data-wf-history-page-action="next" ${pagination.currentPage >= pagination.totalPages ? 'disabled' : ''}>Suivant</button>
             </div>
@@ -282,7 +282,7 @@
                       <div class="workflow-history-diff-row">
                         <p class="workflow-history-diff-key">${safeEsc(key)}</p>
                         <p class="workflow-history-diff-val workflow-history-diff-before"><strong>Avant:</strong> ${safeEsc(formatValue(beforeEntity[key]))}</p>
-                        <p class="workflow-history-diff-val workflow-history-diff-after"><strong>Apres:</strong> ${safeEsc(formatValue(afterEntity[key]))}</p>
+                        <p class="workflow-history-diff-val workflow-history-diff-after"><strong>Après:</strong> ${safeEsc(formatValue(afterEntity[key]))}</p>
                       </div>
                     `).join('')}
                   </div>
@@ -343,19 +343,19 @@
   const WORKFLOW_SAMPLE_SEED_ENABLE_TOKEN = 'ACTIVER_SEED';
 
   const ENTITY_META = {
-    community: { store: 'workflowCommunities', label: 'Communaute' },
+    community: { store: 'workflowCommunities', label: 'Communauté' },
     service: { store: 'workflowServices', label: 'Service' },
     group: { store: 'workflowGroups', label: 'Groupe' },
     agent: { store: 'workflowAgents', label: 'Agent' },
-    role: { store: 'workflowRoles', label: 'Role metier' },
+    role: { store: 'workflowRoles', label: 'Rôle métier' },
     process: { store: 'workflowProcesses', label: 'Processus' },
-    step: { store: 'workflowProcessSteps', label: 'Etape' },
+    step: { store: 'workflowProcessSteps', label: 'Étape' },
     flow: { store: 'workflowFlows', label: 'Flux' },
-    template: { store: 'workflowProcessTemplates', label: 'Modele de processus' },
-    metric: { store: 'workflowMetrics', label: 'Metrique workflow' },
-    task: { store: 'workflowTasks', label: 'Tache workflow' },
-    procedure: { store: 'workflowProcedures', label: 'Procedure' },
-    software: { store: 'workflowSoftware', label: 'Logiciel metier' },
+    template: { store: 'workflowProcessTemplates', label: 'Modèle de processus' },
+    metric: { store: 'workflowMetrics', label: 'Indicateur workflow' },
+    task: { store: 'workflowTasks', label: 'Tâche workflow' },
+    procedure: { store: 'workflowProcedures', label: 'Procédure' },
+    software: { store: 'workflowSoftware', label: 'Logiciel métier' },
     jobTitle: { store: 'workflowJobTitles', label: 'Titre de poste' },
     contingencyPlan: { store: 'workflowContingencyPlans', label: 'Plan de contingence' }
   };
@@ -373,10 +373,6 @@
     test: 'Test'
   });
 
-  /**
-   * R\u00e8gle "manager workflow": agent li\u00e9 \u00e0 l'utilisateur (userId ou handle) portant un indice
-   * de r\u00f4le manager/admin ou un intitul\u00e9 manager/responsable. Partag\u00e9e avec la rubrique "\u00c9tat du SI".
-   */
   // Fiches agent correspondant à un utilisateur : lien explicite (metadata.userId) ou identifiant/nom = handle.
   function getWorkflowAgentsForIdentity(agents, rawUserId, rawUserName) {
     const currentId = String(rawUserId || '').trim();
@@ -390,18 +386,21 @@
     });
   }
 
+  /**
+   * Droit de modifier Workflow et l'État du SI : case de la fiche agent. Une fiche plus ancienne, sans cette case,
+   * garde le droit que lui donnait son intitulé ou son indice de rôle.
+   */
+  function canAgentEditWorkflow(agent) {
+    if (typeof agent?.canEditWorkflow === 'boolean') return agent.canEditWorkflow;
+    const title = normalize(agent?.title || '');
+    const hints = Array.isArray(agent?.rbacHints) ? agent.rbacHints.map((hint) => normalize(hint)) : [];
+    return ['manager', 'workflow_manager', 'admin', 'workflow_admin'].some((hint) => hints.includes(hint))
+      || title.includes('manager')
+      || title.includes('responsable');
+  }
+
   function isWorkflowManagerForIdentity(agents, rawUserId, rawUserName) {
-    return getWorkflowAgentsForIdentity(agents, rawUserId, rawUserName).some((agent) => {
-      const title = normalize(agent?.title || '');
-      const hints = Array.isArray(agent?.rbacHints) ? agent.rbacHints.map((hint) => normalize(hint)) : [];
-      const managerHint = hints.includes('manager')
-        || hints.includes('workflow_manager')
-        || hints.includes('admin')
-        || hints.includes('workflow_admin')
-        || title.includes('manager')
-        || title.includes('responsable');
-      return managerHint;
-    });
+    return getWorkflowAgentsForIdentity(agents, rawUserId, rawUserName).some(canAgentEditWorkflow);
   }
 
   function esc(value) {
@@ -531,7 +530,29 @@
   function createModule(options) {
     // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
     const opts = options || {};
-    const api = opts.api || {};
+    const hostApi = opts.api || {};
+    // Écrire demande le droit de modifier Workflow, vérifié ici pour tout le module. `hostApi` sert aux seules
+    // écritures permises à d'autres : validation d'un processus par un approbateur, postes créés par défaut.
+    const OPEN_STORES = new Set(['workflowLayout', 'workflowAudit', 'workflowHistory', 'workflowMetrics']);
+    const editorOnly = (write) => async (...args) => {
+      if (!OPEN_STORES.has(args[0]) && !canEditWorkflow()) {
+        const message = 'Lecture seule: édition réservée au rôle admin ou manager workflow';
+        toast(message);
+        throw new Error(message);
+      }
+      return write(...args);
+    };
+    const api = { ...hostApi };
+    ['put', 'remove', 'upsertSoftwareVersionEntry', 'deleteSoftwareVersionEntry'].forEach((name) => {
+      if (typeof hostApi[name] === 'function') api[name] = editorOnly(hostApi[name]);
+    });
+    // Fiche agent sans la case : le droit actuel est inscrit, pour qu'un changement d'intitulé n'en donne ni n'en retire.
+    const guardedPut = api.put;
+    api.put = (store, row, ...rest) => {
+      if (store !== 'workflowAgents' || typeof row?.canEditWorkflow === 'boolean') return guardedPut(store, row, ...rest);
+      const current = (state.collections.agents || []).find((agent) => String(agent?.id || '') === String(row?.id || ''));
+      return guardedPut(store, { ...row, canEditWorkflow: !!current && canAgentEditWorkflow(current) }, ...rest);
+    };
 
     if (typeof api.getAll !== 'function' || typeof api.put !== 'function' || typeof api.remove !== 'function') {
       throw new Error('TaskMDAWorkflow: API incomplete');
@@ -593,6 +614,7 @@
       draggingMap: null,
       draggingOrganigram: null,
       procedureQuill: null,
+      procedureHtml: '',
       activeView: 'organigram',
       activeGroup: 'structure',
       lastViewByGroup: {
@@ -658,6 +680,7 @@
         done: 1,
         approved: 1
       },
+      savedMetrics: new Map(),
       permissionAutoReviewRunning: false,
       inlineDetailSaveTimers: new Map(),
       inlineDetailFinalizeTimers: new Map(),
@@ -855,57 +878,67 @@
     const CONTINGENCY_EXERCISE_RESULT = ['pending', 'ok', 'partial', 'ko'];
     // Libellés affichés des codes enregistrés : les données gardent les codes. Un code inconnu s'affiche tel quel.
     const CODE_LABELS = Object.freeze({
-      processStatus: { draft: 'Brouillon', review: 'En revue', published: 'Publie', active: 'Actif', paused: 'En pause', archived: 'Archive' },
-      templateStatus: { draft: 'Brouillon', published: 'Publie', archived: 'Archive' },
-      approval: { pending: 'En attente', approved: 'Approuvee', rejected: 'Refusee' },
+      processStatus: { draft: 'Brouillon', review: 'En revue', published: 'Publié', active: 'Actif', paused: 'En pause', archived: 'Archivé' },
+      templateStatus: { draft: 'Brouillon', published: 'Publié', archived: 'Archivé' },
+      approval: { pending: 'En attente', approved: 'Approuvée', rejected: 'Refusée' },
       level: { low: 'Basse', medium: 'Moyenne', high: 'Haute', critical: 'Critique' },
-      contingencyStatus: { draft: 'Brouillon', ready: 'Pret', active: 'Actif', archived: 'Archive' },
-      contingencyActionStatus: { todo: 'A faire', in_progress: 'En cours', done: 'Terminee', blocked: 'Bloquee' },
-      activationStatus: { active: 'En cours', closed: 'Cloturee' },
-      exerciseResult: { pending: 'En attente', ok: 'Reussi', partial: 'Partiel', ko: 'Echec' },
-      permissionLevel: { read: 'Lecture', write: 'Ecriture', validate: 'Validation', admin: 'Administration' },
-      permissionStatus: { active: 'Active', suspended: 'Suspendue', revoked: 'Retiree', review_due: 'Revue due' },
-      reviewDecision: { pending: 'En attente', kept: 'Conservee', revoked: 'Retiree' }
+      contingencyStatus: { draft: 'Brouillon', ready: 'Prêt', active: 'Actif', archived: 'Archivé' },
+      contingencyActionStatus: { todo: 'À faire', in_progress: 'En cours', done: 'Terminée', blocked: 'Bloquée' },
+      activationStatus: { active: 'En cours', closed: 'Clôturée' },
+      exerciseResult: { pending: 'En attente', ok: 'Réussi', partial: 'Partiel', ko: 'Échec' },
+      permissionLevel: { read: 'Lecture', write: 'Écriture', validate: 'Validation', admin: 'Administration' },
+      permissionStatus: { active: 'Active', suspended: 'Suspendue', revoked: 'Retirée', review_due: 'Revue due' },
+      reviewDecision: { pending: 'En attente', kept: 'Conservée', revoked: 'Retirée' },
+      flowType: { sequence: 'Séquence', decision: 'Décision', parallel: 'Parallèle', exception: 'Exception' },
+      contingencyEvent: {
+        activation_start: 'Plan déclenché', activation_close: 'Crise clôturée', exercise_add: 'Exercice ajouté',
+        exercise_delete: 'Exercice supprimé', review_add: 'Revue ajoutée', review_delete: 'Revue supprimée'
+      },
+      permissionEvent: {
+        profile_create: 'Profil créé', profile_delete: 'Profil supprimé', assignment_create: 'Habilitation attribuée', assignment_delete: 'Habilitation supprimée',
+        request_create: 'Demande créée', request_delete: 'Demande supprimée', request_submit: 'Demande soumise', request_approve: 'Demande approuvée',
+        request_reject: 'Demande refusée', request_execute: 'Demande exécutée', review_kept: 'Conservée après revue', review_revoked: 'Retirée après revue', auto_review_due: 'Revue à faire'
+      }
     });
     // Journal : libellés des actions enregistrées (les codes restent en base). Action inconnue : code sans « _ ».
     const AUDIT_ACTION_LABELS = Object.freeze({
-      create: 'Creation', update: 'Modification', delete: 'Suppression', restore: 'Restauration', restore_fields: 'Restauration de champs',
-      notify: 'Notification', seed: 'Initialisation', seed_sample_org_model: 'Jeu d exemple injecte',
-      create_task_quick: 'Creation rapide de tache', task_update: 'Modification de tache', task_started: 'Tache demarree',
-      checklist_completed: 'Checklist terminee', task_approved: 'Tache validee', task_status_move_kanban: 'Changement de statut (Kanban)',
-      task_create_from_contingency: 'Tache creee depuis un plan de contingence',
-      create_template_from_process: 'Modele cree depuis un processus', create_template_variant: 'Variante de modele creee',
-      instantiate_template: 'Processus cree depuis un modele',
-      template_publish: 'Modele publie', template_archive: 'Modele archive', template_unarchive: 'Modele restaure en brouillon',
-      process_submit_review: 'Processus soumis a validation', process_approve_level: 'Niveau de validation approuve', process_reject: 'Processus refuse',
-      link_to_root: 'Rattachement a la racine', unlink_from_root: 'Detachement de la racine',
+      create: 'Création', update: 'Modification', delete: 'Suppression', restore: 'Restauration', restore_fields: 'Restauration de champs',
+      undo: 'Changement annulé', notify: 'Notification', seed: 'Initialisation', seed_sample_org_model: 'Jeu d\'exemple injecté',
+      create_task_quick: 'Création rapide de tâche', task_update: 'Modification de tâche', task_started: 'Tâche démarrée',
+      checklist_completed: 'Checklist terminée', task_approved: 'Tâche validée', task_status_move_kanban: 'Changement de statut (Kanban)',
+      task_create_from_contingency: 'Tâche créée depuis un plan de contingence',
+      create_template_from_process: 'Modèle créé depuis un processus', create_template_variant: 'Variante de modèle créée',
+      instantiate_template: 'Processus créé depuis un modèle',
+      template_publish: 'Modèle publié', template_archive: 'Modèle archivé', template_unarchive: 'Modèle restauré en brouillon',
+      process_submit_review: 'Processus soumis à validation', process_approve_level: 'Niveau de validation approuvé', process_reject: 'Processus refusé',
+      link_to_root: 'Rattachement à la racine', unlink_from_root: 'Détachement de la racine',
       agent_userid_migration: 'Liaison automatique des comptes agents',
-      dedupe_default_job_titles: 'Doublons de postes supprimes',
+      dedupe_default_job_titles: 'Doublons de postes supprimés',
       software_sync_version_registry: 'Synchronisation des versions logicielles',
-      software_version_create_inline: 'Version logicielle ajoutee', software_version_update_inline: 'Version logicielle modifiee',
-      software_version_delete_inline: 'Version logicielle supprimee',
-      permission_profile_create: 'Profil d habilitation cree', permission_profile_delete: 'Profil d habilitation supprime',
-      permission_assignment_create: 'Habilitation attribuee', permission_assignment_delete: 'Habilitation supprimee',
-      permission_request_create: 'Demande d habilitation creee', permission_request_delete: 'Demande d habilitation supprimee',
-      permission_request_submit: 'Demande d habilitation soumise', permission_request_approve: 'Demande d habilitation approuvee',
-      permission_request_reject: 'Demande d habilitation refusee', permission_request_execute: 'Demande d habilitation executee',
-      permission_review_kept: 'Habilitation conservee apres revue', permission_review_revoked: 'Habilitation retiree apres revue',
-      contingency_activate: 'Plan de contingence active', contingency_activation_start: 'Plan de contingence active',
-      contingency_close: 'Activation cloturee', contingency_activation_close: 'Activation cloturee',
-      contingency_action_add: 'Action de contingence ajoutee', contingency_action_delete: 'Action de contingence supprimee',
-      designer_add_step: 'Etape ajoutee', designer_duplicate_step: 'Etape dupliquee', designer_reorder_steps: 'Etapes reordonnees',
-      designer_delete_step: 'Etape supprimee', designer_relink_flows: 'Flux reconstruits', designer_add_flow: 'Flux ajoute',
-      designer_add_flow_drag: 'Flux ajoute', designer_add_yes_no_branch: 'Branche oui/non ajoutee', designer_update_flow: 'Flux modifie',
-      designer_delete_flow: 'Flux supprime', designer_bulk_delete_flows: 'Flux supprimes (lot)',
-      designer_bulk_apply_flow_type: 'Type de flux applique (lot)', designer_enable_custom_flow_mode: 'Mode flux personnalise active',
-      designer_switch_linear_flow_mode: 'Mode flux lineaire active'
+      software_version_create_inline: 'Version logicielle ajoutée', software_version_update_inline: 'Version logicielle modifiée',
+      software_version_delete_inline: 'Version logicielle supprimée',
+      permission_profile_create: 'Profil d\'habilitation créé', permission_profile_delete: 'Profil d\'habilitation supprimé',
+      permission_assignment_create: 'Habilitation attribuée', permission_assignment_delete: 'Habilitation supprimée',
+      permission_request_create: 'Demande d\'habilitation créée', permission_request_delete: 'Demande d\'habilitation supprimée',
+      permission_request_submit: 'Demande d\'habilitation soumise', permission_request_approve: 'Demande d\'habilitation approuvée',
+      permission_request_reject: 'Demande d\'habilitation refusée', permission_request_execute: 'Demande d\'habilitation exécutée',
+      permission_review_kept: 'Habilitation conservée après revue', permission_review_revoked: 'Habilitation retirée après revue',
+      contingency_activate: 'Plan de contingence activé', contingency_activation_start: 'Plan de contingence activé',
+      contingency_close: 'Activation clôturée', contingency_activation_close: 'Activation clôturée',
+      contingency_action_add: 'Action de contingence ajoutée', contingency_action_delete: 'Action de contingence supprimée',
+      designer_add_step: 'Étape ajoutée', designer_duplicate_step: 'Étape dupliquée', designer_reorder_steps: 'Étapes réordonnées',
+      designer_delete_step: 'Étape supprimée', designer_relink_flows: 'Flux reconstruits', designer_add_flow: 'Flux ajouté',
+      designer_add_flow_drag: 'Flux ajouté', designer_add_yes_no_branch: 'Branche oui/non ajoutée', designer_update_flow: 'Flux modifié',
+      designer_delete_flow: 'Flux supprimé', designer_bulk_delete_flows: 'Flux supprimés (lot)',
+      designer_bulk_apply_flow_type: 'Type de flux appliqué (lot)', designer_enable_custom_flow_mode: 'Mode flux personnalisé activé',
+      designer_switch_linear_flow_mode: 'Mode flux linéaire activé'
     });
     const DEFAULT_JOB_TITLE_NAMES = [
-      'Agent referent',
+      'Agent référent',
       'Responsable de service',
       'Coordinateur',
-      'Evaluateur social',
-      'Evaluateur medical',
+      'Évaluateur social',
+      'Évaluateur médical',
       'Infirmier coordinateur',
       'Charge de parcours',
       'Assistant administratif'
@@ -953,11 +986,76 @@
       logAudit('notify', 'workflow', 'internal', { message }).catch(() => null);
     }
 
+    // Statuts changés sur ce poste : une relecture commencée avant la fin de l'enregistrement ne réaffiche pas l'ancien.
+    const localRows = new Map();
+    const keepLocalRows = (type, rows, loadedFrom) => (Array.isArray(rows) ? rows : []).map((row) => {
+      const local = localRows.get(`${type}:${row?.id}`);
+      return local && (!local.savedAt || local.savedAt >= loadedFrom) ? local.row : row;
+    });
+    const isDetailOpen = (type, id) => state.selectedType === type && String(state.selectedId || '') === String(id);
+    let statusWrites = Promise.resolve();
+
+    function showRow(type, row) {
+      const rows = getByType(type);
+      const index = rows.findIndex((entry) => String(entry.id) === String(row.id));
+      if (index >= 0) rows[index] = row;
+      if (isDetailOpen(type, row.id)) openDetail(type, row.id);
+      else renderContent();
+    }
+
+    /** Affiche tout de suite la nouvelle version, puis l'enregistre après les changements précédents. Rend faux en cas d'échec. */
+    function saveStatus(type, current, next, { action, keys, payload }) {
+      const store = ENTITY_META[type].store;
+      const local = { row: next, savedAt: 0 };
+      localRows.set(`${type}:${next.id}`, local);
+      showRow(type, next);
+      statusWrites = statusWrites.then(async () => {
+        try {
+          // Un approbateur sans droit de modification peut valider un processus.
+          await (type === 'process' ? hostApi : api).put(store, next, STORE_KEY_FIELDS[store]);
+          local.savedAt = now();
+        } catch (error) {
+          console.error('workflow status', error);
+          if (localRows.get(`${type}:${next.id}`) === local) localRows.delete(`${type}:${next.id}`);
+          await loadCollections();
+          const stored = getItem(type, next.id);
+          if (stored) showRow(type, stored);
+          toast(`Enregistrement impossible : ${error.message}`);
+          return false;
+        }
+        await logHistory('update', type, next.id, current, next, action, keys);
+        await logAudit(action, type, next.id, payload);
+        if (isDetailOpen(type, next.id) && !refs.detailBody.contains(document.activeElement)) openDetail(type, next.id);
+        return true;
+      }).catch((error) => {
+        console.error('workflow status', error);
+        return true;
+      });
+      return statusWrites;
+    }
+
+    async function changeStatus(type, current, next, options) {
+      if (!await saveStatus(type, current, next, options)) return;
+      const store = ENTITY_META[type].store;
+      global.TaskMDAUI.showUndo(options.message, {
+        undo: async () => {
+          await statusWrites;
+          const stored = await api.getOne(store, next.id, STORE_KEY_FIELDS[store]);
+          if (Number(stored?.updatedAt) !== Number(next.updatedAt)) {
+            toast('Annulation impossible : élément modifié entre-temps');
+            return;
+          }
+          const payload = type === 'task' ? { from: next.status, to: current.status } : { status: current.status };
+          await saveStatus(type, next, { ...current, updatedAt: now() }, { action: 'undo', keys: options.keys, payload });
+        }
+      });
+    }
+
     async function moveTaskToStatus(taskId, nextStatus) {
       const targetStatus = String(nextStatus || '').trim();
       if (!TASK_STATUS_OPTIONS.includes(targetStatus)) return;
       if (!canEditWorkflow()) {
-        toast('Lecture seule: edition reservee au role admin ou manager workflow');
+        toast('Lecture seule: édition réservée au rôle admin ou manager workflow');
         return;
       }
       const task = getItem('task', taskId);
@@ -981,20 +1079,17 @@
         updated.approvedByUserId = null;
       }
 
-      await api.put('workflowTasks', updated, STORE_KEY_FIELDS.workflowTasks);
-      await logAudit('task_status_move_kanban', 'task', updated.id, { from: previousStatus, to: targetStatus });
-      await loadCollections();
-      renderServiceFilter();
-      renderContent();
-      if (state.selectedType === 'task' && String(state.selectedId || '') === String(updated.id)) {
-        openDetail('task', updated.id);
-      }
-      notifyInternal(`Kanban: ${updated.title || updated.id} deplacee vers ${targetStatus}`);
+      await changeStatus('task', task, updated, {
+        action: 'task_status_move_kanban',
+        keys: ['status'],
+        payload: { from: previousStatus, to: targetStatus },
+        message: `« ${itemLabel(updated)} » : ${taskStatusLabel(targetStatus)}`
+      });
     }
 
     async function quickCreateWorkflowTaskFromContext(contextType, contextId) {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: creation reservee au role admin ou manager workflow');
+        toast('Lecture seule: création réservée au rôle admin ou manager workflow');
         return;
       }
       const safeType = String(contextType || '').trim();
@@ -1005,7 +1100,12 @@
       const source = getItem(safeType, safeId);
       if (!source) return;
       const sourceLabel = source.name || source.title || safeId;
-      const title = String(global.prompt(`Titre de la tache liee a ${sourceLabel}`, `Suivi ${sourceLabel}`) || '').trim();
+      const title = (await global.TaskMDAUI.ask({
+        title: 'Créer une tâche liée',
+        text: `Liée à : ${sourceLabel}`,
+        fields: [{ name: 'title', label: 'Titre', value: `Suivi ${sourceLabel}`, required: true }],
+        confirmLabel: 'Créer'
+      }))?.title;
       if (!title) return;
 
       let serviceId = null;
@@ -1061,7 +1161,7 @@
       renderServiceFilter();
       renderContent();
       openDetail('task', row.id);
-      toast('Tache workflow ajoutee');
+      toast('Tâche workflow ajoutée');
     }
 
     function getProcessBundle(processId) {
@@ -1131,14 +1231,14 @@
 
     async function createTemplateFromProcess(processId) {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: action reservee au role admin ou manager workflow');
+        toast('Lecture seule: action réservée au rôle admin ou manager workflow');
         return;
       }
       const { process, steps, flows } = getProcessBundle(processId);
       if (!process) return;
       const template = {
         id: `wf-template-${uid()}`,
-        name: `Modele ${process.title || process.id}`,
+        name: `Modèle ${process.title || process.id}`,
         description: process.description || '',
         sourceProcessId: process.id,
         communityId: process.communityId || null,
@@ -1183,18 +1283,22 @@
       renderServiceFilter();
       renderContent();
       openDetail('template', template.id);
-      toast('Modele cree depuis le processus');
+      toast('Modèle créé depuis le processus');
     }
 
     async function createTemplateVariant(templateId) {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: action reservee au role admin ou manager workflow');
+        toast('Lecture seule: action réservée au rôle admin ou manager workflow');
         return;
       }
       const template = state.collections.templates.find((row) => String(row.id) === String(templateId || ''));
       if (!template) return;
-      const defaultName = `${template.name || 'Modele'} - Variante`;
-      const variantName = String(global.prompt('Nom de la variante', defaultName) || '').trim();
+      const defaultName = `${template.name || 'Modèle'} - Variante`;
+      const variantName = (await global.TaskMDAUI.ask({
+        title: 'Créer une variante',
+        fields: [{ name: 'name', label: 'Nom de la variante', value: defaultName, required: true }],
+        confirmLabel: 'Créer'
+      }))?.name;
       if (!variantName) return;
       const variantGroupKey = String(template.variantGroupKey || `variant-group-${template.parentTemplateId || template.id}`).trim();
       const row = {
@@ -1229,17 +1333,21 @@
       renderServiceFilter();
       renderContent();
       openDetail('template', row.id);
-      toast('Variante de modele creee');
+      toast('Variante de modèle créée');
     }
 
     async function instantiateTemplate(templateId) {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: action reservee au role admin ou manager workflow');
+        toast('Lecture seule: action réservée au rôle admin ou manager workflow');
         return;
       }
       const template = state.collections.templates.find((row) => String(row.id) === String(templateId || ''));
       if (!template) return;
-      const processTitle = String(global.prompt('Titre du nouveau processus', `${template.name || 'Processus'} - instance`) || '').trim();
+      const processTitle = (await global.TaskMDAUI.ask({
+        title: 'Créer un processus depuis ce modèle',
+        fields: [{ name: 'title', label: 'Titre du nouveau processus', value: `${template.name || 'Processus'} - instance`, required: true }],
+        confirmLabel: 'Créer'
+      }))?.title;
       if (!processTitle) return;
 
       const processId = `wf-process-${uid()}`;
@@ -1272,7 +1380,7 @@
         await api.put('workflowProcessSteps', {
           id: stepId,
           processId,
-          title: String(tplStep.title || '').trim() || `Etape ${order}`,
+          title: String(tplStep.title || '').trim() || `Étape ${order}`,
           stepType: String(tplStep.stepType || 'action').trim() || 'action',
           description: String(tplStep.description || '').trim(),
           serviceId: newProcess.serviceId,
@@ -1313,7 +1421,7 @@
       renderServiceFilter();
       renderContent();
       openDetail('process', processId);
-      toast('Processus instancie depuis le modele');
+      toast('Processus instancié depuis le modèle');
     }
 
     function exportProcessSheetPdf(processId) {
@@ -1332,8 +1440,8 @@ table{border-collapse:collapse;width:100%;font-size:12px} th,td{border:1px solid
 <h1>${esc(process.title || process.id)}</h1>
 <p class="meta">Export: ${esc(dateLabel)} | Statut: ${esc(codeLabel('processStatus', process.status || 'draft'))} | Service: ${esc(maps.serviceById.get(process.serviceId)?.name || '-')}</p>
 <h2>Description</h2><p>${esc(process.description || '-')}</p>
-<h2>Etapes</h2>
-<table><thead><tr><th>#</th><th>Titre</th><th>Type</th><th>Responsable</th><th>Duree</th></tr></thead><tbody>
+<h2>Étapes</h2>
+<table><thead><tr><th>#</th><th>Titre</th><th>Type</th><th>Responsable</th><th>Durée</th></tr></thead><tbody>
 ${steps.map((s)=>`<tr><td>${esc(String(s.order || ''))}</td><td>${esc(s.title || '')}</td><td>${esc(s.stepType || '')}</td><td>${esc(maps.agentById.get(s.ownerAgentId)?.displayName || '-')}</td><td>${esc(String(s.estimatedDurationMinutes || 0))} min</td></tr>`).join('')}
 </tbody></table>
 <h2>Flux</h2>
@@ -1394,7 +1502,7 @@ ${flows.map((f)=>`<tr><td>${esc(maps.stepById.get(f.fromStepId)?.title || f.from
             frame.contentWindow?.print();
           } catch (error) {
             console.error('workflow print iframe', error);
-            toast('Erreur export PDF: impossible de lancer l impression');
+            toast('Erreur export PDF: impossible de lancer l\'impression');
           } finally {
             cleanup();
           }
@@ -1403,7 +1511,7 @@ ${flows.map((f)=>`<tr><td>${esc(maps.stepById.get(f.fromStepId)?.title || f.from
       const doc = frame.contentDocument || frame.contentWindow?.document;
       if (!doc) {
         cleanup();
-        toast('Erreur export PDF: document d impression indisponible');
+        toast('Erreur export PDF: document d\'impression indisponible');
         return false;
       }
       doc.open();
@@ -1443,7 +1551,7 @@ table{border-collapse:collapse;width:100%;font-size:12px} th,td{border:1px solid
 .meta{font-size:12px;color:#475569;margin-bottom:8px}
 </style></head><body>
 <h1>${esc(service.name || service.id)}</h1>
-<p class="meta">Export: ${esc(exportedAt)} | Communaute: ${esc(maps.communityById.get(service.communityId)?.name || '-')} | Responsable: ${esc(maps.agentById.get(service.managerAgentId)?.displayName || '-')}</p>
+<p class="meta">Export: ${esc(exportedAt)} | Communauté: ${esc(maps.communityById.get(service.communityId)?.name || '-')} | Responsable: ${esc(maps.agentById.get(service.managerAgentId)?.displayName || '-')}</p>
 <h2>Description</h2><p>${esc(service.description || '-')}</p>
 <h2>Groupes</h2>
 <table><thead><tr><th>Nom</th><th>Type</th><th>Membres</th></tr></thead><tbody>
@@ -1457,7 +1565,7 @@ ${agents.map((row)=>`<tr><td>${esc(row.displayName || row.id)}</td><td>${esc(row
 <table><thead><tr><th>Titre</th><th>Statut</th><th>Responsable</th></tr></thead><tbody>
 ${processes.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(codeLabel('processStatus', row.status || 'draft'))}</td><td>${esc(maps.agentById.get(row.ownerAgentId)?.displayName || '-')}</td></tr>`).join('') || '<tr><td colspan="3">Aucun processus</td></tr>'}
 </tbody></table>
-<h2>Logiciels relies via etapes</h2>
+<h2>Logiciels reliés via étapes</h2>
 <p>${esc(Array.from(softwareByService).map((sid) => maps.softwareById.get(sid)?.name || sid).join(', ') || '-')}</p>
 <script>window.addEventListener('load',()=>setTimeout(()=>{window.print();},220));</script>
 </body></html>`;
@@ -1483,19 +1591,19 @@ table{border-collapse:collapse;width:100%;font-size:12px} th,td{border:1px solid
 <h1>${esc(agent.displayName || agent.id)}</h1>
 <p class="meta">Export: ${esc(exportedAt)} | Service: ${esc(maps.serviceById.get(agent.serviceId)?.name || '-')} | Titre: ${esc(agent.title || '-')}</p>
 <h2>Mission</h2><p>${esc(agent.mission || '-')}</p>
-<h2>Competences</h2><p>${esc((agent.skills || []).join(', ') || '-')}</p>
+<h2>Compétences</h2><p>${esc((agent.skills || []).join(', ') || '-')}</p>
 <h2>Outils</h2><p>${esc((agent.tools || []).join(', ') || '-')}</p>
 <h2>Processus pilotes</h2>
 <table><thead><tr><th>Processus</th><th>Statut</th></tr></thead><tbody>
 ${processes.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(codeLabel('processStatus', row.status || 'draft'))}</td></tr>`).join('') || '<tr><td colspan="2">Aucun processus</td></tr>'}
 </tbody></table>
-<h2>Etapes affectees</h2>
-<table><thead><tr><th>Etape</th><th>Processus</th><th>Type</th></tr></thead><tbody>
-${steps.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(maps.processById.get(row.processId)?.title || row.processId || '-')}</td><td>${esc(row.stepType || '-')}</td></tr>`).join('') || '<tr><td colspan="3">Aucune etape</td></tr>'}
+<h2>Étapes affectées</h2>
+<table><thead><tr><th>Étape</th><th>Processus</th><th>Type</th></tr></thead><tbody>
+${steps.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(maps.processById.get(row.processId)?.title || row.processId || '-')}</td><td>${esc(row.stepType || '-')}</td></tr>`).join('') || '<tr><td colspan="3">Aucune étape</td></tr>'}
 </tbody></table>
-<h2>Taches workflow</h2>
-<table><thead><tr><th>Tache</th><th>Statut</th><th>Priorite</th></tr></thead><tbody>
-${tasks.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(taskStatusLabel(row.status || 'todo'))}</td><td>${esc(codeLabel('level', row.priority || 'medium'))}</td></tr>`).join('') || '<tr><td colspan="3">Aucune tache</td></tr>'}
+<h2>Tâches workflow</h2>
+<table><thead><tr><th>Tâche</th><th>Statut</th><th>Priorité</th></tr></thead><tbody>
+${tasks.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(taskStatusLabel(row.status || 'todo'))}</td><td>${esc(codeLabel('level', row.priority || 'medium'))}</td></tr>`).join('') || '<tr><td colspan="3">Aucune tâche</td></tr>'}
 </tbody></table>
 <script>window.addEventListener('load',()=>setTimeout(()=>{window.print();},220));</script>
 </body></html>`;
@@ -1519,20 +1627,20 @@ table{border-collapse:collapse;width:100%;font-size:12px} th,td{border:1px solid
 .meta{font-size:12px;color:#475569;margin-bottom:8px}
 </style></head><body>
 <h1>${esc(software.name || software.id)}</h1>
-<p class="meta">Export: ${esc(exportedAt)} | Categorie: ${esc(software.category || '-')}</p>
+<p class="meta">Export: ${esc(exportedAt)} | Catégorie: ${esc(software.category || '-')}</p>
 <h2>Description</h2><p>${esc(software.description || '-')}</p>
 <h2>Documentation</h2><p>${esc((software.documentationLinks || []).join(' | ') || '-')}</p>
-<h2>Procedures liees</h2>
-<table><thead><tr><th>Procedure</th><th>Scope</th></tr></thead><tbody>
-${procedures.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(row.scope || '-')}</td></tr>`).join('') || '<tr><td colspan="2">Aucune procedure</td></tr>'}
+<h2>Procédures liées</h2>
+<table><thead><tr><th>Procédure</th><th>Scope</th></tr></thead><tbody>
+${procedures.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(row.scope || '-')}</td></tr>`).join('') || '<tr><td colspan="2">Aucune procédure</td></tr>'}
 </tbody></table>
-<h2>Etapes impactees</h2>
-<table><thead><tr><th>Etape</th><th>Processus</th><th>Type</th></tr></thead><tbody>
-${steps.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(maps.processById.get(row.processId)?.title || row.processId || '-')}</td><td>${esc(row.stepType || '-')}</td></tr>`).join('') || '<tr><td colspan="3">Aucune etape</td></tr>'}
+<h2>Étapes impactées</h2>
+<table><thead><tr><th>Étape</th><th>Processus</th><th>Type</th></tr></thead><tbody>
+${steps.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(maps.processById.get(row.processId)?.title || row.processId || '-')}</td><td>${esc(row.stepType || '-')}</td></tr>`).join('') || '<tr><td colspan="3">Aucune étape</td></tr>'}
 </tbody></table>
-<h2>Taches liees</h2>
-<table><thead><tr><th>Tache</th><th>Statut</th></tr></thead><tbody>
-${tasks.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(taskStatusLabel(row.status || 'todo'))}</td></tr>`).join('') || '<tr><td colspan="2">Aucune tache</td></tr>'}
+<h2>Tâches liées</h2>
+<table><thead><tr><th>Tâche</th><th>Statut</th></tr></thead><tbody>
+${tasks.map((row)=>`<tr><td>${esc(row.title || row.id)}</td><td>${esc(taskStatusLabel(row.status || 'todo'))}</td></tr>`).join('') || '<tr><td colspan="2">Aucune tâche</td></tr>'}
 </tbody></table>
 <script>window.addEventListener('load',()=>setTimeout(()=>{window.print();},220));</script>
 </body></html>`;
@@ -1580,41 +1688,41 @@ table{border-collapse:collapse;width:100%;font-size:12px;margin:8px 0} th,td{bor
 </style></head><body>
 <h1>PLAN DE CONTINGENCE</h1>
 <p class="meta">Export: ${esc(exportedAt)} | Code: ${esc(plan.code || '-')}</p>
-<h2>Informations generales</h2>
+<h2>Informations générales</h2>
 <div class="info-grid">
   <div class="info-item"><span class="info-label">Titre:</span> ${esc(plan.title || '-')}</div>
   <div class="info-item"><span class="info-label">Version:</span> ${esc(String(plan.version || 1))}</div>
   <div class="info-item"><span class="info-label">Statut:</span> <span class="badge badge-${esc(normalizeContingencyPlanStatus(plan.status))}">${esc(codeLabel('contingencyStatus', normalizeContingencyPlanStatus(plan.status)))}</span></div>
-  <div class="info-item"><span class="info-label">Criticite:</span> <span class="badge badge-${esc(normalizeContingencyCriticality(plan.criticality))}">${esc(codeLabel('level', normalizeContingencyCriticality(plan.criticality)))}</span></div>
+  <div class="info-item"><span class="info-label">Criticité:</span> <span class="badge badge-${esc(normalizeContingencyCriticality(plan.criticality))}">${esc(codeLabel('level', normalizeContingencyCriticality(plan.criticality)))}</span></div>
   <div class="info-item"><span class="info-label">Responsable:</span> ${esc(owner)}</div>
-  <div class="info-item"><span class="info-label">Suppleant:</span> ${esc(backup)}</div>
+  <div class="info-item"><span class="info-label">Suppléant:</span> ${esc(backup)}</div>
   <div class="info-item"><span class="info-label">Service:</span> ${esc(service)}</div>
   <div class="info-item"><span class="info-label">Processus:</span> ${esc(process)}</div>
   <div class="info-item"><span class="info-label">Logiciel:</span> ${esc(software)}</div>
-  <div class="info-item"><span class="info-label">Preparation:</span> ${esc(String(readiness))}%</div>
-  <div class="info-item"><span class="info-label">Derniere revue:</span> ${esc(plan.lastReviewDate || '-')}</div>
+  <div class="info-item"><span class="info-label">Préparation:</span> ${esc(String(readiness))}%</div>
+  <div class="info-item"><span class="info-label">Dernière revue:</span> ${esc(plan.lastReviewDate || '-')}</div>
   <div class="info-item"><span class="info-label">Dernier test:</span> ${esc(plan.lastTestDate || '-')}</div>
 </div>
-<h2>Description et perimetre</h2>
+<h2>Description et périmètre</h2>
 <p>${esc(plan.description || '-')}</p>
-<p><strong>Perimetre:</strong> ${esc(plan.scope || '-')}</p>
-<h2>Declencheurs</h2>
+<p><strong>Périmètre:</strong> ${esc(plan.scope || '-')}</p>
+<h2>Déclencheurs</h2>
 <p>${esc(plan.triggerConditions || '-')}</p>
 <h2>Impacts</h2>
 <p>${esc(plan.impacts || '-')}</p>
 <h2>Actions de contingence (${actions.length})</h2>
 <table><thead><tr><th>Ordre</th><th>Action</th><th>Responsable</th><th>Statut</th></tr></thead><tbody>
-${actions.map((row)=>`<tr><td>${esc(String(row.order || '-'))}</td><td>${esc(row.title || '-')}</td><td>${esc(maps.agentById.get(row.ownerAgentId)?.displayName || '-')}</td><td>${esc(codeLabel('contingencyActionStatus', normalizeContingencyActionStatus(row.status)))}</td></tr>`).join('') || '<tr><td colspan="4">Aucune action definie</td></tr>'}
+${actions.map((row)=>`<tr><td>${esc(String(row.order || '-'))}</td><td>${esc(row.title || '-')}</td><td>${esc(maps.agentById.get(row.ownerAgentId)?.displayName || '-')}</td><td>${esc(codeLabel('contingencyActionStatus', normalizeContingencyActionStatus(row.status)))}</td></tr>`).join('') || '<tr><td colspan="4">Aucune action définie</td></tr>'}
 </tbody></table>
 <h2>Historique des activations (${activations.length})</h2>
-<table><thead><tr><th>Date</th><th>Statut</th><th>Initiateur</th><th>Cloture</th></tr></thead><tbody>
+<table><thead><tr><th>Date</th><th>Statut</th><th>Initiateur</th><th>Clôture</th></tr></thead><tbody>
 ${activations.map((row)=>`<tr><td>${esc(row.startedAt ? new Date(Number(row.startedAt)).toLocaleString('fr-FR') : '-')}</td><td>${esc(codeLabel('activationStatus', normalizeContingencyActivationStatus(row.status)))}</td><td>${esc(userDisplayName(row.initiatorUserId))}</td><td>${esc(row.closedAt ? new Date(Number(row.closedAt)).toLocaleString('fr-FR') : '-')}</td></tr>`).join('') || '<tr><td colspan="4">Aucune activation</td></tr>'}
 </tbody></table>
 <h2>Exercices et tests (${exercises.length})</h2>
-<table><thead><tr><th>Date</th><th>Resultat</th><th>Notes</th></tr></thead><tbody>
+<table><thead><tr><th>Date</th><th>Résultat</th><th>Notes</th></tr></thead><tbody>
 ${exercises.map((row)=>`<tr><td>${esc(row.exerciseDate || '-')}</td><td>${esc(codeLabel('exerciseResult', normalizeContingencyExerciseResult(row.result)))}</td><td>${esc(row.notes || row.findings || '-')}</td></tr>`).join('') || '<tr><td colspan="3">Aucun exercice</td></tr>'}
 </tbody></table>
-<h2>Revues periodiques (${reviews.length})</h2>
+<h2>Revues périodiques (${reviews.length})</h2>
 <table><thead><tr><th>Date</th><th>Prochaine revue</th><th>Constats</th></tr></thead><tbody>
 ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.nextReviewDate || '-')}</td><td>${esc(row.findings || '-')}</td></tr>`).join('') || '<tr><td colspan="3">Aucune revue</td></tr>'}
 </tbody></table>
@@ -1650,20 +1758,20 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const lines = [];
       lines.push('PLAN DE CONTINGENCE - EXPORT CSV');
       lines.push('');
-      lines.push('INFORMATIONS GENERALES');
+      lines.push('INFORMATIONS GÉNÉRALES');
       lines.push(`Titre,${csvEsc(plan.title)}`);
       lines.push(`Code,${csvEsc(plan.code)}`);
       lines.push(`Version,${csvEsc(plan.version || 1)}`);
       lines.push(`Statut,${csvEsc(normalizeContingencyPlanStatus(plan.status))}`);
-      lines.push(`Criticite,${csvEsc(normalizeContingencyCriticality(plan.criticality))}`);
+      lines.push(`Criticité,${csvEsc(normalizeContingencyCriticality(plan.criticality))}`);
       lines.push(`Responsable,${csvEsc(owner)}`);
-      lines.push(`Suppleant,${csvEsc(backup)}`);
+      lines.push(`Suppléant,${csvEsc(backup)}`);
       lines.push(`Service,${csvEsc(service)}`);
-      lines.push(`Preparation,${csvEsc(readiness)}%`);
-      lines.push(`Derniere revue,${csvEsc(plan.lastReviewDate || '-')}`);
+      lines.push(`Préparation,${csvEsc(readiness)}%`);
+      lines.push(`Dernière revue,${csvEsc(plan.lastReviewDate || '-')}`);
       lines.push(`Dernier test,${csvEsc(plan.lastTestDate || '-')}`);
       lines.push(`Description,${csvEsc(plan.description)}`);
-      lines.push(`Declencheurs,${csvEsc(plan.triggerConditions)}`);
+      lines.push(`Déclencheurs,${csvEsc(plan.triggerConditions)}`);
       lines.push(`Impacts,${csvEsc(plan.impacts)}`);
       lines.push('');
       lines.push('ACTIONS DE CONTINGENCE');
@@ -1673,13 +1781,13 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       });
       lines.push('');
       lines.push('ACTIVATIONS');
-      lines.push('Date debut,Statut,Initiateur,Date cloture');
+      lines.push('Date début,Statut,Initiateur,Date clôture');
       activations.forEach((row) => {
         lines.push(`${csvEsc(row.startedAt ? new Date(Number(row.startedAt)).toLocaleString('fr-FR') : '-')},${csvEsc(normalizeContingencyActivationStatus(row.status))},${csvEsc(row.initiatorUserId)},${csvEsc(row.closedAt ? new Date(Number(row.closedAt)).toLocaleString('fr-FR') : '-')}`);
       });
       lines.push('');
       lines.push('EXERCICES');
-      lines.push('Date,Resultat,Notes');
+      lines.push('Date,Résultat,Notes');
       exercises.forEach((row) => {
         lines.push(`${csvEsc(row.exerciseDate)},${csvEsc(normalizeContingencyExerciseResult(row.result))},${csvEsc(row.notes || row.findings)}`);
       });
@@ -1697,7 +1805,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       link.download = `plan-contingence-${String(plan.code || plan.id || 'export')}.csv`;
       link.click();
       URL.revokeObjectURL(url);
-      toast('Export CSV genere');
+      toast('Export CSV généré');
     }
 
     async function syncWorkflowSoftwareWithLatestVersion(softwareId) {
@@ -1705,7 +1813,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       if (!software) return false;
       const latest = getLatestSoftwareVersionEntry(software);
       if (!latest) {
-        toast('Aucune version trouvee dans le referentiel');
+        toast('Aucune version trouvée dans le référentiel');
         return false;
       }
       const updated = {
@@ -1729,7 +1837,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       renderServiceFilter();
       renderContent();
       openDetail('software', software.id);
-      toast(`Version synchronisee: ${latest.version || '-'}`);
+      toast(`Version synchronisée: ${latest.version || '-'}`);
       return true;
     }
 
@@ -1807,7 +1915,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const dataset = serializeGovernanceDataset();
       const ts = new Date().toISOString().replace(/[:.]/g, '-');
       downloadTextFile(`workflow-governance-${ts}.json`, JSON.stringify(dataset, null, 2), 'application/json;charset=utf-8');
-      toast('Export gouvernance JSON genere');
+      toast('Export gouvernance JSON généré');
     }
 
     function exportGovernanceCsv() {
@@ -1889,7 +1997,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       }).join(';')).join('\n');
       const ts = new Date().toISOString().replace(/[:.]/g, '-');
       downloadTextFile(`workflow-governance-${ts}.csv`, csv, 'text/csv;charset=utf-8');
-      toast('Export gouvernance CSV genere');
+      toast('Export gouvernance CSV généré');
     }
 
     function getGovernancePermissionFilterState() {
@@ -1947,7 +2055,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         if (!matrixBySoftware.has(sid)) {
           matrixBySoftware.set(sid, {
             softwareId: sid,
-            softwareName: softwareById.get(sid)?.name || sid || 'Logiciel non reference',
+            softwareName: softwareById.get(sid)?.name || sid || 'Logiciel non référencé',
             activeAssignments: 0,
             reviewDueAssignments: 0,
             expiredAssignments: 0,
@@ -2003,7 +2111,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       }).join(';')).join('\n');
       const ts = new Date().toISOString().replace(/[:.]/g, '-');
       downloadTextFile(`workflow-permissions-matrix-${ts}.csv`, csv, 'text/csv;charset=utf-8');
-      toast('Export matrice habilitations CSV genere');
+      toast('Export matrice habilitations CSV généré');
     }
 
     function serializeWorkflowModelDataset() {
@@ -2031,7 +2139,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const dataset = serializeWorkflowModelDataset();
       const ts = new Date().toISOString().replace(/[:.]/g, '-');
       downloadTextFile(`workflow-model-${ts}.json`, JSON.stringify(dataset, null, 2), 'application/json;charset=utf-8');
-      toast('Export modele workflow JSON genere');
+      toast('Export modèle workflow JSON généré');
     }
 
     function exportWorkflowSynthesisCsv() {
@@ -2075,12 +2183,12 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       }).join(';')).join('\n');
       const ts = new Date().toISOString().replace(/[:.]/g, '-');
       downloadTextFile(`workflow-synthesis-${ts}.csv`, csv, 'text/csv;charset=utf-8');
-      toast('Export synthese workflow CSV genere');
+      toast('Export synthèse workflow CSV généré');
     }
 
     async function transitionTemplateStatus(templateId, action) {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: action reservee au role admin ou manager workflow');
+        toast('Lecture seule: action réservée au rôle admin ou manager workflow');
         return;
       }
       const template = state.collections.templates.find((row) => String(row.id) === String(templateId || ''));
@@ -2108,16 +2216,12 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         };
       }
 
-      await api.put('workflowProcessTemplates', next, STORE_KEY_FIELDS.workflowProcessTemplates);
-      await logHistory('update', 'template', next.id, current, next, `template_${action}`, ['status', 'version']);
-      await logAudit(`template_${action}`, 'template', next.id, { status: next.status, version: next.version });
-      await loadCollections();
-      renderServiceFilter();
-      renderContent();
-      if (state.selectedType === 'template' && String(state.selectedId || '') === String(next.id)) {
-        openDetail('template', next.id);
-      }
-      toast(`Modele ${action === 'publish' ? 'publie' : action === 'archive' ? 'archive' : 'reactive'}`);
+      await changeStatus('template', current, next, {
+        action: `template_${action}`,
+        keys: ['status', 'version'],
+        payload: { status: next.status, version: next.version },
+        message: `« ${itemLabel(next)} » : ${codeLabel('templateStatus', next.status)}`
+      });
     }
 
     async function transitionProcessValidation(processId, action) {
@@ -2125,11 +2229,11 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       if (!process) return;
       const needsValidationRights = action === 'approve_level' || action === 'reject';
       if (action === 'submit_review' && !canEditWorkflow()) {
-        toast('Lecture seule: soumission reservee au role admin ou manager workflow');
+        toast('Lecture seule: soumission réservée au rôle admin ou manager workflow');
         return;
       }
       if (needsValidationRights && !canValidateWorkflow(process)) {
-        toast('Validation reservee aux profils habilites');
+        toast('Validation réservée aux profils habilités');
         return;
       }
       const current = { ...process };
@@ -2147,7 +2251,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         const currentUser = currentUserId();
         const alreadyApproved = validation.approvers.some((entry) => Number(entry?.level || 0) === nextTargetLevel && String(entry?.byUserId || '') === String(currentUser || ''));
         if (alreadyApproved) {
-          toast('Cet utilisateur a deja approuve ce niveau');
+          toast('Cet utilisateur a déjà approuvé ce niveau');
           return;
         }
         if (validation.mode === 'sequential' && nextTargetLevel > 1 && !state.permissions.isAdmin) {
@@ -2155,7 +2259,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           const previousQuorum = Math.max(1, Number(previousRule.quorum || 1) || 1);
           const previousCount = validation.approvers.filter((entry) => Number(entry?.level || 0) === (nextTargetLevel - 1)).length;
           if (previousCount < previousQuorum) {
-            toast(`Validation sequentielle: niveau ${nextTargetLevel - 1} incomplet`);
+            toast(`Validation séquentielle: niveau ${nextTargetLevel - 1} incomplet`);
             return;
           }
         }
@@ -2163,7 +2267,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         if (requiredRoles.length > 0 && !state.permissions.isAdmin) {
           const intersection = currentRoles.filter((roleId) => requiredRoles.includes(roleId));
           if (intersection.length === 0) {
-            toast('Approbation refusee: role approbateur requis');
+            toast('Approbation refusée: rôle approbateur requis');
             return;
           }
           approvalRoleId = intersection[0];
@@ -2190,14 +2294,12 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       }
 
       next.validation = validation;
-      await api.put('workflowProcesses', next, STORE_KEY_FIELDS.workflowProcesses);
-      await logHistory('update', 'process', next.id, current, next, `process_${action}`, ['status', 'validation']);
-      await logAudit(`process_${action}`, 'process', next.id, { status: next.status, validation: next.validation });
-      await loadCollections();
-      renderServiceFilter();
-      renderContent();
-      openDetail('process', next.id);
-      toast(`Processus mis a jour: ${next.status}`);
+      await changeStatus('process', current, next, {
+        action: `process_${action}`,
+        keys: ['status', 'validation'],
+        payload: { status: next.status, validation: next.validation },
+        message: `« ${itemLabel(next)} » : ${codeLabel('processStatus', next.status)}`
+      });
     }
 
     function canEditWorkflow() {
@@ -2258,7 +2360,13 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       updateGroupTabsUI(resolvedGroup);
       persistLayout().catch(() => null);
       updateToolbarVisibility();
-      render();
+      renderContent();
+      if (!state.initialized) return;
+      // Affichage immédiat, puis relecture sans rouvrir la fiche : une saisie commencée n'est pas perdue.
+      loadCollections().then(() => {
+        renderServiceFilter();
+        renderContent();
+      });
     }
 
     function setGroup(groupKey) {
@@ -2400,7 +2508,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           bulkWrap.setAttribute('data-wf-bulk-checkbox-wrap', '1');
           bulkWrap.innerHTML = `
             <input type="checkbox" class="workflow-bulk-check-input" data-wf-bulk-checkbox="1" />
-            <span class="workflow-bulk-check-label">Selection</span>
+            <span class="workflow-bulk-check-label">Sélection</span>
           `;
           card.insertBefore(bulkWrap, card.firstChild);
         }
@@ -2445,7 +2553,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         refs.bulkToggle.classList.toggle('workflow-btn-warn', canShow && state.bulkSelectionMode);
         refs.bulkToggle.setAttribute('aria-pressed', state.bulkSelectionMode ? 'true' : 'false');
         const label = refs.bulkToggle.querySelector('.taskmda-action-label');
-        if (label) label.textContent = state.bulkSelectionMode ? 'Annuler selection' : 'Selection multiple';
+        if (label) label.textContent = state.bulkSelectionMode ? 'Annuler sélection' : 'Sélection multiple';
       }
       if (refs.bulkSelectAll) {
         refs.bulkSelectAll.classList.toggle('hidden', !(canShow && state.bulkSelectionMode));
@@ -2466,7 +2574,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         refs.bulkDelete.classList.toggle('hidden', !(canShow && state.bulkSelectionMode));
         refs.bulkDelete.disabled = selectedCount === 0;
         const label = refs.bulkDelete.querySelector('.taskmda-action-label');
-        if (label) label.textContent = `Supprimer selection (${selectedCount})`;
+        if (label) label.textContent = `Supprimer sélection (${selectedCount})`;
       }
 
       decorateWorkflowCardsForBulkSelection();
@@ -2476,10 +2584,10 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       if (!state.bulkSelectionMode) return;
       const keys = Array.from(state.bulkSelectedKeys);
       if (keys.length === 0) {
-        toast('Aucun element selectionne');
+        toast('Aucun élément sélectionné');
         return;
       }
-      if (!global.confirm(`Supprimer definitivement ${keys.length} element(s) workflow selectionne(s) ?`)) return;
+      if (!await global.TaskMDAUI.askDelete(`Supprimer définitivement ${keys.length} élément(s) workflow sélectionné(s) ?`)) return;
 
       let deleted = 0;
       let skipped = 0;
@@ -2489,36 +2597,15 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           skipped += 1;
           continue;
         }
-        const meta = ENTITY_META[type];
-        const current = getItem(type, id);
-        if (!meta || !current) {
-          skipped += 1;
-          continue;
-        }
-        await applyDetachOnDelete(type, id);
-        await api.remove(meta.store, id);
-        await logHistory('delete', type, id, current || null, null, 'bulk_delete', Object.keys(current || {}));
-        if (type === 'task' || type === 'procedure') {
-          await syncBidirectionalExternalLinks();
-        }
-        await logAudit('delete', type, id, { source: 'bulk_selection' });
-        if (state.selectedType === type && String(state.selectedId || '') === String(id)) {
-          state.selectedType = null;
-          state.selectedId = null;
-        }
+        await removeEntity(type, id, 'bulk_delete', { source: 'bulk_selection' });
         deleted += 1;
       }
 
       state.bulkSelectedKeys = new Set();
       state.bulkSelectionMode = false;
-      refs.detail?.classList.add('hidden');
-      if (refs.detailBody) refs.detailBody.innerHTML = '';
-      refs.detailModal?.classList.add('hidden');
-      document.body.classList.remove('overflow-hidden');
-      await loadCollections();
       renderServiceFilter();
       renderContent();
-      toast(`Suppression workflow: ${deleted} supprime(s)${skipped ? `, ${skipped} ignore(s)` : ''}`);
+      toast(`${deleted} élément(s) supprimé(s)${skipped ? `, ${skipped} ignoré(s)` : ''}`);
     }
 
     async function persistLayout() {
@@ -2594,6 +2681,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         createdAt: now()
       };
       await api.put('workflowAudit', entry, STORE_KEY_FIELDS.workflowAudit);
+      state.collections.audit.push(entry);
     }
 
     async function logHistory(action, entityType, entityId, beforeEntity, afterEntity, reason, changedKeys) {
@@ -2631,6 +2719,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           createdAt: now()
         };
       await api.put('workflowHistory', row, STORE_KEY_FIELDS.workflowHistory);
+      state.collections.history.push(row);
     }
 
     async function linkServiceToRoot(serviceId, rootServiceId) {
@@ -2638,7 +2727,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const rootId = String(rootServiceId || '').trim();
       if (!sourceId || !rootId || sourceId === rootId) return;
       if (!canEditWorkflow()) {
-        toast('Lecture seule: edition reservee au role admin ou manager workflow');
+        toast('Lecture seule: édition réservée au rôle admin ou manager workflow');
         return;
       }
 
@@ -2657,7 +2746,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const sourceChanged = JSON.stringify(sourceLinks.slice().sort()) !== JSON.stringify(nextSourceLinks.slice().sort());
       const rootChanged = JSON.stringify(rootLinks.slice().sort()) !== JSON.stringify(nextRootLinks.slice().sort());
       if (!sourceChanged && !rootChanged) {
-        toast('Lien deja etabli');
+        toast('Lien déjà établi');
         return;
       }
 
@@ -2685,7 +2774,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       await loadCollections();
       renderServiceFilter();
       renderContent();
-      toast('Service relie a la racine');
+      toast('Service relié à la racine');
       notifyInternal(`Organigramme: liaison ${updatedSource.name || sourceId} -> ${updatedRoot.name || rootId}`);
     }
 
@@ -2694,14 +2783,14 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const rootId = String(rootServiceId || '').trim();
       if (!sourceId || !rootId || sourceId === rootId) return;
       if (!canEditWorkflow()) {
-        toast('Lecture seule: edition reservee au role admin ou manager workflow');
+        toast('Lecture seule: édition réservée au rôle admin ou manager workflow');
         return;
       }
 
       const source = getItem('service', sourceId);
       const root = getItem('service', rootId);
       if (!source || !root) {
-        toast('Service introuvable pour la deliaison');
+        toast('Service introuvable pour la déliaison');
         return;
       }
 
@@ -2713,7 +2802,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const sourceChanged = JSON.stringify(sourceLinks.slice().sort()) !== JSON.stringify(nextSourceLinks.slice().sort());
       const rootChanged = JSON.stringify(rootLinks.slice().sort()) !== JSON.stringify(nextRootLinks.slice().sort());
       if (!sourceChanged && !rootChanged) {
-        toast('Aucun lien a supprimer');
+        toast('Aucun lien à supprimer');
         return;
       }
 
@@ -2741,8 +2830,8 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       await loadCollections();
       renderServiceFilter();
       renderContent();
-      toast('Liaison avec la racine supprimee');
-      notifyInternal(`Organigramme: deliaison ${updatedSource.name || sourceId} -/-> ${updatedRoot.name || rootId}`);
+      toast('Liaison avec la racine supprimée');
+      notifyInternal(`Organigramme: déliaison ${updatedSource.name || sourceId} -/-> ${updatedRoot.name || rootId}`);
     }
 
     function getEntityHistory(entityType, entityId, limit = 8) {
@@ -2774,7 +2863,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
 
     async function restoreFromHistory(historyId, forcedType) {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: restauration reservee au role admin ou manager workflow');
+        toast('Lecture seule: restauration réservée au rôle admin ou manager workflow');
         return;
       }
       const historyEntry = (state.collections.history || []).find((row) => String(row?.id || '') === String(historyId || ''));
@@ -2818,13 +2907,13 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       renderServiceFilter();
       renderContent();
       openDetail(type, entityId);
-      toast('Version restauree');
-      notifyInternal(`Restauration workflow: ${type} ${entityId}`);
+      toast('Version restaurée');
+      notifyInternal(`Version restaurée : ${itemLabel(restored)}`);
     }
 
     async function restoreFieldsFromHistory(historyId, forcedType, rawKeys) {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: restauration reservee au role admin ou manager workflow');
+        toast('Lecture seule: restauration réservée au rôle admin ou manager workflow');
         return;
       }
       const historyEntry = (state.collections.history || []).find((row) => String(row?.id || '') === String(historyId || ''));
@@ -2841,7 +2930,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const entityId = String(historyEntry.entityId || '').trim();
       const current = getItem(type, entityId);
       if (!current) {
-        toast('Element courant introuvable');
+        toast('Élément courant introuvable');
         return;
       }
       const snapshot = historyEntry.beforeEntity || historyEntry.afterEntity;
@@ -2860,7 +2949,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const fieldsToRestore = Array.from(new Set((parsed.length ? parsed : defaultKeys).map((key) => String(key || '').trim()).filter(Boolean)))
         .filter((key) => key !== 'id' && key !== 'createdAt');
       if (fieldsToRestore.length === 0) {
-        toast('Aucun champ a restaurer');
+        toast('Aucun champ à restaurer');
         return;
       }
 
@@ -2894,8 +2983,8 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       renderServiceFilter();
       renderContent();
       openDetail(type, entityId);
-      toast(`${fieldsToRestore.length} champ(s) restaures`);
-      notifyInternal(`Restauration partielle workflow: ${type} ${entityId}`);
+      toast(`${fieldsToRestore.length} champ(s) restaurés`);
+      notifyInternal(`Champs restaurés : ${itemLabel(next)}`);
     }
 
     // Doublons de postes par défaut créés avant l'identifiant dérivé du nom (création répétée, postes de travail multiples).
@@ -2941,11 +3030,11 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           continue;
         }
         const relinked = { ...agent, titleRefId: keptId, updatedAt: now() };
-        await api.put('workflowAgents', relinked, STORE_KEY_FIELDS.workflowAgents);
+        await hostApi.put('workflowAgents', relinked, STORE_KEY_FIELDS.workflowAgents);
         nextAgents.push(relinked);
       }
       for (const id of keptIdByRemovedId.keys()) {
-        await api.remove('workflowJobTitles', id);
+        await hostApi.remove('workflowJobTitles', id);
       }
       const relinkedCount = nextAgents.filter((agent, index) => agent !== agents[index]).length;
       state.collections.agents = nextAgents;
@@ -2954,6 +3043,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
     }
 
     async function loadCollections() {
+      const loadedFrom = now();
       const [communities, services, groups, agents, roles, processes, steps, flows, templates, metrics, users, directoryUsers, tasks, procedures, software, jobTitles, permissionProfiles, permissionAssignments, permissionRequests, permissionReviews, permissionAudit, contingencyPlans, contingencyActions, contingencyActivations, contingencyExercises, contingencyReviews, contingencyAudit, softwareVersions, audit, history, globalTasks, globalDocs, globalThemes, globalGroups] = await Promise.all([
         api.getAll('workflowCommunities', STORE_KEY_FIELDS.workflowCommunities),
         api.getAll('workflowServices', STORE_KEY_FIELDS.workflowServices),
@@ -2996,14 +3086,20 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       state.collections.groups = Array.isArray(groups) ? groups : [];
       state.collections.agents = Array.isArray(agents) ? agents : [];
       state.collections.roles = Array.isArray(roles) ? roles : [];
-      state.collections.processes = Array.isArray(processes) ? processes : [];
+      state.collections.processes = keepLocalRows('process', processes, loadedFrom);
       state.collections.steps = Array.isArray(steps) ? steps : [];
       state.collections.flows = Array.isArray(flows) ? flows : [];
-      state.collections.templates = Array.isArray(templates) ? templates : [];
+      state.collections.templates = keepLocalRows('template', templates, loadedFrom);
       state.collections.metrics = Array.isArray(metrics) ? metrics : [];
       state.collections.users = Array.isArray(users) ? users : [];
       state.collections.directoryUsers = Array.isArray(directoryUsers) ? directoryUsers : [];
-      state.collections.tasks = Array.isArray(tasks) ? tasks : [];
+      // Responsables que l'enregistrement d'une tâche écrivait avec le préfixe de la liste (« agent:… », « user:… »).
+      state.collections.tasks = keepLocalRows('task', tasks, loadedFrom).map((task) => {
+        const [, kind, id] = String(task?.ownerAgentId || '').match(/^(agent|user):(.+)$/) || [];
+        if (!kind) return task;
+        const agent = kind === 'user' && state.collections.agents.find((row) => String(row?.metadata?.userId || '') === id);
+        return { ...task, ownerAgentId: kind === 'agent' ? id : (agent?.id || task.ownerAgentId) };
+      });
       state.collections.procedures = Array.isArray(procedures) ? procedures : [];
       state.collections.software = Array.isArray(software) ? software : [];
       state.collections.jobTitles = Array.isArray(jobTitles) ? jobTitles : [];
@@ -3045,7 +3141,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           updatedAt: nowTs
         }));
         try {
-          await Promise.all(seededRows.map((row) => api.put('workflowJobTitles', row, STORE_KEY_FIELDS.workflowJobTitles)));
+          await Promise.all(seededRows.map((row) => hostApi.put('workflowJobTitles', row, STORE_KEY_FIELDS.workflowJobTitles)));
           state.collections.jobTitles = seededRows;
         } catch (error) {
           if (error?.name === 'NotFoundError') {
@@ -3057,8 +3153,8 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         }
       }
       await removeDuplicateDefaultJobTitles();
-      await runAutomaticPermissionReviews();
       resolveWorkflowPermissions();
+      await runAutomaticPermissionReviews();
     }
 
     // Renommage d'un logiciel : l'ancien nom est conservé en alias pour garder le rapprochement des versions et
@@ -3141,6 +3237,26 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       return Array.from(new Set(parseCsv(value).map((id) => String(id || '').trim()).filter(Boolean)));
     }
 
+    // Approuver ou exécuter une demande passe toujours par transitionPermissionRequest (demandeur ≠ valideur).
+    const NEW_REQUEST_STATUS = ['draft', 'submitted'];
+
+    function beneficiaryOptionsHtml() {
+      const members = new Map(state.collections.directoryUsers.concat(state.collections.users).map((row) => [String(row?.userId || ''), row]));
+      const groups = [
+        ['agent', 'Agents', state.collections.agents, 'id'],
+        ['user', 'Membres', Array.from(members.values()), 'userId'],
+        ['group', 'Groupes', state.collections.groups, 'id'],
+        ['role', 'Rôles métier', state.collections.roles, 'id']
+      ];
+      return `<option value="">Bénéficiaire...</option>${groups.map(([type, label, rows, idKey]) => {
+        const options = rows
+          .map((row) => ({ id: String(row?.[idKey] || ''), name: String(row?.displayName || row?.name || row?.[idKey] || '') }))
+          .filter((row) => row.id)
+          .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+        return options.length ? `<optgroup label="${label}">${options.map((row) => `<option value="${type}:${esc(row.id)}">${esc(row.name)}</option>`).join('')}</optgroup>` : '';
+      }).join('')}`;
+    }
+
     function normalizePermissionBeneficiaryType(value) {
       const key = String(value || '').trim().toLowerCase();
       return ['agent', 'user', 'group', 'role'].includes(key) ? key : 'agent';
@@ -3178,9 +3294,9 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const key = normalizePermissionRequestStatus(value);
       if (key === 'draft') return 'Brouillon';
       if (key === 'submitted') return 'Soumise';
-      if (key === 'approved') return 'Approuvee';
-      if (key === 'rejected') return 'Refusee';
-      if (key === 'executed') return 'Executee';
+      if (key === 'approved') return 'Approuvée';
+      if (key === 'rejected') return 'Refusée';
+      if (key === 'executed') return 'Exécutée';
       return key;
     }
 
@@ -3204,6 +3320,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
 
     function normalizeContingencyPlanStatus(value) {
       const key = String(value || '').trim().toLowerCase();
+      if (key === 'valid') return 'ready'; // écrit auparavant à la clôture d'une crise
       return CONTINGENCY_PLAN_STATUS.includes(key) ? key : 'draft';
     }
 
@@ -3246,108 +3363,6 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         createdAt: now()
       };
       await api.put('workflowContingencyAudit', row, STORE_KEY_FIELDS.workflowContingencyAudit);
-    }
-
-    async function activateContingencyPlan(planId) {
-      if (!canEditWorkflow()) {
-        toast('Lecture seule: edition reservee au role admin ou manager workflow');
-        return;
-      }
-      const safePlanId = String(planId || '').trim();
-      if (!safePlanId) return;
-      const plan = (state.collections.contingencyPlans || []).find((row) => String(row.id || '') === safePlanId);
-      if (!plan) return;
-      const activationId = `wf-cont-activation-${uid()}`;
-      const row = {
-        id: activationId,
-        planId: safePlanId,
-        status: 'active',
-        trigger: String(plan.triggerConditions || '').trim() || 'activation_manuelle',
-        initiatorUserId: currentUserId(),
-        notes: '',
-        startedAt: now(),
-        closedAt: null,
-        updatedAt: now()
-      };
-      await api.put('workflowContingencyActivations', row, STORE_KEY_FIELDS.workflowContingencyActivations);
-      await logContingencyAudit('activation_start', safePlanId, { activationId: row.id });
-      await logAudit('contingency_activation_start', 'contingencyPlan', safePlanId, { activationId: row.id });
-
-      const actions = (state.collections.contingencyActions || [])
-        .filter((act) => String(act.planId || '') === safePlanId)
-        .sort((a, b) => Number(a.order || 0) - Number(b.order || 0));
-
-      const tasksGenerated = [];
-      for (const action of actions) {
-        const taskId = `wf-task-${uid()}`;
-        const taskObj = {
-          id: taskId,
-          title: `[CONTINGENCE] ${String(action.title || 'Action')}`,
-          description: `Action de contingence du plan: ${String(plan.title || '')}\nActivation: ${activationId}\nOrdre: ${action.order || 1}`,
-          processId: String(plan.processId || '').trim() || null,
-          serviceId: String(plan.serviceId || '').trim() || null,
-          groupId: null,
-          ownerAgentId: String(action.ownerAgentId || plan.ownerAgentId || '').trim() || null,
-          status: 'todo',
-          priority: String(plan.criticality || 'medium'),
-          approvalStatus: 'pending',
-          checklist: [],
-          linkedProcedureId: null,
-          linkedSoftwareIds: String(plan.softwareId || '').trim() ? [String(plan.softwareId).trim()] : [],
-          prerequisiteTaskIds: [],
-          dependentTaskIds: [],
-          linkedGlobalTaskIds: [],
-          linkedDocumentIds: [],
-          linkedThemeKeys: [],
-          linkedGroupKeys: [],
-          metadata: {
-            contingencyPlanId: safePlanId,
-            contingencyActivationId: activationId,
-            contingencyActionId: String(action.id || '')
-          },
-          createdAt: now(),
-          updatedAt: now()
-        };
-        await api.put('workflowTasks', taskObj, STORE_KEY_FIELDS.workflowTasks);
-        tasksGenerated.push(taskId);
-        await logAudit('task_create_from_contingency', 'task', taskId, { planId: safePlanId, activationId, actionId: action.id });
-      }
-
-      await notifyInternal(`Plan de contingence active: ${String(plan.title || '')} - ${tasksGenerated.length} tache(s) generee(s)`);
-      await loadCollections();
-      renderServiceFilter();
-      renderContent();
-      if (state.selectedType === 'contingencyPlan' && String(state.selectedId || '') === safePlanId) {
-        openDetail('contingencyPlan', safePlanId);
-      }
-      toast(`Plan active - ${tasksGenerated.length} tache(s) generee(s)`);
-    }
-
-    async function closeContingencyActivation(activationId) {
-      if (!canEditWorkflow()) {
-        toast('Lecture seule: edition reservee au role admin ou manager workflow');
-        return;
-      }
-      const safeActivationId = String(activationId || '').trim();
-      if (!safeActivationId) return;
-      const current = (state.collections.contingencyActivations || []).find((row) => String(row.id || '') === safeActivationId);
-      if (!current) return;
-      const next = {
-        ...current,
-        status: 'closed',
-        closedAt: now(),
-        updatedAt: now()
-      };
-      await api.put('workflowContingencyActivations', next, STORE_KEY_FIELDS.workflowContingencyActivations);
-      await logContingencyAudit('activation_close', String(next.planId || ''), { activationId: next.id });
-      await logAudit('contingency_activation_close', 'contingencyPlan', String(next.planId || ''), { activationId: next.id });
-      await loadCollections();
-      renderServiceFilter();
-      renderContent();
-      if (state.selectedType === 'contingencyPlan' && String(state.selectedId || '') === String(next.planId || '')) {
-        openDetail('contingencyPlan', String(next.planId || ''));
-      }
-      toast('Activation cloturee');
     }
 
     function resolvePermissionBeneficiaryLabel(type, id) {
@@ -3413,7 +3428,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const action = normalizePermissionRequestAction(request.action);
       const beneficiaryType = normalizePermissionBeneficiaryType(request.beneficiaryType);
       const beneficiaryId = String(request.beneficiaryId || '').trim();
-      if (!beneficiaryId) throw new Error('Beneficiaire manquant');
+      if (!beneficiaryId) throw new Error('Bénéficiaire manquant');
       const relatedAssignments = findPermissionAssignmentsForRequest(request);
       const nowTs = now();
       const actorId = currentUserId();
@@ -3474,7 +3489,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
 
     async function transitionPermissionRequest(requestId, transition) {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: edition reservee au role admin ou manager workflow');
+        toast('Lecture seule: édition réservée au rôle admin ou manager workflow');
         return;
       }
       const safeRequestId = String(requestId || '').trim();
@@ -3492,7 +3507,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       } else if (action === 'approve') {
         if (currentStatus !== 'submitted') return;
         if (String(current.requestedByUserId || '') === actorId && !state.permissions.isAdmin) {
-          toast('Separation des droits: demandeur et valideur doivent etre differents');
+          toast('Séparation des droits: demandeur et valideur doivent être différents');
           return;
         }
         next.status = 'approved';
@@ -3501,7 +3516,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       } else if (action === 'reject') {
         if (!['submitted', 'approved'].includes(currentStatus)) return;
         if (String(current.requestedByUserId || '') === actorId && !state.permissions.isAdmin) {
-          toast('Separation des droits: demandeur et valideur doivent etre differents');
+          toast('Séparation des droits: demandeur et valideur doivent être différents');
           return;
         }
         next.status = 'rejected';
@@ -3540,12 +3555,12 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       if (state.selectedType === 'software' && String(state.selectedId || '') === String(next.softwareId || '')) {
         openDetail('software', String(next.softwareId || ''));
       }
-      toast(`Demande ${next.status}`);
+      toast(`Demande : ${permissionRequestStatusLabel(next.status)}`);
     }
 
     async function transitionPermissionReview(reviewId, decision) {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: edition reservee au role admin ou manager workflow');
+        toast('Lecture seule: édition réservée au rôle admin ou manager workflow');
         return;
       }
       const safeReviewId = String(reviewId || '').trim();
@@ -3554,7 +3569,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const current = (state.collections.permissionReviews || []).find((row) => String(row.id || '') === safeReviewId);
       if (!current) return;
       if (normalizePermissionReviewDecision(current.decision) !== 'pending') {
-        toast('Cette revue est deja traitee');
+        toast('Cette revue est déjà traitée');
         return;
       }
       const assignmentId = String(current.assignmentId || '').trim();
@@ -3603,11 +3618,11 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       if (state.selectedType === 'software' && String(state.selectedId || '') === String(nextAssignment.softwareId || '')) {
         openDetail('software', String(nextAssignment.softwareId || ''));
       }
-      toast(targetDecision === 'revoked' ? 'Habilitation retiree via revue' : 'Revue validee');
+      toast(targetDecision === 'revoked' ? 'Habilitation retirée via revue' : 'Revue validée');
     }
 
     async function runAutomaticPermissionReviews() {
-      if (state.permissionAutoReviewRunning) return;
+      if (state.permissionAutoReviewRunning || !canEditWorkflow()) return;
       state.permissionAutoReviewRunning = true;
       try {
         const today = todayIsoDate();
@@ -3625,7 +3640,8 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           const key = `${assignmentId}::${reviewDate}`;
           if (!reviewDedupe.has(key)) {
             toCreate.push({
-              id: `wf-perm-review-${uid()}`,
+              // Identifiant fixe : deux postes qui la créent en même temps écrivent la même revue.
+              id: `wf-perm-review-${assignmentId}-${reviewDate}`,
               softwareId: String(assignment.softwareId || '').trim() || null,
               assignmentId,
               reviewDate,
@@ -3784,7 +3800,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
     async function migrateAgentUserIdsFromDirectory(options = {}) {
       const silent = !!options.silent;
       if (!canEditWorkflow()) {
-        if (!silent) toast('Lecture seule: migration reservee au role admin ou manager workflow');
+        if (!silent) toast('Lecture seule: migration réservée au rôle admin ou manager workflow');
         return;
       }
 
@@ -3855,7 +3871,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       refreshWorkflowActionPermissions();
       await logAudit('agent_userid_migration', 'agent', 'bulk', { updatedCount, skippedCount });
       if (!silent || updatedCount > 0) {
-        toast(`Migration agents terminee: ${updatedCount} lies, ${skippedCount} ignores`);
+        toast(`Migration agents terminée: ${updatedCount} lié(s), ${skippedCount} ignoré(s)`);
       }
     }
     async function ensureSeedData() {
@@ -3881,8 +3897,8 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
 
       await api.put('workflowCommunities', {
         id: communityId,
-        name: 'Maison de l autonomie',
-        description: 'Perimetre institutionnel principal',
+        name: 'Maison de l\'autonomie',
+        description: 'Périmètre institutionnel principal',
         color: '#1a428a',
         icon: 'account_balance',
         order: 1,
@@ -3894,8 +3910,8 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       await api.put('workflowServices', {
         id: serviceId,
         communityId,
-        name: 'Service Evaluation',
-        description: 'Evaluation des besoins et orientation',
+        name: 'Service Évaluation',
+        description: 'Évaluation des besoins et orientation',
         managerAgentId: agentId,
         tags: ['evaluation', 'orientation'],
         relatedServiceIds: [],
@@ -3918,17 +3934,16 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
 
       await api.put('workflowAgents', {
         id: agentId,
-        displayName: 'Agent referent MDA',
+        displayName: 'Agent référent MDA',
         handle: 'agent.referent',
-        title: 'Referent parcours',
+        title: 'Référent parcours',
         serviceId,
         groupIds: [groupId],
         managerAgentId: null,
-        mission: 'Coordonner les evaluations et le suivi des dossiers sensibles.',
+        mission: 'Coordonner les évaluations et le suivi des dossiers sensibles.',
         responsibilities: ['Accueil', 'Orientation', 'Coordination'],
         skills: ['Ecoute', 'Analyse sociale', 'Coordination'],
         tools: ['Solis'],
-        rbacHints: ['manager'],
         metadata: {},
         createdAt: stamp,
         updatedAt: stamp
@@ -3937,7 +3952,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       await api.put('workflowRoles', {
         id: roleId,
         name: 'Instructeur de dossier',
-        description: 'Role metier charge de qualifier et instruire les demandes.',
+        description: 'Rôle métier chargé de qualifier et instruire les demandes.',
         serviceId,
         requiredSkills: ['Analyse', 'Rigueur', 'Coordination'],
         permissionHints: ['workflow_manager'],
@@ -3948,16 +3963,16 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
 
       await api.put('workflowProcesses', {
         id: processId,
-        title: 'Instruction d une demande MDA',
-        description: 'Processus metier de la reception a la notification finale.',
+        title: 'Instruction d\'une demande MDA',
+        description: 'Processus métier de la réception à la notification finale.',
         communityId,
         serviceId,
         groupId,
         ownerAgentId: agentId,
         status: 'active',
         criticality: 'high',
-        inputs: ['Dossier usager', 'Pieces justificatives'],
-        outputs: ['Decision notifiee', 'Trace d instruction'],
+        inputs: ['Dossier usager', 'Pièces justificatives'],
+        outputs: ['Décision notifiée', 'Trace d\'instruction'],
         tags: ['instruction', 'orientation'],
         validation: { level: 0, requiredLevels: 2, requiredRoleIds: [], approvers: [] },
         metadata: {},
@@ -3968,9 +3983,9 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       await api.put('workflowProcessSteps', {
         id: stepStartId,
         processId,
-        title: 'Reception du dossier',
+        title: 'Réception du dossier',
         stepType: 'action',
-        description: 'Verifier la completude du dossier.',
+        description: 'Vérifier la complétude du dossier.',
         serviceId,
         groupId,
         ownerAgentId: agentId,
@@ -3988,9 +4003,9 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       await api.put('workflowProcessSteps', {
         id: stepDecisionId,
         processId,
-        title: 'Decision d orientation',
+        title: 'Décision d\'orientation',
         stepType: 'decision',
-        description: 'Arbitrer le parcours selon les elements collectes.',
+        description: 'Arbitrer le parcours selon les éléments collectés.',
         serviceId,
         groupId,
         ownerAgentId: agentId,
@@ -4010,7 +4025,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         processId,
         title: 'Notification finale',
         stepType: 'notification',
-        description: 'Informer les parties prenantes de la decision.',
+        description: 'Informer les parties prenantes de la décision.',
         serviceId,
         groupId,
         ownerAgentId: agentId,
@@ -4044,7 +4059,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         fromStepId: stepDecisionId,
         toStepId: stepEndId,
         flowType: 'sequence',
-        condition: 'Decision validee',
+        condition: 'Décision validée',
         label: 'Orientation retenue',
         metadata: {},
         createdAt: stamp,
@@ -4053,8 +4068,8 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
 
       await api.put('workflowProcessTemplates', {
         id: templateId,
-        name: 'Modele instruction MDA',
-        description: 'Modele reutilisable d instruction de demande.',
+        name: 'Modèle instruction MDA',
+        description: 'Modèle réutilisable d\'instruction de demande.',
         sourceProcessId: processId,
         communityId,
         serviceId,
@@ -4064,13 +4079,13 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         tags: ['template', 'instruction'],
         version: 1,
         templateSteps: [
-          { title: 'Reception du dossier', stepType: 'action', description: 'Verifier completude', roleId, linkedProcedureId: null, linkedSoftwareIds: [], estimatedDurationMinutes: 20, order: 1 },
-          { title: 'Decision d orientation', stepType: 'decision', description: 'Arbitrage', roleId, linkedProcedureId: procedureId, linkedSoftwareIds: [softwareId], estimatedDurationMinutes: 30, order: 2 },
+          { title: 'Réception du dossier', stepType: 'action', description: 'Vérifier complétude', roleId, linkedProcedureId: null, linkedSoftwareIds: [], estimatedDurationMinutes: 20, order: 1 },
+          { title: 'Décision d\'orientation', stepType: 'decision', description: 'Arbitrage', roleId, linkedProcedureId: procedureId, linkedSoftwareIds: [softwareId], estimatedDurationMinutes: 30, order: 2 },
           { title: 'Notification finale', stepType: 'notification', description: 'Informer usager', roleId, linkedProcedureId: null, linkedSoftwareIds: [], estimatedDurationMinutes: 10, order: 3 }
         ],
         templateFlows: [
           { fromStepOrder: 1, toStepOrder: 2, flowType: 'sequence', condition: '', label: 'Dossier complet' },
-          { fromStepOrder: 2, toStepOrder: 3, flowType: 'sequence', condition: 'Decision validee', label: 'Orientation retenue' }
+          { fromStepOrder: 2, toStepOrder: 3, flowType: 'sequence', condition: 'Décision validée', label: 'Orientation retenue' }
         ],
         metadata: {
           versionHistory: [{
@@ -4086,7 +4101,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       await api.put('workflowSoftware', {
         id: softwareId,
         name: 'Solis',
-        description: 'Logiciel metier de suivi des dossiers',
+        description: 'Logiciel métier de suivi des dossiers',
         category: 'Case management',
         linkedTaskIds: [taskId],
         linkedProcedureIds: [procedureId],
@@ -4099,11 +4114,11 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       await api.put('workflowProcedures', {
         id: procedureId,
         title: 'Instruction dossier APA',
-        summary: 'Procedure standard d instruction et validation',
-        scope: 'Service Evaluation',
-        trigger: 'Reception d un dossier complet',
-        steps: ['Verifier pieces', 'Saisir dossier', 'Affecter referent', 'Planifier visite'],
-        exceptions: ['Piece manquante', 'Dossier urgent'],
+        summary: 'Procédure standard d\'instruction et validation',
+        scope: 'Service Évaluation',
+        trigger: 'Réception d\'un dossier complet',
+        steps: ['Vérifier pièces', 'Saisir dossier', 'Affecter référent', 'Planifier visite'],
+        exceptions: ['Pièce manquante', 'Dossier urgent'],
         risks: ['Retard instruction', 'Erreur de saisie'],
         linkedSoftwareIds: [softwareId],
         linkedTaskIds: [taskId],
@@ -4112,7 +4127,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         linkedThemeKeys: [],
         linkedGroupKeys: [],
         attachments: [],
-        wikiBodyHtml: '<h2>Objectif</h2><p>Decrire la procedure standard.</p>',
+        wikiBodyHtml: '<h2>Objectif</h2><p>Décrire la procédure standard.</p>',
         version: 1,
         updatedAt: stamp,
         metadata: {}
@@ -4121,7 +4136,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       await api.put('workflowTasks', {
         id: taskId,
         title: 'Qualifier le dossier APA',
-        description: 'Analyser les pieces et qualifier le niveau de priorite.',
+        description: 'Analyser les pièces et qualifier le niveau de priorité.',
         ownerAgentId: agentId,
         processId,
         serviceId,
@@ -4140,9 +4155,9 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         linkedThemeKeys: [],
         linkedGroupKeys: [],
         checklist: [
-          { id: 'chk-1', label: 'Pieces verifiees', done: true },
-          { id: 'chk-2', label: 'Priorite definie', done: false },
-          { id: 'chk-3', label: 'Notification envoyee', done: false }
+          { id: 'chk-1', label: 'Pièces vérifiées', done: true },
+          { id: 'chk-2', label: 'Priorité définie', done: false },
+          { id: 'chk-3', label: 'Notification envoyée', done: false }
         ],
         status: 'todo',
         approvalStatus: 'pending',
@@ -4157,29 +4172,34 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       await logAudit('seed', 'workflow', 'main', { seededAt: stamp });
     }
 
+    async function askSeedToken(token, purpose) {
+      const answer = await global.TaskMDAUI.ask({ title: 'Confirmation finale', fields: [{ name: 'token', label: `Tapez ${token} pour ${purpose}`, required: true }] });
+      return String(answer?.token || '').toUpperCase();
+    }
+
     async function injectOrganizationModelSampleData() {
       if (!state.permissions.isAdmin) {
-        toast('Injection reservee a l admin application');
+        toast('Injection réservée à l\'admin application');
         return;
       }
       if (!isWorkflowSampleSeedFlagEnabled()) {
         toast('Mode seed inactif: activez le flag admin explicite');
         return;
       }
-      const firstConfirm = global.confirm(
-        'Injection de jeu exemple Workflow.\n\n' +
-        'Cette action va creer des communautes/services/groupes/agents/processus de demonstration.'
+      const firstConfirm = await global.TaskMDAUI.askConfirm(
+        'Injecter le jeu exemple Workflow ?\n\n' +
+        'Cette action va créer des communautés/services/groupes/agents/processus de démonstration.'
       );
       if (!firstConfirm) return;
-      const secondConfirm = String(global.prompt(`Confirmation finale: tapez ${WORKFLOW_SAMPLE_SEED_CONFIRM_TOKEN} pour lancer l injection.`) || '').trim().toUpperCase();
+      const secondConfirm = await askSeedToken(WORKFLOW_SAMPLE_SEED_CONFIRM_TOKEN, "lancer l'injection");
       if (secondConfirm !== WORKFLOW_SAMPLE_SEED_CONFIRM_TOKEN) {
-        toast('Injection annulee (confirmation invalide)');
+        toast('Injection annulée (confirmation invalide)');
         return;
       }
       const sampleDatasetKey = 'org_model_full_v1';
       const existingCommunities = await api.getAll('workflowCommunities', STORE_KEY_FIELDS.workflowCommunities);
       if ((existingCommunities || []).some((row) => String(row?.metadata?.sampleDatasetKey || '') === sampleDatasetKey)) {
-        toast('Jeu de donnees exemple deja present');
+        toast('Jeu de données exemple déjà présent');
         return;
       }
 
@@ -4198,68 +4218,68 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       };
 
       const communities = [
-        { id: ids.community.gov, name: 'Gouvernance et pilotage', description: 'Direction, qualite et conformite', color: '#0f766e', icon: 'account_balance', order: 1 },
-        { id: ids.community.ops, name: 'Operations territoriales', description: 'Accueil, evaluation et interventions', color: '#1d4ed8', icon: 'lan', order: 2 }
+        { id: ids.community.gov, name: 'Gouvernance et pilotage', description: 'Direction, qualité et conformité', color: '#0f766e', icon: 'account_balance', order: 1 },
+        { id: ids.community.ops, name: 'Opérations territoriales', description: 'Accueil, évaluation et interventions', color: '#1d4ed8', icon: 'lan', order: 2 }
       ];
 
       const services = [
-        { id: ids.service.strategy, communityId: ids.community.gov, name: 'Direction strategique', description: 'Pilotage global', managerAgentId: ids.agent.director, tags: ['pilotage'], relatedServiceIds: [ids.service.quality] },
-        { id: ids.service.quality, communityId: ids.community.gov, name: 'Qualite et conformite', description: 'Controle interne', managerAgentId: ids.agent.qualityLead, tags: ['qualite'], relatedServiceIds: [ids.service.strategy, ids.service.intake] },
+        { id: ids.service.strategy, communityId: ids.community.gov, name: 'Direction stratégique', description: 'Pilotage global', managerAgentId: ids.agent.director, tags: ['pilotage'], relatedServiceIds: [ids.service.quality] },
+        { id: ids.service.quality, communityId: ids.community.gov, name: 'Qualité et conformité', description: 'Contrôle interne', managerAgentId: ids.agent.qualityLead, tags: ['qualite'], relatedServiceIds: [ids.service.strategy, ids.service.intake] },
         { id: ids.service.intake, communityId: ids.community.ops, name: 'Accueil et orientation', description: 'Qualification initiale', managerAgentId: ids.agent.intakeLead, tags: ['accueil'], relatedServiceIds: [ids.service.eval] },
-        { id: ids.service.eval, communityId: ids.community.ops, name: 'Evaluation pluridisciplinaire', description: 'Analyse medico-sociale', managerAgentId: ids.agent.evalLead, tags: ['evaluation'], relatedServiceIds: [ids.service.intake, ids.service.intervention] },
-        { id: ids.service.intervention, communityId: ids.community.ops, name: 'Interventions et suivi', description: 'Execution terrain', managerAgentId: ids.agent.interLead, tags: ['terrain'], relatedServiceIds: [ids.service.eval, ids.service.quality] }
+        { id: ids.service.eval, communityId: ids.community.ops, name: 'Évaluation pluridisciplinaire', description: 'Analyse médico-sociale', managerAgentId: ids.agent.evalLead, tags: ['evaluation'], relatedServiceIds: [ids.service.intake, ids.service.intervention] },
+        { id: ids.service.intervention, communityId: ids.community.ops, name: 'Interventions et suivi', description: 'Exécution terrain', managerAgentId: ids.agent.interLead, tags: ['terrain'], relatedServiceIds: [ids.service.eval, ids.service.quality] }
       ];
 
       const groups = [
         { id: ids.group.steering, serviceId: ids.service.strategy, name: 'Comite pilotage', description: 'Arbitrage', type: 'metier', memberAgentIds: [ids.agent.director, ids.agent.analyst] },
-        { id: ids.group.compliance, serviceId: ids.service.quality, name: 'Cellule conformite', description: 'Audit', type: 'metier', memberAgentIds: [ids.agent.qualityLead, ids.agent.analyst] },
+        { id: ids.group.compliance, serviceId: ids.service.quality, name: 'Cellule conformité', description: 'Audit', type: 'metier', memberAgentIds: [ids.agent.qualityLead, ids.agent.analyst] },
         { id: ids.group.front, serviceId: ids.service.intake, name: 'Front office', description: 'Accueil usagers', type: 'metier', memberAgentIds: [ids.agent.intakeLead, ids.agent.intakeA, ids.agent.intakeB] },
         { id: ids.group.triage, serviceId: ids.service.eval, name: 'Cellule triage', description: 'Priorisation', type: 'metier', memberAgentIds: [ids.agent.evalLead, ids.agent.nurse, ids.agent.social] },
-        { id: ids.group.medical, serviceId: ids.service.eval, name: 'Volet medical', description: 'Evaluation medicale', type: 'metier', memberAgentIds: [ids.agent.nurse] },
-        { id: ids.group.social, serviceId: ids.service.eval, name: 'Volet social', description: 'Evaluation sociale', type: 'metier', memberAgentIds: [ids.agent.social] },
-        { id: ids.group.field, serviceId: ids.service.intervention, name: 'Coordination terrain', description: 'Execution', type: 'metier', memberAgentIds: [ids.agent.interLead, ids.agent.fieldA, ids.agent.fieldB] }
+        { id: ids.group.medical, serviceId: ids.service.eval, name: 'Volet médical', description: 'Évaluation médicale', type: 'metier', memberAgentIds: [ids.agent.nurse] },
+        { id: ids.group.social, serviceId: ids.service.eval, name: 'Volet social', description: 'Évaluation sociale', type: 'metier', memberAgentIds: [ids.agent.social] },
+        { id: ids.group.field, serviceId: ids.service.intervention, name: 'Coordination terrain', description: 'Exécution', type: 'metier', memberAgentIds: [ids.agent.interLead, ids.agent.fieldA, ids.agent.fieldB] }
       ];
 
       const agents = [
-        { id: ids.agent.director, displayName: 'Sophie Martin', handle: 's.martin', title: 'Directrice strategique', serviceId: ids.service.strategy, groupIds: [ids.group.steering], managerAgentId: null, mission: 'Piloter l organisation', responsibilities: ['Prioriser'], skills: ['Leadership'], tools: ['NEXUS Core'], rbacHints: ['admin', 'workflow_admin'] },
-        { id: ids.agent.qualityLead, displayName: 'Nadia Roussel', handle: 'n.roussel', title: 'Responsable qualite', serviceId: ids.service.quality, groupIds: [ids.group.compliance], managerAgentId: ids.agent.director, mission: 'Superviser la conformite', responsibilities: ['Auditer'], skills: ['Qualite'], tools: ['BI Portal'], rbacHints: ['manager', 'workflow_manager'] },
-        { id: ids.agent.intakeLead, displayName: 'Karim Benali', handle: 'k.benali', title: 'Responsable accueil', serviceId: ids.service.intake, groupIds: [ids.group.front], managerAgentId: ids.agent.director, mission: 'Superviser intake', responsibilities: ['Affecter'], skills: ['Organisation'], tools: ['NEXUS Core'], rbacHints: ['manager'] },
-        { id: ids.agent.intakeA, displayName: 'Lea Fournier', handle: 'l.fournier', title: 'Chargee accueil', serviceId: ids.service.intake, groupIds: [ids.group.front], managerAgentId: ids.agent.intakeLead, mission: 'Verifier dossiers', responsibilities: ['Verifier'], skills: ['Rigueur'], tools: ['DocHub'], rbacHints: [] },
-        { id: ids.agent.intakeB, displayName: 'Yanis Giraud', handle: 'y.giraud', title: 'Charge accueil', serviceId: ids.service.intake, groupIds: [ids.group.front], managerAgentId: ids.agent.intakeLead, mission: 'Completer dossiers', responsibilities: ['Completer'], skills: ['Coordination'], tools: ['DocHub'], rbacHints: [] },
-        { id: ids.agent.evalLead, displayName: 'Claire Dupont', handle: 'c.dupont', title: 'Responsable evaluation', serviceId: ids.service.eval, groupIds: [ids.group.triage], managerAgentId: ids.agent.director, mission: 'Prioriser evaluations', responsibilities: ['Valider'], skills: ['Analyse'], tools: ['NEXUS Core'], rbacHints: ['manager', 'workflow_manager'] },
-        { id: ids.agent.nurse, displayName: 'Thomas Nguyen', handle: 't.nguyen', title: 'Evaluateur medical', serviceId: ids.service.eval, groupIds: [ids.group.triage, ids.group.medical], managerAgentId: ids.agent.evalLead, mission: 'Avis medical', responsibilities: ['Evaluer'], skills: ['Medical'], tools: ['NEXUS Core'], rbacHints: [] },
-        { id: ids.agent.social, displayName: 'Ines Robert', handle: 'i.robert', title: 'Evaluatrice sociale', serviceId: ids.service.eval, groupIds: [ids.group.triage, ids.group.social], managerAgentId: ids.agent.evalLead, mission: 'Avis social', responsibilities: ['Evaluer'], skills: ['Social'], tools: ['NEXUS Core'], rbacHints: [] },
-        { id: ids.agent.interLead, displayName: 'Paul Simon', handle: 'p.simon', title: 'Responsable interventions', serviceId: ids.service.intervention, groupIds: [ids.group.field], managerAgentId: ids.agent.director, mission: 'Planifier interventions', responsibilities: ['Planifier'], skills: ['Planification'], tools: ['Scheduling'], rbacHints: ['manager'] },
-        { id: ids.agent.fieldA, displayName: 'Maya Petit', handle: 'm.petit', title: 'Coordinatrice terrain', serviceId: ids.service.intervention, groupIds: [ids.group.field], managerAgentId: ids.agent.interLead, mission: 'Coordonner terrain', responsibilities: ['Executer'], skills: ['Terrain'], tools: ['MobileOps'], rbacHints: [] },
-        { id: ids.agent.fieldB, displayName: 'Hugo Barre', handle: 'h.barre', title: 'Coordinateur terrain', serviceId: ids.service.intervention, groupIds: [ids.group.field], managerAgentId: ids.agent.interLead, mission: 'Suivre interventions', responsibilities: ['Reporter'], skills: ['Terrain'], tools: ['MobileOps'], rbacHints: [] },
-        { id: ids.agent.analyst, displayName: 'Emma Laurent', handle: 'e.laurent', title: 'Analyste performance', serviceId: ids.service.quality, groupIds: [ids.group.compliance, ids.group.steering], managerAgentId: ids.agent.qualityLead, mission: 'Mesurer KPI', responsibilities: ['Mesurer'], skills: ['Data'], tools: ['BI Portal'], rbacHints: ['workflow_manager'] }
+        { id: ids.agent.director, displayName: 'Sophie Martin', handle: 's.martin', title: 'Directrice stratégique', serviceId: ids.service.strategy, groupIds: [ids.group.steering], managerAgentId: null, mission: 'Piloter l\'organisation', responsibilities: ['Prioriser'], skills: ['Leadership'], tools: ['NEXUS Core'] },
+        { id: ids.agent.qualityLead, displayName: 'Nadia Roussel', handle: 'n.roussel', title: 'Responsable qualité', serviceId: ids.service.quality, groupIds: [ids.group.compliance], managerAgentId: ids.agent.director, mission: 'Superviser la conformité', responsibilities: ['Auditer'], skills: ['Qualité'], tools: ['BI Portal'] },
+        { id: ids.agent.intakeLead, displayName: 'Karim Benali', handle: 'k.benali', title: 'Responsable accueil', serviceId: ids.service.intake, groupIds: [ids.group.front], managerAgentId: ids.agent.director, mission: 'Superviser intake', responsibilities: ['Affecter'], skills: ['Organisation'], tools: ['NEXUS Core'] },
+        { id: ids.agent.intakeA, displayName: 'Lea Fournier', handle: 'l.fournier', title: 'Chargée accueil', serviceId: ids.service.intake, groupIds: [ids.group.front], managerAgentId: ids.agent.intakeLead, mission: 'Vérifier dossiers', responsibilities: ['Vérifier'], skills: ['Rigueur'], tools: ['DocHub'] },
+        { id: ids.agent.intakeB, displayName: 'Yanis Giraud', handle: 'y.giraud', title: 'Charge accueil', serviceId: ids.service.intake, groupIds: [ids.group.front], managerAgentId: ids.agent.intakeLead, mission: 'Compléter dossiers', responsibilities: ['Compléter'], skills: ['Coordination'], tools: ['DocHub'] },
+        { id: ids.agent.evalLead, displayName: 'Claire Dupont', handle: 'c.dupont', title: 'Responsable évaluation', serviceId: ids.service.eval, groupIds: [ids.group.triage], managerAgentId: ids.agent.director, mission: 'Prioriser évaluations', responsibilities: ['Valider'], skills: ['Analyse'], tools: ['NEXUS Core'] },
+        { id: ids.agent.nurse, displayName: 'Thomas Nguyen', handle: 't.nguyen', title: 'Évaluateur médical', serviceId: ids.service.eval, groupIds: [ids.group.triage, ids.group.medical], managerAgentId: ids.agent.evalLead, mission: 'Avis médical', responsibilities: ['Évaluer'], skills: ['Médical'], tools: ['NEXUS Core'] },
+        { id: ids.agent.social, displayName: 'Ines Robert', handle: 'i.robert', title: 'Evaluatrice sociale', serviceId: ids.service.eval, groupIds: [ids.group.triage, ids.group.social], managerAgentId: ids.agent.evalLead, mission: 'Avis social', responsibilities: ['Évaluer'], skills: ['Social'], tools: ['NEXUS Core'] },
+        { id: ids.agent.interLead, displayName: 'Paul Simon', handle: 'p.simon', title: 'Responsable interventions', serviceId: ids.service.intervention, groupIds: [ids.group.field], managerAgentId: ids.agent.director, mission: 'Planifier interventions', responsibilities: ['Planifier'], skills: ['Planification'], tools: ['Scheduling'] },
+        { id: ids.agent.fieldA, displayName: 'Maya Petit', handle: 'm.petit', title: 'Coordinatrice terrain', serviceId: ids.service.intervention, groupIds: [ids.group.field], managerAgentId: ids.agent.interLead, mission: 'Coordonner terrain', responsibilities: ['Exécuter'], skills: ['Terrain'], tools: ['MobileOps'] },
+        { id: ids.agent.fieldB, displayName: 'Hugo Barre', handle: 'h.barre', title: 'Coordinateur terrain', serviceId: ids.service.intervention, groupIds: [ids.group.field], managerAgentId: ids.agent.interLead, mission: 'Suivre interventions', responsibilities: ['Reporter'], skills: ['Terrain'], tools: ['MobileOps'] },
+        { id: ids.agent.analyst, displayName: 'Emma Laurent', handle: 'e.laurent', title: 'Analyste performance', serviceId: ids.service.quality, groupIds: [ids.group.compliance, ids.group.steering], managerAgentId: ids.agent.qualityLead, mission: 'Mesurer KPI', responsibilities: ['Mesurer'], skills: ['Data'], tools: ['BI Portal'] }
       ];
 
       const roles = [
         { id: ids.role.wfManager, name: 'Workflow manager', description: 'Pilotage governance', serviceId: ids.service.strategy, requiredSkills: ['Pilotage'], permissionHints: ['workflow_manager', 'approver'] },
         { id: ids.role.intake, name: 'Intake officer', description: 'Qualification initiale', serviceId: ids.service.intake, requiredSkills: ['Accueil'], permissionHints: ['validator'] },
         { id: ids.role.triage, name: 'Triage officer', description: 'Priorisation', serviceId: ids.service.eval, requiredSkills: ['Analyse'], permissionHints: ['approver'] },
-        { id: ids.role.nurse, name: 'Medical reviewer', description: 'Evaluation medicale', serviceId: ids.service.eval, requiredSkills: ['Medical'], permissionHints: ['validator'] },
-        { id: ids.role.social, name: 'Social reviewer', description: 'Evaluation sociale', serviceId: ids.service.eval, requiredSkills: ['Social'], permissionHints: ['validator'] },
+        { id: ids.role.nurse, name: 'Medical reviewer', description: 'Évaluation médicale', serviceId: ids.service.eval, requiredSkills: ['Médical'], permissionHints: ['validator'] },
+        { id: ids.role.social, name: 'Social reviewer', description: 'Évaluation sociale', serviceId: ids.service.eval, requiredSkills: ['Social'], permissionHints: ['validator'] },
         { id: ids.role.planner, name: 'Intervention planner', description: 'Planification intervention', serviceId: ids.service.intervention, requiredSkills: ['Planning'], permissionHints: ['approver'] },
-        { id: ids.role.field, name: 'Field coordinator', description: 'Execution terrain', serviceId: ids.service.intervention, requiredSkills: ['Terrain'], permissionHints: [] },
-        { id: ids.role.quality, name: 'Quality controller', description: 'Controle qualite', serviceId: ids.service.quality, requiredSkills: ['Audit'], permissionHints: ['workflow_approver'] }
+        { id: ids.role.field, name: 'Field coordinator', description: 'Exécution terrain', serviceId: ids.service.intervention, requiredSkills: ['Terrain'], permissionHints: [] },
+        { id: ids.role.quality, name: 'Quality controller', description: 'Contrôle qualité', serviceId: ids.service.quality, requiredSkills: ['Audit'], permissionHints: ['workflow_approver'] }
       ];
 
       const software = [
         { id: ids.software.core, name: 'NEXUS Core', description: 'Suivi des dossiers', category: 'Case management', linkedTaskIds: [], linkedProcedureIds: [], documentationLinks: ['https://intranet/doc/nexus-core'] },
-        { id: ids.software.docs, name: 'DocHub', description: 'Depot documentaire', category: 'Document', linkedTaskIds: [], linkedProcedureIds: [], documentationLinks: ['https://intranet/doc/dochub'] },
+        { id: ids.software.docs, name: 'DocHub', description: 'Dépôt documentaire', category: 'Document', linkedTaskIds: [], linkedProcedureIds: [], documentationLinks: ['https://intranet/doc/dochub'] },
         { id: ids.software.sched, name: 'Scheduling Suite', description: 'Planification', category: 'Scheduling', linkedTaskIds: [], linkedProcedureIds: [], documentationLinks: ['https://intranet/doc/scheduling'] },
-        { id: ids.software.mobile, name: 'MobileOps', description: 'Execution mobile terrain', category: 'Field operations', linkedTaskIds: [], linkedProcedureIds: [], documentationLinks: ['https://intranet/doc/mobileops'] },
+        { id: ids.software.mobile, name: 'MobileOps', description: 'Exécution mobile terrain', category: 'Field operations', linkedTaskIds: [], linkedProcedureIds: [], documentationLinks: ['https://intranet/doc/mobileops'] },
         { id: ids.software.bi, name: 'BI Portal', description: 'KPI et gouvernance', category: 'Analytics', linkedTaskIds: [], linkedProcedureIds: [], documentationLinks: ['https://intranet/doc/biportal'] }
       ];
 
       const procedures = [
-        { id: ids.procedure.intake, title: 'Procedure intake dossier', summary: 'Collecte et verification initiale', scope: 'Accueil', trigger: 'Reception demande', steps: ['Collecter', 'Verifier', 'Affecter'], exceptions: ['Piece manquante'], risks: ['Erreur qualification'], linkedSoftwareIds: [ids.software.docs, ids.software.core], linkedTaskIds: [] },
-        { id: ids.procedure.triage, title: 'Procedure triage priorite', summary: 'Scoring et orientation', scope: 'Evaluation', trigger: 'Dossier enregistre', steps: ['Analyser risque', 'Classer'], exceptions: ['Dossier incomplet'], risks: ['Mauvaise priorite'], linkedSoftwareIds: [ids.software.core], linkedTaskIds: [] },
-        { id: ids.procedure.eval, title: 'Procedure evaluation conjointe', summary: 'Evaluation medicale et sociale', scope: 'Evaluation', trigger: 'Triage valide', steps: ['Planifier', 'Evaluer', 'Synthese'], exceptions: ['Usager absent'], risks: ['Retard'], linkedSoftwareIds: [ids.software.sched, ids.software.core], linkedTaskIds: [] },
-        { id: ids.procedure.intervention, title: 'Procedure intervention terrain', summary: 'Planifier et executer intervention', scope: 'Intervention', trigger: 'Evaluation finalisee', steps: ['Plan', 'Dispatch', 'Compte rendu'], exceptions: ['Ressource indisponible'], risks: ['Retard terrain'], linkedSoftwareIds: [ids.software.sched, ids.software.mobile], linkedTaskIds: [] },
-        { id: ids.procedure.quality, title: 'Procedure qualite REX', summary: 'Audit et amelioration continue', scope: 'Qualite', trigger: 'Cycle cloture', steps: ['Mesurer', 'Auditer', 'Corriger'], exceptions: ['Donnees manquantes'], risks: ['Non conformite'], linkedSoftwareIds: [ids.software.bi], linkedTaskIds: [] }
+        { id: ids.procedure.intake, title: 'Procédure intake dossier', summary: 'Collecte et vérification initiale', scope: 'Accueil', trigger: 'Réception demande', steps: ['Collecter', 'Vérifier', 'Affecter'], exceptions: ['Pièce manquante'], risks: ['Erreur qualification'], linkedSoftwareIds: [ids.software.docs, ids.software.core], linkedTaskIds: [] },
+        { id: ids.procedure.triage, title: 'Procédure triage priorité', summary: 'Scoring et orientation', scope: 'Évaluation', trigger: 'Dossier enregistré', steps: ['Analyser risque', 'Classer'], exceptions: ['Dossier incomplet'], risks: ['Mauvaise priorité'], linkedSoftwareIds: [ids.software.core], linkedTaskIds: [] },
+        { id: ids.procedure.eval, title: 'Procédure évaluation conjointe', summary: 'Évaluation médicale et sociale', scope: 'Évaluation', trigger: 'Triage validé', steps: ['Planifier', 'Évaluer', 'Synthèse'], exceptions: ['Usager absent'], risks: ['Retard'], linkedSoftwareIds: [ids.software.sched, ids.software.core], linkedTaskIds: [] },
+        { id: ids.procedure.intervention, title: 'Procédure intervention terrain', summary: 'Planifier et exécuter intervention', scope: 'Intervention', trigger: 'Évaluation finalisée', steps: ['Plan', 'Dispatch', 'Compte rendu'], exceptions: ['Ressource indisponible'], risks: ['Retard terrain'], linkedSoftwareIds: [ids.software.sched, ids.software.mobile], linkedTaskIds: [] },
+        { id: ids.procedure.quality, title: 'Procédure qualité REX', summary: 'Audit et amélioration continue', scope: 'Qualité', trigger: 'Cycle clôture', steps: ['Mesurer', 'Auditer', 'Corriger'], exceptions: ['Données manquantes'], risks: ['Non conformité'], linkedSoftwareIds: [ids.software.bi], linkedTaskIds: [] }
       ];
 
       const addMeta = (row) => ({
@@ -4275,7 +4295,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         linkedThemeKeys: [],
         linkedGroupKeys: [],
         attachments: [],
-        wikiBodyHtml: '<h2>Mode operatoire</h2><p>Exemple de documentation.</p>',
+        wikiBodyHtml: '<h2>Mode opératoire</h2><p>Exemple de documentation.</p>',
         version: 1
       });
       const putRows = async (store, rows) => {
@@ -4301,16 +4321,16 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           procedureId: ids.procedure.intake,
           softwareIds: [ids.software.docs, ids.software.core],
           steps: [
-            { title: 'Reception demande', stepType: 'input', roleId: ids.role.intake, ownerAgentId: ids.agent.intakeA, duration: 15 },
-            { title: 'Verification pieces', stepType: 'validation', roleId: ids.role.intake, ownerAgentId: ids.agent.intakeB, duration: 20 },
-            { title: 'Affectation referent', stepType: 'decision', roleId: ids.role.wfManager, ownerAgentId: ids.agent.intakeLead, duration: 10 }
+            { title: 'Réception demande', stepType: 'input', roleId: ids.role.intake, ownerAgentId: ids.agent.intakeA, duration: 15 },
+            { title: 'Vérification pièces', stepType: 'validation', roleId: ids.role.intake, ownerAgentId: ids.agent.intakeB, duration: 20 },
+            { title: 'Affectation référent', stepType: 'decision', roleId: ids.role.wfManager, ownerAgentId: ids.agent.intakeLead, duration: 10 }
           ]
         },
         {
           key: 'triage',
           id: ids.process.triage,
-          title: 'Triage priorite',
-          description: 'Classer les dossiers par niveau de criticite',
+          title: 'Triage priorité',
+          description: 'Classer les dossiers par niveau de criticité',
           communityId: ids.community.ops,
           serviceId: ids.service.eval,
           groupId: ids.group.triage,
@@ -4325,15 +4345,15 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           softwareIds: [ids.software.core],
           steps: [
             { title: 'Scoring risque', stepType: 'action', roleId: ids.role.triage, ownerAgentId: ids.agent.social, duration: 20 },
-            { title: 'Decision orientation', stepType: 'decision', roleId: ids.role.triage, ownerAgentId: ids.agent.evalLead, duration: 15 },
+            { title: 'Décision orientation', stepType: 'decision', roleId: ids.role.triage, ownerAgentId: ids.agent.evalLead, duration: 15 },
             { title: 'Notification services', stepType: 'notification', roleId: ids.role.wfManager, ownerAgentId: ids.agent.intakeLead, duration: 8 }
           ]
         },
         {
           key: 'eval',
           id: ids.process.eval,
-          title: 'Evaluation medico-sociale',
-          description: 'Consolider avis medical et social',
+          title: 'Évaluation médico-sociale',
+          description: 'Consolider avis médical et social',
           communityId: ids.community.ops,
           serviceId: ids.service.eval,
           groupId: ids.group.medical,
@@ -4348,16 +4368,16 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           softwareIds: [ids.software.sched, ids.software.core],
           steps: [
             { title: 'Planifier visite', stepType: 'action', roleId: ids.role.nurse, ownerAgentId: ids.agent.nurse, duration: 25 },
-            { title: 'Evaluer volet medical', stepType: 'validation', roleId: ids.role.nurse, ownerAgentId: ids.agent.nurse, duration: 50 },
-            { title: 'Evaluer volet social', stepType: 'validation', roleId: ids.role.social, ownerAgentId: ids.agent.social, duration: 50 },
-            { title: 'Produire synthese', stepType: 'output', roleId: ids.role.triage, ownerAgentId: ids.agent.evalLead, duration: 20 }
+            { title: 'Évaluer volet médical', stepType: 'validation', roleId: ids.role.nurse, ownerAgentId: ids.agent.nurse, duration: 50 },
+            { title: 'Évaluer volet social', stepType: 'validation', roleId: ids.role.social, ownerAgentId: ids.agent.social, duration: 50 },
+            { title: 'Produire synthèse', stepType: 'output', roleId: ids.role.triage, ownerAgentId: ids.agent.evalLead, duration: 20 }
           ]
         },
         {
           key: 'intervention',
           id: ids.process.intervention,
           title: 'Planification intervention terrain',
-          description: 'Construire le plan et executer',
+          description: 'Construire le plan et exécuter',
           communityId: ids.community.ops,
           serviceId: ids.service.intervention,
           groupId: ids.group.field,
@@ -4372,7 +4392,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           softwareIds: [ids.software.sched, ids.software.mobile],
           steps: [
             { title: 'Concevoir plan', stepType: 'action', roleId: ids.role.planner, ownerAgentId: ids.agent.interLead, duration: 35 },
-            { title: 'Valider plan qualite', stepType: 'validation', roleId: ids.role.quality, ownerAgentId: ids.agent.qualityLead, duration: 20 },
+            { title: 'Valider plan qualité', stepType: 'validation', roleId: ids.role.quality, ownerAgentId: ids.agent.qualityLead, duration: 20 },
             { title: 'Dispatcher terrain', stepType: 'action', roleId: ids.role.field, ownerAgentId: ids.agent.fieldA, duration: 30 },
             { title: 'Cloturer intervention', stepType: 'output', roleId: ids.role.field, ownerAgentId: ids.agent.fieldB, duration: 15 }
           ]
@@ -4380,7 +4400,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         {
           key: 'quality',
           id: ids.process.quality,
-          title: 'Boucle qualite et REX',
+          title: 'Boucle qualité et REX',
           description: 'Mesurer, auditer, corriger',
           communityId: ids.community.gov,
           serviceId: ids.service.quality,
@@ -4395,7 +4415,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           softwareIds: [ids.software.bi],
           steps: [
             { title: 'Collecter KPI', stepType: 'input', roleId: ids.role.quality, ownerAgentId: ids.agent.analyst, duration: 25 },
-            { title: 'Auditer echantillon', stepType: 'validation', roleId: ids.role.quality, ownerAgentId: ids.agent.qualityLead, duration: 40 },
+            { title: 'Auditer échantillon', stepType: 'validation', roleId: ids.role.quality, ownerAgentId: ids.agent.qualityLead, duration: 40 },
             { title: 'Lancer plan action', stepType: 'decision', roleId: ids.role.wfManager, ownerAgentId: ids.agent.director, duration: 20 }
           ]
         }
@@ -4447,7 +4467,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           tasks.push(addMeta({
             id: taskId,
             title: `${def.title} - ${stepDef.title}`,
-            description: `Execution et suivi: ${stepDef.title}`,
+            description: `Exécution et suivi: ${stepDef.title}`,
             ownerAgentId: stepDef.ownerAgentId,
             processId: def.id,
             serviceId: def.serviceId,
@@ -4465,7 +4485,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
             linkedGlobalTaskIds: [],
             linkedThemeKeys: [],
             linkedGroupKeys: [],
-            checklist: [{ id: `chk-${uid()}`, label: 'Action initialisee', done: false }],
+            checklist: [{ id: `chk-${uid()}`, label: 'Action initialisée', done: false }],
             status: order === 1 ? 'in_progress' : 'todo',
             approvalStatus: 'pending',
             approvedAt: null,
@@ -4476,7 +4496,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
             processId: def.id,
             title: stepDef.title,
             stepType: stepDef.stepType,
-            description: `Etape ${order}: ${stepDef.title}`,
+            description: `Étape ${order}: ${stepDef.title}`,
             serviceId: def.serviceId,
             groupId: def.groupId,
             ownerAgentId: stepDef.ownerAgentId,
@@ -4490,7 +4510,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           templateSteps.push({
             title: stepDef.title,
             stepType: stepDef.stepType,
-            description: `Modele ${stepDef.title}`,
+            description: `Modèle ${stepDef.title}`,
             roleId: stepDef.roleId,
             linkedProcedureId: def.procedureId,
             linkedSoftwareIds: def.softwareIds.slice(),
@@ -4521,8 +4541,8 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           const templateId = def.key === 'intake' ? ids.template.intake : def.key === 'eval' ? ids.template.eval : ids.template.intervention;
           templates.push(addMeta({
             id: templateId,
-            name: `Modele - ${def.title}`,
-            description: `Modele reutilisable: ${def.title}`,
+            name: `Modèle - ${def.title}`,
+            description: `Modèle réutilisable: ${def.title}`,
             sourceProcessId: def.id,
             communityId: def.communityId,
             serviceId: def.serviceId,
@@ -4584,12 +4604,12 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         tasks: tasks.length
       });
 
-      notifyInternal('Jeu d exemple organisationnel injecte');
+      notifyInternal('Jeu d\'exemple organisationnel injecté');
       await loadCollections();
       renderServiceFilter();
       renderContent();
       openDetail('process', ids.process.intake);
-      toast('Jeu de donnees exemple injecte');
+      toast('Jeu de données exemple injecté');
     }
 
     function getByType(type) {
@@ -4661,12 +4681,12 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
 
     function taskStatusLabel(status) {
       const key = String(status || 'todo');
-      if (key === 'todo') return 'A faire';
+      if (key === 'todo') return 'À faire';
       if (key === 'in_progress') return 'En cours';
-      if (key === 'blocked') return 'Bloquee';
-      if (key === 'ready_for_review') return 'A valider';
-      if (key === 'done') return 'Terminee';
-      if (key === 'approved') return 'Approuvee';
+      if (key === 'blocked') return 'Bloquée';
+      if (key === 'ready_for_review') return 'À valider';
+      if (key === 'done') return 'Terminée';
+      if (key === 'approved') return 'Approuvée';
       return key || 'todo';
     }
 
@@ -4706,7 +4726,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
     function userDisplayName(userId) {
       const id = String(userId || '').trim();
       if (!id) return '-';
-      if (id === 'system') return 'Systeme';
+      if (id === 'system') return 'Système';
       const user = []
         .concat(state.collections.users || [], state.collections.directoryUsers || [])
         .find((row) => String(row?.userId || '').trim() === id);
@@ -4788,7 +4808,6 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       const editable = canEditWorkflow();
       const isAdmin = state.permissions.isAdmin === true;
       const seedFlagEnabled = isWorkflowSampleSeedFlagEnabled();
-      console.log('[PERMISSIONS] canEditWorkflow:', editable, 'state.permissions:', state.permissions);
       [
         'btn-workflow-add-community',
         'btn-workflow-add-service',
@@ -4810,7 +4829,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         if (!btn) return;
         btn.disabled = !editable;
         if (!editable) {
-          btn.title = 'Lecture seule: reserve admin ou manager workflow';
+          btn.title = 'Lecture seule: réservé admin ou manager workflow';
           btn.classList.add('opacity-60', 'cursor-not-allowed');
         } else {
           btn.removeAttribute('title');
@@ -4832,8 +4851,8 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         seedToggleBtn.setAttribute('data-action-label', nextLabel);
         seedToggleBtn.setAttribute('aria-label', nextLabel);
         seedToggleBtn.setAttribute('title', seedFlagEnabled
-          ? 'Mode seed actif: l action d injection est visible'
-          : 'Mode seed inactif: injection masque');
+          ? 'Mode seed actif: l\'action d\'injection est visible'
+          : 'Mode seed inactif: injection masquée');
       }
 
       const injectBtn = document.getElementById('btn-workflow-inject-org-model');
@@ -4851,35 +4870,35 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
 
     async function toggleWorkflowSampleSeedFlag() {
       if (!state.permissions.isAdmin) {
-        toast('Action reservee a l admin application');
+        toast('Action réservée à l\'admin application');
         return;
       }
       const currentlyEnabled = isWorkflowSampleSeedFlagEnabled();
       if (currentlyEnabled) {
-        const confirmDisable = global.confirm(
-          'Desactiver le mode seed exemple ?\n\n' +
-          'Le bouton d injection sera masque.'
+        const confirmDisable = await global.TaskMDAUI.askConfirm(
+          'Désactiver le mode seed exemple ?\n\n' +
+          'Le bouton d\'injection sera masqué.'
         );
         if (!confirmDisable) return;
         writeWorkflowSampleSeedFlag(false);
         refreshWorkflowActionPermissions();
-        toast('Mode seed desactive');
+        toast('Mode seed désactivé');
         return;
       }
 
-      const confirmEnable = global.confirm(
+      const confirmEnable = await global.TaskMDAUI.askConfirm(
         'Activer le mode seed exemple ?\n\n' +
-        'Cette action expose un bouton pouvant injecter un jeu de donnees d exemple dans Workflow.'
+        'Cette action expose un bouton pouvant injecter un jeu de données d\'exemple dans Workflow.'
       );
       if (!confirmEnable) return;
-      const token = String(global.prompt(`Confirmation finale: tapez ${WORKFLOW_SAMPLE_SEED_ENABLE_TOKEN} pour activer le mode seed.`) || '').trim().toUpperCase();
+      const token = await askSeedToken(WORKFLOW_SAMPLE_SEED_ENABLE_TOKEN, 'activer le mode seed');
       if (token !== WORKFLOW_SAMPLE_SEED_ENABLE_TOKEN) {
-        toast('Activation annulee (confirmation invalide)');
+        toast('Activation annulée (confirmation invalide)');
         return;
       }
       writeWorkflowSampleSeedFlag(true);
       refreshWorkflowActionPermissions();
-      toast('Mode seed active');
+      toast('Mode seed activé');
     }
 
     function openDetailModal() {
@@ -4911,13 +4930,13 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       if (viewKey === 'organigram') return 'Organigramme';
       if (viewKey === 'agents') return 'Agents';
       if (viewKey === 'processes') return 'Processus';
-      if (viewKey === 'templates') return 'Modeles de processus';
-      if (viewKey === 'tasks') return 'Taches';
+      if (viewKey === 'templates') return 'Modèles de processus';
+      if (viewKey === 'tasks') return 'Tâches';
       if (viewKey === 'kanban') return 'Kanban';
       if (viewKey === 'timeline') return 'Timeline';
       if (viewKey === 'kpi') return 'KPI';
-      if (viewKey === 'procedures') return 'Procedures';
-      if (viewKey === 'software') return 'Logiciels metiers';
+      if (viewKey === 'procedures') return 'Procédures';
+      if (viewKey === 'software') return 'Logiciels métiers';
       if (viewKey === 'jobtitles') return 'Postes';
       if (viewKey === 'contingency') return 'Contingence';
       if (viewKey === 'analytics') return 'Analyse';
@@ -4953,8 +4972,8 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
               type="button"
               class="workflow-breadcrumb-help-btn"
               data-wf-process-help-action="toggle-help"
-              aria-label="${state.processCreationHelpCollapsed ? 'Afficher aide creation processus/modeles' : 'Masquer aide creation processus/modeles'}"
-              title="${state.processCreationHelpCollapsed ? 'Afficher aide creation processus/modeles' : 'Masquer aide creation processus/modeles'}"
+              aria-label="${state.processCreationHelpCollapsed ? 'Afficher aide création processus/modèles' : 'Masquer aide création processus/modèles'}"
+              title="${state.processCreationHelpCollapsed ? 'Afficher aide création processus/modèles' : 'Masquer aide création processus/modèles'}"
             >
               <span class="material-symbols-outlined" aria-hidden="true">lightbulb</span>
             </button>
@@ -4984,7 +5003,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
           actions.push({ action: 'task-status', label: 'En cours', icon: 'play_arrow', nextStatus: 'in_progress' });
         }
         if (!['done', 'approved'].includes(status)) {
-          actions.push({ action: 'task-status', label: 'Terminee', icon: 'task_alt', nextStatus: 'done' });
+          actions.push({ action: 'task-status', label: 'Terminée', icon: 'task_alt', nextStatus: 'done' });
         }
         if (status !== 'approved') {
           actions.push({ action: 'task-status', label: 'Valider', icon: 'verified', nextStatus: 'approved' });
@@ -4992,7 +5011,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       }
 
       if ((safeType === 'procedure' || safeType === 'software') && editable) {
-        actions.push({ action: 'create-task', label: 'Ajouter tache', icon: 'add_task' });
+        actions.push({ action: 'create-task', label: 'Ajouter tâche', icon: 'add_task' });
       }
       if (safeType === 'contingencyPlan' && editable) {
         actions.push({ action: 'contingency-activate', label: 'Activer', icon: 'warning' });
@@ -5000,7 +5019,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
 
       if (safeType === 'process' && editable) {
         actions.push({ action: 'process-export', label: 'Exporter fiche', icon: 'picture_as_pdf' });
-        actions.push({ action: 'create-template', label: 'Creer modele', icon: 'content_copy' });
+        actions.push({ action: 'create-template', label: 'Créer modèle', icon: 'content_copy' });
         actions.push({ action: 'process-submit-review', label: 'Soumettre', icon: 'rate_review' });
       }
 
@@ -5009,10 +5028,10 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       }
 
       if (safeType === 'template' && editable) {
-        actions.push({ action: 'instantiate-template', label: 'Instancier modele', icon: 'library_add' });
-        actions.push({ action: 'template-create-variant', label: 'Creer variante', icon: 'call_split' });
+        actions.push({ action: 'instantiate-template', label: 'Instancier modèle', icon: 'library_add' });
+        actions.push({ action: 'template-create-variant', label: 'Créer variante', icon: 'call_split' });
         if (status === 'archived') {
-          actions.push({ action: 'template-unarchive', label: 'Reactiver', icon: 'unarchive' });
+          actions.push({ action: 'template-unarchive', label: 'Réactiver', icon: 'unarchive' });
         } else {
           actions.push({ action: 'template-publish', label: 'Publier', icon: 'publish' });
           actions.push({ action: 'template-archive', label: 'Archiver', icon: 'archive' });
@@ -5170,7 +5189,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
     function exportMapAsPdf() {
       const shell = refs.content?.querySelector('.workflow-map-shell');
       if (!shell) {
-        toast('Aucune carte metier a exporter');
+        toast('Aucune carte métier à exporter');
         return;
       }
       const clone = shell.cloneNode(true);
@@ -5180,7 +5199,7 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
       });
       const exportedAt = new Date().toLocaleString();
       const html = `<!doctype html>
-<html lang="fr"><head><meta charset="UTF-8"><title>Carte metier workflow</title>
+<html lang="fr"><head><meta charset="UTF-8"><title>Carte métier workflow</title>
 <style>
 body{font-family:Arial,sans-serif;padding:12px;color:#0f172a}
 .head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px}
@@ -5192,7 +5211,7 @@ body{font-family:Arial,sans-serif;padding:12px;color:#0f172a}
 .workflow-map-list,.workflow-map-links-col ul{margin:0;padding-left:16px}
 @page{size:A4 landscape;margin:9mm;}
 </style></head><body>
-<div class="head"><h1 class="title">Carte metier workflow</h1><p class="meta">Export du ${esc(exportedAt)}</p></div>
+<div class="head"><h1 class="title">Carte métier workflow</h1><p class="meta">Export du ${esc(exportedAt)}</p></div>
 ${clone.outerHTML}
 <script>window.addEventListener('load',()=>setTimeout(()=>{window.focus();window.print();},220));</script>
 </body></html>`;
@@ -5205,12 +5224,12 @@ ${clone.outerHTML}
       const viewport = refs.content?.querySelector('[data-wf-map-viewport]');
       const canvasSource = refs.content?.querySelector('[data-wf-map-canvas]');
       if (!viewport || !canvasSource) {
-        toast('Aucune carte metier a exporter');
+        toast('Aucune carte métier à exporter');
         return;
       }
 
       if (typeof global.html2canvas !== 'function') {
-        toast('Export PNG indisponible (html2canvas non charge)');
+        toast('Export PNG indisponible (html2canvas non chargé)');
         return;
       }
 
@@ -5233,7 +5252,7 @@ ${clone.outerHTML}
 
         rendered.toBlob((pngBlob) => {
           if (!pngBlob) {
-            toast('Echec export image');
+            toast('Échec export image');
             return;
           }
           const ts = new Date().toISOString().replace(/[:.]/g, '-');
@@ -5245,7 +5264,7 @@ ${clone.outerHTML}
           a.click();
           document.body.removeChild(a);
           URL.revokeObjectURL(dlUrl);
-          toast('Export PNG genere');
+          toast('Export PNG généré');
         }, 'image/png');
       } catch (error) {
         console.error('workflow exportMapAsImage', error);
@@ -5331,7 +5350,7 @@ ${clone.outerHTML}
         if (!taskIds.has(String(task.id))) return;
         if (task.linkedProcedureId) {
           applicative.push({
-            label: 'Tache -> Procedure',
+            label: 'Tache -> Procédure',
             source: { type: 'task', id: task.id, name: task.title || task.id },
             target: { type: 'procedure', id: task.linkedProcedureId, name: maps.procedureById.get(task.linkedProcedureId)?.title || task.linkedProcedureId }
           });
@@ -5366,21 +5385,21 @@ ${clone.outerHTML}
         if (!stepIds.has(String(step.id))) return;
         if (step.processId && processIds.has(String(step.processId))) {
           structure.push({
-            label: 'Processus -> Etape',
+            label: 'Processus -> Étape',
             source: { type: 'process', id: step.processId, name: maps.processById.get(step.processId)?.title || step.processId },
             target: { type: 'step', id: step.id, name: step.title || step.id }
           });
         }
         if (step.linkedTaskId && taskIds.has(String(step.linkedTaskId))) {
           applicative.push({
-            label: 'Etape -> Tache',
+            label: 'Etape -> Tâche',
             source: { type: 'step', id: step.id, name: step.title || step.id },
             target: { type: 'task', id: step.linkedTaskId, name: state.collections.tasks.find((row) => String(row.id) === String(step.linkedTaskId))?.title || step.linkedTaskId }
           });
         }
         if (step.linkedProcedureId) {
           applicative.push({
-            label: 'Etape -> Procedure',
+            label: 'Etape -> Procédure',
             source: { type: 'step', id: step.id, name: step.title || step.id },
             target: { type: 'procedure', id: step.linkedProcedureId, name: maps.procedureById.get(step.linkedProcedureId)?.title || step.linkedProcedureId }
           });
@@ -5398,7 +5417,7 @@ ${clone.outerHTML}
         if (!flow.fromStepId || !flow.toStepId) return;
         if (!stepIds.has(String(flow.fromStepId)) || !stepIds.has(String(flow.toStepId))) return;
         transverse.push({
-          label: `Flux ${flow.flowType || 'sequence'}`,
+          label: `Flux ${codeLabel('flowType', flow.flowType || 'sequence')}`,
           source: { type: 'step', id: flow.fromStepId, name: maps.stepById.get(flow.fromStepId)?.title || flow.fromStepId },
           target: { type: 'step', id: flow.toStepId, name: maps.stepById.get(flow.toStepId)?.title || flow.toStepId }
         });
@@ -5467,7 +5486,7 @@ ${clone.outerHTML}
           return `
             <section class="workflow-map-col workflow-map-col--${esc(type)}" data-wf-col-type="${esc(type)}">
               <h6>${esc(title)}</h6>
-              <div class="workflow-empty">Aucune donnee</div>
+              <div class="workflow-empty">Aucune donnée</div>
             </section>
           `;
         }
@@ -5477,7 +5496,7 @@ ${clone.outerHTML}
             <ul class="workflow-map-list">
               ${items.map((item) => {
                 const subtitle = subtitleFn ? subtitleFn(item) : '';
-                return `<li class="workflow-map-item workflow-map-item--${esc(type)}" data-wf-type="${esc(type)}" data-wf-id="${esc(item.id)}"><strong>${esc(item.name || item.displayName || item.title || 'Element')}</strong>${subtitle ? ` <span class="text-slate-500">- ${esc(subtitle)}</span>` : ''}</li>`;
+                return `<li class="workflow-map-item workflow-map-item--${esc(type)}" data-wf-type="${esc(type)}" data-wf-id="${esc(item.id)}"><strong>${esc(item.name || item.displayName || item.title || 'Élément')}</strong>${subtitle ? ` <span class="text-slate-500">- ${esc(subtitle)}</span>` : ''}</li>`;
               }).join('')}
             </ul>
           </section>
@@ -5540,10 +5559,10 @@ ${clone.outerHTML}
           <div class="workflow-map-viewport" data-wf-map-viewport>
             <div class="workflow-map-canvas" data-wf-map-canvas>
               <div class="workflow-map">
-                ${col('Communautes', 'community', communities, null)}
+                ${col('Communautés', 'community', communities, null)}
                 ${col('Services', 'service', services, (item) => {
                   const transverse = Array.isArray(item.relatedServiceIds) ? item.relatedServiceIds.length : 0;
-                  return `${maps.communityById.get(item.communityId)?.name || 'Sans communaute'}${transverse > 0 ? ` - ${transverse} liens transverses` : ''}`;
+                  return `${maps.communityById.get(item.communityId)?.name || 'Sans communauté'}${transverse > 0 ? ` - ${transverse} liens transverses` : ''}`;
                 })}
                 ${col('Groupes', 'group', groups, (item) => maps.serviceById.get(item.serviceId)?.name || 'Sans service')}
                 ${col('Agents', 'agent', agents, (item) => {
@@ -5552,7 +5571,7 @@ ${clone.outerHTML}
                   return managerName ? `${serviceName} - Manager: ${managerName}` : serviceName;
                 })}
                 ${col('Processus', 'process', processes, (item) => `${codeLabel('processStatus', item.status || 'draft')} - ${maps.serviceById.get(item.serviceId)?.name || 'Sans service'}`)}
-                ${col('Etapes', 'step', steps, (item) => `${item.stepType || 'action'} - ${maps.processById.get(item.processId)?.title || 'Sans processus'}`)}
+                ${col('Étapes', 'step', steps, (item) => `${item.stepType || 'action'} - ${maps.processById.get(item.processId)?.title || 'Sans processus'}`)}
               </div>
             </div>
           </div>
@@ -5651,8 +5670,8 @@ ${clone.outerHTML}
           <li class="workflow-org-node workflow-org-node--${esc(type)} ${hasChildren ? 'workflow-org-branch' : ''}" data-wf-branch-state="${esc(branchState)}" ${hasChildren ? `data-wf-branch-key="${esc(branchKey)}"` : ''}>
             <article class="workflow-org-card" data-wf-type="${esc(type)}" data-wf-id="${esc(id)}">
               <div class="workflow-org-head">
-                <p class="workflow-org-title">${esc(title || 'Element')}</p>
-                ${hasChildren ? `<button class="workflow-org-toggle" type="button" data-wf-branch-toggle aria-expanded="${branchState === 'open' ? 'true' : 'false'}" title="Replier ou deplier">▾</button>` : ''}
+                <p class="workflow-org-title">${esc(title || 'Élément')}</p>
+                ${hasChildren ? `<button class="workflow-org-toggle" type="button" data-wf-branch-toggle aria-expanded="${branchState === 'open' ? 'true' : 'false'}" title="Replier ou déplier">▾</button>` : ''}
               </div>
               ${subtitle ? `<p class="workflow-org-sub">${esc(subtitle)}</p>` : ''}
               ${(chips || []).length ? `<div class="workflow-chip-row">${chips.map((chip) => {
@@ -5700,7 +5719,7 @@ ${clone.outerHTML}
       const buildGroupNode = (group) => {
         const members = (agentsByGroup.get(String(group.id)) || []).map(buildAgentNode).join('');
         const memberCount = (agentsByGroup.get(String(group.id)) || []).length || (Array.isArray(group.memberAgentIds) ? group.memberAgentIds.length : 0);
-        const placeholder = members ? '' : '<li class="workflow-org-ghost">Aucun agent rattache</li>';
+        const placeholder = members ? '' : '<li class="workflow-org-ghost">Aucun agent rattaché</li>';
         return nodeHtml('group', group.id, group.name || 'Groupe', maps.serviceById.get(group.serviceId)?.name || 'Sans service', [`${memberCount} membres`], `${members}${placeholder}`);
       };
 
@@ -5711,7 +5730,7 @@ ${clone.outerHTML}
         const transverse = Array.isArray(service.relatedServiceIds) ? service.relatedServiceIds.length : 0;
         const children = `${groups}${directAgents}`;
         const placeholder = children ? '' : '<li class="workflow-org-ghost">Aucun groupe ou agent direct</li>';
-        return nodeHtml('service', service.id, service.name || 'Service', maps.communityById.get(service.communityId)?.name || 'Sans communaute', [manager, `${transverse} liens`], `${children}${placeholder}`);
+        return nodeHtml('service', service.id, service.name || 'Service', maps.communityById.get(service.communityId)?.name || 'Sans communauté', [manager, `${transverse} liens`], `${children}${placeholder}`);
       };
 
       const renderedCommunities = filteredCommunities.map((community) => {
@@ -5720,7 +5739,7 @@ ${clone.outerHTML}
         const serviceCount = (servicesByCommunity.get(String(community.id)) || []).length;
         const communityManager = maps.agentById.get(community.managerAgentId)?.displayName || 'Sans responsable';
         const placeholder = services ? '' : '<li class="workflow-org-ghost">Aucun service visible</li>';
-        return nodeHtml('community', community.id, community.name || 'Communaute', community.description || '', [communityManager, `${serviceCount} services`], `${services}${placeholder}`);
+        return nodeHtml('community', community.id, community.name || 'Communauté', community.description || '', [communityManager, `${serviceCount} services`], `${services}${placeholder}`);
       }).filter(Boolean);
 
       const orphanServices = (servicesByCommunity.get('__none__') || []).map(buildServiceNode).join('');
@@ -5728,8 +5747,8 @@ ${clone.outerHTML}
         renderedCommunities.push(`
           <li class="workflow-org-node workflow-org-node--community">
             <article class="workflow-org-card workflow-org-card--ghost">
-              <p class="workflow-org-title">Sans communaute</p>
-              <p class="workflow-org-sub">Services non rattaches</p>
+              <p class="workflow-org-title">Sans communauté</p>
+              <p class="workflow-org-sub">Services non rattachés</p>
             </article>
             <ul class="workflow-org-children">${orphanServices}</ul>
           </li>
@@ -5738,14 +5757,14 @@ ${clone.outerHTML}
 
       refs.content.innerHTML = `
         <section class="workflow-org">
-          <p class="workflow-org-hint">Vue arbre de l'organisation avec liaisons communaute → service → groupe → agent.</p>
+          <p class="workflow-org-hint">Vue arbre de l'organisation avec liaisons communauté → service → groupe → agent.</p>
           <div class="workflow-org-actions">
-            <button class="workflow-org-action" type="button" data-wf-org-action="expand_all">Tout deplier</button>
+            <button class="workflow-org-action" type="button" data-wf-org-action="expand_all">Tout déplier</button>
             <button class="workflow-org-action" type="button" data-wf-org-action="collapse_all">Tout replier</button>
-            <button class="workflow-org-action" type="button" data-wf-org-action="export_pdf">Telecharger PDF</button>
+            <button class="workflow-org-action" type="button" data-wf-org-action="export_pdf">Télécharger PDF</button>
           </div>
           <ul class="workflow-org-root">
-            ${renderedCommunities.join('') || '<li class="workflow-empty">Aucune donnee organisationnelle visible</li>'}
+            ${renderedCommunities.join('') || '<li class="workflow-empty">Aucune donnée organisationnelle visible</li>'}
           </ul>
         </section>
       `;
@@ -5854,7 +5873,7 @@ ${clone.outerHTML}
         const hasBlocked = linkedTasks.some((task) => String(task?.status || '') === 'blocked');
         const hasReview = linkedTasks.some((task) => String(task?.status || '') === 'ready_for_review');
         if (hasBlocked) return { label: 'TENSION', className: 'is-warning' };
-        if (hasReview) return { label: 'A VALIDER', className: 'is-review' };
+        if (hasReview) return { label: 'À VALIDER', className: 'is-review' };
         return { label: 'ACTIF', className: 'is-active' };
       };
 
@@ -5900,7 +5919,7 @@ ${clone.outerHTML}
           || (serviceAgentsMap.get(serviceId)?.[0] || null);
         const manager = maps.agentById.get(service.managerAgentId)?.displayName
           || (serviceAgentsMap.get(serviceId)?.[0]?.displayName)
-          || 'Responsable non defini';
+          || 'Responsable non défini';
         const managerContact = getAgentContactParts(managerAgent).join(' - ');
         const count = (serviceAgentsMap.get(serviceId) || []).length;
         const tag = statusMeta(service);
@@ -5908,7 +5927,7 @@ ${clone.outerHTML}
         const groups = groupsByService.get(serviceId) || [];
         const rootBadge = isRoot ? '<span class="workflow-organigram-service-root-badge">Racine</span>' : '';
         const rootLinkState = !isRoot && rootServiceId
-          ? `<span class="workflow-organigram-service-linkstate ${linkedToRoot ? 'is-linked' : 'is-unlinked'}">${linkedToRoot ? 'Relie a la racine' : 'Non relie a la racine'}</span>`
+          ? `<span class="workflow-organigram-service-linkstate ${linkedToRoot ? 'is-linked' : 'is-unlinked'}">${linkedToRoot ? 'Relié à la racine' : 'Non relié à la racine'}</span>`
           : '';
         const groupsHtml = groups.length
           ? `
@@ -5920,7 +5939,7 @@ ${clone.outerHTML}
               </div>
             </div>
           `
-          : '<div class="workflow-organigram-group-empty">Aucun groupe rattache</div>';
+          : '<div class="workflow-organigram-group-empty">Aucun groupe rattaché</div>';
         return `
           <div class="workflow-organigram-service-column">
             <div class="workflow-organigram-service-stem" aria-hidden="true"></div>
@@ -5949,7 +5968,7 @@ ${clone.outerHTML}
                     ? `<button type="button" class="workflow-btn-link-root" data-wf-organigram-link-root="${esc(serviceId)}" data-wf-organigram-root-id="${esc(rootServiceId)}"><span class="material-symbols-outlined">link</span><span>Relier maintenant</span></button>`
                     : ''}
                   ${showUnlinkToRootAction
-                    ? `<button type="button" class="workflow-btn-link-root workflow-btn-unlink-root" data-wf-organigram-unlink-root="${esc(serviceId)}" data-wf-organigram-root-id="${esc(rootServiceId)}"><span class="material-symbols-outlined">link_off</span><span>Delier de la racine</span></button>`
+                    ? `<button type="button" class="workflow-btn-link-root workflow-btn-unlink-root" data-wf-organigram-unlink-root="${esc(serviceId)}" data-wf-organigram-root-id="${esc(rootServiceId)}"><span class="material-symbols-outlined">link_off</span><span>Délier de la racine</span></button>`
                     : ''}
                 </div>
               ` : ''}
@@ -5970,8 +5989,8 @@ ${clone.outerHTML}
         const leadManager = leadService
           ? (maps.agentById.get(leadService.managerAgentId)?.displayName
             || (serviceAgentsMap.get(String(leadService.id || ''))?.[0]?.displayName)
-            || 'Responsable non defini')
-          : 'Responsable non defini';
+            || 'Responsable non défini')
+          : 'Responsable non défini';
         const communityManager = maps.agentById.get(community?.managerAgentId)?.displayName || leadManager;
         const serviceCols = services.map((service) => renderServiceCard(service, { isRoot: String(service.id || '') === rootId, rootServiceId: rootId })).join('');
         return `
@@ -5979,7 +5998,7 @@ ${clone.outerHTML}
             <article class="workflow-organigram-community-card" data-wf-type="community" data-wf-id="${esc(community.id)}">
               <div class="workflow-organigram-community-watermark material-symbols-outlined" aria-hidden="true">account_balance</div>
               <p class="workflow-organigram-community-kicker">Siege social</p>
-              <h6>${esc(community.name || 'Communaute')}</h6>
+              <h6>${esc(community.name || 'Communauté')}</h6>
               <div class="workflow-organigram-community-foot">
                 <div>
                   <p class="workflow-organigram-community-meta-label">Responsable</p>
@@ -6007,9 +6026,9 @@ ${clone.outerHTML}
         communityBlocks.push(`
           <section class="workflow-organigram-community-block">
             <article class="workflow-organigram-community-card is-ghost">
-              <p class="workflow-organigram-community-kicker">Communaute</p>
-              <h6>Sans communaute</h6>
-              <p>Services non rattaches</p>
+              <p class="workflow-organigram-community-kicker">Communauté</p>
+              <h6>Sans communauté</h6>
+              <p>Services non rattachés</p>
               <span>${orphanServices.length} service${orphanServices.length > 1 ? 's' : ''}</span>
             </article>
             <div class="workflow-organigram-community-stem" aria-hidden="true"></div>
@@ -6039,7 +6058,7 @@ ${clone.outerHTML}
             <div class="workflow-organigram-orphan-head">
               <p class="workflow-organigram-orphan-kicker">Groupes sans service</p>
               <strong>Hors rattachement service</strong>
-              <span>Communaute par defaut: ${esc(defaultCommunity?.name || 'Sans communaute')}</span>
+              <span>Communauté par défaut: ${esc(defaultCommunity?.name || 'Sans communauté')}</span>
               <span>${orphanGroups.length} groupe${orphanGroups.length > 1 ? 's' : ''} sans service</span>
             </div>
             <div class="workflow-organigram-orphan-list">
@@ -6061,7 +6080,7 @@ ${clone.outerHTML}
               <button type="button" class="workflow-org-action" data-wf-organigram-action="zoom_in" title="Zoom +">+</button>
               <button type="button" class="workflow-org-action" data-wf-organigram-action="reset" title="Recentrer">Recentrer</button>
               <button type="button" class="workflow-org-action" data-wf-organigram-action="toggle_orphan_groups" title="${showOrphanGroups ? 'Masquer les groupes sans service' : 'Afficher les groupes sans service'}">${showOrphanGroups ? 'Groupes hors service: ON' : 'Groupes hors service: OFF'}</button>
-              <button type="button" class="workflow-org-action" data-wf-organigram-action="switch_orphan_side" title="Changer la marge d affichage des groupes sans service">${orphanGroupsSide === 'left' ? 'Marge: gauche' : 'Marge: droite'}</button>
+              <button type="button" class="workflow-org-action" data-wf-organigram-action="switch_orphan_side" title="Changer la marge d'affichage des groupes sans service">${orphanGroupsSide === 'left' ? 'Marge: gauche' : 'Marge: droite'}</button>
               <button type="button" class="workflow-org-action" data-wf-organigram-action="export_pdf_portrait" title="Exporter en PDF portrait">PDF Portrait</button>
               <button type="button" class="workflow-org-action" data-wf-organigram-action="export_pdf_landscape" title="Exporter en PDF paysage">PDF Paysage</button>
               <button type="button" class="workflow-org-action" data-wf-organigram-action="export_pdf_auto" title="Exporter en PDF auto">PDF Auto</button>
@@ -6073,7 +6092,7 @@ ${clone.outerHTML}
               <div class="workflow-organigram-layout ${hasVisibleOrphanGroups ? `has-orphans is-${orphanGroupsSide}` : 'no-orphans'}">
                 ${hasVisibleOrphanGroups && orphanGroupsSide === 'left' ? orphanGroupsRail : ''}
                 <div class="workflow-organigram-tree">
-                  ${communityBlocks.join('') || '<div class="workflow-empty">Aucune donnee organisationnelle visible</div>'}
+                  ${communityBlocks.join('') || '<div class="workflow-empty">Aucune donnée organisationnelle visible</div>'}
                 </div>
                 ${hasVisibleOrphanGroups && orphanGroupsSide === 'right' ? orphanGroupsRail : ''}
               </div>
@@ -6243,7 +6262,7 @@ ${clone.outerHTML}
             return String(jobTitleById.get(titleRefId)?.name || '').trim();
           }
           return String(item?.title || '').trim();
-        })() || 'Non defini';
+        })() || 'Non défini';
         const roleNames = Array.from(new Set(
           []
             .concat(Array.isArray(item?.roleIds) ? item.roleIds : [])
@@ -6254,14 +6273,15 @@ ${clone.outerHTML}
             .filter(Boolean)
         ));
         const roleBadge = roleNames.length > 0
-          ? `ROLE: ${roleNames.slice(0, 2).join(' / ')}${roleNames.length > 2 ? ` (+${roleNames.length - 2})` : ''}`
-          : 'ROLE: Non defini';
+          ? `RÔLE: ${roleNames.slice(0, 2).join(' / ')}${roleNames.length > 2 ? ` (+${roleNames.length - 2})` : ''}`
+          : 'RÔLE: Non défini';
         const chips = [
+          ...(canAgentEditWorkflow(item) ? ['Peut modifier Workflow'] : []),
           `POSTE: ${resolvedJobTitleName}`,
           roleBadge,
-          `${taskCount} taches`,
+          `${taskCount} tâche(s)`,
           `Manager: ${managerName}`,
-          `${reports} rattaches`,
+          `${reports} rattaché(s)`,
           ...getAgentContactParts(item)
         ];
         return cardHtml('agent', item.id, item.displayName || 'Agent', `${serviceName}`, chips, buildQuickCardActions('agent', item.id));
@@ -6282,7 +6302,7 @@ ${clone.outerHTML}
         const processSteps = state.collections.steps.filter((step) => String(step.processId || '') === String(item.id || ''));
         const processFlows = state.collections.flows.filter((flow) => String(flow.processId || '') === String(item.id || ''));
         const todoTasks = state.collections.tasks.filter((task) => String(task.processId || '') === String(item.id || '')).length;
-        const ownerName = maps.agentById.get(item.ownerAgentId)?.displayName || 'Non assigne';
+        const ownerName = maps.agentById.get(item.ownerAgentId)?.displayName || 'Non assigné';
         const serviceName = maps.serviceById.get(item.serviceId)?.name || 'Sans service';
         const status = String(item.status || 'draft');
         const validation = item?.validation || {};
@@ -6291,9 +6311,9 @@ ${clone.outerHTML}
           ownerName,
           `Statut: ${codeLabel('processStatus', status)}`,
           `Validation ${Number(validation.level || 0)}/${Number(validation.requiredLevels || 2)}`,
-          `${processSteps.length} etapes`,
+          `${processSteps.length} étape(s)`,
           `${processFlows.length} flux`,
-          `${todoTasks} taches`
+          `${todoTasks} tâche(s)`
         ];
         return cardHtml('process', item.id, item.title || 'Processus', item.description || '', chips);
       });
@@ -6320,42 +6340,42 @@ ${clone.outerHTML}
         return cardHtml(
           'template',
           item.id,
-          item.name || 'Modele',
+          item.name || 'Modèle',
           item.description || '',
           [
             codeLabel('templateStatus', item.status || 'draft'),
-            `${stepCount} etapes`,
+            `${stepCount} étape(s)`,
             `${flowCount} flux`,
             `Docs: ${docsCount}`,
             `${Array.isArray(item.tags) ? item.tags.length : 0} tags`,
-            isVariant ? `Variante (${variantGroupKey || '-'})` : (variantCount > 0 ? `${variantCount} variantes` : 'Modele racine')
+            isVariant ? `Variante (${variantGroupKey || '-'})` : (variantCount > 0 ? `${variantCount} variantes` : 'Modèle racine')
           ],
           buildQuickCardActions('template', item.id, { status: item.status || 'draft' })
         );
       });
-      refs.content.innerHTML = `${helpHtml}<div class="workflow-grid">${cards.join('') || '<div class="workflow-empty">Aucun modele de processus</div>'}</div>`;
+      refs.content.innerHTML = `${helpHtml}<div class="workflow-grid">${cards.join('') || '<div class="workflow-empty">Aucun modèle de processus</div>'}</div>`;
     }
 
     function renderProcessCreationHelpPanel(viewKey) {
       const safeView = String(viewKey || '').trim() === 'templates' ? 'templates' : 'processes';
       const collapsed = !!state.processCreationHelpCollapsed;
       const contextLabel = safeView === 'templates'
-        ? 'Vous etes dans Modeles.'
-        : 'Vous etes dans Processus.';
+        ? 'Vous êtes dans Modèles.'
+        : 'Vous êtes dans Processus.';
       const contextHint = safeView === 'templates'
-        ? 'Pour demarrer vite, creez un modele vierge ou depuis un processus existant.'
-        : 'Commencez par un processus simple puis structurez les etapes et les flux.';
+        ? 'Pour démarrer vite, créez un modèle vierge ou depuis un processus existant.'
+        : 'Commencez par un processus simple puis structurez les étapes et les flux.';
       if (collapsed) return '';
       return `
         <section class="workflow-map-col" style="margin-bottom:0.8rem;border-style:dashed;">
           <div>
-            <h6>Aide creation processus/modeles</h6>
+            <h6>Aide création processus/modèles</h6>
             <p class="workflow-card-sub">${esc(contextLabel)} ${esc(contextHint)}</p>
           </div>
           <div class="workflow-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-top:0.45rem;">
-            <div class="workflow-map-col"><p class="workflow-card-sub"><strong>1.</strong> Creer un processus avec un titre action, un service pilote et un responsable.</p></div>
-            <div class="workflow-map-col"><p class="workflow-card-sub"><strong>2.</strong> Ouvrir le detail puis ajouter les etapes et relier les flux (concepteur visuel).</p></div>
-            <div class="workflow-map-col"><p class="workflow-card-sub"><strong>3.</strong> Quand le schema est stable, creer un modele reutilisable (standard/variante).</p></div>
+            <div class="workflow-map-col"><p class="workflow-card-sub"><strong>1.</strong> Créer un processus avec un titre action, un service pilote et un responsable.</p></div>
+            <div class="workflow-map-col"><p class="workflow-card-sub"><strong>2.</strong> Ouvrir le détail puis ajouter les étapes et relier les flux (concepteur visuel).</p></div>
+            <div class="workflow-map-col"><p class="workflow-card-sub"><strong>3.</strong> Quand le schéma est stable, créer un modèle réutilisable (standard/variante).</p></div>
           </div>
         </section>
       `;
@@ -6393,8 +6413,12 @@ ${clone.outerHTML}
         { metricKey: 'software_without_procedure', value: softwareWithoutProcedure }
       ];
       metricPayloads.forEach((metric) => {
+        const id = `wf-metric-${metric.metricKey}-${periodKey}`;
+        const saved = state.savedMetrics.get(id) ?? metrics.find((row) => row.id === id)?.value;
+        if (saved === metric.value) return;
+        state.savedMetrics.set(id, metric.value);
         api.put('workflowMetrics', {
-          id: `wf-metric-${metric.metricKey}-${periodKey}`,
+          id,
           metricKey: metric.metricKey,
           periodKey,
           value: Number(metric.value || 0),
@@ -6458,11 +6482,11 @@ ${clone.outerHTML}
           const processFlows = flows.filter((flow) => String(flow.processId || '') === pid);
           const missing = [];
           if (!process.ownerAgentId) missing.push('responsable');
-          if (!processSteps.length) missing.push('etapes');
+          if (!processSteps.length) missing.push('étapes');
           if (processSteps.length > 1 && !processFlows.length) missing.push('flux');
           if (String(process.status || '') === 'review') {
             const validation = normalizeProcessValidation(process.validation);
-            if (!validation.requiredRoleIds.length) missing.push('roles approbateurs');
+            if (!validation.requiredRoleIds.length) missing.push('rôles approbateurs');
           }
           return { process, missing };
         })
@@ -6509,16 +6533,16 @@ ${clone.outerHTML}
         <div class="workflow-detail-actions mb-3">
           <button type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" data-wf-analytics-action="export-json">Exporter gouvernance JSON</button>
           <button type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" data-wf-analytics-action="export-csv">Exporter gouvernance CSV</button>
-          <button type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" data-wf-analytics-action="export-model-json">Exporter modele JSON</button>
-          <button type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" data-wf-analytics-action="export-synthesis-csv">Exporter synthese CSV</button>
+          <button type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" data-wf-analytics-action="export-model-json">Exporter modèle JSON</button>
+          <button type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" data-wf-analytics-action="export-synthesis-csv">Exporter synthèse CSV</button>
         </div>
         <div class="workflow-grid">
-          <article class="workflow-card"><p class="workflow-card-title">Processus publies</p><p class="workflow-card-sub">${published}</p></article>
+          <article class="workflow-card"><p class="workflow-card-title">Processus publiés</p><p class="workflow-card-sub">${published}</p></article>
           <article class="workflow-card"><p class="workflow-card-title">Processus en revue</p><p class="workflow-card-sub">${inReview}</p></article>
-          <article class="workflow-card"><p class="workflow-card-title">Etapes non affectees</p><p class="workflow-card-sub">${unassignedSteps}</p></article>
-          <article class="workflow-card"><p class="workflow-card-title">Taches hors processus</p><p class="workflow-card-sub">${orphanTasks}</p></article>
-          <article class="workflow-card"><p class="workflow-card-title">Logiciels sans procedure</p><p class="workflow-card-sub">${softwareWithoutProcedure}</p></article>
-          <article class="workflow-card"><p class="workflow-card-title">Couverture moyenne</p><p class="workflow-card-sub">${processes.length ? Math.round((steps.length / processes.length) * 100) / 100 : 0} etapes/processus</p></article>
+          <article class="workflow-card"><p class="workflow-card-title">Étapes non affectées</p><p class="workflow-card-sub">${unassignedSteps}</p></article>
+          <article class="workflow-card"><p class="workflow-card-title">Tâches hors processus</p><p class="workflow-card-sub">${orphanTasks}</p></article>
+          <article class="workflow-card"><p class="workflow-card-title">Logiciels sans procédure</p><p class="workflow-card-sub">${softwareWithoutProcedure}</p></article>
+          <article class="workflow-card"><p class="workflow-card-title">Couverture moyenne</p><p class="workflow-card-sub">${processes.length ? Math.round((steps.length / processes.length) * 100) / 100 : 0} étapes/processus</p></article>
         </div>
         <div class="workflow-map" style="margin-top: 0.8rem;">
           <section class="workflow-map-col">
@@ -6526,16 +6550,16 @@ ${clone.outerHTML}
             <div class="overflow-x-auto">
               <table class="min-w-full text-xs">
                 <thead><tr><th class="px-2 py-1 text-left">Service</th><th class="px-2 py-1 text-right">Processus</th></tr></thead>
-                <tbody>${serviceRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="2">Aucune donnee</td></tr>'}</tbody>
+                <tbody>${serviceRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="2">Aucune donnée</td></tr>'}</tbody>
               </table>
             </div>
           </section>
           <section class="workflow-map-col">
-            <h6>Matrice agents x responsabilites</h6>
+            <h6>Matrice agents x responsabilités</h6>
             <div class="overflow-x-auto">
               <table class="min-w-full text-xs">
-                <thead><tr><th class="px-2 py-1 text-left">Agent</th><th class="px-2 py-1 text-right">Processus</th><th class="px-2 py-1 text-right">Etapes</th></tr></thead>
-                <tbody>${responsibilityRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="3">Aucune donnee</td></tr>'}</tbody>
+                <thead><tr><th class="px-2 py-1 text-left">Agent</th><th class="px-2 py-1 text-right">Processus</th><th class="px-2 py-1 text-right">Étapes</th></tr></thead>
+                <tbody>${responsibilityRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="3">Aucune donnée</td></tr>'}</tbody>
               </table>
             </div>
           </section>
@@ -6546,16 +6570,16 @@ ${clone.outerHTML}
             <div class="overflow-x-auto">
               <table class="min-w-full text-xs">
                 <thead><tr><th class="px-2 py-1 text-left">Processus</th><th class="px-2 py-1 text-right">Logiciels</th></tr></thead>
-                <tbody>${processSoftwareRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="2">Aucune donnee</td></tr>'}</tbody>
+                <tbody>${processSoftwareRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="2">Aucune donnée</td></tr>'}</tbody>
               </table>
             </div>
           </section>
           <section class="workflow-map-col">
-            <h6>Dependances critiques (flux)</h6>
+            <h6>Dépendances critiques (flux)</h6>
             <div class="overflow-x-auto">
               <table class="min-w-full text-xs">
                 <thead><tr><th class="px-2 py-1 text-left">Source</th><th class="px-2 py-1 text-left">Cible</th><th class="px-2 py-1 text-left">Raison</th></tr></thead>
-                <tbody>${criticalDependencyRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="3">Aucune dependance critique</td></tr>'}</tbody>
+                <tbody>${criticalDependencyRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="3">Aucune dépendance critique</td></tr>'}</tbody>
               </table>
             </div>
           </section>
@@ -6565,16 +6589,16 @@ ${clone.outerHTML}
             <h6>Indicateurs structure</h6>
             <ul class="workflow-map-list">
               <li class="workflow-map-item"><strong>${esc(String(processes.length))}</strong> processus</li>
-              <li class="workflow-map-item"><strong>${esc(String(steps.length))}</strong> etapes</li>
+              <li class="workflow-map-item"><strong>${esc(String(steps.length))}</strong> étapes</li>
               <li class="workflow-map-item"><strong>${esc(String(flows.length))}</strong> flux</li>
-              <li class="workflow-map-item"><strong>${esc(String(tasks.filter((t) => t.processId).length))}</strong> taches reliees a un processus</li>
+              <li class="workflow-map-item"><strong>${esc(String(tasks.filter((t) => t.processId).length))}</strong> tâches reliées à un processus</li>
             </ul>
           </section>
           <section class="workflow-map-col">
-            <h6>Historique metriques (7 derniers)</h6>
+            <h6>Historique métriques (7 derniers)</h6>
             <div class="overflow-x-auto">
               <table class="min-w-full text-xs">
-                <thead><tr><th class="px-2 py-1 text-left">Date</th><th class="px-2 py-1 text-left">Cle</th><th class="px-2 py-1 text-right">Valeur</th></tr></thead>
+                <thead><tr><th class="px-2 py-1 text-left">Date</th><th class="px-2 py-1 text-left">Clé</th><th class="px-2 py-1 text-right">Valeur</th></tr></thead>
                 <tbody>
                   ${metrics.slice().sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)).slice(0, 7).map((row) => `
                     <tr>
@@ -6590,20 +6614,20 @@ ${clone.outerHTML}
         </div>
         <div class="workflow-map" style="margin-top: 0.8rem;">
           <section class="workflow-map-col">
-            <h6>Etapes sans responsable</h6>
+            <h6>Étapes sans responsable</h6>
             <div class="overflow-x-auto">
               <table class="min-w-full text-xs">
-                <thead><tr><th class="px-2 py-1 text-left">Etape</th><th class="px-2 py-1 text-left">Processus</th></tr></thead>
-                <tbody>${unassignedStepRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="2">Aucune etape non affectee</td></tr>'}</tbody>
+                <thead><tr><th class="px-2 py-1 text-left">Étape</th><th class="px-2 py-1 text-left">Processus</th></tr></thead>
+                <tbody>${unassignedStepRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="2">Aucune étape non affectée</td></tr>'}</tbody>
               </table>
             </div>
           </section>
           <section class="workflow-map-col">
-            <h6>Logiciels sans procedure</h6>
+            <h6>Logiciels sans procédure</h6>
             <div class="overflow-x-auto">
               <table class="min-w-full text-xs">
-                <thead><tr><th class="px-2 py-1 text-left">Logiciel</th><th class="px-2 py-1 text-left">Categorie</th></tr></thead>
-                <tbody>${softwareWithoutProcedureRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="2">Tous les logiciels sont relies a au moins une procedure</td></tr>'}</tbody>
+                <thead><tr><th class="px-2 py-1 text-left">Logiciel</th><th class="px-2 py-1 text-left">Catégorie</th></tr></thead>
+                <tbody>${softwareWithoutProcedureRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="2">Tous les logiciels sont reliés à au moins une procédure</td></tr>'}</tbody>
               </table>
             </div>
           </section>
@@ -6613,8 +6637,8 @@ ${clone.outerHTML}
             <h6>Processus incomplets</h6>
             <div class="overflow-x-auto">
               <table class="min-w-full text-xs">
-                <thead><tr><th class="px-2 py-1 text-left">Processus</th><th class="px-2 py-1 text-left">Elements manquants</th></tr></thead>
-                <tbody>${incompleteProcessRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="2">Aucun processus incomplet detecte</td></tr>'}</tbody>
+                <thead><tr><th class="px-2 py-1 text-left">Processus</th><th class="px-2 py-1 text-left">Éléments manquants</th></tr></thead>
+                <tbody>${incompleteProcessRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="2">Aucun processus incomplet détecté</td></tr>'}</tbody>
               </table>
             </div>
           </section>
@@ -6681,7 +6705,7 @@ ${clone.outerHTML}
           alerts.push({ severity: 'high', type: 'owner_missing', processId: pid, entityType: 'process', entityId: pid, message: `Processus sans responsable: ${title}` });
         }
         if (String(process.status || '') === 'review' && requiredRoleIds.length === 0) {
-          alerts.push({ severity: 'high', type: 'approver_role_missing', processId: pid, entityType: 'process', entityId: pid, message: `Revue sans role approbateur requis: ${title}` });
+          alerts.push({ severity: 'high', type: 'approver_role_missing', processId: pid, entityType: 'process', entityId: pid, message: `Revue sans rôle approbateur requis: ${title}` });
         }
         if (String(process.status || '') === 'review' && level < requiredLevels) {
           alerts.push({ severity: 'medium', type: 'approval_pending', processId: pid, entityType: 'process', entityId: pid, message: `Validation en attente (${level}/${requiredLevels}): ${title}` });
@@ -6698,7 +6722,7 @@ ${clone.outerHTML}
         const processSteps = (state.collections.steps || []).filter((step) => String(step.processId || '') === pid);
         const unassignedCount = processSteps.filter((step) => !step.ownerAgentId && !step.roleId).length;
         if (unassignedCount > 0) {
-          alerts.push({ severity: 'high', type: 'step_unassigned', processId: pid, entityType: 'process', entityId: pid, message: `${unassignedCount} etape(s) non affectee(s): ${title}` });
+          alerts.push({ severity: 'high', type: 'step_unassigned', processId: pid, entityType: 'process', entityId: pid, message: `${unassignedCount} étape(s) non affectée(s): ${title}` });
         }
       });
 
@@ -6715,7 +6739,7 @@ ${clone.outerHTML}
             type: 'permission_profile_missing',
             entityType: 'software',
             entityId: softwareId,
-            message: `Habilitation sans profil valide (${softwareLabel})`
+            message: `Habilitation sans profil validé (${softwareLabel})`
           });
         }
         const endDate = normalizeIsoDate(assignment.endDate || '');
@@ -6725,7 +6749,7 @@ ${clone.outerHTML}
             type: 'permission_assignment_expired',
             entityType: 'software',
             entityId: softwareId,
-            message: `Habilitation expiree non retiree (${softwareLabel})`
+            message: `Habilitation expirée non retirée (${softwareLabel})`
           });
         }
         if (status === 'review_due') {
@@ -6734,7 +6758,7 @@ ${clone.outerHTML}
             type: 'permission_review_due',
             entityType: 'software',
             entityId: softwareId,
-            message: `Revue d habilitation a traiter (${softwareLabel})`
+            message: `Revue d'habilitation à traiter (${softwareLabel})`
           });
         }
       });
@@ -6760,7 +6784,7 @@ ${clone.outerHTML}
             type: 'permission_request_execution_pending',
             entityType: 'software',
             entityId: softwareId,
-            message: `Demande approuvee non executee depuis ${ageDays}j (${softwareLabel})`
+            message: `Demande approuvée non exécutée depuis ${ageDays}j (${softwareLabel})`
           });
         }
       });
@@ -6842,8 +6866,8 @@ ${clone.outerHTML}
             <td class="px-2 py-1">
               <div class="flex gap-1">
                 <button type="button" class="workflow-btn-light px-2 py-1 text-xs" data-wf-governance-action="open" data-wf-id="${esc(process.id)}">Ouvrir</button>
-                <button type="button" class="workflow-btn-light px-2 py-1 text-xs" data-wf-governance-action="approve" data-wf-id="${esc(process.id)}" ${canValidate ? '' : 'disabled'} title="${canValidate ? 'Valider niveau' : 'Validation reservee'}">+1</button>
-                <button type="button" class="workflow-btn-light px-2 py-1 text-xs" data-wf-governance-action="reject" data-wf-id="${esc(process.id)}" ${canValidate ? '' : 'disabled'} title="${canValidate ? 'Rejeter' : 'Validation reservee'}">Rejeter</button>
+                <button type="button" class="workflow-btn-light px-2 py-1 text-xs" data-wf-governance-action="approve" data-wf-id="${esc(process.id)}" ${canValidate ? '' : 'disabled'} title="${canValidate ? 'Valider niveau' : 'Validation réservée'}">+1</button>
+                <button type="button" class="workflow-btn-light px-2 py-1 text-xs" data-wf-governance-action="reject" data-wf-id="${esc(process.id)}" ${canValidate ? '' : 'disabled'} title="${canValidate ? 'Rejeter' : 'Validation réservée'}">Rejeter</button>
               </div>
             </td>
           </tr>
@@ -6854,7 +6878,7 @@ ${clone.outerHTML}
       function ensureSoftwareMatrixRow(softwareId) {
         const sid = String(softwareId || '').trim();
         if (!matrixBySoftwareMap.has(sid)) {
-          const name = softwareById.get(sid)?.name || sid || 'Logiciel non reference';
+          const name = softwareById.get(sid)?.name || sid || 'Logiciel non référencé';
           matrixBySoftwareMap.set(sid, {
             softwareId: sid,
             softwareName: name,
@@ -6971,7 +6995,7 @@ ${clone.outerHTML}
         { value: 'agent', label: 'Agents' },
         { value: 'user', label: 'Utilisateurs' },
         { value: 'group', label: 'Groupes' },
-        { value: 'role', label: 'Roles' }
+        { value: 'role', label: 'Rôles' }
       ].map((row) => `<option value="${esc(row.value)}" ${row.value === filterBeneficiaryType ? 'selected' : ''}>${esc(row.label)}</option>`).join('');
       const requestStatusFilterOptions = [
         { value: 'all', label: 'Tous statuts demandes' },
@@ -6989,7 +7013,7 @@ ${clone.outerHTML}
           <select class="workflow-form-select max-w-[240px]" data-wf-governance-perm-software-filter>${softwareFilterOptions}</select>
           <select class="workflow-form-select max-w-[220px]" data-wf-governance-perm-beneficiary-filter>${beneficiaryTypeFilterOptions}</select>
           <select class="workflow-form-select max-w-[230px]" data-wf-governance-perm-request-status-filter>${requestStatusFilterOptions}</select>
-          <button type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" data-wf-governance-perm-reset="1">Reinitialiser filtres habilitations</button>
+          <button type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" data-wf-governance-perm-reset="1">Réinitialiser filtres habilitations</button>
           <button type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" data-wf-governance-export="json">Export JSON</button>
           <button type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" data-wf-governance-export="csv">Export CSV</button>
           <button type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" data-wf-governance-export="perm-matrix-csv">Export matrice habilitations CSV</button>
@@ -7014,7 +7038,7 @@ ${clone.outerHTML}
                     <th class="px-2 py-1 text-left">Owner</th>
                     <th class="px-2 py-1 text-left">Statut</th>
                     <th class="px-2 py-1 text-center">Validation</th>
-                    <th class="px-2 py-1 text-left">Roles requis</th>
+                    <th class="px-2 py-1 text-left">Rôles requis</th>
                     <th class="px-2 py-1 text-center">Alertes</th>
                     <th class="px-2 py-1 text-left">Actions</th>
                   </tr>
@@ -7034,26 +7058,26 @@ ${clone.outerHTML}
                     <th class="px-2 py-1 text-left">Logiciel</th>
                     <th class="px-2 py-1 text-center">Actives</th>
                     <th class="px-2 py-1 text-center">A revoir</th>
-                    <th class="px-2 py-1 text-center">Expirees</th>
+                    <th class="px-2 py-1 text-center">Expirées</th>
                     <th class="px-2 py-1 text-center">Demandes soumises</th>
                     <th class="px-2 py-1 text-center">Demandes approuvees</th>
                     <th class="px-2 py-1 text-center">Revues en attente</th>
                     <th class="px-2 py-1 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody>${matrixSoftwareRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="8">Aucune donnee d habilitation</td></tr>'}</tbody>
+                <tbody>${matrixSoftwareRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="8">Aucune donnée d’habilitation</td></tr>'}</tbody>
               </table>
             </div>
           </section>
         </div>
         <div class="workflow-map mt-3">
           <section class="workflow-map-col">
-            <h6>Matrice transverse habilitations - par beneficiaire</h6>
+            <h6>Matrice transverse habilitations - par bénéficiaire</h6>
             <div class="overflow-x-auto">
               <table class="min-w-full text-xs">
                 <thead>
                   <tr>
-                    <th class="px-2 py-1 text-left">Beneficiaire</th>
+                    <th class="px-2 py-1 text-left">Bénéficiaire</th>
                     <th class="px-2 py-1 text-left">Type</th>
                     <th class="px-2 py-1 text-center">Logiciels</th>
                     <th class="px-2 py-1 text-center">Actives</th>
@@ -7062,7 +7086,7 @@ ${clone.outerHTML}
                     <th class="px-2 py-1 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody>${matrixBeneficiaryRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="7">Aucune donnee d habilitation</td></tr>'}</tbody>
+                <tbody>${matrixBeneficiaryRows || '<tr><td class="px-2 py-1 text-slate-500" colspan="7">Aucune donnée d’habilitation</td></tr>'}</tbody>
               </table>
             </div>
           </section>
@@ -7078,25 +7102,25 @@ ${clone.outerHTML}
         agentId: item.ownerAgentId
       }));
       const statusFilteredCards = filterTasksByStatus(cards).map((item) => {
-        const owner = maps.agentById.get(item.ownerAgentId)?.displayName || 'Non assigne';
-        const procedure = maps.procedureById.get(item.linkedProcedureId)?.title || 'Sans procedure';
+        const owner = maps.agentById.get(item.ownerAgentId)?.displayName || 'Non assigné';
+        const procedure = maps.procedureById.get(item.linkedProcedureId)?.title || 'Sans procédure';
         const process = maps.processById.get(item.processId)?.title || 'Sans processus';
         const prereqCount = Array.isArray(item.prerequisiteTaskIds) ? item.prerequisiteTaskIds.length : 0;
         const dependentCount = Array.isArray(item.dependentTaskIds) ? item.dependentTaskIds.length : 0;
         const checklist = normalizeChecklist(item);
         const doneCount = checklist.filter((entry) => entry.done).length;
         const bridgeCount = (item.linkedGlobalTaskIds || []).length + (item.linkedDocumentIds || []).length + (item.linkedThemeKeys || []).length + (item.linkedGroupKeys || []).length;
-        const chips = [owner, process, procedure, taskStatusLabel(item.status || 'todo'), `Validation : ${codeLabel('approval', item.approvalStatus || 'pending')}`, `${doneCount}/${checklist.length} checklist`, `${prereqCount} prerequis`, `${dependentCount} dependants`, `${bridgeCount} ponts`];
+        const chips = [owner, process, procedure, taskStatusLabel(item.status || 'todo'), `Validation : ${codeLabel('approval', item.approvalStatus || 'pending')}`, `${doneCount}/${checklist.length} checklist`, `${prereqCount} prérequis`, `${dependentCount} dépendant(s)`, `${bridgeCount} ponts`];
         return cardHtml(
           'task',
           item.id,
-          item.title || 'Tache',
+          item.title || 'Tâche',
           item.description || '',
           chips,
           buildQuickCardActions('task', item.id, { status: item.status || 'todo' })
         );
       });
-      refs.content.innerHTML = `<div class="workflow-grid">${statusFilteredCards.join('') || '<div class="workflow-empty">Aucune tache workflow</div>'}</div>`;
+      refs.content.innerHTML = `<div class="workflow-grid">${statusFilteredCards.join('') || '<div class="workflow-empty">Aucune tâche workflow</div>'}</div>`;
     }
     function renderProceduresView() {
       const filtered = state.collections.procedures.filter((item) => {
@@ -7111,13 +7135,13 @@ ${clone.outerHTML}
         return cardHtml(
           'procedure',
           item.id,
-          item.title || 'Procedure',
+          item.title || 'Procédure',
           item.summary || '',
-          [`${steps} etapes`, `v${item.version || 1}`, `${bridgeCount} ponts`],
+          [`${steps} étape(s)`, `v${item.version || 1}`, `${bridgeCount} ponts`],
           buildQuickCardActions('procedure', item.id)
         );
       });
-      refs.content.innerHTML = `<div class="workflow-grid">${cards.join('') || '<div class="workflow-empty">Aucune procedure</div>'}</div>`;
+      refs.content.innerHTML = `<div class="workflow-grid">${cards.join('') || '<div class="workflow-empty">Aucune procédure</div>'}</div>`;
     }
 
     function renderSoftwareView() {
@@ -7135,11 +7159,11 @@ ${clone.outerHTML}
           item.id,
           item.name || 'Logiciel',
           item.description || '',
-          [`${item.category || 'Categorie'}`, latestVersion ? `v${latestVersion.version}` : 'Version n/d', `${links} taches`],
+          [`${item.category || 'Catégorie'}`, latestVersion ? `v${latestVersion.version}` : 'Version n/d', `${links} tâche(s)`],
           buildQuickCardActions('software', item.id)
         );
       });
-      refs.content.innerHTML = `<div class="workflow-grid">${cards.join('') || '<div class="workflow-empty">Aucun logiciel metier</div>'}</div>`;
+      refs.content.innerHTML = `<div class="workflow-grid">${cards.join('') || '<div class="workflow-empty">Aucun logiciel métier</div>'}</div>`;
     }
 
     function renderJobTitlesView() {
@@ -7152,7 +7176,7 @@ ${clone.outerHTML}
             .length;
           const category = String(item.category || 'metier').trim() || 'metier';
           const chips = [
-            `Categorie: ${category}`,
+            `Catégorie: ${category}`,
             item.active === false ? 'Inactif' : 'Actif',
             `${linkedAgents} agent(s)`
           ];
@@ -7177,15 +7201,15 @@ ${clone.outerHTML}
         const status = normalizeContingencyPlanStatus(plan.status);
         const criticality = normalizeContingencyCriticality(plan.criticality);
         const nextReviewDate = normalizeIsoDate(plan.nextReviewDate || '');
-        const reviewFlag = nextReviewDate && nextReviewDate < today ? 'Revue due' : 'Revue a jour';
-        const testFlag = normalizeIsoDate(plan.lastTestDate || '') ? 'Teste' : 'Non teste';
+        const reviewFlag = nextReviewDate && nextReviewDate < today ? 'Revue due' : 'Revue à jour';
+        const testFlag = normalizeIsoDate(plan.lastTestDate || '') ? 'Testé' : 'Non testé';
         const chips = [
           `Statut: ${codeLabel('contingencyStatus', status)}`,
-          `Criticite: ${codeLabel('level', criticality)}`,
-          `Preparation: ${readiness}%`,
+          `Criticité: ${codeLabel('level', criticality)}`,
+          `Préparation: ${readiness}%`,
           `Service: ${service}`,
           `Responsable: ${owner}`,
-          `Suppleant: ${backup}`,
+          `Suppléant: ${backup}`,
           reviewFlag,
           testFlag
         ];
@@ -7243,7 +7267,7 @@ ${clone.outerHTML}
           alerts.push({ type: 'warning', message: 'Revue en retard' });
         }
         if (!normalizeIsoDate(row.lastTestDate || '')) {
-          alerts.push({ type: 'error', message: 'Jamais teste' });
+          alerts.push({ type: 'error', message: 'Jamais testé' });
         }
         const daysSinceTest = normalizeIsoDate(row.lastTestDate || '') ? Math.floor((Date.now() - new Date(row.lastTestDate).getTime()) / (1000 * 60 * 60 * 24)) : null;
         if (daysSinceTest && daysSinceTest > 365) {
@@ -7251,15 +7275,15 @@ ${clone.outerHTML}
         }
         const readiness = computeContingencyPlanReadiness(row);
         if (readiness < 30 && normalizeContingencyCriticality(row.criticality) === 'critical') {
-          alerts.push({ type: 'error', message: `Preparation critique faible (${readiness}%)` });
+          alerts.push({ type: 'error', message: `Préparation critique faible (${readiness}%)` });
         } else if (readiness < 50) {
-          alerts.push({ type: 'warning', message: `Preparation faible (${readiness}%)` });
+          alerts.push({ type: 'warning', message: `Préparation faible (${readiness}%)` });
         }
         if (!row.ownerAgentId) {
           alerts.push({ type: 'error', message: 'Pas de responsable' });
         }
         if (normalizeContingencyCriticality(row.criticality) === 'critical' && !row.backupAgentId) {
-          alerts.push({ type: 'warning', message: 'Plan critique sans suppleant' });
+          alerts.push({ type: 'warning', message: 'Plan critique sans suppléant' });
         }
         if (alerts.length > 0) {
           alertPlans.push({ plan: row, alerts });
@@ -7297,23 +7321,23 @@ ${clone.outerHTML}
           <article class="workflow-card"><p class="workflow-card-title">Total plans</p><p class="workflow-card-sub text-2xl font-bold">${esc(String(plans.length))}</p></article>
           <article class="workflow-card"><p class="workflow-card-title">Plans critiques</p><p class="workflow-card-sub text-2xl font-bold text-red-600">${esc(String(criticalCount))}</p></article>
           <article class="workflow-card"><p class="workflow-card-title">Activations en cours</p><p class="workflow-card-sub text-2xl font-bold text-orange-600">${esc(String(activeActivations))}</p></article>
-          <article class="workflow-card"><p class="workflow-card-title">Preparation moyenne</p><p class="workflow-card-sub text-2xl font-bold">${esc(String(avgReadiness))}%</p></article>
+          <article class="workflow-card"><p class="workflow-card-title">Préparation moyenne</p><p class="workflow-card-sub text-2xl font-bold">${esc(String(avgReadiness))}%</p></article>
           <article class="workflow-card"><p class="workflow-card-title">Revues dues</p><p class="workflow-card-sub text-xl font-bold ${reviewDueCount > 0 ? 'text-orange-600' : 'text-green-600'}">${esc(String(reviewDueCount))}</p></article>
-          <article class="workflow-card"><p class="workflow-card-title">Non testes</p><p class="workflow-card-sub text-xl font-bold ${notTestedCount > 0 ? 'text-red-600' : 'text-green-600'}">${esc(String(notTestedCount))}</p></article>
-          <article class="workflow-card"><p class="workflow-card-title">Preparation faible</p><p class="workflow-card-sub text-xl font-bold ${weakPrepCount > 0 ? 'text-orange-600' : 'text-green-600'}">${esc(String(weakPrepCount))}</p></article>
+          <article class="workflow-card"><p class="workflow-card-title">Non testés</p><p class="workflow-card-sub text-xl font-bold ${notTestedCount > 0 ? 'text-red-600' : 'text-green-600'}">${esc(String(notTestedCount))}</p></article>
+          <article class="workflow-card"><p class="workflow-card-title">Préparation faible</p><p class="workflow-card-sub text-xl font-bold ${weakPrepCount > 0 ? 'text-orange-600' : 'text-green-600'}">${esc(String(weakPrepCount))}</p></article>
         </div>
         <div class="workflow-metrics-grid mt-3">
           <article class="workflow-card">
-            <p class="workflow-card-title">Par criticite</p>
-            ${criticalityHtml || '<p class="workflow-card-sub">Aucune donnee</p>'}
+            <p class="workflow-card-title">Par criticité</p>
+            ${criticalityHtml || '<p class="workflow-card-sub">Aucune donnée</p>'}
           </article>
           <article class="workflow-card">
             <p class="workflow-card-title">Par service</p>
-            ${serviceHtml || '<p class="workflow-card-sub">Aucune donnee</p>'}
+            ${serviceHtml || '<p class="workflow-card-sub">Aucune donnée</p>'}
           </article>
           <article class="workflow-card">
             <p class="workflow-card-title">Par statut</p>
-            ${statusHtml || '<p class="workflow-card-sub">Aucune donnee</p>'}
+            ${statusHtml || '<p class="workflow-card-sub">Aucune donnée</p>'}
           </article>
         </div>
         ${alertsHtml}
@@ -7323,11 +7347,11 @@ ${clone.outerHTML}
 
     function renderKanbanView() {
       const lanes = [
-        { key: 'todo', label: 'A faire' },
+        { key: 'todo', label: 'À faire' },
         { key: 'in_progress', label: 'En cours' },
-        { key: 'blocked', label: 'Bloquees' },
-        { key: 'ready_for_review', label: 'A valider' },
-        { key: 'done', label: 'Terminees' },
+        { key: 'blocked', label: 'Bloquées' },
+        { key: 'ready_for_review', label: 'À valider' },
+        { key: 'done', label: 'Terminées' },
         { key: 'approved', label: 'Approuvees' }
       ];
       const taskRowsByLane = new Map(lanes.map((lane) => [lane.key, []]));
@@ -7342,7 +7366,7 @@ ${clone.outerHTML}
         const draggable = canEditWorkflow() ? 'true' : 'false';
         return `
           <article class="workflow-card workflow-kanban-task" draggable="${draggable}" data-wf-task-card="1" data-wf-task-id="${esc(task.id)}" data-wf-type="task" data-wf-id="${esc(task.id)}">
-            <p class="workflow-card-title">${esc(task.title || 'Tache')}</p>
+            <p class="workflow-card-title">${esc(task.title || 'Tâche')}</p>
             ${task.description ? `<p class="workflow-card-sub">${esc(task.description)}</p>` : ''}
             <div class="workflow-chip-row">
               <span class="workflow-chip">${esc(`${doneCount}/${checklist.length} checklist`)}</span>
@@ -7397,7 +7421,7 @@ ${clone.outerHTML}
               state.workflowKanbanPageByStatus[lane.key] = pagination.currentPage;
               const cardsHtml = pagination.totalItems > 0
                 ? pagination.pageItems.map((task) => renderTaskCard(task)).join('')
-                : '<div class="workflow-empty">Aucune tache</div>';
+                : '<div class="workflow-empty">Aucune tâche</div>';
               return `
             <section class="workflow-map-col workflow-kanban-lane" data-wf-kanban-lane="${esc(lane.key)}">
               <div class="workflow-kanban-lane-head">
@@ -7441,7 +7465,7 @@ ${clone.outerHTML}
       refs.content.innerHTML = `
         <div class="workflow-timeline">
           ${tasks.map((task) => {
-            const owner = maps.agentById.get(task.ownerAgentId)?.displayName || 'Non assigne';
+            const owner = maps.agentById.get(task.ownerAgentId)?.displayName || 'Non assigné';
             const service = maps.serviceById.get(task.serviceId)?.name || 'Sans service';
             const process = maps.processById.get(task.processId)?.title || 'Sans processus';
             const date = Number(task.updatedAt || task.createdAt || 0);
@@ -7451,7 +7475,7 @@ ${clone.outerHTML}
             return `
               <article class="workflow-timeline-item workflow-card" data-wf-type="task" data-wf-id="${esc(task.id)}">
                 <div class="workflow-timeline-dot" aria-hidden="true"></div>
-                <p class="workflow-card-title">${esc(task.title || 'Tache')}</p>
+                <p class="workflow-card-title">${esc(task.title || 'Tâche')}</p>
                 <p class="workflow-card-sub">${esc(`${dateLabel} - ${service}`)}</p>
                 <div class="workflow-chip-row">
                   <span class="workflow-chip">${esc(taskStatusLabel(task.status))}</span>
@@ -7462,7 +7486,7 @@ ${clone.outerHTML}
                 ${buildQuickCardActions('task', task.id, { status: task.status || 'todo' })}
               </article>
             `;
-          }).join('') || '<div class="workflow-empty">Aucune tache a afficher</div>'}
+          }).join('') || '<div class="workflow-empty">Aucune tâche à afficher</div>'}
         </div>
       `;
     }
@@ -7476,7 +7500,7 @@ ${clone.outerHTML}
       })));
 
       if (!scopedTasks.length) {
-        refs.content.innerHTML = '<div class="workflow-empty">Aucune tache workflow pour calculer les KPI</div>';
+        refs.content.innerHTML = '<div class="workflow-empty">Aucune tâche workflow pour calculer les KPI</div>';
         return;
       }
 
@@ -7498,7 +7522,7 @@ ${clone.outerHTML}
         priorityCounts.set(priorityKey, Number(priorityCounts.get(priorityKey) || 0) + 1);
 
         const ownerId = String(task.ownerAgentId || '').trim();
-        const ownerName = maps.agentById.get(ownerId)?.displayName || 'Non assigne';
+        const ownerName = maps.agentById.get(ownerId)?.displayName || 'Non assigné';
         ownerCounts.set(ownerName, Number(ownerCounts.get(ownerName) || 0) + 1);
       });
 
@@ -7561,20 +7585,20 @@ ${clone.outerHTML}
 
       refs.content.innerHTML = `
         <section class="workflow-kpi-grid">
-          <article class="workflow-card workflow-kpi-card"><p class="workflow-card-title">Total taches</p><p class="workflow-kpi-value">${esc(String(total))}</p></article>
+          <article class="workflow-card workflow-kpi-card"><p class="workflow-card-title">Total tâches</p><p class="workflow-kpi-value">${esc(String(total))}</p></article>
           <article class="workflow-card workflow-kpi-card"><p class="workflow-card-title">Completion</p><p class="workflow-kpi-value">${esc(String(completionRate))}%</p></article>
-          <article class="workflow-card workflow-kpi-card"><p class="workflow-card-title">Bloquees</p><p class="workflow-kpi-value">${esc(String(blockedCount))}</p></article>
-          <article class="workflow-card workflow-kpi-card"><p class="workflow-card-title">A valider</p><p class="workflow-kpi-value">${esc(String(reviewCount))}</p></article>
+          <article class="workflow-card workflow-kpi-card"><p class="workflow-card-title">Bloquées</p><p class="workflow-kpi-value">${esc(String(blockedCount))}</p></article>
+          <article class="workflow-card workflow-kpi-card"><p class="workflow-card-title">À valider</p><p class="workflow-kpi-value">${esc(String(reviewCount))}</p></article>
           <article class="workflow-card workflow-kpi-card"><p class="workflow-card-title">En cours</p><p class="workflow-kpi-value">${esc(String(inProgressCount))}</p></article>
-          <article class="workflow-card workflow-kpi-card"><p class="workflow-card-title">Priorite haute</p><p class="workflow-kpi-value">${esc(String(highPriorityCount))}</p></article>
+          <article class="workflow-card workflow-kpi-card"><p class="workflow-card-title">Priorité haute</p><p class="workflow-kpi-value">${esc(String(highPriorityCount))}</p></article>
         </section>
         <section class="workflow-kpi-panels">
           <article class="workflow-card workflow-kpi-panel">
-            <p class="workflow-card-title">Repartition par statut</p>
+            <p class="workflow-card-title">Répartition par statut</p>
             <div class="workflow-kpi-list">${statusHtml}</div>
           </article>
           <article class="workflow-card workflow-kpi-panel">
-            <p class="workflow-card-title">Repartition par priorite</p>
+            <p class="workflow-card-title">Répartition par priorité</p>
             <div class="workflow-kpi-list">${priorityHtml}</div>
           </article>
           <article class="workflow-card workflow-kpi-panel">
@@ -7595,7 +7619,7 @@ ${clone.outerHTML}
         const date = when ? new Date(when).toLocaleString() : '-';
         const action = String(row?.action || '').trim();
         const entityLabel = ENTITY_META[row?.entityType]?.label || '';
-        const title = `${AUDIT_ACTION_LABELS[action] || action.replace(/_/g, ' ') || 'Evenement'}${entityLabel ? ` - ${entityLabel}` : ''}`;
+        const title = `${AUDIT_ACTION_LABELS[action] || action.replace(/_/g, ' ') || 'Événement'}${entityLabel ? ` - ${entityLabel}` : ''}`;
         const sub = `${date} - par ${userDisplayName(row?.byUserId || 'system')}`;
         // Détails lisibles seulement : nom de l'élément, message, changement de statut (pas d'identifiants ni de JSON).
         const payload = row?.payload && typeof row.payload === 'object' ? row.payload : {};
@@ -7605,7 +7629,7 @@ ${clone.outerHTML}
         const details = [];
         if (entityName) details.push(entityName);
         if (payload.message) details.push(String(payload.message));
-        if (payload.from && payload.to) details.push(`${taskStatusLabel(payload.from)} -> ${taskStatusLabel(payload.to)}`);
+        if (payload.from && payload.to && payload.from !== payload.to) details.push(`${taskStatusLabel(payload.from)} -> ${taskStatusLabel(payload.to)}`);
         if (payload.status) details.push(`Statut : ${codeLabel(row.entityType === 'template' ? 'templateStatus' : 'processStatus', payload.status)}`);
         return { text: [title, sub, ...details].join(' '), html: `
           <article class="workflow-card">
@@ -7615,7 +7639,7 @@ ${clone.outerHTML}
           </article>
         ` };
       }).filter((card) => !q || normalize(card.text).includes(q)).map((card) => card.html);
-      refs.content.innerHTML = `<div class="workflow-grid">${cards.join('') || '<div class="workflow-empty">Aucun evenement journalise</div>'}</div>`;
+      refs.content.innerHTML = `<div class="workflow-grid">${cards.join('') || '<div class="workflow-empty">Aucun événement journalise</div>'}</div>`;
     }
 
     function renderContent() {
@@ -7646,12 +7670,16 @@ ${clone.outerHTML}
       return list.find((item) => String(item.id) === String(id)) || null;
     }
 
+    function itemLabel(item) {
+      return String(item?.title || item?.name || item?.displayName || item?.label || item?.id || '');
+    }
+
     function buildSelectOptions(list, idField, labelField, selected) {
       const safeSelected = String(selected || '');
       return ['<option value="">-</option>']
         .concat((list || []).map((row) => {
           const id = String(row[idField] || '');
-          const label = String(row[labelField] || id || 'Element');
+          const label = String(row[labelField] || id || 'Élément');
           return `<option value="${esc(id)}" ${id === safeSelected ? 'selected' : ''}>${esc(label)}</option>`;
         }))
         .join('');
@@ -7776,7 +7804,6 @@ ${clone.outerHTML}
         responsibilities: [],
         skills: [],
         tools: [],
-        rbacHints: [],
         metadata: {
           userId: safeUserId,
           source: 'member_link'
@@ -7829,7 +7856,7 @@ ${clone.outerHTML}
       (selectedIds || []).forEach((id) => {
         if (!id || known.has(id)) return;
         known.add(id);
-        options.push({ id, label: `Element introuvable (${id})` });
+        options.push({ id, label: `Élément introuvable (${id})` });
       });
       return options;
     }
@@ -7839,7 +7866,7 @@ ${clone.outerHTML}
       return fieldHtml(label, key, {
         selected,
         options: buildLinkOptions(rows, idKey, labelOf, selected, options.excludeId),
-        emptyLabel: options.emptyLabel || 'Aucun element disponible'
+        emptyLabel: options.emptyLabel || 'Aucun élément disponible'
       }, 'multi-checkbox');
     }
 
@@ -7901,7 +7928,7 @@ ${clone.outerHTML}
     // puis groupes métier locaux pas encore convertis.
     function listGroupReferentialRows() {
       const units = [
-        ['community', 'Communaute', state.collections.communities],
+        ['community', 'Communauté', state.collections.communities],
         ['service', 'Service', state.collections.services],
         ['group', 'Groupe', state.collections.groups]
       ].flatMap(([type, label, rows]) => (rows || [])
@@ -7977,7 +8004,7 @@ ${clone.outerHTML}
       }
       if (kind === 'select-validation-mode') {
         const selected = String(value || 'level').trim().toLowerCase();
-        return withHint(`${renderLabel(`wf-field-${esc(key)}`)}<select id="wf-field-${esc(key)}" data-wf-key="${esc(key)}" class="workflow-form-select"><option value="level" ${selected === 'level' ? 'selected' : ''}>Niveaux (quorum)</option><option value="sequential" ${selected === 'sequential' ? 'selected' : ''}>Sequentiel</option></select>`, hintFromOptions);
+        return withHint(`${renderLabel(`wf-field-${esc(key)}`)}<select id="wf-field-${esc(key)}" data-wf-key="${esc(key)}" class="workflow-form-select"><option value="level" ${selected === 'level' ? 'selected' : ''}>Niveaux (quorum)</option><option value="sequential" ${selected === 'sequential' ? 'selected' : ''}>Séquentiel</option></select>`, hintFromOptions);
       }
       if (kind === 'select-roles-multi') {
         const selected = new Set(Array.isArray(value) ? value.map((v) => String(v || '').trim()) : parseCsv(value).map((v) => String(v || '').trim()));
@@ -8003,7 +8030,7 @@ ${clone.outerHTML}
       }
       if (kind === 'select-job-title') {
         const selected = String(value || '').trim();
-        const options = ['<option value="">-- Aucun referentiel --</option>']
+        const options = ['<option value="">-- Aucun référentiel --</option>']
           .concat((state.collections.jobTitles || [])
             .slice()
             .sort((a, b) => String(a?.name || '').localeCompare(String(b?.name || ''), 'fr'))
@@ -8278,38 +8305,38 @@ ${clone.outerHTML}
       const typeLabel = (type) => {
         if (type === 'action') return 'Action';
         if (type === 'validation') return 'Validation';
-        if (type === 'decision') return 'Decision';
+        if (type === 'decision') return 'Décision';
         if (type === 'notification') return 'Notification';
-        if (type === 'input') return 'Entree';
+        if (type === 'input') return 'Entrée';
         if (type === 'output') return 'Sortie';
         return type || 'Action';
       };
       return `
         <div class="workflow-map-col">
           <h6>Concepteur de processus</h6>
-          <p class="workflow-card-sub">Edition rapide par blocs: ajout d etape, reordonnancement et reliage automatique des flux.</p>
+          <p class="workflow-card-sub">Édition rapide par blocs: ajout d'étape, réordonnancement et reliage automatique des flux.</p>
           ${editable ? `
           <div class="workflow-detail-actions" style="justify-content:flex-start;">
             <button type="button" class="workflow-btn-light" data-wf-designer-add-type="action">+ Action</button>
             <button type="button" class="workflow-btn-light" data-wf-designer-add-type="validation">+ Validation</button>
-            <button type="button" class="workflow-btn-light" data-wf-designer-add-type="decision">+ Decision</button>
+            <button type="button" class="workflow-btn-light" data-wf-designer-add-type="decision">+ Décision</button>
             <button type="button" class="workflow-btn-light" data-wf-designer-add-type="notification">+ Notification</button>
-            <button type="button" class="workflow-btn-light" data-wf-designer-add-type="input">+ Entree</button>
+            <button type="button" class="workflow-btn-light" data-wf-designer-add-type="input">+ Entrée</button>
             <button type="button" class="workflow-btn-light" data-wf-designer-add-type="output">+ Sortie</button>
           </div>
           ` : ''}
           <div class="workflow-grid">
             ${steps.map((step, index) => {
-              const owner = maps.agentById.get(step.ownerAgentId)?.displayName || 'Non assigne';
+              const owner = maps.agentById.get(step.ownerAgentId)?.displayName || 'Non assigné';
               const role = maps.roleById.get(step.roleId)?.name || step.roleId || '-';
               const next = steps[index + 1];
               const linked = next ? flowKeys.has(`${step.id}->${next.id}`) : false;
               return `
                 <article class="workflow-card">
-                  <p class="workflow-card-title">${esc(String(index + 1))}. ${esc(step.title || 'Etape')}</p>
+                  <p class="workflow-card-title">${esc(String(index + 1))}. ${esc(step.title || 'Étape')}</p>
                   <p class="workflow-card-sub">${esc(typeLabel(step.stepType))} - ${esc(owner)}</p>
                   <div class="workflow-chip-row">
-                    <span class="workflow-chip">Role: ${esc(role)}</span>
+                    <span class="workflow-chip">Rôle: ${esc(role)}</span>
                     <span class="workflow-chip">${esc(String(step.estimatedDurationMinutes || 0))} min</span>
                     <span class="workflow-chip">${next ? (linked ? 'Flux OK' : 'Flux manquant') : 'Fin process'}</span>
                   </div>
@@ -8322,7 +8349,7 @@ ${clone.outerHTML}
                   </div>
                 </article>
               `;
-            }).join('') || '<div class="workflow-empty">Aucune etape. Utiliser les blocs ci-dessus pour demarrer.</div>'}
+            }).join('') || '<div class="workflow-empty">Aucune étape. Utiliser les blocs ci-dessus pour démarrer.</div>'}
           </div>
           ${editable ? `
           <div class="workflow-detail-actions" style="justify-content:flex-start;">
@@ -8364,9 +8391,9 @@ ${clone.outerHTML}
       });
       const nodeById = new Map(nodes.map((node) => [node.id, node]));
       const graphSvg = nodes.length === 0
-        ? '<div class="workflow-empty">Aucune etape pour visualiser le graphe.</div>'
+        ? '<div class="workflow-empty">Aucune étape pour visualiser le graphe.</div>'
         : `
-          <svg class="workflow-flow-graph-svg" viewBox="0 0 ${graphWidth} ${graphHeight}" role="img" aria-label="Graphe des etapes et flux">
+          <svg class="workflow-flow-graph-svg" viewBox="0 0 ${graphWidth} ${graphHeight}" role="img" aria-label="Graphe des étapes et flux">
             <defs>
               <marker id="wf-flow-arrow" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
                 <polygon points="0 0, 9 3.5, 0 7" fill="#2563eb"></polygon>
@@ -8407,34 +8434,34 @@ ${clone.outerHTML}
       return `
         <div class="workflow-map-col">
           <h6>Concepteur de flux (graphe)</h6>
-          <p class="workflow-card-sub">Mode ${customMode ? 'graphe non-lineaire' : 'lineaire'} - ${flows.length} flux definis.</p>
-          <p class="workflow-card-sub">Astuce: clique un noeud pour choisir la source, puis un second noeud pour la cible. Mode drag-link disponible.</p>
+          <p class="workflow-card-sub">Mode ${customMode ? 'graphe non-lineaire' : 'lineaire'} - ${flows.length} flux définis.</p>
+          <p class="workflow-card-sub">Astuce: clique un nœud pour choisir la source, puis un second nœud pour la cible. Mode drag-link disponible.</p>
           <div class="workflow-flow-graph-wrap ${linkMode ? 'is-link-mode' : ''}">${graphSvg}</div>
           ${editable ? `
           <div class="workflow-detail-actions" style="justify-content:flex-start;flex-wrap:wrap;">
             <button type="button" class="workflow-btn-light" data-wf-flow-action="enable-custom" data-wf-process-id="${esc(process.id)}">${customMode ? 'Mode graphe actif' : 'Activer mode graphe'}</button>
-            <button type="button" class="workflow-btn-light" data-wf-flow-action="switch-linear" data-wf-process-id="${esc(process.id)}">Basculer lineaire</button>
+            <button type="button" class="workflow-btn-light" data-wf-flow-action="switch-linear" data-wf-process-id="${esc(process.id)}">Basculer linéaire</button>
             <button type="button" class="workflow-btn-light ${linkMode ? 'is-primary' : ''}" data-wf-flow-action="toggle-link-mode" data-wf-process-id="${esc(process.id)}">${linkMode ? 'Drag-link: ON' : 'Drag-link: OFF'}</button>
             <button type="button" class="workflow-btn-light ${multiSelectMode ? 'is-primary' : ''}" data-wf-flow-bulk-action="toggle-multi" data-wf-process-id="${esc(process.id)}">${multiSelectMode ? 'Multi-select: ON' : 'Multi-select: OFF'}</button>
-            <button type="button" class="workflow-btn-light" data-wf-flow-bulk-action="clear-selection" data-wf-process-id="${esc(process.id)}">Deselectionner</button>
-            <span class="workflow-chip">${selectedFlowIds.length} flux selectionne(s)</span>
+            <button type="button" class="workflow-btn-light" data-wf-flow-bulk-action="clear-selection" data-wf-process-id="${esc(process.id)}">Désélectionner</button>
+            <span class="workflow-chip">${selectedFlowIds.length} flux sélectionné(s)</span>
           </div>
           <div class="workflow-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));">
             <div><label class="workflow-form-label" for="wf-flow-source">Source</label><select id="wf-flow-source" class="workflow-form-select">${stepOptions}</select></div>
             <div><label class="workflow-form-label" for="wf-flow-target">Cible</label><select id="wf-flow-target" class="workflow-form-select">${stepOptions}</select></div>
-            <div><label class="workflow-form-label" for="wf-flow-type">Type</label><select id="wf-flow-type" class="workflow-form-select"><option value="sequence">sequence</option><option value="decision">decision</option><option value="parallel">parallel</option><option value="exception">exception</option></select></div>
+            <div><label class="workflow-form-label" for="wf-flow-type">Type</label><select id="wf-flow-type" class="workflow-form-select"><option value="sequence">Séquence</option><option value="decision">Décision</option><option value="parallel">Parallèle</option><option value="exception">Exception</option></select></div>
             <div><label class="workflow-form-label" for="wf-flow-condition">Condition</label><input id="wf-flow-condition" class="workflow-form-input" type="text" placeholder="Ex: urgence=haute"></div>
             <div><label class="workflow-form-label" for="wf-flow-label">Label</label><input id="wf-flow-label" class="workflow-form-input" type="text" placeholder="Ex: branche oui"></div>
           </div>
           <div class="workflow-detail-actions" style="justify-content:flex-start;">
             <button type="button" class="workflow-btn-light" data-wf-flow-action="add" data-wf-process-id="${esc(process.id)}">Ajouter flux</button>
             <button type="button" class="workflow-btn-light" data-wf-flow-action="add-yes-no" data-wf-process-id="${esc(process.id)}">Ajouter branche oui/non</button>
-            <button type="button" class="workflow-btn-light" data-wf-flow-bulk-action="delete-selected" data-wf-process-id="${esc(process.id)}">Supprimer selection</button>
+            <button type="button" class="workflow-btn-light" data-wf-flow-bulk-action="delete-selected" data-wf-process-id="${esc(process.id)}">Supprimer sélection</button>
             <select id="wf-flow-bulk-type" class="workflow-form-select" style="max-width:170px;">
-              <option value="sequence">sequence</option>
-              <option value="decision">decision</option>
-              <option value="parallel">parallel</option>
-              <option value="exception">exception</option>
+              <option value="sequence">Séquence</option>
+              <option value="decision">Décision</option>
+              <option value="parallel">Parallèle</option>
+              <option value="exception">Exception</option>
             </select>
             <button type="button" class="workflow-btn-light" data-wf-flow-bulk-action="apply-type" data-wf-process-id="${esc(process.id)}">Appliquer type</button>
           </div>
@@ -8442,17 +8469,17 @@ ${clone.outerHTML}
           <div class="workflow-grid">
             ${flows.map((flow) => `
               <article class="workflow-card ${(selectedFlowSet.has(String(flow.id || '')) || selectedFlowId === String(flow.id || '')) ? 'is-selected' : ''}" data-wf-flow-card-id="${esc(flow.id)}">
-                <p class="workflow-card-title">${esc(flow.label || flow.flowType || 'flux')}</p>
+                <p class="workflow-card-title">${esc(flow.label || codeLabel('flowType', flow.flowType) || 'flux')}</p>
                 <p class="workflow-card-sub">${esc(stepName(flow.fromStepId))} -> ${esc(stepName(flow.toStepId))}</p>
                 <div class="workflow-chip-row">
-                  <span class="workflow-chip">${esc(flow.flowType || 'sequence')}</span>
+                  <span class="workflow-chip">${esc(codeLabel('flowType', flow.flowType || 'sequence'))}</span>
                   <span class="workflow-chip">${esc(flow.condition || 'sans condition')}</span>
                 </div>
                 ${editable ? `
                 <div class="workflow-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:0.5rem;">
                   <div><label class="workflow-form-label">Source</label><select class="workflow-form-select" data-wf-flow-field="fromStepId">${steps.map((step) => `<option value="${esc(step.id)}" ${String(step.id) === String(flow.fromStepId) ? 'selected' : ''}>${esc(`${step.order || '-'} - ${step.title || step.id}`)}</option>`).join('')}</select></div>
                   <div><label class="workflow-form-label">Cible</label><select class="workflow-form-select" data-wf-flow-field="toStepId">${steps.map((step) => `<option value="${esc(step.id)}" ${String(step.id) === String(flow.toStepId) ? 'selected' : ''}>${esc(`${step.order || '-'} - ${step.title || step.id}`)}</option>`).join('')}</select></div>
-                  <div><label class="workflow-form-label">Type</label><select class="workflow-form-select" data-wf-flow-field="flowType"><option value="sequence" ${String(flow.flowType || 'sequence') === 'sequence' ? 'selected' : ''}>sequence</option><option value="decision" ${String(flow.flowType || '') === 'decision' ? 'selected' : ''}>decision</option><option value="parallel" ${String(flow.flowType || '') === 'parallel' ? 'selected' : ''}>parallel</option><option value="exception" ${String(flow.flowType || '') === 'exception' ? 'selected' : ''}>exception</option></select></div>
+                  <div><label class="workflow-form-label">Type</label><select class="workflow-form-select" data-wf-flow-field="flowType"><option value="sequence" ${String(flow.flowType || 'sequence') === 'sequence' ? 'selected' : ''}>Séquence</option><option value="decision" ${String(flow.flowType || '') === 'decision' ? 'selected' : ''}>Décision</option><option value="parallel" ${String(flow.flowType || '') === 'parallel' ? 'selected' : ''}>Parallèle</option><option value="exception" ${String(flow.flowType || '') === 'exception' ? 'selected' : ''}>Exception</option></select></div>
                   <div><label class="workflow-form-label">Condition</label><input class="workflow-form-input" type="text" data-wf-flow-field="condition" value="${esc(flow.condition || '')}"></div>
                   <div><label class="workflow-form-label">Label</label><input class="workflow-form-input" type="text" data-wf-flow-field="label" value="${esc(flow.label || '')}"></div>
                 </div>
@@ -8462,13 +8489,17 @@ ${clone.outerHTML}
                 </div>
                 ` : ''}
               </article>
-            `).join('') || '<div class="workflow-empty">Aucun flux defini</div>'}
+            `).join('') || '<div class="workflow-empty">Aucun flux défini</div>'}
           </div>
         </div>
       `;
     }
 
     async function activateContingencyPlan(planId) {
+      if (!canEditWorkflow()) {
+        toast('Lecture seule: édition réservée au rôle admin ou manager workflow');
+        return;
+      }
       if (!planId) return;
       const plan = getItem('contingencyPlan', planId);
       if (!plan) return;
@@ -8477,12 +8508,13 @@ ${clone.outerHTML}
         .filter((act) => String(act.planId) === String(planId))
         .some((act) => normalizeContingencyActivationStatus(act.status) === 'active');
       if (isAlreadyActive) {
-        toast('Plan deja actif');
+        toast('Plan déjà actif');
         return;
       }
       
       const actions = (state.collections.contingencyActions || [])
         .filter((row) => String(row.planId || '') === String(planId));
+      if (!await global.TaskMDAUI.askConfirm(`Déclencher « ${itemLabel(plan)} » ?\n\n${actions.length} tâche(s) urgente(s) seront créées.`, { confirmLabel: 'Déclencher' })) return;
 
       const actId = `wf-cont-act-${uid()}`;
       const activation = {
@@ -8492,12 +8524,12 @@ ${clone.outerHTML}
         endedAt: null,
         status: 'active',
         initiatorUserId: currentUserId(),
+        updatedAt: now(),
         metadata: { triggeringContext: 'Activation manuelle', tasksGenerated: actions.length }
       };
       await api.put('workflowContingencyActivations', activation, STORE_KEY_FIELDS.workflowContingencyActivations);
       
-      plan.status = 'active';
-      await api.put('workflowContingencyPlans', plan, STORE_KEY_FIELDS.workflowContingencyPlans);
+      await api.put('workflowContingencyPlans', { ...plan, status: 'active', updatedAt: now() }, STORE_KEY_FIELDS.workflowContingencyPlans);
       
       for (const action of actions) {
           const taskId = `wf-task-${uid()}`;
@@ -8527,37 +8559,40 @@ ${clone.outerHTML}
           await api.put('workflowTasks', task, STORE_KEY_FIELDS.workflowTasks);
       }
       
+      await logContingencyAudit('activation_start', planId, { activationId: actId });
       await logAudit('contingency_activate', 'contingencyPlan', planId, { activationId: actId, actionsGenerated: actions.length });
       
       await loadCollections();
       renderServiceFilter();
       renderContent();
       openDetail('contingencyPlan', planId);
-      toast('Plan declenche et taches générées.');
+      toast('Plan déclenché et tâches générées.');
     }
 
     async function closeContingencyActivation(activationId) {
+      if (!canEditWorkflow()) {
+        toast('Lecture seule: édition réservée au rôle admin ou manager workflow');
+        return;
+      }
       if (!activationId) return;
       const act = (state.collections.contingencyActivations || []).find((a) => String(a.id) === String(activationId));
       if (!act) return;
       
-      act.status = 'closed';
-      act.endedAt = now();
-      await api.put('workflowContingencyActivations', act, STORE_KEY_FIELDS.workflowContingencyActivations);
+      await api.put('workflowContingencyActivations', { ...act, status: 'closed', endedAt: now(), updatedAt: now() }, STORE_KEY_FIELDS.workflowContingencyActivations);
       
       const plan = getItem('contingencyPlan', act.planId);
       if (plan) {
-         plan.status = 'valid';
-         await api.put('workflowContingencyPlans', plan, STORE_KEY_FIELDS.workflowContingencyPlans);
+         await api.put('workflowContingencyPlans', { ...plan, status: 'ready', updatedAt: now() }, STORE_KEY_FIELDS.workflowContingencyPlans);
       }
       
+      await logContingencyAudit('activation_close', act.planId, { activationId });
       await logAudit('contingency_close', 'contingencyPlan', act.planId, { activationId: activationId });
       
       await loadCollections();
       renderServiceFilter();
       renderContent();
       openDetail('contingencyPlan', act.planId);
-      toast('Crise cloturee.');
+      toast('Crise clôturée.');
     }
 
     function openDetail(type, id) {
@@ -8576,7 +8611,7 @@ ${clone.outerHTML}
       state.selectedId = id;
       renderBreadcrumbs();
       openDetailModal();
-      refs.detailTitle.textContent = `${ENTITY_META[type]?.label || 'Element'} - ${item.name || item.displayName || item.title || id}`;
+      refs.detailTitle.textContent = `${ENTITY_META[type]?.label || 'Élément'} - ${item.name || item.displayName || item.title || id}`;
       if (refs.detailBody) {
         refs.detailBody.setAttribute('data-wf-context-type', String(type || '').trim());
         refs.detailBody.setAttribute('data-wf-context-id', String(id || '').trim());
@@ -8598,10 +8633,10 @@ ${clone.outerHTML}
       if (type === 'service') {
         fields.push(fieldHtml('Nom', 'name', item.name || '', 'text'));
         fields.push(fieldHtml('Description', 'description', item.description || '', 'textarea'));
-        fields.push(fieldHtml('Communaute', 'communityId', item.communityId || '', 'select-community'));
+        fields.push(fieldHtml('Communauté', 'communityId', item.communityId || '', 'select-community'));
         fields.push(fieldHtml('Responsable', 'managerAgentId', item.managerAgentId || '', 'select-agent'));
         fields.push(fieldHtml('Tags (csv)', 'tags', toCsv(item.tags), 'text'));
-        fields.push(linkFieldHtml('Services lies', 'relatedServiceIds', item.relatedServiceIds, state.collections.services, 'id', (row) => row.name, { excludeId: item.id }));
+        fields.push(linkFieldHtml('Services liés', 'relatedServiceIds', item.relatedServiceIds, state.collections.services, 'id', (row) => row.name, { excludeId: item.id }));
       }
       if (type === 'group') {
         fields.push(fieldHtml('Nom', 'name', item.name || '', 'text'));
@@ -8628,86 +8663,90 @@ ${clone.outerHTML}
             label: `${group.name || group.id} - ${serviceName}`
           };
         });
-        fields.push(fieldHtml('Nom affiche', 'displayName', item.displayName || '', 'text'));
+        fields.push(fieldHtml('Nom affiché', 'displayName', item.displayName || '', 'text'));
         fields.push(fieldHtml('Handle', 'handle', item.handle || '', 'text'));
-        fields.push(workflowSectionHtml('POSTE', 'Structure organisationnelle', 'Qui est la personne dans l organisation. Le poste change rarement.', 'poste'));
+        fields.push(workflowSectionHtml('POSTE', 'Structure organisationnelle', 'Qui est la personne dans l\'organisation. Le poste change rarement.', 'poste'));
         const resolvedTitleRefId = String(item.titleRefId || '').trim() || String((state.collections.jobTitles || []).find((row) => normalize(row?.name || '') === normalize(item.title || ''))?.id || '').trim();
-        fields.push(fieldHtml('Poste (referentiel)', 'titleRefId', resolvedTitleRefId, 'select-job-title', {
-          tooltip: 'Intitule metier de la personne dans la structure.',
+        fields.push(fieldHtml('Poste (référentiel)', 'titleRefId', resolvedTitleRefId, 'select-job-title', {
+          tooltip: 'Intitulé métier de la personne dans la structure.',
           hint: 'Exemple poste: Infirmier coordinateur'
         }));
         fields.push(fieldHtml('Poste (saisie libre)', 'title', item.title || '', 'text', {
-          tooltip: 'Champ libre si le poste n est pas encore dans le referentiel.'
+          tooltip: 'Champ libre si le poste n\'est pas encore dans le référentiel.'
         }));
-        fields.push(workflowSectionHtml('ROLE', 'Affectations workflow', 'Que fait la personne dans les processus. Les affectations peuvent varier selon le contexte.', 'role'));
+        fields.push(workflowSectionHtml('RÔLE', 'Affectations workflow', 'Que fait la personne dans les processus. Les affectations peuvent varier selon le contexte.', 'role'));
         fields.push(fieldHtml('Service principal', 'serviceId', item.serviceId || '', 'select-service', {
-          tooltip: 'Point d ancrage principal de l agent dans l organisation.'
+          tooltip: 'Point d\'ancrage principal de l\'agent dans l\'organisation.'
         }));
-        fields.push(fieldHtml('Services associes', 'serviceIds', {
+        fields.push(fieldHtml('Services associés', 'serviceIds', {
           selected: getAgentServiceIds(item),
           options: serviceOptions,
-          hint: 'Selection multiple'
+          hint: 'Sélection multiple'
         }, 'multi-checkbox', {
           tooltip: 'Un agent peut intervenir sur plusieurs services.'
         }));
-        fields.push(fieldHtml('Communautes associees', 'communityIds', {
+        fields.push(fieldHtml('Communautés associées', 'communityIds', {
           selected: getAgentCommunityIds(item),
           options: communityOptions,
-          hint: 'Selection multiple'
+          hint: 'Sélection multiple'
         }, 'multi-checkbox', {
-          tooltip: 'Communaute(s) de rattachement de l agent.'
+          tooltip: 'Communauté(s) de rattachement de l\'agent.'
         }));
-        fields.push(fieldHtml('Telephone fixe', 'phoneFixed', item.phoneFixed || '', 'text'));
+        fields.push(fieldHtml('Téléphone fixe', 'phoneFixed', item.phoneFixed || '', 'text'));
         fields.push(fieldHtml('Poste interne', 'phoneInternal', item.phoneInternal || '', 'text'));
-        fields.push(fieldHtml('Telephone portable', 'phoneMobile', item.phoneMobile || '', 'text'));
+        fields.push(fieldHtml('Téléphone portable', 'phoneMobile', item.phoneMobile || '', 'text'));
         fields.push(fieldHtml('Adresse email', 'email', item.email || '', 'text'));
-        fields.push(fieldHtml('Groupes associes', 'groupIds', {
+        fields.push(fieldHtml('Groupes associés', 'groupIds', {
           selected: getAgentGroupsUnion(item),
           options: groupOptions,
-          hint: 'Selection multiple'
+          hint: 'Sélection multiple'
         }, 'multi-checkbox', {
-          tooltip: 'Un agent peut etre affecte a plusieurs groupes.'
+          tooltip: 'Un agent peut être affecté à plusieurs groupes.'
         }));
         fields.push(fieldHtml('Manager', 'managerAgentId', item.managerAgentId || '', 'select-agent', {
-          tooltip: 'Supervision hierarchique (optionnelle).'
+          tooltip: 'Supervision hiérarchique (optionnelle).'
         }));
         fields.push(singleLinkFieldHtml('Compte local', 'metadataUserId', item?.metadata?.userId, listKnownUsers(), 'userId', (row) => row.name));
-        fields.push(fieldHtml('RBAC hints (csv)', 'rbacHints', toCsv(item.rbacHints), 'text'));
+        fields.push(fieldHtml('Droits', 'canEditWorkflow', {
+          selected: canAgentEditWorkflow(item) ? ['oui'] : [],
+          options: [{ id: 'oui', label: 'Peut modifier Workflow et l\'État du SI' }],
+          hint: 'L\'intitulé du poste ne donne aucun droit.'
+        }, 'multi-checkbox'));
         fields.push(fieldHtml('Mission', 'mission', item.mission || '', 'textarea'));
-        fields.push(fieldHtml('Competences (csv)', 'skills', toCsv(item.skills), 'text'));
-        fields.push(linkFieldHtml('Logiciels utilises', 'softwareIds', item.softwareIds, state.collections.software, 'id', (row) => row.name));
+        fields.push(fieldHtml('Compétences (csv)', 'skills', toCsv(item.skills), 'text'));
+        fields.push(linkFieldHtml('Logiciels utilisés', 'softwareIds', item.softwareIds, state.collections.software, 'id', (row) => row.name));
         fields.push(fieldHtml('Autres outils (csv)', 'tools', toCsv(item.tools), 'text'));
       }
       if (type === 'jobTitle') {
         fields.push(fieldHtml('Nom du poste', 'name', item.name || '', 'text'));
-        fields.push(fieldHtml('Categorie', 'category', item.category || 'metier', 'text'));
+        fields.push(fieldHtml('Catégorie', 'category', item.category || 'metier', 'text'));
         fields.push(fieldHtml('Actif (true/false)', 'active', String(item.active !== false), 'text'));
         fields.push(fieldHtml('Description', 'description', item.description || '', 'textarea'));
       }
       if (type === 'role') {
-        fields.push(fieldHtml('Nom role', 'name', item.name || '', 'text'));
+        fields.push(fieldHtml('Nom rôle', 'name', item.name || '', 'text'));
         fields.push(fieldHtml('Description', 'description', item.description || '', 'textarea'));
         fields.push(fieldHtml('Service', 'serviceId', item.serviceId || '', 'select-service'));
-        fields.push(fieldHtml('Competences requises (csv)', 'requiredSkills', toCsv(item.requiredSkills), 'text'));
+        fields.push(fieldHtml('Compétences requises (csv)', 'requiredSkills', toCsv(item.requiredSkills), 'text'));
         fields.push(fieldHtml('Permissions hints (csv)', 'permissionHints', toCsv(item.permissionHints), 'text'));
       }
       if (type === 'process') {
         const validation = normalizeProcessValidation(item?.validation);
         fields.push(fieldHtml('Titre', 'title', item.title || '', 'text'));
         fields.push(fieldHtml('Description', 'description', item.description || '', 'textarea'));
-        fields.push(fieldHtml('Communaute', 'communityId', item.communityId || '', 'select-community'));
+        fields.push(fieldHtml('Communauté', 'communityId', item.communityId || '', 'select-community'));
         fields.push(fieldHtml('Service', 'serviceId', item.serviceId || '', 'select-service'));
         fields.push(fieldHtml('Groupe', 'groupId', item.groupId || '', 'select-group'));
         fields.push(fieldHtml('Responsable', 'ownerAgentId', item.ownerAgentId || '', 'select-owner'));
         fields.push(fieldHtml('Statut', 'status', item.status || 'draft', 'select-code', { codes: 'processStatus' }));
-        fields.push(fieldHtml('Criticite', 'criticality', item.criticality || 'medium', 'select-code', { codes: 'level' }));
-        fields.push(fieldHtml('Entrees (1 ligne = 1 element)', 'inputs', (item.inputs || []).join('\n'), 'textarea'));
-        fields.push(fieldHtml('Sorties (1 ligne = 1 element)', 'outputs', (item.outputs || []).join('\n'), 'textarea'));
+        fields.push(fieldHtml('Criticité', 'criticality', item.criticality || 'medium', 'select-code', { codes: 'level' }));
+        fields.push(fieldHtml('Entrées (1 ligne = 1 élément)', 'inputs', (item.inputs || []).join('\n'), 'textarea'));
+        fields.push(fieldHtml('Sorties (1 ligne = 1 élément)', 'outputs', (item.outputs || []).join('\n'), 'textarea'));
         fields.push(fieldHtml('Tags (csv)', 'tags', toCsv(item.tags), 'text'));
         fields.push(fieldHtml('Validation niveaux requis', 'validationRequiredLevels', String(validation.requiredLevels || 2), 'text'));
         fields.push(fieldHtml('Mode validation', 'validationMode', validation.mode || 'level', 'select-validation-mode'));
-        fields.push(fieldHtml('Roles approbateurs requis', 'validationRequiredRoleIds', validation.requiredRoleIds || [], 'select-roles-multi'));
-        fields.push(fieldHtml('Regles validation (JSON)', 'validationLevelRulesJson', JSON.stringify(validation.levelRules || [], null, 2), 'textarea'));
+        fields.push(fieldHtml('Rôles approbateurs requis', 'validationRequiredRoleIds', validation.requiredRoleIds || [], 'select-roles-multi'));
+        fields.push(fieldHtml('Règles validation (JSON)', 'validationLevelRulesJson', JSON.stringify(validation.levelRules || [], null, 2), 'textarea'));
       }
       if (type === 'step') {
         fields.push(fieldHtml('Processus', 'processId', item.processId || '', 'select-process'));
@@ -8716,25 +8755,25 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Description', 'description', item.description || '', 'textarea'));
         fields.push(fieldHtml('Service', 'serviceId', item.serviceId || '', 'select-service'));
         fields.push(fieldHtml('Groupe', 'groupId', item.groupId || '', 'select-group'));
-        fields.push(workflowSectionHtml('ROLE', 'Execution de l etape', 'Le role definit la fonction attendue. L agent assigne reste optionnel.', 'role'));
-        fields.push(fieldHtml('Agent assigne (optionnel)', 'ownerAgentId', item.ownerAgentId || '', 'select-agent', {
-          tooltip: 'Personne nommement affectee a cette etape.',
-          hint: 'Peut rester vide si l etape est pilotee par role.'
+        fields.push(workflowSectionHtml('RÔLE', 'Exécution de l\'étape', 'Le rôle définit la fonction attendue. L\'agent assigné reste optionnel.', 'role'));
+        fields.push(fieldHtml('Agent assigné (optionnel)', 'ownerAgentId', item.ownerAgentId || '', 'select-agent', {
+          tooltip: 'Personne nommément affectée à cette étape.',
+          hint: 'Peut rester vide si l\'étape est pilotée par rôle.'
         }));
-        fields.push(fieldHtml('Role requis (workflow)', 'roleId', item.roleId || '', 'select-role', {
-          tooltip: 'Fonction operationnelle attendue pour executer/valider l etape.',
-          hint: 'Exemple role: Valideur N2'
+        fields.push(fieldHtml('Rôle requis (workflow)', 'roleId', item.roleId || '', 'select-role', {
+          tooltip: 'Fonction opérationnelle attendue pour exécuter/valider l\'étape.',
+          hint: 'Exemple rôle: Valideur N2'
         }));
-        fields.push(fieldHtml('Procedure liee', 'linkedProcedureId', item.linkedProcedureId || '', 'select-procedure'));
-        fields.push(linkFieldHtml('Logiciels lies', 'linkedSoftwareIds', item.linkedSoftwareIds, state.collections.software, 'id', (row) => row.name));
-        fields.push(singleLinkFieldHtml('Tache workflow liee', 'linkedTaskId', item.linkedTaskId, state.collections.tasks, 'id', (row) => row.title));
-        fields.push(fieldHtml('Duree estimee (min)', 'estimatedDurationMinutes', String(item.estimatedDurationMinutes || ''), 'text'));
+        fields.push(fieldHtml('Procédure liée', 'linkedProcedureId', item.linkedProcedureId || '', 'select-procedure'));
+        fields.push(linkFieldHtml('Logiciels liés', 'linkedSoftwareIds', item.linkedSoftwareIds, state.collections.software, 'id', (row) => row.name));
+        fields.push(singleLinkFieldHtml('Tâche workflow liée', 'linkedTaskId', item.linkedTaskId, state.collections.tasks, 'id', (row) => row.title));
+        fields.push(fieldHtml('Durée estimée (min)', 'estimatedDurationMinutes', String(item.estimatedDurationMinutes || ''), 'text'));
         fields.push(fieldHtml('Ordre', 'order', String(item.order || 1), 'text'));
       }
       if (type === 'flow') {
         fields.push(fieldHtml('Processus', 'processId', item.processId || '', 'select-process'));
-        fields.push(fieldHtml('Etape source', 'fromStepId', item.fromStepId || '', 'select-step'));
-        fields.push(fieldHtml('Etape cible', 'toStepId', item.toStepId || '', 'select-step'));
+        fields.push(fieldHtml('Étape source', 'fromStepId', item.fromStepId || '', 'select-step'));
+        fields.push(fieldHtml('Étape cible', 'toStepId', item.toStepId || '', 'select-step'));
         fields.push(fieldHtml('Type de flux', 'flowType', item.flowType || 'sequence', 'text'));
         fields.push(fieldHtml('Condition', 'condition', item.condition || '', 'textarea'));
         fields.push(fieldHtml('Label', 'label', item.label || '', 'text'));
@@ -8761,14 +8800,14 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Responsable', 'ownerAgentId', item.ownerAgentId || '', 'select-agent'));
         fields.push(fieldHtml('Statut', 'status', item.status || 'draft', 'select-code', { codes: 'templateStatus' }));
         fields.push(fieldHtml('Tags (csv)', 'tags', toCsv(item.tags), 'text'));
-        fields.push(fieldHtml('Documents globaux lies', 'linkedDocumentIds', {
+        fields.push(fieldHtml('Documents globaux liés', 'linkedDocumentIds', {
           selected: parseUniqueCsv(toCsv(item.linkedDocumentIds || [])),
           options: globalDocOptions,
-          hint: 'Selection multiple',
+          hint: 'Sélection multiple',
           emptyLabel: 'Aucun document global disponible'
         }, 'multi-checkbox'));
         fields.push(fieldHtml('Version', 'version', String(item.version || 1), 'readonly'));
-        fields.push(fieldHtml('Modele parent', 'parentTemplateId', String(item.parentTemplateId || ''), 'readonly'));
+        fields.push(fieldHtml('Modèle parent', 'parentTemplateId', String(item.parentTemplateId || ''), 'readonly'));
         fields.push(fieldHtml('Groupe variantes', 'variantGroupKey', String(item.variantGroupKey || ''), 'readonly'));
       }
       if (type === 'task') {
@@ -8780,62 +8819,62 @@ ${clone.outerHTML}
         fields.push(fieldHtml('Groupe', 'groupId', item.groupId || '', 'select-group'));
         fields.push(fieldHtml('Agent responsable', 'ownerAgentId', item.ownerAgentId || '', 'select-owner'));
         fields.push(fieldHtml('Statut', 'status', item.status || 'todo', 'select-task-status'));
-        fields.push(fieldHtml('Priorite', 'priority', item.priority || 'medium', 'select-code', { codes: 'level' }));
+        fields.push(fieldHtml('Priorité', 'priority', item.priority || 'medium', 'select-code', { codes: 'level' }));
         fields.push(fieldHtml('Validation', 'approvalStatus', item.approvalStatus || 'pending', 'select-approval-status'));
-        fields.push(fieldHtml('Checklist execution', 'checklist', checklistToText(checklist), 'textarea'));
-        fields.push(fieldHtml('Procedure liee', 'linkedProcedureId', item.linkedProcedureId || '', 'select-procedure'));
-        fields.push(linkFieldHtml('Logiciels lies', 'linkedSoftwareIds', item.linkedSoftwareIds, state.collections.software, 'id', (row) => row.name));
-        fields.push(linkFieldHtml('Prerequis', 'prerequisiteTaskIds', item.prerequisiteTaskIds, state.collections.tasks, 'id', (row) => row.title, { excludeId: item.id }));
-        fields.push(linkFieldHtml('Dependants', 'dependentTaskIds', item.dependentTaskIds, state.collections.tasks, 'id', (row) => row.title, { excludeId: item.id }));
-        fields.push(linkFieldHtml('Taches globales liees', 'linkedGlobalTaskIds', item.linkedGlobalTaskIds, state.collections.globalTasks, 'id', (row) => row.title));
-        fields.push(linkFieldHtml('Documents globaux lies', 'linkedDocumentIds', item.linkedDocumentIds, state.collections.globalDocs, 'id', (row) => row.name));
-        fields.push(linkFieldHtml('Themes referentiel', 'linkedThemeKeys', item.linkedThemeKeys, state.collections.globalThemes, 'themeKey', (row) => row.name));
-        fields.push(linkFieldHtml('Groupes referentiel', 'linkedGroupKeys', item.linkedGroupKeys, listGroupReferentialRows(), 'key', (row) => row.name));
+        fields.push(fieldHtml('Checklist exécution', 'checklist', checklistToText(checklist), 'textarea'));
+        fields.push(fieldHtml('Procédure liée', 'linkedProcedureId', item.linkedProcedureId || '', 'select-procedure'));
+        fields.push(linkFieldHtml('Logiciels liés', 'linkedSoftwareIds', item.linkedSoftwareIds, state.collections.software, 'id', (row) => row.name));
+        fields.push(linkFieldHtml('Prérequis', 'prerequisiteTaskIds', item.prerequisiteTaskIds, state.collections.tasks, 'id', (row) => row.title, { excludeId: item.id }));
+        fields.push(linkFieldHtml('Dépendants', 'dependentTaskIds', item.dependentTaskIds, state.collections.tasks, 'id', (row) => row.title, { excludeId: item.id }));
+        fields.push(linkFieldHtml('Tâches globales liées', 'linkedGlobalTaskIds', item.linkedGlobalTaskIds, state.collections.globalTasks, 'id', (row) => row.title));
+        fields.push(linkFieldHtml('Documents globaux liés', 'linkedDocumentIds', item.linkedDocumentIds, state.collections.globalDocs, 'id', (row) => row.name));
+        fields.push(linkFieldHtml('Thèmes référentiel', 'linkedThemeKeys', item.linkedThemeKeys, state.collections.globalThemes, 'themeKey', (row) => row.name));
+        fields.push(linkFieldHtml('Groupes référentiel', 'linkedGroupKeys', item.linkedGroupKeys, listGroupReferentialRows(), 'key', (row) => row.name));
       }
       if (type === 'procedure') {
         fields.push(fieldHtml('Titre', 'title', item.title || '', 'text'));
-        fields.push(fieldHtml('Resume', 'summary', item.summary || '', 'textarea'));
+        fields.push(fieldHtml('Résumé', 'summary', item.summary || '', 'textarea'));
         fields.push(fieldHtml('Scope', 'scope', item.scope || '', 'text'));
-        fields.push(fieldHtml('Declencheur', 'trigger', item.trigger || '', 'text'));
-        fields.push(fieldHtml('Etapes (1 ligne = 1 etape)', 'steps', (item.steps || []).join('\n'), 'textarea'));
+        fields.push(fieldHtml('Déclencheur', 'trigger', item.trigger || '', 'text'));
+        fields.push(fieldHtml('Étapes (1 ligne = 1 étape)', 'steps', (item.steps || []).join('\n'), 'textarea'));
         fields.push(fieldHtml('Exceptions (1 ligne = 1 exception)', 'exceptions', (item.exceptions || []).join('\n'), 'textarea'));
         fields.push(fieldHtml('Risques (1 ligne = 1 risque)', 'risks', (item.risks || []).join('\n'), 'textarea'));
-        fields.push(linkFieldHtml('Taches workflow liees', 'linkedTaskIds', item.linkedTaskIds, state.collections.tasks, 'id', (row) => row.title));
-        fields.push(linkFieldHtml('Logiciels lies', 'linkedSoftwareIds', item.linkedSoftwareIds, state.collections.software, 'id', (row) => row.name));
-        fields.push(linkFieldHtml('Taches globales liees', 'linkedGlobalTaskIds', item.linkedGlobalTaskIds, state.collections.globalTasks, 'id', (row) => row.title));
-        fields.push(linkFieldHtml('Documents globaux lies', 'linkedGlobalDocIds', item.linkedGlobalDocIds, state.collections.globalDocs, 'id', (row) => row.name));
-        fields.push(linkFieldHtml('Themes referentiel', 'linkedThemeKeys', item.linkedThemeKeys, state.collections.globalThemes, 'themeKey', (row) => row.name));
-        fields.push(linkFieldHtml('Groupes referentiel', 'linkedGroupKeys', item.linkedGroupKeys, listGroupReferentialRows(), 'key', (row) => row.name));
-        fields.push(fieldHtml('Pieces jointes (1 ligne = 1 reference)', 'attachments', (item.attachments || []).join('\n'), 'textarea'));
+        fields.push(linkFieldHtml('Tâches workflow liées', 'linkedTaskIds', item.linkedTaskIds, state.collections.tasks, 'id', (row) => row.title));
+        fields.push(linkFieldHtml('Logiciels liés', 'linkedSoftwareIds', item.linkedSoftwareIds, state.collections.software, 'id', (row) => row.name));
+        fields.push(linkFieldHtml('Tâches globales liées', 'linkedGlobalTaskIds', item.linkedGlobalTaskIds, state.collections.globalTasks, 'id', (row) => row.title));
+        fields.push(linkFieldHtml('Documents globaux liés', 'linkedGlobalDocIds', item.linkedGlobalDocIds, state.collections.globalDocs, 'id', (row) => row.name));
+        fields.push(linkFieldHtml('Thèmes référentiel', 'linkedThemeKeys', item.linkedThemeKeys, state.collections.globalThemes, 'themeKey', (row) => row.name));
+        fields.push(linkFieldHtml('Groupes référentiel', 'linkedGroupKeys', item.linkedGroupKeys, listGroupReferentialRows(), 'key', (row) => row.name));
+        fields.push(fieldHtml('Pièces jointes (1 ligne = 1 référence)', 'attachments', (item.attachments || []).join('\n'), 'textarea'));
         fields.push(fieldHtml('Version', 'version', String(item.version || 1), 'readonly'));
       }
       if (type === 'software') {
         fields.push(fieldHtml('Nom', 'name', item.name || '', 'text'));
         fields.push(fieldHtml('Description', 'description', item.description || '', 'textarea'));
-        fields.push(fieldHtml('Categorie', 'category', item.category || '', 'text'));
+        fields.push(fieldHtml('Catégorie', 'category', item.category || '', 'text'));
         fields.push(fieldHtml('Documentation (1 ligne = 1 URL)', 'documentationLinks', (item.documentationLinks || []).join('\n'), 'textarea'));
       }
       if (type === 'contingencyPlan') {
         fields.push(fieldHtml('Titre', 'title', item.title || '', 'text'));
         fields.push(fieldHtml('Code', 'code', item.code || '', 'text'));
         fields.push(fieldHtml('Description', 'description', item.description || '', 'textarea'));
-        fields.push(fieldHtml('Perimetre', 'scope', item.scope || '', 'text'));
+        fields.push(fieldHtml('Périmètre', 'scope', item.scope || '', 'text'));
         fields.push(fieldHtml('Statut', 'status', normalizeContingencyPlanStatus(item.status), 'select-code', { codes: 'contingencyStatus' }));
-        fields.push(fieldHtml('Criticite', 'criticality', normalizeContingencyCriticality(item.criticality), 'select-code', { codes: 'level' }));
+        fields.push(fieldHtml('Criticité', 'criticality', normalizeContingencyCriticality(item.criticality), 'select-code', { codes: 'level' }));
         fields.push(fieldHtml('Version', 'version', String(item.version || 1), 'text'));
         fields.push(fieldHtml('Responsable', 'ownerAgentId', item.ownerAgentId || '', 'select-agent'));
-        fields.push(fieldHtml('Suppleant', 'backupAgentId', item.backupAgentId || '', 'select-agent'));
+        fields.push(fieldHtml('Suppléant', 'backupAgentId', item.backupAgentId || '', 'select-agent'));
         fields.push(fieldHtml('Service', 'serviceId', item.serviceId || '', 'select-service'));
-        fields.push(fieldHtml('Processus lie', 'processId', item.processId || '', 'select-process'));
-        fields.push(singleLinkFieldHtml('Logiciel lie', 'softwareId', item.softwareId, state.collections.software, 'id', (row) => row.name));
-        fields.push(fieldHtml('Declencheurs', 'triggerConditions', item.triggerConditions || '', 'textarea'));
+        fields.push(fieldHtml('Processus lié', 'processId', item.processId || '', 'select-process'));
+        fields.push(singleLinkFieldHtml('Logiciel lié', 'softwareId', item.softwareId, state.collections.software, 'id', (row) => row.name));
+        fields.push(fieldHtml('Déclencheurs', 'triggerConditions', item.triggerConditions || '', 'textarea'));
         fields.push(fieldHtml('Impacts', 'impacts', item.impacts || '', 'textarea'));
-        fields.push(fieldHtml('Date derniere revue', 'lastReviewDate', item.lastReviewDate || '', 'text'));
+        fields.push(fieldHtml('Date dernière revue', 'lastReviewDate', item.lastReviewDate || '', 'text'));
         fields.push(fieldHtml('Date dernier test', 'lastTestDate', item.lastTestDate || '', 'text'));
         fields.push(fieldHtml('Prochaine revue', 'nextReviewDate', item.nextReviewDate || '', 'text'));
-        fields.push(fieldHtml('Niveau preparation (0-100)', 'readinessLevel', String(item.readinessLevel || ''), 'text'));
-        fields.push(linkFieldHtml('Documents lies', 'linkedDocumentIds', item.linkedDocumentIds, state.collections.globalDocs, 'id', (row) => row.name));
-        fields.push(linkFieldHtml('Taches workflow liees', 'linkedTaskIds', item.linkedTaskIds, state.collections.tasks, 'id', (row) => row.title));
+        fields.push(fieldHtml('Niveau préparation (0-100)', 'readinessLevel', String(item.readinessLevel || ''), 'text'));
+        fields.push(linkFieldHtml('Documents liés', 'linkedDocumentIds', item.linkedDocumentIds, state.collections.globalDocs, 'id', (row) => row.name));
+        fields.push(linkFieldHtml('Tâches workflow liées', 'linkedTaskIds', item.linkedTaskIds, state.collections.tasks, 'id', (row) => row.title));
       }
 
       const isLocked = isWorkflowItemLocked(type, id);
@@ -8856,10 +8895,10 @@ ${clone.outerHTML}
         crossLinksHtml = `
           <div class="workflow-map-col">
             <h6>Ponts transverses</h6>
-            <p class="workflow-card-sub">Taches globales: ${esc(globalTaskNames.join(', ') || '-')}</p>
+            <p class="workflow-card-sub">Tâches globales: ${esc(globalTaskNames.join(', ') || '-')}</p>
             <p class="workflow-card-sub">Documents globaux: ${esc(globalDocNames.join(', ') || '-')}</p>
-            <p class="workflow-card-sub">Themes referentiel: ${esc(themeNames.join(', ') || '-')}</p>
-            <p class="workflow-card-sub">Groupes referentiel: ${esc(groupNames.join(', ') || '-')}</p>
+            <p class="workflow-card-sub">Thèmes référentiel: ${esc(themeNames.join(', ') || '-')}</p>
+            <p class="workflow-card-sub">Groupes référentiel: ${esc(groupNames.join(', ') || '-')}</p>
           </div>
         `;
       }
@@ -8867,32 +8906,32 @@ ${clone.outerHTML}
       const wikiEditorHtml = type === 'procedure'
         ? `
         <div class="workflow-map-col">
-          <h6>PAGE WIKI MODE OPERATOIRE</h6>
+          <h6>PAGE WIKI MODE OPÉRATOIRE</h6>
           <div class="project-editor-wrap border border-slate-300 rounded-xl bg-white overflow-hidden">
             <div class="project-editor-toolbar project-editor-toolbar-fallback">
               <button type="button" class="project-editor-btn" data-editor-target="wf-procedure-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
               <button type="button" class="project-editor-btn" data-editor-target="wf-procedure-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
               <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="wf-procedure-editor" data-editor-action="h2" title="Titre 2">H2</button>
               <button type="button" class="project-editor-btn" data-editor-target="wf-procedure-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="wf-procedure-editor" data-editor-action="digest" title="Digerer document"><span class="material-symbols-outlined">description</span></button>
+              <button type="button" class="project-editor-btn" data-editor-target="wf-procedure-editor" data-editor-action="digest" title="Digérer document"><span class="material-symbols-outlined">description</span></button>
               <button type="button" id="btn-wf-wiki-insert-section" class="project-editor-btn project-editor-btn-text" title="Nouvelle section">Section</button>
               <button type="button" id="btn-wf-wiki-insert-link" class="project-editor-btn" title="Lien interne wiki"><span class="material-symbols-outlined">link</span></button>
-              <button type="button" id="btn-wf-wiki-toggle-preview" class="project-editor-btn project-editor-btn-text" title="Apercu wiki">Apercu</button>
+              <button type="button" id="btn-wf-wiki-toggle-preview" class="project-editor-btn project-editor-btn-text" title="Aperçu wiki">Aperçu</button>
             </div>
             <div id="wf-procedure-editor" class="project-description-editor" ${editable ? '' : 'contenteditable="false"'}></div>
           </div>
           <div id="wf-procedure-wiki-toc" class="workflow-map-col" style="margin-top:0.6rem;">
             <h6>Sommaire</h6>
-            <div class="workflow-card-sub">Aucun titre detecte</div>
+            <div class="workflow-card-sub">Aucun titre détecté</div>
           </div>
           <div id="wf-procedure-wiki-preview" class="workflow-map-col hidden" style="margin-top:0.6rem;">
-            <h6>Apercu wiki</h6>
+            <h6>Aperçu wiki</h6>
             <div id="wf-procedure-wiki-preview-body" class="workflow-card-sub"></div>
           </div>
           <div class="workflow-map-col" style="margin-top:0.6rem;">
             <h6>Aide syntaxe wiki</h6>
-            <p class="workflow-card-sub"><code>[[Nom procedure]]</code> ouvre une procedure interne.</p>
-            <p class="workflow-card-sub"><code>[[Nom procedure|Libelle affiche]]</code> cree un lien avec libelle personnalise.</p>
+            <p class="workflow-card-sub"><code>[[Nom procédure]]</code> ouvre une procédure interne.</p>
+            <p class="workflow-card-sub"><code>[[Nom procédure|Libellé affiché]]</code> crée un lien avec libellé personnalisé.</p>
             <p class="workflow-card-sub">Utilise des titres <code>H2/H3</code> pour alimenter automatiquement le sommaire.</p>
           </div>
         </div>
@@ -9005,7 +9044,7 @@ ${clone.outerHTML}
           <p class="workflow-card-sub">Statut: ${esc(codeLabel('templateStatus', item.status || 'draft'))}</p>
           <p class="workflow-card-sub">Validation: niveau ${esc(String(processValidation.level))} / ${esc(String(processValidation.requiredLevels))}</p>
           <p class="workflow-card-sub">Mode validation: ${esc(processValidation.mode || 'level')}</p>
-          <p class="workflow-card-sub">Roles requis: ${esc((processValidation.requiredRoleIds || []).join(', ') || '-')}</p>
+          <p class="workflow-card-sub">Rôles requis: ${esc((processValidation.requiredRoleIds || []).join(', ') || '-')}</p>
           <p class="workflow-card-sub">Approbations: ${esc(String(processValidation.approvers.length || 0))}</p>
         </div>
         ` : ''}
@@ -9022,10 +9061,10 @@ ${clone.outerHTML}
         ${type === 'process' ? `
         <div class="workflow-detail-actions">
           ${editable ? '<button id="btn-workflow-process-submit" class="btn-primary task-action-btn px-3 py-2 rounded-lg text-white text-xs font-semibold" data-action-kind="submit" type="button">Soumettre en revue</button>' : ''}
-          <button id="btn-workflow-process-approve" class="btn-primary px-3 py-2 rounded-lg text-white text-xs font-semibold" type="button" ${canValidateCurrentProcess ? '' : 'disabled'} title="${canValidateCurrentProcess ? 'Valider niveau' : 'Validation reservee aux profils habilites'}">Approuver niveau</button>
-          <button id="btn-workflow-process-reject" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button" ${canValidateCurrentProcess ? '' : 'disabled'} title="${canValidateCurrentProcess ? 'Rejeter vers draft' : 'Validation reservee aux profils habilites'}">Rejeter vers draft</button>
+          <button id="btn-workflow-process-approve" class="btn-primary px-3 py-2 rounded-lg text-white text-xs font-semibold" type="button" ${canValidateCurrentProcess ? '' : 'disabled'} title="${canValidateCurrentProcess ? 'Valider niveau' : 'Validation réservée aux profils habilités'}">Approuver niveau</button>
+          <button id="btn-workflow-process-reject" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button" ${canValidateCurrentProcess ? '' : 'disabled'} title="${canValidateCurrentProcess ? 'Rejeter vers draft' : 'Validation réservée aux profils habilités'}">Rejeter vers draft</button>
           <button id="btn-workflow-process-export" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button">Exporter fiche PDF</button>
-          ${editable ? '<button id="btn-workflow-process-template" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button">Creer modele</button>' : ''}
+          ${editable ? '<button id="btn-workflow-process-template" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button">Créer modèle</button>' : ''}
         </div>
         ` : ''}
         ${type === 'service' ? `
@@ -9052,7 +9091,7 @@ ${clone.outerHTML}
               <tbody>${softwareVersionMatches.map((row) => `<tr><td class="px-2 py-1">${esc(String(row.version || '-'))}</td><td class="px-2 py-1">${esc(SOFTWARE_ENVIRONMENT_LABELS[String(row.environment || '')] || '-')}</td><td class="px-2 py-1">${esc(/^\d{4}-\d{2}-\d{2}$/.test(String(row.effectiveDate || '')) ? String(row.effectiveDate).split('-').reverse().join('/') : '-')}</td><td class="px-2 py-1">${esc(row.updatedAt ? new Date(Number(row.updatedAt)).toLocaleString('fr-FR') : '-')}</td><td class="px-2 py-1">${esc(String(row.notes || '-'))}</td>${editable ? `<td class="px-2 py-1 text-right"><button type="button" class="workflow-btn-light text-xs px-2 py-1" data-wf-software-version-edit="${esc(String(row.softwareId || ''))}">Modifier</button> <button type="button" class="workflow-btn-light text-xs px-2 py-1" data-wf-software-version-delete="${esc(String(row.softwareId || ''))}">Supprimer</button></td>` : ''}</tr>`).join('')}</tbody>
             </table>
           </div>
-          ` : '<p class="workflow-card-sub">Aucune entree referentielle pour ce logiciel.</p>'}
+          ` : '<p class="workflow-card-sub">Aucune entrée référentielle pour ce logiciel.</p>'}
           ${editable ? `
             <div class="workflow-perm-create-grid" style="margin-top:0.45rem;">
               <input id="wf-software-version-input" class="workflow-form-input" type="text" placeholder="Version (ex: 3.4.1)">
@@ -9068,7 +9107,7 @@ ${clone.outerHTML}
           ` : ''}
         </div>
         <div class="workflow-map-col workflow-perm-panel">
-          <h6>Profils d habilitation</h6>
+          <h6>Profils d’habilitation</h6>
           ${permissionProfiles.length ? `
             <div class="workflow-perm-table-wrap">
               <table class="workflow-perm-table">
@@ -9087,10 +9126,10 @@ ${clone.outerHTML}
                 </tbody>
               </table>
             </div>
-          ` : '<p class="workflow-card-sub">Aucun profil defini.</p>'}
+          ` : '<p class="workflow-card-sub">Aucun profil défini.</p>'}
           ${editable ? `
             <div class="workflow-perm-create-grid">
-              <input id="wf-perm-profile-name" class="workflow-form-input" type="text" placeholder="Nom profil (ex: Lecteur metier)">
+              <input id="wf-perm-profile-name" class="workflow-form-input" type="text" placeholder="Nom profil (ex: Lecteur métier)">
               <select id="wf-perm-profile-level" class="workflow-form-select">
                 ${PERMISSION_LEVEL_OPTIONS.map((level) => `<option value="${esc(level)}">${esc(codeLabel('permissionLevel', level))}</option>`).join('')}
               </select>
@@ -9105,11 +9144,11 @@ ${clone.outerHTML}
           ` : ''}
         </div>
         <div class="workflow-map-col workflow-perm-panel">
-          <h6>Attributions d habilitation</h6>
+          <h6>Attributions d’habilitation</h6>
           ${permissionAssignments.length ? `
             <div class="workflow-perm-table-wrap">
               <table class="workflow-perm-table">
-                <thead><tr><th>Beneficiaire</th><th>Profil</th><th>Statut</th><th>Revue</th><th></th></tr></thead>
+                <thead><tr><th>Bénéficiaire</th><th>Profil</th><th>Statut</th><th>Revue</th><th></th></tr></thead>
                 <tbody>
                   ${permissionAssignments.map((row) => `
                     <tr>
@@ -9125,16 +9164,10 @@ ${clone.outerHTML}
                 </tbody>
               </table>
             </div>
-          ` : '<p class="workflow-card-sub">Aucune attribution enregistree.</p>'}
+          ` : '<p class="workflow-card-sub">Aucune attribution enregistrée.</p>'}
           ${editable ? `
             <div class="workflow-perm-create-grid">
-              <select id="wf-perm-assignment-beneficiary-type" class="workflow-form-select">
-                <option value="agent">agent</option>
-                <option value="user">user</option>
-                <option value="group">group</option>
-                <option value="role">role</option>
-              </select>
-              <input id="wf-perm-assignment-beneficiary-id" class="workflow-form-input" type="text" placeholder="ID beneficiaire">
+              <select id="wf-perm-assignment-beneficiary" class="workflow-form-select" aria-label="Bénéficiaire">${beneficiaryOptionsHtml()}</select>
               <select id="wf-perm-assignment-profile-id" class="workflow-form-select">
                 <option value="">Profil...</option>
                 ${permissionProfiles.map((row) => `<option value="${esc(String(row.id || ''))}">${esc(String(row.name || row.id || 'Profil'))}</option>`).join('')}
@@ -9142,20 +9175,20 @@ ${clone.outerHTML}
               <select id="wf-perm-assignment-status" class="workflow-form-select">
                 ${PERMISSION_STATUS_OPTIONS.map((status) => `<option value="${esc(status)}">${esc(codeLabel('permissionStatus', status))}</option>`).join('')}
               </select>
-              <input id="wf-perm-assignment-start" class="workflow-form-input" type="date">
-              <input id="wf-perm-assignment-end" class="workflow-form-input" type="date">
-              <input id="wf-perm-assignment-review" class="workflow-form-input" type="date">
+              <label class="workflow-form-label">Début<input id="wf-perm-assignment-start" class="workflow-form-input" type="date"></label>
+              <label class="workflow-form-label">Fin<input id="wf-perm-assignment-end" class="workflow-form-input" type="date"></label>
+              <label class="workflow-form-label">Prochaine revue<input id="wf-perm-assignment-review" class="workflow-form-input" type="date"></label>
               <input id="wf-perm-assignment-notes" class="workflow-form-input" type="text" placeholder="Motif / notes">
               <button id="btn-wf-perm-assignment-add" type="button" class="btn-primary px-3 py-2 rounded-lg text-white text-xs font-semibold">Ajouter attribution</button>
             </div>
           ` : ''}
         </div>
         <div class="workflow-map-col workflow-perm-panel">
-          <h6>Demandes d habilitation</h6>
+          <h6>Demandes d’habilitation</h6>
           ${permissionRequests.length ? `
             <div class="workflow-perm-table-wrap">
               <table class="workflow-perm-table">
-                <thead><tr><th>Action</th><th>Beneficiaire</th><th>Profil</th><th>Statut</th><th></th></tr></thead>
+                <thead><tr><th>Action</th><th>Bénéficiaire</th><th>Profil</th><th>Statut</th><th></th></tr></thead>
                 <tbody>
                   ${permissionRequests.map((row) => `
                     <tr>
@@ -9171,7 +9204,7 @@ ${clone.outerHTML}
                               ? 'Approuver'
                               : transition === 'reject'
                                 ? 'Rejeter'
-                                : 'Executer';
+                                : 'Exécuter';
                           const kindClass = transition === 'approve' || transition === 'execute'
                             ? 'btn-primary text-white'
                             : 'workflow-btn-light';
@@ -9184,22 +9217,16 @@ ${clone.outerHTML}
                 </tbody>
               </table>
             </div>
-          ` : '<p class="workflow-card-sub">Aucune demande enregistree.</p>'}
+          ` : '<p class="workflow-card-sub">Aucune demande enregistrée.</p>'}
           ${editable ? `
             <div class="workflow-perm-create-grid">
               <select id="wf-perm-request-action" class="workflow-form-select">
                 ${PERMISSION_REQUEST_ACTIONS.map((action) => `<option value="${esc(action)}">${esc(permissionRequestActionLabel(action))}</option>`).join('')}
               </select>
               <select id="wf-perm-request-status" class="workflow-form-select">
-                ${PERMISSION_REQUEST_STATUS.map((status) => `<option value="${esc(status)}">${esc(permissionRequestStatusLabel(status))}</option>`).join('')}
+                ${NEW_REQUEST_STATUS.map((status) => `<option value="${esc(status)}">${esc(permissionRequestStatusLabel(status))}</option>`).join('')}
               </select>
-              <select id="wf-perm-request-beneficiary-type" class="workflow-form-select">
-                <option value="agent">agent</option>
-                <option value="user">user</option>
-                <option value="group">group</option>
-                <option value="role">role</option>
-              </select>
-              <input id="wf-perm-request-beneficiary-id" class="workflow-form-input" type="text" placeholder="ID beneficiaire">
+              <select id="wf-perm-request-beneficiary" class="workflow-form-select" aria-label="Bénéficiaire">${beneficiaryOptionsHtml()}</select>
               <select id="wf-perm-request-profile-id" class="workflow-form-select">
                 <option value="">Profil...</option>
                 ${permissionProfiles.map((row) => `<option value="${esc(String(row.id || ''))}">${esc(String(row.name || row.id || 'Profil'))}</option>`).join('')}
@@ -9210,11 +9237,11 @@ ${clone.outerHTML}
           ` : ''}
         </div>
         <div class="workflow-map-col workflow-perm-panel">
-          <h6>Revues d habilitation</h6>
+          <h6>Revues d’habilitation</h6>
           ${permissionReviews.length ? `
             <div class="workflow-perm-table-wrap">
               <table class="workflow-perm-table">
-                <thead><tr><th>Date revue</th><th>Beneficiaire</th><th>Decision</th><th></th></tr></thead>
+                <thead><tr><th>Date revue</th><th>Bénéficiaire</th><th>Décision</th><th></th></tr></thead>
                 <tbody>
                   ${permissionReviews.map((row) => {
                     const assignment = assignmentById.get(String(row.assignmentId || ''));
@@ -9239,19 +9266,19 @@ ${clone.outerHTML}
                 </tbody>
               </table>
             </div>
-          ` : '<p class="workflow-card-sub">Aucune revue d habilitation.</p>'}
+          ` : '<p class="workflow-card-sub">Aucune revue d’habilitation.</p>'}
         </div>
         <div class="workflow-map-col workflow-perm-panel">
           <h6>Journal habilitations</h6>
           ${permissionAudit.length ? `
             <ul class="workflow-perm-audit-list">
-              ${permissionAudit.map((row) => `<li><strong>${esc(String(row.action || 'update'))}</strong> - ${esc(row.createdAt ? new Date(Number(row.createdAt)).toLocaleString('fr-FR') : '-')} - ${esc(String(row.byUserId || 'system'))}</li>`).join('')}
+              ${permissionAudit.map((row) => `<li><strong>${esc(codeLabel('permissionEvent', row.action))}</strong> - ${esc(row.createdAt ? new Date(Number(row.createdAt)).toLocaleString('fr-FR') : '-')} - ${esc(String(row.byUserId || 'system'))}</li>`).join('')}
             </ul>
-          ` : '<p class="workflow-card-sub">Aucun evenement d habilitation.</p>'}
+          ` : '<p class="workflow-card-sub">Aucun événement d’habilitation.</p>'}
         </div>
         <div class="workflow-detail-actions">
           <button id="btn-workflow-software-export" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button">Exporter fiche logiciel PDF</button>
-          <button id="btn-workflow-software-sync-version" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button">Synchroniser version</button>
+          ${editable ? '<button id="btn-workflow-software-sync-version" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button">Synchroniser version</button>' : ''}
         </div>
         ` : ''}
         ${type === 'contingencyPlan' ? `
@@ -9272,10 +9299,10 @@ ${clone.outerHTML}
                 </tbody>
               </table>
             </div>
-          ` : '<p class="workflow-card-sub">Aucune action definie.</p>'}
+          ` : '<p class="workflow-card-sub">Aucune action définie.</p>'}
           ${editable ? `
             <div class="workflow-perm-create-grid">
-              <input id="wf-cont-action-title" class="workflow-form-input" type="text" placeholder="Action a declencher">
+              <input id="wf-cont-action-title" class="workflow-form-input" type="text" placeholder="Action à déclencher">
               <select id="wf-cont-action-owner" class="workflow-form-select">${buildSelectOptions(state.collections.agents, 'id', 'displayName', '')}</select>
               <select id="wf-cont-action-status" class="workflow-form-select">${CONTINGENCY_ACTION_STATUS.map((s) => `<option value="${esc(s)}">${esc(codeLabel('contingencyActionStatus', s))}</option>`).join('')}</select>
               <input id="wf-cont-action-order" class="workflow-form-input" type="number" min="1" value="${esc(String((contingencyActions.length || 0) + 1))}">
@@ -9288,7 +9315,7 @@ ${clone.outerHTML}
           ${contingencyActivations.length ? `
             <div class="workflow-perm-table-wrap">
               <table class="workflow-perm-table">
-                <thead><tr><th>Debut</th><th>Statut</th><th>Initiateur</th><th></th></tr></thead>
+                <thead><tr><th>Début</th><th>Statut</th><th>Initiateur</th><th></th></tr></thead>
                 <tbody>
                   ${contingencyActivations.map((row) => `<tr>
                     <td>${esc(row.startedAt ? new Date(Number(row.startedAt)).toLocaleString('fr-FR') : '-')}</td>
@@ -9306,7 +9333,7 @@ ${clone.outerHTML}
           ${contingencyExercises.length ? `
             <div class="workflow-perm-table-wrap">
               <table class="workflow-perm-table">
-                <thead><tr><th>Date</th><th>Resultat</th><th>Notes</th>${editable ? '<th></th>' : ''}</tr></thead>
+                <thead><tr><th>Date</th><th>Résultat</th><th>Notes</th>${editable ? '<th></th>' : ''}</tr></thead>
                 <tbody>
                   ${contingencyExercises.map((row) => `<tr>
                     <td>${esc(String(row.exerciseDate || '-'))}</td>
@@ -9317,18 +9344,18 @@ ${clone.outerHTML}
                 </tbody>
               </table>
             </div>
-          ` : '<p class="workflow-card-sub">Aucun exercice enregistre.</p>'}
+          ` : '<p class="workflow-card-sub">Aucun exercice enregistré.</p>'}
           ${editable ? `
             <div class="workflow-perm-create-grid" style="margin-top:0.6rem;">
-              <input id="wf-cont-exercise-date" class="workflow-form-input" type="date">
+              <label class="workflow-form-label">Date de l’exercice<input id="wf-cont-exercise-date" class="workflow-form-input" type="date"></label>
               <select id="wf-cont-exercise-result" class="workflow-form-select">${CONTINGENCY_EXERCISE_RESULT.map((s) => `<option value="${esc(s)}">${esc(codeLabel('exerciseResult', s))}</option>`).join('')}</select>
-              <input id="wf-cont-exercise-notes" class="workflow-form-input" type="text" placeholder="Resultat / ecarts">
+              <input id="wf-cont-exercise-notes" class="workflow-form-input" type="text" placeholder="Résultat / écarts">
               <button id="btn-wf-cont-exercise-add" type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold">Ajouter exercice</button>
             </div>
           ` : ''}
         </div>
         <div class="workflow-map-col workflow-perm-panel">
-          <h6>Revues periodiques</h6>
+          <h6>Revues périodiques</h6>
           ${contingencyReviews.length ? `
             <div class="workflow-perm-table-wrap">
               <table class="workflow-perm-table">
@@ -9343,11 +9370,11 @@ ${clone.outerHTML}
                 </tbody>
               </table>
             </div>
-          ` : '<p class="workflow-card-sub">Aucune revue enregistree.</p>'}
+          ` : '<p class="workflow-card-sub">Aucune revue enregistrée.</p>'}
           ${editable ? `
             <div class="workflow-perm-create-grid" style="margin-top:0.6rem;">
-              <input id="wf-cont-review-date" class="workflow-form-input" type="date" placeholder="Date revue">
-              <input id="wf-cont-review-next-date" class="workflow-form-input" type="date" placeholder="Prochaine revue">
+              <label class="workflow-form-label">Date de la revue<input id="wf-cont-review-date" class="workflow-form-input" type="date"></label>
+              <label class="workflow-form-label">Prochaine revue<input id="wf-cont-review-next-date" class="workflow-form-input" type="date"></label>
               <input id="wf-cont-review-comments" class="workflow-form-input" type="text" placeholder="Constats revue">
               <button id="btn-wf-cont-review-add" type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold">Ajouter revue</button>
             </div>
@@ -9357,9 +9384,9 @@ ${clone.outerHTML}
           <h6>Journal contingence</h6>
           ${contingencyAudit.length ? `
             <ul class="workflow-perm-audit-list">
-              ${contingencyAudit.map((row) => `<li><strong>${esc(String(row.eventType || 'update'))}</strong> - ${esc(row.createdAt ? new Date(Number(row.createdAt)).toLocaleString('fr-FR') : '-')} - ${esc(String(row.byUserId || 'system'))}</li>`).join('')}
+              ${contingencyAudit.map((row) => `<li><strong>${esc(codeLabel('contingencyEvent', row.eventType))}</strong> - ${esc(row.createdAt ? new Date(Number(row.createdAt)).toLocaleString('fr-FR') : '-')} - ${esc(String(row.byUserId || 'system'))}</li>`).join('')}
             </ul>
-          ` : '<p class="workflow-card-sub">Aucun evenement.</p>'}
+          ` : '<p class="workflow-card-sub">Aucun événement.</p>'}
         </div>
         <div class="workflow-detail-actions">
           ${editable ? '<button id="btn-wf-cont-activate" class="btn-primary px-3 py-2 rounded-lg text-white text-xs font-semibold" type="button">Activer plan</button>' : ''}
@@ -9369,20 +9396,20 @@ ${clone.outerHTML}
         ` : ''}
         ${editable && type === 'template' ? `
         <div class="workflow-detail-actions">
-          <button id="btn-workflow-template-instantiate" class="btn-primary px-3 py-2 rounded-lg text-white text-xs font-semibold" type="button">Instancier ce modele</button>
-          <button id="btn-workflow-template-variant" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button">Creer variante</button>
+          <button id="btn-workflow-template-instantiate" class="btn-primary px-3 py-2 rounded-lg text-white text-xs font-semibold" type="button">Instancier ce modèle</button>
+          <button id="btn-workflow-template-variant" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button">Créer variante</button>
           <button id="btn-workflow-template-publish" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button">Publier</button>
           <button id="btn-workflow-template-archive" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button">Archiver</button>
-          <button id="btn-workflow-template-unarchive" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button">Reactiver</button>
+          <button id="btn-workflow-template-unarchive" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button">Réactiver</button>
         </div>
         ` : ''}
         ${editable ? `
         <div class="workflow-detail-actions">
-          ${editable && type === 'task' ? '<button id="btn-workflow-task-dated" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button" title="Cree une tache hors projet (avec echeance), reliee a cette tache workflow">Creer la tache datee</button>' : ''}
+          ${editable && type === 'task' ? '<button id="btn-workflow-task-dated" class="workflow-btn-light px-3 py-2 rounded-lg text-xs font-semibold" type="button" title="Crée une tâche hors projet (avec échéance), reliée à cette tâche workflow">Créer la tâche datée</button>' : ''}
           <button id="btn-workflow-delete" class="workflow-btn-danger" type="button">Supprimer</button>
           <button id="btn-workflow-save" class="btn-primary task-action-btn px-3 py-2 rounded-lg text-white text-xs font-semibold" data-action-kind="save" type="button">Enregistrer</button>
         </div>
-        ` : '<p class="text-xs text-slate-500">Lecture seule: edition reservee au role admin ou manager workflow.</p>'}
+        ` : '<p class="text-xs text-slate-500">Lecture seule: édition réservée au rôle admin ou manager workflow.</p>'}
       `;
 
       if (type === 'process') {
@@ -9445,31 +9472,37 @@ ${clone.outerHTML}
           });
           await logAudit('software_version_create_inline', 'software', id, { version, notes });
           await refreshSoftwareDetail();
-          toast('Version logicielle ajoutee');
+          toast('Version logicielle ajoutée');
         });
         refs.detailBody?.querySelectorAll('[data-wf-software-version-edit]')?.forEach((btn) => {
           btn.addEventListener('click', async () => {
             if (!editable) return;
             if (typeof api.upsertSoftwareVersionEntry !== 'function') {
-              toast('Edition de version indisponible');
+              toast('Édition de version indisponible');
               return;
             }
             const softwareVersionId = String(btn.getAttribute('data-wf-software-version-edit') || '').trim();
             if (!softwareVersionId) return;
             const current = (state.collections.softwareVersions || []).find((row) => String(row.softwareId || '') === softwareVersionId);
             if (!current) return;
-            const nextVersion = (global.prompt('Version', String(current.version || '')) || '').trim();
-            if (!nextVersion) return;
-            const nextNotes = (global.prompt('Notes', String(current.notes || '')) || '').trim();
+            const answer = await global.TaskMDAUI.ask({
+              title: 'Modifier la version logicielle',
+              fields: [
+                { name: 'version', label: 'Version', value: current.version, required: true },
+                { name: 'notes', label: 'Notes', type: 'textarea', value: current.notes }
+              ],
+              confirmLabel: 'Enregistrer'
+            });
+            if (!answer?.version) return;
             await api.upsertSoftwareVersionEntry({
               softwareId: softwareVersionId,
               softwareName: String(current.softwareName || item.name || '').trim() || String(id),
-              version: nextVersion,
-              notes: nextNotes
+              version: answer.version,
+              notes: answer.notes
             });
-            await logAudit('software_version_update_inline', 'software', id, { softwareVersionId, version: nextVersion });
+            await logAudit('software_version_update_inline', 'software', id, { softwareVersionId, version: answer.version });
             await refreshSoftwareDetail();
-            toast('Version logicielle modifiee');
+            toast('Version logicielle modifiée');
           });
         });
         refs.detailBody?.querySelectorAll('[data-wf-software-version-delete]')?.forEach((btn) => {
@@ -9483,11 +9516,11 @@ ${clone.outerHTML}
             if (!softwareVersionId) return;
             const current = (state.collections.softwareVersions || []).find((row) => String(row.softwareId || '') === softwareVersionId);
             if (!current) return;
-            if (!global.confirm(`Supprimer l entree ${String(current.softwareName || item.name || 'Logiciel')} ${String(current.version || '')} ?`)) return;
+            if (!await global.TaskMDAUI.askDelete(`Supprimer l'entrée ${String(current.softwareName || item.name || 'Logiciel')} ${String(current.version || '')} ?`)) return;
             await api.deleteSoftwareVersionEntry(softwareVersionId);
             await logAudit('software_version_delete_inline', 'software', id, { softwareVersionId });
             await refreshSoftwareDetail();
-            toast('Version logicielle supprimee');
+            toast('Version logicielle supprimée');
           });
         });
         document.getElementById('btn-wf-perm-profile-add')?.addEventListener('click', async () => {
@@ -9518,7 +9551,7 @@ ${clone.outerHTML}
           renderServiceFilter();
           renderContent();
           openDetail('software', id);
-          toast('Profil d habilitation ajoute');
+          toast('Profil d\'habilitation ajouté');
         });
         refs.detailBody?.querySelectorAll('[data-wf-perm-profile-delete]')?.forEach((btn) => {
           btn.addEventListener('click', async () => {
@@ -9527,9 +9560,10 @@ ${clone.outerHTML}
             if (!profileId) return;
             const inUse = (state.collections.permissionAssignments || []).some((row) => String(row.profileId || '') === profileId);
             if (inUse) {
-              toast('Profil utilise par des attributions');
+              toast('Profil utilisé par des attributions');
               return;
             }
+            if (!await global.TaskMDAUI.askDelete('Supprimer ce profil d\'habilitation ?')) return;
             await api.remove('workflowPermissionProfiles', profileId);
             await logPermissionAudit('profile_delete', id, { profileId });
             await logAudit('permission_profile_delete', 'software', id, { profileId });
@@ -9537,16 +9571,16 @@ ${clone.outerHTML}
             renderServiceFilter();
             renderContent();
             openDetail('software', id);
+            toast('Profil d\'habilitation supprimé');
           });
         });
 
         document.getElementById('btn-wf-perm-assignment-add')?.addEventListener('click', async () => {
           if (!editable) return;
-          const beneficiaryType = normalizePermissionBeneficiaryType(document.getElementById('wf-perm-assignment-beneficiary-type')?.value || 'agent');
-          const beneficiaryId = String(document.getElementById('wf-perm-assignment-beneficiary-id')?.value || '').trim();
+          const [, beneficiaryType, beneficiaryId] = String(document.getElementById('wf-perm-assignment-beneficiary')?.value || '').match(/^(\w+):(.+)$/) || [];
           const profileId = String(document.getElementById('wf-perm-assignment-profile-id')?.value || '').trim();
           if (!beneficiaryId || !profileId) {
-            toast('Beneficiaire et profil requis');
+            toast('Bénéficiaire et profil requis');
             return;
           }
           const profile = (state.collections.permissionProfiles || []).find((row) => String(row.id || '') === profileId);
@@ -9580,13 +9614,14 @@ ${clone.outerHTML}
           renderServiceFilter();
           renderContent();
           openDetail('software', id);
-          toast('Attribution ajoutee');
+          toast('Attribution ajoutée');
         });
         refs.detailBody?.querySelectorAll('[data-wf-perm-assignment-delete]')?.forEach((btn) => {
           btn.addEventListener('click', async () => {
             if (!editable) return;
             const assignmentId = String(btn.getAttribute('data-wf-perm-assignment-delete') || '').trim();
             if (!assignmentId) return;
+            if (!await global.TaskMDAUI.askDelete('Supprimer cette habilitation ?')) return;
             await api.remove('workflowPermissionAssignments', assignmentId);
             await logPermissionAudit('assignment_delete', id, { assignmentId });
             await logAudit('permission_assignment_delete', 'software', id, { assignmentId });
@@ -9594,19 +9629,20 @@ ${clone.outerHTML}
             renderServiceFilter();
             renderContent();
             openDetail('software', id);
+            toast('Habilitation supprimée');
           });
         });
 
         document.getElementById('btn-wf-perm-request-add')?.addEventListener('click', async () => {
           if (!editable) return;
           const action = normalizePermissionRequestAction(document.getElementById('wf-perm-request-action')?.value || 'grant');
-          const status = normalizePermissionRequestStatus(document.getElementById('wf-perm-request-status')?.value || 'draft');
-          const beneficiaryType = normalizePermissionBeneficiaryType(document.getElementById('wf-perm-request-beneficiary-type')?.value || 'agent');
-          const beneficiaryId = String(document.getElementById('wf-perm-request-beneficiary-id')?.value || '').trim();
+          const chosenStatus = String(document.getElementById('wf-perm-request-status')?.value || '');
+          const status = NEW_REQUEST_STATUS.includes(chosenStatus) ? chosenStatus : 'draft';
+          const [, beneficiaryType, beneficiaryId] = String(document.getElementById('wf-perm-request-beneficiary')?.value || '').match(/^(\w+):(.+)$/) || [];
           const profileId = String(document.getElementById('wf-perm-request-profile-id')?.value || '').trim();
           const justification = String(document.getElementById('wf-perm-request-justification')?.value || '').trim();
           if (!beneficiaryId || !profileId) {
-            toast('Beneficiaire et profil requis');
+            toast('Bénéficiaire et profil requis');
             return;
           }
           const profile = (state.collections.permissionProfiles || []).find((row) => String(row.id || '') === profileId);
@@ -9637,13 +9673,14 @@ ${clone.outerHTML}
           renderServiceFilter();
           renderContent();
           openDetail('software', id);
-          toast('Demande ajoutee');
+          toast('Demande ajoutée');
         });
         refs.detailBody?.querySelectorAll('[data-wf-perm-request-delete]')?.forEach((btn) => {
           btn.addEventListener('click', async () => {
             if (!editable) return;
             const requestId = String(btn.getAttribute('data-wf-perm-request-delete') || '').trim();
             if (!requestId) return;
+            if (!await global.TaskMDAUI.askDelete('Supprimer cette demande d\'habilitation ?')) return;
             await api.remove('workflowPermissionRequests', requestId);
             await logPermissionAudit('request_delete', id, { requestId });
             await logAudit('permission_request_delete', 'software', id, { requestId });
@@ -9651,6 +9688,7 @@ ${clone.outerHTML}
             renderServiceFilter();
             renderContent();
             openDetail('software', id);
+            toast('Demande d\'habilitation supprimée');
           });
         });
         refs.detailBody?.querySelectorAll('[data-wf-perm-request-transition]')?.forEach((btn) => {
@@ -9681,16 +9719,16 @@ ${clone.outerHTML}
           await api.openDatedTaskForWorkflowTask?.(getItem('task', id));
         });
         document.getElementById('btn-workflow-delete')?.addEventListener('click', async () => {
-          await deleteCurrentDetail();
+          await deleteEntity(type, id, 'detail_delete');
         });
         if (type === 'task') {
           document.getElementById('btn-workflow-task-start')?.addEventListener('click', async () => {
-            await quickUpdateTaskState(id, { status: 'in_progress' }, 'task_started', 'Tache passee en cours');
+            await quickUpdateTaskState(id, { status: 'in_progress' }, 'task_started', 'Tâche passée en cours');
           });
           document.getElementById('btn-workflow-task-complete-checklist')?.addEventListener('click', async () => {
             const current = getItem('task', id);
             const checklist = normalizeChecklist(current).map((entry) => ({ ...entry, done: true }));
-            await quickUpdateTaskState(id, { checklist }, 'checklist_completed', 'Checklist marquee complete');
+            await quickUpdateTaskState(id, { checklist }, 'checklist_completed', 'Checklist marquée complète');
           });
           document.getElementById('btn-workflow-task-approve')?.addEventListener('click', async () => {
             await quickUpdateTaskState(id, {
@@ -9698,7 +9736,7 @@ ${clone.outerHTML}
               approvalStatus: 'approved',
               approvedAt: now(),
               approvedByUserId: currentUserId()
-            }, 'task_approved', 'Tache validee');
+            }, 'task_approved', 'Tâche validée');
           });
         }
         if (type === 'process') {
@@ -9719,7 +9757,7 @@ ${clone.outerHTML}
               await api.put('workflowProcessSteps', {
                 id: stepId,
                 processId: id,
-                title: `${stepType === 'decision' ? 'Decision' : stepType === 'validation' ? 'Validation' : stepType === 'notification' ? 'Notification' : 'Etape'} ${nextOrder}`,
+                title: `${stepType === 'decision' ? 'Décision' : stepType === 'validation' ? 'Validation' : stepType === 'notification' ? 'Notification' : 'Étape'} ${nextOrder}`,
                 stepType,
                 description: '',
                 serviceId: item.serviceId || null,
@@ -9744,7 +9782,7 @@ ${clone.outerHTML}
               renderServiceFilter();
               renderContent();
               openDetail('process', id);
-              toast('Etape ajoutee');
+              toast('Étape ajoutée');
             });
           });
           refs.detailBody?.querySelectorAll('[data-wf-designer-action][data-wf-step-id]')?.forEach((btn) => {
@@ -9766,7 +9804,7 @@ ${clone.outerHTML}
                 await api.put('workflowProcessSteps', {
                   ...source,
                   id: duplicateId,
-                  title: `${source.title || 'Etape'} (copie)`,
+                  title: `${source.title || 'Étape'} (copie)`,
                   order: ordered.length + 1,
                   metadata: { ...(source.metadata || {}), duplicatedFrom: source.id, createdByDesigner: true },
                   createdAt: now(),
@@ -9781,7 +9819,7 @@ ${clone.outerHTML}
                 renderServiceFilter();
                 renderContent();
                 openDetail('process', id);
-                toast('Etape dupliquee');
+                toast('Étape dupliquée');
                 return;
               }
               if (action === 'move-up' || action === 'move-down') {
@@ -9810,6 +9848,7 @@ ${clone.outerHTML}
               }
               if (action === 'delete-step') {
                 const step = ordered[index];
+                if (!await global.TaskMDAUI.askDelete(`Supprimer « ${itemLabel(step)} » ?\n\nÉtape.${describeDeletion('step')}`)) return;
                 await api.remove('workflowProcessSteps', step.id);
                 const next = ordered.filter((row) => String(row.id) !== String(step.id));
                 for (let i = 0; i < next.length; i += 1) {
@@ -9833,7 +9872,7 @@ ${clone.outerHTML}
                 renderServiceFilter();
                 renderContent();
                 openDetail('process', id);
-                toast('Etape supprimee');
+                toast('Étape supprimée');
                 return;
               }
             });
@@ -9843,7 +9882,7 @@ ${clone.outerHTML}
               if (!canEditWorkflow()) return;
               const ordered = getProcessStepsSorted(id);
               if (ordered.length < 2) {
-                toast('Au moins 2 etapes sont requises');
+                toast('Au moins 2 étapes sont requises');
                 return;
               }
               await relinkProcessFlowsLinear(id, ordered.map((step) => step.id), { reason: 'designer_relink' });
@@ -9852,7 +9891,7 @@ ${clone.outerHTML}
               renderServiceFilter();
               renderContent();
               openDetail('process', id);
-              toast('Flux relie automatiquement');
+              toast('Flux relié automatiquement');
             });
           });
           const refreshFlowGraphSelection = () => {
@@ -9911,7 +9950,7 @@ ${clone.outerHTML}
               && String(row.flowType || 'sequence') === String(flowType || 'sequence')
             );
             if (alreadyExists) {
-              toast('Flux deja present');
+              toast('Flux déjà présent');
               return false;
             }
             const processCurrent = getItem('process', id);
@@ -9973,7 +10012,7 @@ ${clone.outerHTML}
               renderServiceFilter();
               renderContent();
               openDetail('process', id);
-              toast('Flux cree par drag-link');
+              toast('Flux créé par drag-link');
             });
             node.addEventListener('click', () => {
               if (!canEditWorkflow()) return;
@@ -10057,7 +10096,7 @@ ${clone.outerHTML}
                 renderServiceFilter();
                 renderContent();
                 openDetail('process', id);
-                toast('Mode lineaire active');
+                toast('Mode linéaire activé');
                 return;
               }
               if (action === 'toggle-link-mode') {
@@ -10104,7 +10143,7 @@ ${clone.outerHTML}
                 renderServiceFilter();
                 renderContent();
                 openDetail('process', id);
-                toast('Flux ajoute');
+                toast('Flux ajouté');
                 return;
               }
               if (action === 'add-yes-no') {
@@ -10113,7 +10152,17 @@ ${clone.outerHTML}
                 const ordered = getProcessStepsSorted(id);
                 const sourceIndex = ordered.findIndex((row) => String(row.id) === fromStepId);
                 const defaultNo = sourceIndex >= 0 && ordered[sourceIndex + 1] ? ordered[sourceIndex + 1].id : '';
-                const toStepIdNo = String(global.prompt('Etape cible pour branche NON (id etape)', defaultNo) || '').trim();
+                if (!fromStepId || !toStepIdYes || fromStepId === toStepIdYes) {
+                  toast('Choisissez d\'abord l\'étape source et l\'étape suivante si « Oui »');
+                  return;
+                }
+                const otherSteps = ordered.filter((row) => String(row.id) !== fromStepId);
+                const answer = otherSteps.length ? await global.TaskMDAUI.ask({
+                  title: 'Branche « Non »',
+                  fields: [{ name: 'stepId', label: 'Étape suivante', type: 'select', value: defaultNo, options: otherSteps.map((row) => ({ value: String(row.id), label: row.title || row.id })) }]
+                }) : { stepId: '' };
+                if (!answer) return;
+                const toStepIdNo = answer.stepId;
                 if (!fromStepId || !toStepIdYes || !toStepIdNo || fromStepId === toStepIdYes || fromStepId === toStepIdNo) {
                   toast('Branches invalides');
                   return;
@@ -10156,7 +10205,7 @@ ${clone.outerHTML}
                 renderServiceFilter();
                 renderContent();
                 openDetail('process', id);
-                toast('Branche oui/non ajoutee');
+                toast('Branche oui/non ajoutée');
                 return;
               }
               if (action === 'delete' && flowId) {
@@ -10168,7 +10217,7 @@ ${clone.outerHTML}
                 renderServiceFilter();
                 renderContent();
                 openDetail('process', id);
-                toast('Flux supprime');
+                toast('Flux supprimé');
                 return;
               }
               if (action === 'update' && flowId) {
@@ -10211,7 +10260,7 @@ ${clone.outerHTML}
                 renderServiceFilter();
                 renderContent();
                 openDetail('process', id);
-                toast('Flux mis a jour');
+                toast('Flux mis à jour');
               }
             });
           });
@@ -10241,7 +10290,7 @@ ${clone.outerHTML}
               }
               if (action === 'delete-selected') {
                 if (!selectedIds.length) {
-                  toast('Aucun flux selectionne');
+                  toast('Aucun flux sélectionné');
                   return;
                 }
                 for (const selectedId of selectedIds) {
@@ -10253,12 +10302,12 @@ ${clone.outerHTML}
                 renderServiceFilter();
                 renderContent();
                 openDetail('process', id);
-                toast(`${selectedIds.length} flux supprime(s)`);
+                toast(`${selectedIds.length} flux supprimé(s)`);
                 return;
               }
               if (action === 'apply-type') {
                 if (!selectedIds.length) {
-                  toast('Aucun flux selectionne');
+                  toast('Aucun flux sélectionné');
                   return;
                 }
                 const typeInput = document.getElementById('wf-flow-bulk-type');
@@ -10288,7 +10337,7 @@ ${clone.outerHTML}
                 renderServiceFilter();
                 renderContent();
                 openDetail('process', id);
-                toast(`Type applique a ${selectedIds.length} flux`);
+                toast(`Type appliqué à ${selectedIds.length} flux`);
               }
             });
           });
@@ -10329,9 +10378,19 @@ ${clone.outerHTML}
             const historyId = String(btn.getAttribute('data-wf-history-restore-fields') || '').trim();
             const historyType = String(btn.getAttribute('data-wf-history-type') || '').trim() || type;
             const defaults = String(btn.getAttribute('data-wf-history-default-fields') || '').trim();
-            const answer = window.prompt('Champs a restaurer (csv)', defaults);
-            if (answer === null) return;
-            await restoreFieldsFromHistory(historyId, historyType, answer);
+            const keys = parseCsv(defaults);
+            const answer = await global.TaskMDAUI.ask({
+              title: 'Champs à restaurer',
+              fields: keys.map((key) => ({
+                name: key,
+                label: detailFieldLabel(key),
+                type: 'checkbox',
+                value: true
+              })),
+              confirmLabel: 'Restaurer'
+            });
+            const chosen = keys.filter((key) => answer?.[key]);
+            if (chosen.length) await restoreFieldsFromHistory(historyId, historyType, chosen);
           });
         });
         refs.detailBody?.querySelectorAll('[data-wf-history-diff-toggle]')?.forEach((btn) => {
@@ -10380,7 +10439,7 @@ ${clone.outerHTML}
              const ownerAgentId = String(document.getElementById('wf-cont-action-owner')?.value || '').trim();
              const status = normalizeContingencyActionStatus(document.getElementById('wf-cont-action-status')?.value || 'valid');
              const orderValue = parseInt(String(document.getElementById('wf-cont-action-order')?.value || '1'), 10);
-             if (!title) { toast('Titre de l action requis'); return; }
+             if (!title) { toast('Titre de l\'action requis'); return; }
              const actionId = `wf-cont-act-row-${uid()}`;
              const actionObj = {
                id: actionId,
@@ -10398,26 +10457,26 @@ ${clone.outerHTML}
              renderServiceFilter();
              renderContent();
              openDetail('contingencyPlan', id);
-             toast('Action ajoutee');
+             toast('Action ajoutée');
           });
           refs.detailBody?.querySelectorAll('[data-wf-cont-action-delete]')?.forEach((btn) => {
             btn.addEventListener('click', async () => {
               const actionId = String(btn.getAttribute('data-wf-cont-action-delete') || '').trim();
               if (!actionId) return;
-              if (!global.confirm('Supprimer cette action de contingence ?')) return;
+              if (!await global.TaskMDAUI.askDelete('Supprimer cette action de contingence ?')) return;
               await api.remove('workflowContingencyActions', actionId);
               await logAudit('contingency_action_delete', 'contingencyPlan', id, { actionId });
               await loadCollections();
               renderServiceFilter();
               renderContent();
               openDetail('contingencyPlan', id);
-              toast('Action supprimee');
+              toast('Action supprimée');
             });
           });
           refs.detailBody?.querySelectorAll('[data-wf-cont-activation-close]')?.forEach((btn) => {
             btn.addEventListener('click', async () => {
                const actId = String(btn.getAttribute('data-wf-cont-activation-close') || '').trim();
-               if (!global.confirm('Voulez-vous vraiment cloturer cette crise pour ce plan ?')) return;
+               if (!await global.TaskMDAUI.askConfirm('Clôturer cette crise pour ce plan ?', { confirmLabel: 'Clôturer' })) return;
                await closeContingencyActivation(actId);
             });
           });
@@ -10425,7 +10484,7 @@ ${clone.outerHTML}
              const exerciseDate = String(document.getElementById('wf-cont-exercise-date')?.value || '').trim();
              const result = normalizeContingencyExerciseResult(document.getElementById('wf-cont-exercise-result')?.value || 'pending');
              const notes = String(document.getElementById('wf-cont-exercise-notes')?.value || '').trim();
-             if (!exerciseDate) { toast('Date d exercice requise'); return; }
+             if (!exerciseDate) { toast('Date d\'exercice requise'); return; }
              const exerciseId = `wf-cont-exercise-${uid()}`;
              const exerciseObj = {
                id: exerciseId,
@@ -10445,7 +10504,7 @@ ${clone.outerHTML}
              renderServiceFilter();
              renderContent();
              openDetail('contingencyPlan', id);
-             toast('Exercice ajoute');
+             toast('Exercice ajouté');
           });
           document.getElementById('btn-wf-cont-review-add')?.addEventListener('click', async () => {
              const reviewDate = String(document.getElementById('wf-cont-review-date')?.value || '').trim();
@@ -10481,34 +10540,34 @@ ${clone.outerHTML}
              renderServiceFilter();
              renderContent();
              openDetail('contingencyPlan', id);
-             toast('Revue ajoutee');
+             toast('Revue ajoutée');
           });
           refs.detailBody?.querySelectorAll('[data-wf-cont-exercise-delete]')?.forEach((btn) => {
             btn.addEventListener('click', async () => {
               const exerciseId = String(btn.getAttribute('data-wf-cont-exercise-delete') || '').trim();
               if (!exerciseId) return;
-              if (!global.confirm('Supprimer cet exercice ?')) return;
+              if (!await global.TaskMDAUI.askDelete('Supprimer cet exercice ?')) return;
               await api.remove('workflowContingencyExercises', exerciseId);
               await logContingencyAudit('exercise_delete', id, { exerciseId });
               await loadCollections();
               renderServiceFilter();
               renderContent();
               openDetail('contingencyPlan', id);
-              toast('Exercice supprime');
+              toast('Exercice supprimé');
             });
           });
           refs.detailBody?.querySelectorAll('[data-wf-cont-review-delete]')?.forEach((btn) => {
             btn.addEventListener('click', async () => {
               const reviewId = String(btn.getAttribute('data-wf-cont-review-delete') || '').trim();
               if (!reviewId) return;
-              if (!global.confirm('Supprimer cette revue ?')) return;
+              if (!await global.TaskMDAUI.askDelete('Supprimer cette revue ?')) return;
               await api.remove('workflowContingencyReviews', reviewId);
               await logContingencyAudit('review_delete', id, { reviewId });
               await loadCollections();
               renderServiceFilter();
               renderContent();
               openDetail('contingencyPlan', id);
-              toast('Revue supprimee');
+              toast('Revue supprimée');
             });
           });
         }
@@ -10523,6 +10582,14 @@ ${clone.outerHTML}
       initWorkflowDetailInlineEditing(editable);
 
       renderContent();
+    }
+
+    // Libellé affiché d'un champ de la fiche, sans son icône ni son bouton d'aide.
+    function detailFieldLabel(key) {
+      const field = refs.detailBody?.querySelector(`[data-wf-key="${key}"], [data-wf-checklist-key="${key}"]`);
+      const label = field?.parentElement.closest(':has(> .workflow-form-label)')?.querySelector('.workflow-form-label')?.cloneNode(true);
+      label?.querySelectorAll('.material-symbols-outlined, button').forEach((node) => node.remove());
+      return label?.textContent.trim() || key;
     }
 
     function readFieldMap() {
@@ -10551,25 +10618,35 @@ ${clone.outerHTML}
 
     async function quickUpdateTaskState(taskId, partial, auditAction, notificationMessage) {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: edition reservee au role admin ou manager workflow');
+        toast('Lecture seule: édition réservée au rôle admin ou manager workflow');
         return;
       }
       const current = getItem('task', taskId);
       if (!current) return;
       const next = {
         ...current,
-        ...(partial || {}),
+        ...partial,
         updatedAt: now()
       };
-      await api.put('workflowTasks', next, STORE_KEY_FIELDS.workflowTasks);
-      await logHistory('update', 'task', next.id, current, next, String(auditAction || 'task_update'), Object.keys(partial || {}));
-      await syncTaskDependencyGraph(next.id, next.prerequisiteTaskIds, next.dependentTaskIds);
-      await logAudit(auditAction || 'task_update', 'task', next.id, { partial });
-      await loadCollections();
-      renderServiceFilter();
-      renderContent();
-      openDetail('task', next.id);
-      if (notificationMessage) notifyInternal(notificationMessage);
+      await changeStatus('task', current, next, {
+        action: auditAction,
+        keys: Object.keys(partial),
+        payload: { partial },
+        message: notificationMessage
+      });
+    }
+
+    function procedureSnapshot(row) {
+      return JSON.stringify([
+        row.title || '', row.summary || '', row.scope || '', row.trigger || '',
+        row.steps || [], row.exceptions || [], row.risks || [], row.linkedTaskIds || [], row.linkedSoftwareIds || []
+      ]);
+    }
+
+    function readProcedureHtml() {
+      return state.procedureQuill
+        ? String(state.procedureQuill.root?.innerHTML || '').trim()
+        : String(document.getElementById('wf-procedure-editor')?.innerHTML || '').trim();
     }
 
     function initProcedureRichEditor(item, editable) {
@@ -10598,6 +10675,7 @@ ${clone.outerHTML}
         host.addEventListener('input', renderPanels);
         renderPanels();
         state.procedureQuill = null;
+        state.procedureHtml = readProcedureHtml();
         return;
       }
 
@@ -10619,6 +10697,7 @@ ${clone.outerHTML}
       quill.clipboard.dangerouslyPasteHTML(initialHtml);
       quill.on('text-change', () => renderPanels());
       state.procedureQuill = quill;
+      state.procedureHtml = readProcedureHtml();
       bindProcedureFallbackToolbar();
       bindProcedureWikiHelpers(host);
       renderPanels();
@@ -10644,7 +10723,7 @@ ${clone.outerHTML}
       if (toc) {
         toc.innerHTML = headings.length
           ? `<h6>Sommaire</h6><ul class="workflow-map-list">${headings.map((title) => `<li class="workflow-map-item">${esc(title)}</li>`).join('')}</ul>`
-          : '<h6>Sommaire</h6><div class="workflow-card-sub">Aucun titre detecte</div>';
+          : '<h6>Sommaire</h6><div class="workflow-card-sub">Aucun titre détecté</div>';
       }
 
       if (previewBody) {
@@ -10656,7 +10735,7 @@ ${clone.outerHTML}
             if (!target) return;
             const found = state.collections.procedures.find((row) => normalize(row?.title || '') === normalize(target));
             if (!found) {
-              toast(`Procedure introuvable: ${target}`);
+              toast(`Procédure introuvable: ${target}`);
               return;
             }
             openDetail('procedure', found.id);
@@ -10695,10 +10774,17 @@ ${clone.outerHTML}
 
       if (linkBtn && linkBtn.dataset.workflowWikiLinkHelperBound !== '1') {
         linkBtn.dataset.workflowWikiLinkHelperBound = '1';
-        linkBtn.addEventListener('click', () => {
-          const target = (window.prompt('Titre de la procedure cible (wiki interne)') || '').trim();
-          if (!target) return;
-          const label = (window.prompt('Texte du lien (laisser vide = titre cible)') || '').trim();
+        linkBtn.addEventListener('click', async () => {
+          const answer = await global.TaskMDAUI.ask({
+            title: 'Lien vers une procédure',
+            fields: [
+              { name: 'target', label: 'Titre de la procédure', required: true },
+              { name: 'label', label: 'Texte du lien (facultatif)' }
+            ],
+            confirmLabel: 'Insérer'
+          });
+          if (!answer?.target) return;
+          const { target, label } = answer;
           const token = label ? `[[${target}|${label}]]` : `[[${target}]]`;
           if (state.procedureQuill) {
             const quill = state.procedureQuill;
@@ -10760,17 +10846,20 @@ ${clone.outerHTML}
 
     async function saveCurrentDetail(options = {}) {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: edition reservee au role admin ou manager workflow');
+        toast('Lecture seule: édition réservée au rôle admin ou manager workflow');
         return;
       }
       if (!state.selectedType || !state.selectedId) return;
       const type = state.selectedType;
+      const id = state.selectedId;
       const meta = ENTITY_META[type];
       if (!meta) return;
-      const item = getItem(type, state.selectedId);
+      const fields = readFieldMap();
+      // Un changement de statut encore en cours d'enregistrement écraserait cette saisie.
+      await statusWrites;
+      const item = getItem(type, id);
       if (!item) return;
 
-      const fields = readFieldMap();
       const updated = { ...item, updatedAt: now() };
       let procedureVersionBumped = false;
       const queuedNotifications = [];
@@ -10827,7 +10916,7 @@ ${clone.outerHTML}
         updated.phoneMobile = String(fields.phoneMobile || '').trim();
         updated.email = String(fields.email || '').trim().toLowerCase();
         updated.managerAgentId = String(fields.managerAgentId || '').trim() || null;
-        updated.rbacHints = parseUniqueCsv(fields.rbacHints);
+        updated.canEditWorkflow = fields.canEditWorkflow === 'oui';
         updated.metadata = {
           ...(updated.metadata || {}),
           userId: String(fields.metadataUserId || '').trim()
@@ -10845,7 +10934,7 @@ ${clone.outerHTML}
         const linkedAgentsCount = countAgentsUsingJobTitle(item?.id, state.collections.agents);
         const wasActive = item?.active !== false;
         if (wasActive && updated.active === false && linkedAgentsCount > 0) {
-          toast(`Desactivation impossible: ce poste est encore attribue a ${linkedAgentsCount} agent(s).`);
+          toast(`Désactivation impossible: ce poste est encore attribué à ${linkedAgentsCount} agent(s).`);
           return;
         }
       }
@@ -10866,7 +10955,7 @@ ${clone.outerHTML}
         updated.ownerAgentId = await resolveOwnerAgentIdFromSelection(fields.ownerAgentId, {
           serviceId: updated.serviceId,
           groupId: updated.groupId,
-          title: 'Responsable workflow'
+          title: 'Agent workflow'
         });
         updated.status = String(fields.status || '').trim() || 'draft';
         updated.criticality = String(fields.criticality || '').trim() || 'medium';
@@ -10962,7 +11051,11 @@ ${clone.outerHTML}
         updated.processId = String(fields.processId || '').trim() || null;
         updated.serviceId = String(fields.serviceId || '').trim() || null;
         updated.groupId = String(fields.groupId || '').trim() || null;
-        updated.ownerAgentId = String(fields.ownerAgentId || '').trim() || null;
+        updated.ownerAgentId = await resolveOwnerAgentIdFromSelection(fields.ownerAgentId, {
+          serviceId: updated.serviceId,
+          groupId: updated.groupId,
+          title: 'Agent workflow'
+        });
         const nextStatus = String(fields.status || '').trim() || 'todo';
         updated.status = TASK_STATUS_OPTIONS.includes(nextStatus) ? nextStatus : 'todo';
         updated.priority = String(fields.priority || '').trim() || 'medium';
@@ -10987,22 +11080,13 @@ ${clone.outerHTML}
           updated.approvedByUserId = null;
         }
         if (updated.status !== previousStatus) {
-          queuedNotifications.push(`Statut tache: ${updated.title || updated.id} -> ${updated.status}`);
+          queuedNotifications.push(`« ${itemLabel(updated)} » : ${taskStatusLabel(updated.status)}`);
         }
         if (updated.approvalStatus !== previousApprovalStatus) {
-          queuedNotifications.push(`Validation tache: ${updated.title || updated.id} -> ${updated.approvalStatus}`);
+          queuedNotifications.push(`Validation de « ${itemLabel(updated)} » : ${codeLabel('approval', updated.approvalStatus)}`);
         }
       }
       if (type === 'procedure') {
-        const previousSnapshot = JSON.stringify({
-          title: item.title || '',
-          summary: item.summary || '',
-          scope: item.scope || '',
-          trigger: item.trigger || '',
-          steps: item.steps || [],
-          risks: item.risks || [],
-          linkedSoftwareIds: item.linkedSoftwareIds || []
-        });
         updated.title = String(fields.title || '').trim();
         updated.summary = String(fields.summary || '').trim();
         updated.scope = String(fields.scope || '').trim();
@@ -11017,21 +11101,9 @@ ${clone.outerHTML}
         updated.linkedThemeKeys = parseUniqueCsv(fields.linkedThemeKeys);
         updated.linkedGroupKeys = parseUniqueCsv(fields.linkedGroupKeys);
         updated.attachments = parseMultiline(fields.attachments);
-        updated.wikiBodyHtml = state.procedureQuill
-          ? String(state.procedureQuill.root?.innerHTML || '').trim()
-          : String(document.getElementById('wf-procedure-editor')?.innerHTML || '').trim();
-        const nextSnapshot = JSON.stringify({
-          title: updated.title,
-          summary: updated.summary,
-          scope: updated.scope,
-          trigger: updated.trigger,
-          steps: updated.steps,
-          exceptions: updated.exceptions,
-          risks: updated.risks,
-          linkedTaskIds: updated.linkedTaskIds,
-          linkedSoftwareIds: updated.linkedSoftwareIds
-        });
-        const hasChange = previousSnapshot !== nextSnapshot;
+        updated.wikiBodyHtml = readProcedureHtml();
+        const hasChange = procedureSnapshot(item) !== procedureSnapshot(updated) || updated.wikiBodyHtml !== state.procedureHtml;
+        state.procedureHtml = updated.wikiBodyHtml;
         const nextVersion = hasChange ? (Number(item.version || 1) + 1) : Number(item.version || 1);
         const history = Array.isArray(item?.metadata?.versionHistory) ? item.metadata.versionHistory.slice(-20) : [];
         if (hasChange) {
@@ -11099,9 +11171,9 @@ ${clone.outerHTML}
         const idx = list.findIndex((row) => String(row.id) === String(updated.id));
         if (idx >= 0) list[idx] = updated;
       }
-      if (!options.silent) toast('Workflow mis a jour');
+      if (!options.silent) toast('Workflow mis à jour');
       if (type === 'procedure' && procedureVersionBumped) {
-        queuedNotifications.push(`Procedure versionnee: ${updated.title || updated.id} v${updated.version}`);
+        queuedNotifications.push(`Procédure versionnée: ${updated.title || updated.id} v${updated.version}`);
       }
       if (!options.skipNotify) {
         queuedNotifications.forEach((message) => notifyInternal(message));
@@ -11144,6 +11216,20 @@ ${clone.outerHTML}
 
     async function applyDetachOnDelete(type, id) {
       const updates = [];
+      const without = (list) => normalizeIdList(list).filter((value) => value !== id);
+
+      if (type === 'community') {
+        [['services', 'workflowServices'], ['processes', 'workflowProcesses'], ['templates', 'workflowProcessTemplates']].forEach(([key, store]) => {
+          state.collections[key].forEach((row) => {
+            if (row.communityId === id) updates.push(api.put(store, { ...row, communityId: null, updatedAt: now() }, STORE_KEY_FIELDS[store]));
+          });
+        });
+        state.collections.agents.forEach((agent) => {
+          if (agent.communityId === id || normalizeIdList(agent.communityIds).includes(id)) {
+            updates.push(api.put('workflowAgents', { ...agent, communityId: agent.communityId === id ? null : agent.communityId, communityIds: without(agent.communityIds), updatedAt: now() }, STORE_KEY_FIELDS.workflowAgents));
+          }
+        });
+      }
 
       if (type === 'service') {
         state.collections.services.forEach((service) => {
@@ -11157,8 +11243,8 @@ ${clone.outerHTML}
           }
         });
         state.collections.agents.forEach((agent) => {
-          if (agent.serviceId === id) {
-            updates.push(api.put('workflowAgents', { ...agent, serviceId: null, updatedAt: now() }, STORE_KEY_FIELDS.workflowAgents));
+          if (agent.serviceId === id || normalizeIdList(agent.serviceIds).includes(id)) {
+            updates.push(api.put('workflowAgents', { ...agent, serviceId: agent.serviceId === id ? null : agent.serviceId, serviceIds: without(agent.serviceIds), updatedAt: now() }, STORE_KEY_FIELDS.workflowAgents));
           }
         });
         state.collections.tasks.forEach((task) => {
@@ -11212,6 +11298,11 @@ ${clone.outerHTML}
       }
 
       if (type === 'agent') {
+        state.collections.groups.forEach((group) => {
+          if (normalizeIdList(group.memberAgentIds).includes(id)) {
+            updates.push(api.put('workflowGroups', { ...group, memberAgentIds: without(group.memberAgentIds), updatedAt: now() }, STORE_KEY_FIELDS.workflowGroups));
+          }
+        });
         state.collections.communities.forEach((community) => {
           if (community.managerAgentId === id) {
             updates.push(api.put('workflowCommunities', { ...community, managerAgentId: null, updatedAt: now() }, STORE_KEY_FIELDS.workflowCommunities));
@@ -11317,6 +11408,11 @@ ${clone.outerHTML}
       }
 
       if (type === 'software') {
+        state.collections.agents.forEach((agent) => {
+          if (normalizeIdList(agent.softwareIds).includes(id)) {
+            updates.push(api.put('workflowAgents', { ...agent, softwareIds: without(agent.softwareIds), updatedAt: now() }, STORE_KEY_FIELDS.workflowAgents));
+          }
+        });
         state.collections.tasks.forEach((task) => {
           if (Array.isArray(task.linkedSoftwareIds) && task.linkedSoftwareIds.includes(id)) {
             updates.push(api.put('workflowTasks', { ...task, linkedSoftwareIds: task.linkedSoftwareIds.filter((sid) => sid !== id), updatedAt: now() }, STORE_KEY_FIELDS.workflowTasks));
@@ -11381,6 +11477,11 @@ ${clone.outerHTML}
       }
 
       if (type === 'task') {
+        [['procedures', 'workflowProcedures'], ['contingencyPlans', 'workflowContingencyPlans']].forEach(([key, store]) => {
+          state.collections[key].forEach((row) => {
+            if (normalizeIdList(row.linkedTaskIds).includes(id)) updates.push(api.put(store, { ...row, linkedTaskIds: without(row.linkedTaskIds), updatedAt: now() }, STORE_KEY_FIELDS[store]));
+          });
+        });
         state.collections.steps.forEach((step) => {
           if (step.linkedTaskId === id) {
             updates.push(api.put('workflowProcessSteps', { ...step, linkedTaskId: null, updatedAt: now() }, STORE_KEY_FIELDS.workflowProcessSteps));
@@ -11392,81 +11493,19 @@ ${clone.outerHTML}
       await Promise.all(updates);
     }
 
-    async function deleteCurrentDetail() {
-      if (!canEditWorkflow()) {
-        toast('Lecture seule: edition reservee au role admin ou manager workflow');
-        return;
-      }
-      if (!state.selectedType || !state.selectedId) return;
-      const type = state.selectedType;
-      const id = state.selectedId;
-      const meta = ENTITY_META[type];
-      if (!meta) return;
-      const beforeDelete = getItem(type, id);
-      if (type === 'software') {
-        const versionCount = getMatchedSoftwareVersionEntries(beforeDelete).length;
-        if (versionCount > 0 && !confirm(`Ce logiciel a ${versionCount} version(s) dans l'Etat du SI. Elles y restent visibles ; la fiche sera recreee si une nouvelle version est enregistree sous ce nom. Supprimer la fiche ?`)) return;
-      }
-      if (type === 'jobTitle') {
-        const linkedAgentsCount = countAgentsUsingJobTitle(id, state.collections.agents);
-        if (linkedAgentsCount > 0) {
-          toast(`Suppression impossible: ce poste est encore attribue a ${linkedAgentsCount} agent(s).`);
-          return;
-        }
-      }
-
+    // Retire l'élément et les liens vers lui. Relecture aussitôt : sinon, dans une suppression groupée,
+    // le détachement suivant réécrirait un élément déjà supprimé.
+    async function removeEntity(type, id, reason, auditPayload = null) {
+      const before = getItem(type, id);
       await applyDetachOnDelete(type, id);
-      await api.remove(meta.store, id);
-      await logHistory('delete', type, id, beforeDelete || null, null, 'detail_delete', Object.keys(beforeDelete || {}));
+      await api.remove(ENTITY_META[type].store, id);
+      await loadCollections();
+      await logHistory('delete', type, id, before || null, null, reason, Object.keys(before || {}));
       if (type === 'task' || type === 'procedure') {
         await syncBidirectionalExternalLinks();
       }
-      await logAudit('delete', type, id, null);
-
-      state.selectedType = null;
-      state.selectedId = null;
-      refs.detail?.classList.add('hidden');
-      if (refs.detailBody) refs.detailBody.innerHTML = '';
-      refs.detailModal?.classList.add('hidden');
-      document.body.classList.remove('overflow-hidden');
-      await loadCollections();
-      renderServiceFilter();
-      renderContent();
-      toast('Element workflow supprime');
-      notifyInternal(`Suppression workflow: ${type} ${id}`);
-    }
-
-    async function deleteEntityQuick(type, id) {
-      if (!canEditWorkflow()) {
-        toast('Lecture seule: edition reservee au role admin ou manager workflow');
-        return;
-      }
-      const safeType = String(type || '').trim();
-      const safeId = String(id || '').trim();
-      if (!safeType || !safeId) return;
-      const meta = ENTITY_META[safeType];
-      if (!meta) return;
-      const current = getItem(safeType, safeId);
-      if (!current) return;
-      if (safeType === 'jobTitle') {
-        const linkedAgentsCount = countAgentsUsingJobTitle(safeId, state.collections.agents);
-        if (linkedAgentsCount > 0) {
-          toast(`Suppression impossible: ce poste est encore attribue a ${linkedAgentsCount} agent(s).`);
-          return;
-        }
-      }
-      const label = current.name || current.displayName || current.title || current.id || safeId;
-      if (!global.confirm(`Supprimer ${safeType} "${label}" ?`)) return;
-
-      await applyDetachOnDelete(safeType, safeId);
-      await api.remove(meta.store, safeId);
-      await logHistory('delete', safeType, safeId, current || null, null, 'quick_delete', Object.keys(current || {}));
-      if (safeType === 'task' || safeType === 'procedure') {
-        await syncBidirectionalExternalLinks();
-      }
-      await logAudit('delete', safeType, safeId, { source: 'quick_card_action' });
-
-      if (state.selectedType === safeType && String(state.selectedId || '') === safeId) {
+      await logAudit('delete', type, id, auditPayload);
+      if (state.selectedType === type && String(state.selectedId || '') === String(id)) {
         state.selectedType = null;
         state.selectedId = null;
         refs.detail?.classList.add('hidden');
@@ -11474,12 +11513,38 @@ ${clone.outerHTML}
         refs.detailModal?.classList.add('hidden');
         document.body.classList.remove('overflow-hidden');
       }
+    }
 
-      await loadCollections();
+    function describeDeletion(type, item) {
+      if (type === 'process') return ' Ses étapes et ses flux seront aussi supprimés.';
+      if (type === 'step') return ' Les flux qui la relient seront aussi supprimés.';
+      if (type === 'contingencyPlan') return ' Ses actions, activations, exercices et revues seront aussi supprimés.';
+      const versionCount = type === 'software' ? getMatchedSoftwareVersionEntries(item).length : 0;
+      return versionCount > 0
+        ? ` Ce logiciel a ${versionCount} version(s) dans l'État du SI. Elles y restent visibles ; la fiche sera recréée si une nouvelle version est enregistrée sous ce nom.`
+        : '';
+    }
+
+    async function deleteEntity(type, id, reason, auditPayload) {
+      if (!canEditWorkflow()) {
+        toast('Lecture seule: édition réservée au rôle admin ou manager workflow');
+        return;
+      }
+      const item = ENTITY_META[type] ? getItem(type, id) : null;
+      if (!item) return;
+      if (type === 'jobTitle') {
+        const linkedAgentsCount = countAgentsUsingJobTitle(id, state.collections.agents);
+        if (linkedAgentsCount > 0) {
+          toast(`Suppression impossible: ce poste est encore attribué à ${linkedAgentsCount} agent(s).`);
+          return;
+        }
+      }
+      const label = itemLabel(item);
+      if (!await global.TaskMDAUI.askDelete(`Supprimer « ${label} » ?\n\n${ENTITY_META[type].label}.${describeDeletion(type, item)}`)) return;
+      await removeEntity(type, id, reason, auditPayload);
       renderServiceFilter();
       renderContent();
-      toast('Element workflow supprime');
-      notifyInternal(`Suppression workflow: ${safeType} ${safeId}`);
+      notifyInternal(`Supprimé : ${label}`);
     }
 
     let workflowCreateKind = '';
@@ -11500,7 +11565,7 @@ ${clone.outerHTML}
           ['wf-create-step-type', 'Choisissez le type pour clarifier la logique du flux.']
         ],
         flow: [
-          ['wf-create-flow-process', 'Un flux relie des étapes d un même processus.'],
+          ['wf-create-flow-process', 'Un flux relie des étapes d\'un même processus.'],
           ['wf-create-flow-type', 'Utilisez condition/parallèle pour décrire les bifurcations.']
         ],
         task: [
@@ -11540,7 +11605,7 @@ ${clone.outerHTML}
 
     function openCreateModal(kind, options = {}) {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: creation reservee au role admin ou manager workflow');
+        toast('Lecture seule: création réservée au rôle admin ou manager workflow');
         return;
       }
       if (!refs.modal || !refs.modalBody || !refs.modalTitle || !refs.modalSave) return;
@@ -11573,13 +11638,13 @@ ${clone.outerHTML}
       setWorkflowModalSaveButton({ actionKind: 'save', label: 'Enregistrer', icon: 'save' });
 
       if (kind === 'community') {
-        refs.modalTitle.textContent = 'Nouvelle communaute workflow';
+        refs.modalTitle.textContent = 'Nouvelle communauté workflow';
         refs.modalBody.innerHTML = `
           <div><label class="workflow-form-label">Nom</label><input id="wf-create-community-name" class="workflow-form-input" type="text"></div>
           <div><label class="workflow-form-label">Description</label><textarea id="wf-create-community-description" class="workflow-form-textarea"></textarea></div>
           <div><label class="workflow-form-label">Responsable</label><select id="wf-create-community-manager" class="workflow-form-select">${buildSelectOptions(state.collections.agents, 'id', 'displayName', '')}</select></div>
           <div><label class="workflow-form-label">Couleur</label><input id="wf-create-community-color" class="workflow-form-input" type="text" value="#1a428a"></div>
-          <div><label class="workflow-form-label">Icone</label><input id="wf-create-community-icon" class="workflow-form-input" type="text" value="schema"></div>
+          <div><label class="workflow-form-label">Icône</label><input id="wf-create-community-icon" class="workflow-form-input" type="text" value="schema"></div>
         `;
       }
 
@@ -11588,10 +11653,10 @@ ${clone.outerHTML}
         refs.modalBody.innerHTML = `
           <div><label class="workflow-form-label">Nom</label><input id="wf-create-service-name" class="workflow-form-input" type="text"></div>
           <div><label class="workflow-form-label">Description</label><textarea id="wf-create-service-description" class="workflow-form-textarea"></textarea></div>
-          <div><label class="workflow-form-label">Communaute</label><select id="wf-create-service-community" class="workflow-form-select">${buildSelectOptions(state.collections.communities, 'id', 'name', '')}</select></div>
+          <div><label class="workflow-form-label">Communauté</label><select id="wf-create-service-community" class="workflow-form-select">${buildSelectOptions(state.collections.communities, 'id', 'name', '')}</select></div>
           <div><label class="workflow-form-label">Responsable</label><select id="wf-create-service-manager" class="workflow-form-select">${buildSelectOptions(state.collections.agents, 'id', 'displayName', '')}</select></div>
           <div><label class="workflow-form-label">Tags (csv)</label><input id="wf-create-service-tags" class="workflow-form-input" type="text"></div>
-          <div><label class="workflow-form-label">Services lies</label>${multiSelectHtml('wf-create-service-related', state.collections.services, 'id', (row) => row.name)}</div>
+          <div><label class="workflow-form-label">Services liés</label>${multiSelectHtml('wf-create-service-related', state.collections.services, 'id', (row) => row.name)}</div>
         `;
       }
 
@@ -11614,18 +11679,18 @@ ${clone.outerHTML}
           .map((row) => `<option value="${esc(row?.name || '')}"></option>`)
           .join('');
         refs.modalBody.innerHTML = `
-          <div><label class="workflow-form-label">Nom affiche</label><input id="wf-create-agent-name" class="workflow-form-input" type="text"></div>
+          <div><label class="workflow-form-label">Nom affiché</label><input id="wf-create-agent-name" class="workflow-form-input" type="text"></div>
           <div>
-            <label class="workflow-form-label" title="Poste = identite metier de la personne dans la structure.">Poste (structure)</label>
+            <label class="workflow-form-label" title="Poste = identité métier de la personne dans la structure.">Poste (structure)</label>
             <input id="wf-create-agent-title" class="workflow-form-input" type="text" value="Agent" list="wf-create-agent-title-suggestions">
             <datalist id="wf-create-agent-title-suggestions">${titleSuggestions}</datalist>
             <p class="workflow-card-sub workflow-form-hint">Exemple poste: Infirmier coordinateur</p>
           </div>
           <div><label class="workflow-form-label">Service</label><select id="wf-create-agent-service" class="workflow-form-select">${buildSelectOptions(state.collections.services, 'id', 'name', state.serviceFilter !== 'all' ? state.serviceFilter : '')}</select></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.6rem;">
-            <div><label class="workflow-form-label">Telephone fixe</label><input id="wf-create-agent-phone-fixed" class="workflow-form-input" type="text" placeholder="Ex: 01 40 00 00 00"></div>
+            <div><label class="workflow-form-label">Téléphone fixe</label><input id="wf-create-agent-phone-fixed" class="workflow-form-input" type="text" placeholder="Ex: 01 40 00 00 00"></div>
             <div><label class="workflow-form-label">Poste interne</label><input id="wf-create-agent-phone-internal" class="workflow-form-input" type="text" placeholder="Ex: 245"></div>
-            <div><label class="workflow-form-label">Telephone portable</label><input id="wf-create-agent-phone-mobile" class="workflow-form-input" type="text" placeholder="Ex: 06 00 00 00 00"></div>
+            <div><label class="workflow-form-label">Téléphone portable</label><input id="wf-create-agent-phone-mobile" class="workflow-form-input" type="text" placeholder="Ex: 06 00 00 00 00"></div>
           </div>
           <div><label class="workflow-form-label">Adresse email</label><input id="wf-create-agent-email" class="workflow-form-input" type="email" placeholder="prenom.nom@organisation.fr"></div>
         `;
@@ -11634,20 +11699,20 @@ ${clone.outerHTML}
       if (kind === 'job-title') {
         refs.modalTitle.textContent = 'Nouveau titre de poste';
         refs.modalBody.innerHTML = `
-          <div><label class="workflow-form-label">Nom du poste</label><input id="wf-create-job-title-name" class="workflow-form-input" type="text" placeholder="Ex: Agent referent MDA"></div>
-          <div><label class="workflow-form-label">Categorie</label><input id="wf-create-job-title-category" class="workflow-form-input" type="text" value="metier"></div>
+          <div><label class="workflow-form-label">Nom du poste</label><input id="wf-create-job-title-name" class="workflow-form-input" type="text" placeholder="Ex: Agent référent MDA"></div>
+          <div><label class="workflow-form-label">Catégorie</label><input id="wf-create-job-title-category" class="workflow-form-input" type="text" value="metier"></div>
           <div><label class="workflow-form-label">Description</label><textarea id="wf-create-job-title-description" class="workflow-form-textarea"></textarea></div>
           <div><label class="workflow-form-label">Actif</label><select id="wf-create-job-title-active" class="workflow-form-select"><option value="true" selected>Oui</option><option value="false">Non</option></select></div>
         `;
       }
 
       if (kind === 'role') {
-        refs.modalTitle.textContent = 'Nouveau role metier workflow';
+        refs.modalTitle.textContent = 'Nouveau rôle métier workflow';
         refs.modalBody.innerHTML = `
           <div><label class="workflow-form-label">Nom</label><input id="wf-create-role-name" class="workflow-form-input" type="text"></div>
           <div><label class="workflow-form-label">Description</label><textarea id="wf-create-role-description" class="workflow-form-textarea"></textarea></div>
           <div><label class="workflow-form-label">Service</label><select id="wf-create-role-service" class="workflow-form-select">${buildSelectOptions(state.collections.services, 'id', 'name', state.serviceFilter !== 'all' ? state.serviceFilter : '')}</select></div>
-          <div><label class="workflow-form-label">Competences requises (csv)</label><input id="wf-create-role-skills" class="workflow-form-input" type="text"></div>
+          <div><label class="workflow-form-label">Compétences requises (csv)</label><input id="wf-create-role-skills" class="workflow-form-input" type="text"></div>
           <div><label class="workflow-form-label">Permissions hints (csv)</label><input id="wf-create-role-permissions" class="workflow-form-input" type="text"></div>
         `;
       }
@@ -11658,29 +11723,29 @@ ${clone.outerHTML}
         const defaultOwnerAgentId = getCurrentUserPrimaryAgentId(defaultServiceId, defaultGroupId) || '';
         refs.modalTitle.textContent = 'Nouveau processus workflow';
         refs.modalBody.innerHTML = `
-          <div><label class="workflow-form-label">Titre</label><input id="wf-create-process-title" class="workflow-form-input" type="text" placeholder="Ex: Traitement d une demande"></div>
+          <div><label class="workflow-form-label">Titre</label><input id="wf-create-process-title" class="workflow-form-input" type="text" placeholder="Ex: Traitement d'une demande"></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.6rem;">
             <div><label class="workflow-form-label">Service</label><select id="wf-create-process-service" class="workflow-form-select">${buildSelectOptions(state.collections.services, 'id', 'name', defaultServiceId)}</select></div>
             <div><label class="workflow-form-label">Groupe</label><select id="wf-create-process-group" class="workflow-form-select">${buildSelectOptions(state.collections.groups, 'id', 'name', defaultGroupId)}</select></div>
             <div><label class="workflow-form-label">Responsable</label><select id="wf-create-process-owner" class="workflow-form-select">${buildOwnerSelectOptions(defaultOwnerAgentId)}</select></div>
           </div>
           <details style="border:1px solid #cbd5e1;border-radius:12px;padding:0.65rem 0.75rem;background:#f8fafc;">
-            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Parametres avances</summary>
+            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Paramètres avancés</summary>
             <div style="margin-top:0.6rem;display:grid;gap:0.6rem;">
               <div><label class="workflow-form-label">Description</label><textarea id="wf-create-process-description" class="workflow-form-textarea"></textarea></div>
-              <div><label class="workflow-form-label">Communaute</label><select id="wf-create-process-community" class="workflow-form-select">${buildSelectOptions(state.collections.communities, 'id', 'name', '')}</select></div>
+              <div><label class="workflow-form-label">Communauté</label><select id="wf-create-process-community" class="workflow-form-select">${buildSelectOptions(state.collections.communities, 'id', 'name', '')}</select></div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.6rem;">
                 <div><label class="workflow-form-label">Statut</label><select id="wf-create-process-status" class="workflow-form-select"><option value="draft" selected>brouillon</option><option value="active">actif</option><option value="paused">en pause</option><option value="archived">archive</option></select></div>
-                <div><label class="workflow-form-label">Criticite</label><select id="wf-create-process-criticality" class="workflow-form-select"><option value="low">faible</option><option value="medium" selected>moyenne</option><option value="high">haute</option></select></div>
+                <div><label class="workflow-form-label">Criticité</label><select id="wf-create-process-criticality" class="workflow-form-select"><option value="low">faible</option><option value="medium" selected>moyenne</option><option value="high">haute</option></select></div>
               </div>
-              <div><label class="workflow-form-label">Entrees (1 ligne = 1 element)</label><textarea id="wf-create-process-inputs" class="workflow-form-textarea"></textarea></div>
-              <div><label class="workflow-form-label">Sorties (1 ligne = 1 element)</label><textarea id="wf-create-process-outputs" class="workflow-form-textarea"></textarea></div>
+              <div><label class="workflow-form-label">Entrées (1 ligne = 1 élément)</label><textarea id="wf-create-process-inputs" class="workflow-form-textarea"></textarea></div>
+              <div><label class="workflow-form-label">Sorties (1 ligne = 1 élément)</label><textarea id="wf-create-process-outputs" class="workflow-form-textarea"></textarea></div>
               <div><label class="workflow-form-label">Tags (csv)</label><input id="wf-create-process-tags" class="workflow-form-input" type="text"></div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.6rem;">
                 <div><label class="workflow-form-label">Niveaux validation</label><input id="wf-create-process-approval-levels" class="workflow-form-input" type="number" min="1" value="2"></div>
-                <div><label class="workflow-form-label">Mode validation</label><select id="wf-create-process-approval-mode" class="workflow-form-select"><option value="level" selected>Niveaux (quorum)</option><option value="sequential">Sequentiel</option></select></div>
+                <div><label class="workflow-form-label">Mode validation</label><select id="wf-create-process-approval-mode" class="workflow-form-select"><option value="level" selected>Niveaux (quorum)</option><option value="sequential">Séquentiel</option></select></div>
               </div>
-              <div><label class="workflow-form-label">Roles approbateurs requis</label><select id="wf-create-process-approval-roles" class="workflow-form-select" multiple size="6">${(state.collections.roles || []).map((role) => `<option value="${esc(role.id)}">${esc(role.name || role.id)}</option>`).join('')}</select></div>
+              <div><label class="workflow-form-label">Rôles approbateurs requis</label><select id="wf-create-process-approval-roles" class="workflow-form-select" multiple size="6">${(state.collections.roles || []).map((role) => `<option value="${esc(role.id)}">${esc(role.name || role.id)}</option>`).join('')}</select></div>
             </div>
           </details>
         `;
@@ -11700,38 +11765,38 @@ ${clone.outerHTML}
           })
           .slice()
           .sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'fr'));
-        refs.modalTitle.textContent = 'Nouveau modele de processus';
-        setWorkflowModalSaveButton({ actionKind: 'create', label: 'Creer le modele', icon: 'add_circle' });
+        refs.modalTitle.textContent = 'Nouveau modèle de processus';
+        setWorkflowModalSaveButton({ actionKind: 'create', label: 'Créer le modèle', icon: 'add_circle' });
         refs.modalBody.innerHTML = `
           <input id="wf-create-template-mode" type="hidden" value="blank">
           <div style="display:grid;gap:0.45rem;">
-            <label class="workflow-form-label">Mode de creation</label>
+            <label class="workflow-form-label">Mode de création</label>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.5rem;">
-              <button id="wf-template-mode-blank" type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-sm font-semibold" aria-pressed="true">Modele vierge</button>
+              <button id="wf-template-mode-blank" type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-sm font-semibold" aria-pressed="true">Modèle vierge</button>
               <button id="wf-template-mode-process" type="button" class="workflow-btn-light px-3 py-2 rounded-lg text-sm font-semibold" aria-pressed="false">Depuis un processus</button>
             </div>
           </div>
           <div>
-            <label class="workflow-form-label">Nom du modele</label>
-            <input id="wf-create-template-name" class="workflow-form-input" type="text" placeholder="Ex: Parcours d admission standard">
+            <label class="workflow-form-label">Nom du modèle</label>
+            <input id="wf-create-template-name" class="workflow-form-input" type="text" placeholder="Ex: Parcours d'admission standard">
           </div>
           <div id="wf-template-source-wrap" class="hidden">
-            <label class="workflow-form-label">Creer depuis un processus (optionnel)</label>
+            <label class="workflow-form-label">Créer depuis un processus (optionnel)</label>
             <select id="wf-create-template-source-process" class="workflow-form-select">
-              <option value="">Aucun (modele vide)</option>
+              <option value="">Aucun (modèle vide)</option>
               ${sourceProcessOptions.map((row) => `<option value="${esc(row.id)}">${esc(row.title || row.id)}</option>`).join('')}
             </select>
-            <p id="wf-template-source-hint" class="workflow-card-sub" style="margin-top:0.35rem;">Selectionnez un processus source pour pre-remplir les etapes et les flux.</p>
+            <p id="wf-template-source-hint" class="workflow-card-sub" style="margin-top:0.35rem;">Sélectionnez un processus source pour préremplir les étapes et les flux.</p>
             <p id="wf-template-source-stats" class="workflow-card-sub hidden" style="margin-top:0.25rem;"></p>
           </div>
           <details id="wf-template-advanced" style="border:1px solid #cbd5e1;border-radius:12px;padding:0.65rem 0.75rem;background:#f8fafc;">
-            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Parametres avances</summary>
+            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Paramètres avancés</summary>
             <div style="margin-top:0.6rem;display:grid;gap:0.6rem;">
-              <div><label class="workflow-form-label">Description</label><textarea id="wf-create-template-description" class="workflow-form-textarea" placeholder="Objectif, perimetre, variantes..."></textarea></div>
+              <div><label class="workflow-form-label">Description</label><textarea id="wf-create-template-description" class="workflow-form-textarea" placeholder="Objectif, périmètre, variantes..."></textarea></div>
               <div><label class="workflow-form-label">Service</label><select id="wf-create-template-service" class="workflow-form-select">${buildSelectOptions(state.collections.services, 'id', 'name', defaultServiceId)}</select></div>
               <div><label class="workflow-form-label">Groupe</label><select id="wf-create-template-group" class="workflow-form-select">${buildSelectOptions(state.collections.groups, 'id', 'name', defaultGroupId)}</select></div>
               <div><label class="workflow-form-label">Responsable</label><select id="wf-create-template-owner" class="workflow-form-select">${buildSelectOptions(state.collections.agents, 'id', 'displayName', defaultOwnerAgentId)}</select></div>
-              <div><label class="workflow-form-label">Tags (csv)</label><input id="wf-create-template-tags" class="workflow-form-input" type="text" placeholder="modele, standard, ..."></div>
+              <div><label class="workflow-form-label">Tags (csv)</label><input id="wf-create-template-tags" class="workflow-form-input" type="text" placeholder="modèle, standard, ..."></div>
             </div>
           </details>
         `;
@@ -11773,18 +11838,18 @@ ${clone.outerHTML}
               sourceStats.textContent = '';
               sourceStats.classList.add('hidden');
             }
-            if (sourceHint) sourceHint.textContent = 'Selectionnez un processus source pour pre-remplir les etapes et les flux.';
+            if (sourceHint) sourceHint.textContent = 'Sélectionnez un processus source pour préremplir les étapes et les flux.';
             return;
           }
           const steps = getProcessStepsSorted(source.id);
           const flows = getProcessFlows(source.id);
-          if (sourceHint) sourceHint.textContent = 'Le modele reprendra la structure du processus selectionne.';
+          if (sourceHint) sourceHint.textContent = 'Le modèle reprendra la structure du processus sélectionné.';
           if (sourceStats) {
-            sourceStats.textContent = `${steps.length} etape(s), ${flows.length} flux - service: ${source.serviceId || 'n/a'} - groupe: ${source.groupId || 'n/a'}`;
+            sourceStats.textContent = `${steps.length} étape(s), ${flows.length} flux - service: ${source.serviceId || 'n/a'} - groupe: ${source.groupId || 'n/a'}`;
             sourceStats.classList.remove('hidden');
           }
           if (nameInput && !fieldTouched.name && !String(nameInput.value || '').trim()) {
-            nameInput.value = `Modele ${String(source.title || source.id || '').trim()}`;
+            nameInput.value = `Modèle ${String(source.title || source.id || '').trim()}`;
           }
           if (serviceSelect && !fieldTouched.service && String(source.serviceId || '').trim()) serviceSelect.value = String(source.serviceId || '');
           if (groupSelect && !fieldTouched.group && String(source.groupId || '').trim()) groupSelect.value = String(source.groupId || '');
@@ -11818,30 +11883,30 @@ ${clone.outerHTML}
         const defaultServiceId = String(defaultProcess?.serviceId || (state.serviceFilter !== 'all' ? state.serviceFilter : '')).trim();
         const defaultGroupId = String(defaultProcess?.groupId || (state.groupFilter !== 'all' ? state.groupFilter : '')).trim();
         const defaultOwnerAgentId = String(defaultProcess?.ownerAgentId || getCurrentUserPrimaryAgentId(defaultServiceId, defaultGroupId) || '').trim();
-        refs.modalTitle.textContent = 'Nouvelle etape de processus';
+        refs.modalTitle.textContent = 'Nouvelle étape de processus';
         refs.modalBody.innerHTML = `
           <div><label class="workflow-form-label">Processus</label><select id="wf-create-step-process" class="workflow-form-select">${buildSelectOptions(state.collections.processes, 'id', 'title', defaultProcessId)}</select></div>
-          <div><label class="workflow-form-label">Titre</label><input id="wf-create-step-title" class="workflow-form-input" type="text" placeholder="Ex: Controle de completude"></div>
-          <div><label class="workflow-form-label">Type</label><select id="wf-create-step-type" class="workflow-form-select"><option value="action">action</option><option value="validation">validation</option><option value="decision">decision</option><option value="notification">notification</option><option value="input">input</option><option value="output">output</option></select></div>
+          <div><label class="workflow-form-label">Titre</label><input id="wf-create-step-title" class="workflow-form-input" type="text" placeholder="Ex: Contrôle de complétude"></div>
+          <div><label class="workflow-form-label">Type</label><select id="wf-create-step-type" class="workflow-form-select"><option value="action">action</option><option value="validation">validation</option><option value="decision">Décision</option><option value="notification">notification</option><option value="input">input</option><option value="output">output</option></select></div>
           <details style="border:1px solid #cbd5e1;border-radius:12px;padding:0.65rem 0.75rem;background:#f8fafc;">
-            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Parametres avances</summary>
+            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Paramètres avancés</summary>
             <div style="margin-top:0.6rem;display:grid;gap:0.6rem;">
               <div><label class="workflow-form-label">Description</label><textarea id="wf-create-step-description" class="workflow-form-textarea"></textarea></div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.6rem;">
                 <div><label class="workflow-form-label">Service</label><select id="wf-create-step-service" class="workflow-form-select">${buildSelectOptions(state.collections.services, 'id', 'name', defaultServiceId)}</select></div>
                 <div><label class="workflow-form-label">Groupe</label><select id="wf-create-step-group" class="workflow-form-select">${buildSelectOptions(state.collections.groups, 'id', 'name', defaultGroupId)}</select></div>
-                <div><label class="workflow-form-label" title="Agent nommement designe pour cette etape (optionnel).">Agent assigne (optionnel)</label><select id="wf-create-step-owner" class="workflow-form-select">${buildSelectOptions(state.collections.agents, 'id', 'displayName', defaultOwnerAgentId)}</select></div>
+                <div><label class="workflow-form-label" title="Agent nommément désigné pour cette étape (optionnel).">Agent assigné (optionnel)</label><select id="wf-create-step-owner" class="workflow-form-select">${buildSelectOptions(state.collections.agents, 'id', 'displayName', defaultOwnerAgentId)}</select></div>
               </div>
               <div>
-                <label class="workflow-form-label" title="Role = fonction attendue dans le workflow.">Role requis (workflow)</label>
+                <label class="workflow-form-label" title="Rôle = fonction attendue dans le workflow.">Rôle requis (workflow)</label>
                 <select id="wf-create-step-role" class="workflow-form-select">${buildSelectOptions(state.collections.roles, 'id', 'name', '')}</select>
-                <p class="workflow-card-sub workflow-form-hint">Exemple role: Valideur N2</p>
+                <p class="workflow-card-sub workflow-form-hint">Exemple rôle: Valideur N2</p>
               </div>
-              <div><label class="workflow-form-label">Procedure liee</label><select id="wf-create-step-procedure" class="workflow-form-select">${buildSelectOptions(state.collections.procedures, 'id', 'title', '')}</select></div>
-              <div><label class="workflow-form-label">Logiciels lies</label>${multiSelectHtml('wf-create-step-software', state.collections.software, 'id', (row) => row.name)}</div>
-              <div><label class="workflow-form-label">Tache workflow liee</label><select id="wf-create-step-task" class="workflow-form-select">${buildSelectOptions(state.collections.tasks, 'id', 'title', '')}</select></div>
+              <div><label class="workflow-form-label">Procédure liée</label><select id="wf-create-step-procedure" class="workflow-form-select">${buildSelectOptions(state.collections.procedures, 'id', 'title', '')}</select></div>
+              <div><label class="workflow-form-label">Logiciels liés</label>${multiSelectHtml('wf-create-step-software', state.collections.software, 'id', (row) => row.name)}</div>
+              <div><label class="workflow-form-label">Tâche workflow liée</label><select id="wf-create-step-task" class="workflow-form-select">${buildSelectOptions(state.collections.tasks, 'id', 'title', '')}</select></div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.6rem;">
-                <div><label class="workflow-form-label">Duree estimee (min)</label><input id="wf-create-step-duration" class="workflow-form-input" type="number" value="0" min="0"></div>
+                <div><label class="workflow-form-label">Durée estimée (min)</label><input id="wf-create-step-duration" class="workflow-form-input" type="number" value="0" min="0"></div>
                 <div><label class="workflow-form-label">Ordre</label><input id="wf-create-step-order" class="workflow-form-input" type="number" value="1" min="1"></div>
               </div>
             </div>
@@ -11876,12 +11941,12 @@ ${clone.outerHTML}
         refs.modalBody.innerHTML = `
           <div><label class="workflow-form-label">Processus</label><select id="wf-create-flow-process" class="workflow-form-select">${buildSelectOptions(state.collections.processes, 'id', 'title', defaultProcessId)}</select></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.6rem;">
-            <div><label class="workflow-form-label">Etape source</label><select id="wf-create-flow-from" class="workflow-form-select"></select></div>
-            <div><label class="workflow-form-label">Etape cible</label><select id="wf-create-flow-to" class="workflow-form-select"></select></div>
-            <div><label class="workflow-form-label">Type de flux</label><select id="wf-create-flow-type" class="workflow-form-select"><option value="sequence" selected>sequence</option><option value="condition">condition</option><option value="parallel">parallel</option><option value="loop">loop</option></select></div>
+            <div><label class="workflow-form-label">Étape source</label><select id="wf-create-flow-from" class="workflow-form-select"></select></div>
+            <div><label class="workflow-form-label">Étape cible</label><select id="wf-create-flow-to" class="workflow-form-select"></select></div>
+            <div><label class="workflow-form-label">Type de flux</label><select id="wf-create-flow-type" class="workflow-form-select"><option value="sequence" selected>Séquence</option><option value="condition">condition</option><option value="parallel">Parallèle</option><option value="loop">loop</option></select></div>
           </div>
           <details style="border:1px solid #cbd5e1;border-radius:12px;padding:0.65rem 0.75rem;background:#f8fafc;">
-            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Parametres avances</summary>
+            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Paramètres avancés</summary>
             <div style="margin-top:0.6rem;display:grid;gap:0.6rem;">
               <div><label class="workflow-form-label">Condition</label><textarea id="wf-create-flow-condition" class="workflow-form-textarea"></textarea></div>
               <div><label class="workflow-form-label">Label</label><input id="wf-create-flow-label" class="workflow-form-input" type="text"></div>
@@ -11897,7 +11962,7 @@ ${clone.outerHTML}
             .filter((row) => String(row.processId || '').trim() === processId)
             .slice()
             .sort((a, b) => Number(a.order || 0) - Number(b.order || 0));
-          const options = ['<option value="">Selectionner</option>']
+          const options = ['<option value="">Sélectionner</option>']
             .concat(steps.map((step) => `<option value="${esc(step.id)}">${esc(step.title || step.id)}</option>`));
           if (flowFromSelect) flowFromSelect.innerHTML = options.join('');
           if (flowToSelect) flowToSelect.innerHTML = options.join('');
@@ -11915,16 +11980,16 @@ ${clone.outerHTML}
         const defaultOwnerAgentId = getCurrentUserPrimaryAgentId(defaultServiceId, state.groupFilter !== 'all' ? state.groupFilter : '') || '';
         const requestedStatus = String(options?.statusPrefill || '').trim();
         const selectedTaskStatus = TASK_STATUS_OPTIONS.includes(requestedStatus) ? requestedStatus : 'todo';
-        refs.modalTitle.textContent = 'Nouvelle tache workflow';
+        refs.modalTitle.textContent = 'Nouvelle tâche workflow';
         refs.modalBody.innerHTML = `
-          <div><label class="workflow-form-label">Titre</label><input id="wf-create-task-title" class="workflow-form-input" type="text" placeholder="Ex: Verifier les pieces du dossier"></div>
+          <div><label class="workflow-form-label">Titre</label><input id="wf-create-task-title" class="workflow-form-input" type="text" placeholder="Ex: Vérifier les pièces du dossier"></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.6rem;">
             <div><label class="workflow-form-label">Processus (optionnel)</label><select id="wf-create-task-process" class="workflow-form-select">${buildSelectOptions(state.collections.processes, 'id', 'title', '')}</select></div>
             <div><label class="workflow-form-label">Agent responsable</label><select id="wf-create-task-owner" class="workflow-form-select">${buildOwnerSelectOptions(defaultOwnerAgentId)}</select></div>
-            <div><label class="workflow-form-label">Priorite</label><select id="wf-create-task-priority" class="workflow-form-select"><option value="low">Basse</option><option value="medium" selected>Moyenne</option><option value="high">Haute</option></select></div>
+            <div><label class="workflow-form-label">Priorité</label><select id="wf-create-task-priority" class="workflow-form-select"><option value="low">Basse</option><option value="medium" selected>Moyenne</option><option value="high">Haute</option></select></div>
           </div>
           <details style="border:1px solid #cbd5e1;border-radius:12px;padding:0.65rem 0.75rem;background:#f8fafc;">
-            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Parametres avances</summary>
+            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Paramètres avancés</summary>
             <div style="margin-top:0.6rem;display:grid;gap:0.6rem;">
               <div><label class="workflow-form-label">Description</label><textarea id="wf-create-task-description" class="workflow-form-textarea"></textarea></div>
               <div><label class="workflow-form-label">Service</label><select id="wf-create-task-service" class="workflow-form-select">${buildSelectOptions(state.collections.services, 'id', 'name', defaultServiceId)}</select></div>
@@ -11932,9 +11997,9 @@ ${clone.outerHTML}
                 <div><label class="workflow-form-label">Statut</label><select id="wf-create-task-status" class="workflow-form-select">${taskStatusOptionsHtml(selectedTaskStatus)}</select></div>
                 <div><label class="workflow-form-label">Validation</label><select id="wf-create-task-approval" class="workflow-form-select">${codeOptionsHtml('approval', 'pending')}</select></div>
               </div>
-              <div><label class="workflow-form-label">Checklist execution (1 ligne, prefixe [x] optionnel)</label><textarea id="wf-create-task-checklist" class="workflow-form-textarea"></textarea></div>
-              <div><label class="workflow-form-label">Prerequis</label>${multiSelectHtml('wf-create-task-prereq', state.collections.tasks, 'id', (row) => row.title)}</div>
-              <div><label class="workflow-form-label">Dependants</label>${multiSelectHtml('wf-create-task-dependent', state.collections.tasks, 'id', (row) => row.title)}</div>
+              <div><label class="workflow-form-label">Checklist exécution (1 ligne, préfixe [x] optionnel)</label><textarea id="wf-create-task-checklist" class="workflow-form-textarea"></textarea></div>
+              <div><label class="workflow-form-label">Prérequis</label>${multiSelectHtml('wf-create-task-prereq', state.collections.tasks, 'id', (row) => row.title)}</div>
+              <div><label class="workflow-form-label">Dépendants</label>${multiSelectHtml('wf-create-task-dependent', state.collections.tasks, 'id', (row) => row.title)}</div>
             </div>
           </details>
         `;
@@ -11957,21 +12022,21 @@ ${clone.outerHTML}
       }
 
       if (kind === 'procedure') {
-        refs.modalTitle.textContent = 'Nouvelle procedure workflow';
+        refs.modalTitle.textContent = 'Nouvelle procédure workflow';
         refs.modalBody.innerHTML = `
-          <div><label class="workflow-form-label">Titre</label><input id="wf-create-procedure-title" class="workflow-form-input" type="text" placeholder="Ex: Procedure de validation dossier"></div>
+          <div><label class="workflow-form-label">Titre</label><input id="wf-create-procedure-title" class="workflow-form-input" type="text" placeholder="Ex: Procédure de validation dossier"></div>
           <div><label class="workflow-form-label">Scope</label><input id="wf-create-procedure-scope" class="workflow-form-input" type="text"></div>
-          <div><label class="workflow-form-label">Declencheur</label><input id="wf-create-procedure-trigger" class="workflow-form-input" type="text"></div>
+          <div><label class="workflow-form-label">Déclencheur</label><input id="wf-create-procedure-trigger" class="workflow-form-input" type="text"></div>
           <details style="border:1px solid #cbd5e1;border-radius:12px;padding:0.65rem 0.75rem;background:#f8fafc;">
-            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Parametres avances</summary>
+            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Paramètres avancés</summary>
             <div style="margin-top:0.6rem;display:grid;gap:0.6rem;">
-              <div><label class="workflow-form-label">Resume</label><textarea id="wf-create-procedure-summary" class="workflow-form-textarea"></textarea></div>
-              <div><label class="workflow-form-label">Etapes (une ligne = une etape)</label><textarea id="wf-create-procedure-steps" class="workflow-form-textarea"></textarea></div>
+              <div><label class="workflow-form-label">Résumé</label><textarea id="wf-create-procedure-summary" class="workflow-form-textarea"></textarea></div>
+              <div><label class="workflow-form-label">Étapes (une ligne = une étape)</label><textarea id="wf-create-procedure-steps" class="workflow-form-textarea"></textarea></div>
               <div><label class="workflow-form-label">Exceptions (une ligne = une exception)</label><textarea id="wf-create-procedure-exceptions" class="workflow-form-textarea"></textarea></div>
               <div><label class="workflow-form-label">Risques (une ligne = un risque)</label><textarea id="wf-create-procedure-risks" class="workflow-form-textarea"></textarea></div>
-              <div><label class="workflow-form-label">Taches workflow liees</label>${multiSelectHtml('wf-create-procedure-linked-tasks', state.collections.tasks, 'id', (row) => row.title)}</div>
-              <div><label class="workflow-form-label">Logiciels lies</label>${multiSelectHtml('wf-create-procedure-linked-software', state.collections.software, 'id', (row) => row.name)}</div>
-              <div><label class="workflow-form-label">Pieces jointes (une ligne = une reference)</label><textarea id="wf-create-procedure-attachments" class="workflow-form-textarea"></textarea></div>
+              <div><label class="workflow-form-label">Tâches workflow liées</label>${multiSelectHtml('wf-create-procedure-linked-tasks', state.collections.tasks, 'id', (row) => row.title)}</div>
+              <div><label class="workflow-form-label">Logiciels liés</label>${multiSelectHtml('wf-create-procedure-linked-software', state.collections.software, 'id', (row) => row.name)}</div>
+              <div><label class="workflow-form-label">Pièces jointes (une ligne = une référence)</label><textarea id="wf-create-procedure-attachments" class="workflow-form-textarea"></textarea></div>
             </div>
           </details>
         `;
@@ -11980,12 +12045,12 @@ ${clone.outerHTML}
       }
 
       if (kind === 'software') {
-        refs.modalTitle.textContent = 'Nouveau logiciel metier workflow';
+        refs.modalTitle.textContent = 'Nouveau logiciel métier workflow';
         refs.modalBody.innerHTML = `
           <div><label class="workflow-form-label">Nom</label><input id="wf-create-software-name" class="workflow-form-input" type="text" placeholder="Ex: NEXUS Core"></div>
-          <div><label class="workflow-form-label">Categorie</label><input id="wf-create-software-category" class="workflow-form-input" type="text" value="metier"></div>
+          <div><label class="workflow-form-label">Catégorie</label><input id="wf-create-software-category" class="workflow-form-input" type="text" value="metier"></div>
           <details style="border:1px solid #cbd5e1;border-radius:12px;padding:0.65rem 0.75rem;background:#f8fafc;">
-            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Parametres avances</summary>
+            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Paramètres avancés</summary>
             <div style="margin-top:0.6rem;display:grid;gap:0.6rem;">
               <div><label class="workflow-form-label">Description</label><textarea id="wf-create-software-description" class="workflow-form-textarea"></textarea></div>
               <div><label class="workflow-form-label">Documentation (1 ligne = 1 URL)</label><textarea id="wf-create-software-docs" class="workflow-form-textarea"></textarea></div>
@@ -12001,17 +12066,17 @@ ${clone.outerHTML}
         refs.modalBody.innerHTML = `
           <div><label class="workflow-form-label">Titre</label><input id="wf-create-contingency-title" class="workflow-form-input" type="text" placeholder="Ex: Plan bascule secours"></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.6rem;">
-            <div><label class="workflow-form-label">Criticite</label><select id="wf-create-contingency-criticality" class="workflow-form-select"><option value="low">Basse</option><option value="medium" selected>Moyenne</option><option value="high">Haute</option></select></div>
-            <div><label class="workflow-form-label">Statut</label><select id="wf-create-contingency-status" class="workflow-form-select"><option value="draft">Brouillon</option><option value="active" selected>Actif</option><option value="archived">Archive</option></select></div>
+            <div><label class="workflow-form-label">Criticité</label><select id="wf-create-contingency-criticality" class="workflow-form-select"><option value="low">Basse</option><option value="medium" selected>Moyenne</option><option value="high">Haute</option></select></div>
+            <div><label class="workflow-form-label">Statut</label><select id="wf-create-contingency-status" class="workflow-form-select"><option value="draft">Brouillon</option><option value="active" selected>Actif</option><option value="archived">Archivé</option></select></div>
           </div>
           <details style="border:1px solid #cbd5e1;border-radius:12px;padding:0.65rem 0.75rem;background:#f8fafc;" open>
-            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Liens et perimetre</summary>
+            <summary class="workflow-form-label" style="cursor:pointer;list-style:none;">Liens et périmètre</summary>
             <div style="margin-top:0.6rem;display:grid;gap:0.6rem;">
-              <div><label class="workflow-form-label">Description / Perimetre</label><textarea id="wf-create-contingency-description" class="workflow-form-textarea"></textarea></div>
-              <div><label class="workflow-form-label">Processus impacte</label><select id="wf-create-contingency-process" class="workflow-form-select"><option value="">-- Aucun --</option>${buildSelectOptions(state.collections.processes, 'id', 'title', '')}</select></div>
-              <div><label class="workflow-form-label">Service impacte</label><select id="wf-create-contingency-service" class="workflow-form-select"><option value="">-- Aucun --</option>${buildSelectOptions(state.collections.services, 'id', 'name', '')}</select></div>
-              <div><label class="workflow-form-label">Logiciel metier impacte</label><select id="wf-create-contingency-software" class="workflow-form-select"><option value="">-- Aucun --</option>${buildSelectOptions(state.collections.software, 'id', 'name', '')}</select></div>
-              <div><label class="workflow-form-label">Proprietaire (Agent)</label><select id="wf-create-contingency-owner" class="workflow-form-select"><option value="">-- Aucun --</option>${buildSelectOptions(state.collections.agents, 'id', 'displayName', '')}</select></div>
+              <div><label class="workflow-form-label">Description / Périmètre</label><textarea id="wf-create-contingency-description" class="workflow-form-textarea"></textarea></div>
+              <div><label class="workflow-form-label">Processus impacté</label><select id="wf-create-contingency-process" class="workflow-form-select"><option value="">-- Aucun --</option>${buildSelectOptions(state.collections.processes, 'id', 'title', '')}</select></div>
+              <div><label class="workflow-form-label">Service impacté</label><select id="wf-create-contingency-service" class="workflow-form-select"><option value="">-- Aucun --</option>${buildSelectOptions(state.collections.services, 'id', 'name', '')}</select></div>
+              <div><label class="workflow-form-label">Logiciel métier impacté</label><select id="wf-create-contingency-software" class="workflow-form-select"><option value="">-- Aucun --</option>${buildSelectOptions(state.collections.software, 'id', 'name', '')}</select></div>
+              <div><label class="workflow-form-label">Propriétaire (Agent)</label><select id="wf-create-contingency-owner" class="workflow-form-select"><option value="">-- Aucun --</option>${buildSelectOptions(state.collections.agents, 'id', 'displayName', '')}</select></div>
             </div>
           </details>
         `;
@@ -12029,13 +12094,13 @@ ${clone.outerHTML}
 
     async function submitCreateModal() {
       if (!canEditWorkflow()) {
-        toast('Lecture seule: creation reservee au role admin ou manager workflow');
+        toast('Lecture seule: création réservée au rôle admin ou manager workflow');
         return;
       }
       if (workflowCreateKind === 'community') {
         const name = String(document.getElementById('wf-create-community-name')?.value || '').trim();
         if (!name) {
-          toast('Nom communaute requis');
+          toast('Nom communauté requis');
           return;
         }
         const maxOrder = state.collections.communities.reduce((acc, item) => {
@@ -12061,7 +12126,7 @@ ${clone.outerHTML}
         renderContent();
         openDetail('community', row.id);
         closeCreateModal();
-        toast('Communaute workflow ajoutee');
+        toast('Communauté workflow ajoutée');
         return;
       }
 
@@ -12091,7 +12156,7 @@ ${clone.outerHTML}
         renderContent();
         openDetail('service', row.id);
         closeCreateModal();
-        toast('Service workflow ajoute');
+        toast('Service workflow ajouté');
         return;
       }
 
@@ -12119,7 +12184,7 @@ ${clone.outerHTML}
         renderContent();
         openDetail('group', row.id);
         closeCreateModal();
-        toast('Groupe workflow ajoute');
+        toast('Groupe workflow ajouté');
         return;
       }
 
@@ -12159,7 +12224,6 @@ ${clone.outerHTML}
           responsibilities: [],
           skills: [],
           tools: [],
-          rbacHints: [],
           metadata: {},
           createdAt: now(),
           updatedAt: now()
@@ -12171,7 +12235,7 @@ ${clone.outerHTML}
         renderContent();
         openDetail('agent', row.id);
         closeCreateModal();
-        toast('Agent workflow ajoute');
+        toast('Agent workflow ajouté');
         return;
       }
 
@@ -12198,14 +12262,14 @@ ${clone.outerHTML}
         renderContent();
         openDetail('jobTitle', row.id);
         closeCreateModal();
-        toast('Titre de poste ajoute');
+        toast('Titre de poste ajouté');
         return;
       }
 
       if (workflowCreateKind === 'role') {
         const name = String(document.getElementById('wf-create-role-name')?.value || '').trim();
         if (!name) {
-          toast('Nom role requis');
+          toast('Nom rôle requis');
           return;
         }
         const row = {
@@ -12226,7 +12290,7 @@ ${clone.outerHTML}
         renderContent();
         openDetail('role', row.id);
         closeCreateModal();
-        toast('Role workflow ajoute');
+        toast('Rôle workflow ajouté');
         return;
       }
 
@@ -12255,7 +12319,11 @@ ${clone.outerHTML}
           communityId: selectedCommunityId || selectedService?.communityId || null,
           serviceId: selectedServiceId,
           groupId: String(document.getElementById('wf-create-process-group')?.value || '').trim() || null,
-          ownerAgentId: processOwnerAgentId,
+          ownerAgentId: await resolveOwnerAgentIdFromSelection(document.getElementById('wf-create-process-owner')?.value, {
+            serviceId: selectedServiceId,
+            groupId: String(document.getElementById('wf-create-process-group')?.value || '').trim() || null,
+            title: 'Agent workflow'
+          }),
           status: String(document.getElementById('wf-create-process-status')?.value || 'draft').trim() || 'draft',
           criticality: String(document.getElementById('wf-create-process-criticality')?.value || 'medium').trim() || 'medium',
           inputs: parseMultiline(document.getElementById('wf-create-process-inputs')?.value || ''),
@@ -12279,7 +12347,7 @@ ${clone.outerHTML}
         renderContent();
         openDetail('process', row.id);
         closeCreateModal();
-        toast('Processus workflow ajoute');
+        toast('Processus workflow ajouté');
         return;
       }
 
@@ -12292,9 +12360,9 @@ ${clone.outerHTML}
           ? (state.collections.processes || []).find((row) => String(row.id) === sourceProcessId)
           : null;
         const requestedName = String(document.getElementById('wf-create-template-name')?.value || '').trim();
-        const name = requestedName || (sourceProcess ? `Modele ${sourceProcess.title || sourceProcess.id}` : '');
+        const name = requestedName || (sourceProcess ? `Modèle ${sourceProcess.title || sourceProcess.id}` : '');
         if (!name) {
-          toast('Nom du modele requis');
+          toast('Nom du modèle requis');
           return;
         }
         const selectedServiceId = String(document.getElementById('wf-create-template-service')?.value || '').trim() || null;
@@ -12363,7 +12431,7 @@ ${clone.outerHTML}
         renderContent();
         openDetail('template', row.id);
         closeCreateModal();
-        toast('Modele workflow ajoute');
+        toast('Modèle workflow ajouté');
         return;
       }
 
@@ -12371,7 +12439,7 @@ ${clone.outerHTML}
         const title = String(document.getElementById('wf-create-step-title')?.value || '').trim();
         const processId = String(document.getElementById('wf-create-step-process')?.value || '').trim();
         if (!title || !processId) {
-          toast('Processus et titre etape requis');
+          toast('Processus et titre étape requis');
           return;
         }
         const row = {
@@ -12400,7 +12468,7 @@ ${clone.outerHTML}
         renderContent();
         openDetail('step', row.id);
         closeCreateModal();
-        toast('Etape workflow ajoutee');
+        toast('Étape workflow ajoutée');
         return;
       }
 
@@ -12409,7 +12477,7 @@ ${clone.outerHTML}
         const fromStepId = String(document.getElementById('wf-create-flow-from')?.value || '').trim();
         const toStepId = String(document.getElementById('wf-create-flow-to')?.value || '').trim();
         if (!processId || !fromStepId || !toStepId) {
-          toast('Processus et etapes source/cible requis');
+          toast('Processus et étapes source/cible requis');
           return;
         }
         const row = {
@@ -12431,14 +12499,14 @@ ${clone.outerHTML}
         renderContent();
         openDetail('flow', row.id);
         closeCreateModal();
-        toast('Flux workflow ajoute');
+        toast('Flux workflow ajouté');
         return;
       }
 
       if (workflowCreateKind === 'task') {
         const title = String(document.getElementById('wf-create-task-title')?.value || '').trim();
         if (!title) {
-          toast('Titre tache requis');
+          toast('Titre tâche requis');
           return;
         }
         const processId = String(document.getElementById('wf-create-task-process')?.value || '').trim() || null;
@@ -12502,14 +12570,14 @@ ${clone.outerHTML}
         renderContent();
         openDetail('task', row.id);
         closeCreateModal();
-        toast('Tache workflow ajoutee');
+        toast('Tâche workflow ajoutée');
         return;
       }
 
       if (workflowCreateKind === 'procedure') {
         const title = String(document.getElementById('wf-create-procedure-title')?.value || '').trim();
         if (!title) {
-          toast('Titre procedure requis');
+          toast('Titre procédure requis');
           return;
         }
         const row = {
@@ -12542,7 +12610,7 @@ ${clone.outerHTML}
         renderContent();
         openDetail('procedure', row.id);
         closeCreateModal();
-        toast('Procedure workflow ajoutee');
+        toast('Procédure workflow ajoutée');
         return;
       }
 
@@ -12571,7 +12639,7 @@ ${clone.outerHTML}
         renderContent();
         openDetail('software', row.id);
         closeCreateModal();
-        toast('Logiciel workflow ajoute');
+        toast('Logiciel workflow ajouté');
       }
 
       if (workflowCreateKind === 'contingency-plan') {
@@ -12603,7 +12671,7 @@ ${clone.outerHTML}
         renderContent();
         openDetail('contingencyPlan', row.id);
         closeCreateModal();
-        toast('Plan de contingence ajoute');
+        toast('Plan de contingence ajouté');
       }
     }
     function bindEvents() {
@@ -12835,7 +12903,7 @@ ${clone.outerHTML}
             return;
           }
           if (action === 'delete') {
-            await deleteEntityQuick(type, id);
+            await deleteEntity(type, id, 'quick_delete', { source: 'quick_card_action' });
             return;
           }
         }
@@ -12893,7 +12961,7 @@ ${clone.outerHTML}
               openDetail('role', beneficiaryId);
               return;
             }
-            toast('Ouverture detail indisponible pour ce beneficiaire');
+            toast('Ouverture détail indisponible pour ce bénéficiaire');
             return;
           }
           if (action === 'approve') {
@@ -13037,7 +13105,7 @@ ${clone.outerHTML}
           const rootId = String(unlinkToRootAction.getAttribute('data-wf-organigram-root-id') || '').trim();
           unlinkServiceFromRoot(sourceId, rootId).catch((error) => {
             console.error('workflow organigram unlink root', error);
-            toast(`Erreur deliaison: ${error.message}`);
+            toast(`Erreur déliaison: ${error.message}`);
           });
           return;
         }
@@ -13338,7 +13406,7 @@ ${clone.outerHTML}
         if (!droppedTaskId || !status) return;
         moveTaskToStatus(droppedTaskId, status).catch((error) => {
           console.error('workflow kanban drop', error);
-          toast(`Erreur de deplacement: ${error.message}`);
+          toast(`Erreur de déplacement: ${error.message}`);
         });
       });
 
@@ -13512,6 +13580,7 @@ ${clone.outerHTML}
   global.TaskMDAWorkflow = {
     createModule,
     isWorkflowManagerForIdentity,
+    canAgentEditWorkflow,
     getWorkflowAgentsForIdentity
   };
 }(window));

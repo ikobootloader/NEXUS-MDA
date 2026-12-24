@@ -95,7 +95,8 @@
       openTaskModal();
     }
 
-    function openTaskModal(task) {
+    /** `prefill` : valeurs proposées pour une nouvelle tâche (saisie en une ligne). */
+    function openTaskModal(task, prefill = null) {
       const standaloneTaskMode = getStandaloneTaskMode();
       const modal = document.getElementById('modal-new-task');
       if (!modal) return;
@@ -125,9 +126,12 @@
       const currentAssignees = opts.getTaskAssigneeEntries?.(task || null, standaloneTaskMode ? null : getCurrentProjectState()) || [];
       const selectedAssigneeValues = currentAssignees.map((entry) => opts.buildTaskAssigneeSelectValue?.(entry)).filter(Boolean);
       const defaultCreatorAssigneeValue = !task ? String(getCurrentUser()?.userId || '').trim() : '';
+      const prefilledAssigneeValues = (prefill?.assignees || []).map((entry) => opts.buildTaskAssigneeSelectValue?.(entry)).filter(Boolean);
       const effectiveSelectedAssigneeValues = (!task && !selectedAssigneeValues.length && defaultCreatorAssigneeValue)
-        ? [defaultCreatorAssigneeValue]
+        ? (prefilledAssigneeValues.length ? prefilledAssigneeValues : [defaultCreatorAssigneeValue])
         : selectedAssigneeValues;
+      // Replié à la création ; ouvert en modification, pour ne masquer aucune valeur déjà saisie.
+      document.getElementById('task-more-details').open = !!task;
       opts.refreshTaskAssigneeOptionsMulti?.(standaloneTaskMode ? null : getCurrentProjectState(), effectiveSelectedAssigneeValues);
       opts.refreshTaskQuickAssigneeSuggestions?.(standaloneTaskMode ? null : getCurrentProjectState());
       opts.refreshTaskThirdPartySuggestions?.();
@@ -152,7 +156,7 @@
         syncTaskThirdPartyFields(task.thirdParty === true, task.thirdPartyName);
         const taskSoftwareInput = document.getElementById('task-software');
         if (taskSoftwareInput) taskSoftwareInput.value = String(task.softwareName || '').trim();
-        document.getElementById('task-subtasks').value = (task.subtasks || []).map((st) => st.label).join('\n');
+        document.getElementById('task-subtasks').value = (task.subtasks || []).map((st) => st.label || st.text).join('\n');
         document.getElementById('task-files').value = '';
         opts.renderTaskEditAttachments?.(task);
         const taskEditorImageInput = document.getElementById('task-description-image-input');
@@ -229,53 +233,40 @@
       if (taskFeatureInput) taskFeatureInput.value = '';
       if (global.TaskMDARecurrenceUI?.resetRecurrenceForm) global.TaskMDARecurrenceUI.resetRecurrenceForm();
       if (!standaloneTaskMode) opts.refreshTaskGroupSelectionPreview?.(getCurrentProjectState(), effectiveSelectedAssigneeValues);
+      if (prefill) {
+        document.getElementById('task-title').value = prefill.title;
+        if (prefill.dueDate) opts.populateTaskDeadlineForm?.({ dueDate: prefill.dueDate });
+        if (prefill.urgency) document.getElementById('task-urgency').value = prefill.urgency;
+        if (prefill.theme) taskThemeInput.value = prefill.theme;
+        if (prefill.title) modal.dataset.dirty = '1';
+      }
+      document.getElementById('task-title').focus();
+    }
+
+    async function changeProjectTaskStatus(taskId, getNextStatus, doneMessage) {
+      const projectId = getCurrentProjectId();
+      if (!projectId) return;
+      const stateSnapshot = await opts.getProjectState?.(projectId);
+      const task = stateSnapshot?.tasks?.find((t) => t.taskId === taskId);
+      if (!task) return;
+      const updated = await opts.tasksApi.setStatus({ projectId, taskId }, getNextStatus(task));
+      if (!updated.ok || updated.unchanged) return;
+      const { transition } = updated;
+      if (transition.recurringRolloverApplied && transition.nextDueDate) {
+        opts.offerTaskUndo('🔁 Tâche récurrente replanifiée au ' + (opts.formatDate?.(transition.nextDueDate) || ''), updated);
+      } else {
+        opts.offerTaskUndo(doneMessage, updated);
+      }
+      await opts.refreshTaskViews(updated);
     }
 
     async function toggleTaskStatus(taskId) {
-      const currentProjectId = getCurrentProjectId();
-      if (!currentProjectId) return;
-      const stateSnapshot = await opts.getProjectState?.(currentProjectId);
-      const task = stateSnapshot?.tasks?.find((t) => t.taskId === taskId);
-      if (!task) return;
-      if (!opts.canChangeTaskStatus?.(task, stateSnapshot)) return opts.showToast?.('Action non autorisee');
-      if (!opts.ensureProjectResourceUnlockedForAction?.(stateSnapshot, opts.LOCK_SCOPE_TASK, task.taskId, 'Changement de statut')?.ok) return;
       const statuses = ['todo', 'en-cours', 'suspendu', 'termine'];
-      const currentIndex = statuses.indexOf(task.status);
-      const newStatus = statuses[(currentIndex + 1) % statuses.length];
-      const transition = opts.buildTaskStatusTransitionChanges?.(task, newStatus, { nowTs: Date.now() });
-      const event = opts.createEvent?.(opts.EventTypes?.UPDATE_TASK, currentProjectId, getCurrentUser()?.userId, { taskId, changes: transition?.changes || {} });
-      await opts.runWithLoading?.(async () => {
-        await opts.publishEvent?.(event);
-        if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      });
-      if (transition?.recurringRolloverApplied && transition?.nextDueDate) {
-        opts.showToast?.('🔁 Tâche récurrente replanifiée au ' + (opts.formatDate?.(transition.nextDueDate) || ''));
-      } else {
-        opts.showToast?.('✅ Statut mis à jour');
-      }
-      await opts.showProjectDetail?.(currentProjectId);
+      await changeProjectTaskStatus(taskId, (task) => statuses[(statuses.indexOf(task.status) + 1) % statuses.length], '✅ Statut mis à jour');
     }
 
     async function markProjectTaskDone(taskId) {
-      const currentProjectId = getCurrentProjectId();
-      if (!currentProjectId) return;
-      const stateSnapshot = await opts.getProjectState?.(currentProjectId);
-      const task = stateSnapshot?.tasks?.find((t) => t.taskId === taskId);
-      if (!task || (task.status || 'todo') === 'termine') return;
-      if (!opts.canChangeTaskStatus?.(task, stateSnapshot)) return opts.showToast?.('Action non autorisee');
-      if (!opts.ensureProjectResourceUnlockedForAction?.(stateSnapshot, opts.LOCK_SCOPE_TASK, task.taskId, 'Changement de statut')?.ok) return;
-      const transition = opts.buildTaskStatusTransitionChanges?.(task, 'termine', { nowTs: Date.now() });
-      const event = opts.createEvent?.(opts.EventTypes?.UPDATE_TASK, currentProjectId, getCurrentUser()?.userId, { taskId, changes: transition?.changes || {} });
-      await opts.runWithLoading?.(async () => {
-        await opts.publishEvent?.(event);
-        if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      });
-      if (transition?.recurringRolloverApplied && transition?.nextDueDate) {
-        opts.showToast?.('🔁 Tâche récurrente replanifiée au ' + (opts.formatDate?.(transition.nextDueDate) || ''));
-      } else {
-        opts.showToast?.('✅ Tâche marquée comme réalisée');
-      }
-      await opts.showProjectDetail?.(currentProjectId);
+      await changeProjectTaskStatus(taskId, () => 'termine', '✅ Tâche marquée comme réalisée');
     }
 
     async function editTask(taskId) {
@@ -284,10 +275,10 @@
       const stateSnapshot = await opts.getProjectState?.(currentProjectId);
       const task = stateSnapshot?.tasks?.find((t) => t.taskId === taskId);
       if (!task) return;
-      if (!opts.canEditTaskInProject?.(task, stateSnapshot)) return opts.showToast?.('Action non autorisee');
+      if (!opts.canEditTaskInProject?.(task, stateSnapshot)) return opts.showToast?.('Action non autorisée');
       const lockResult = await opts.acquireProjectResourceLock?.(currentProjectId, opts.LOCK_SCOPE_TASK, task.taskId, { scope: 'task-edit' });
       if (!lockResult?.ok) {
-        opts.showToast?.(opts.buildLockBlockedMessage?.(lockResult?.lock, 'Tache en cours de modification') || 'Action non autorisee');
+        opts.showToast?.(opts.buildLockBlockedMessage?.(lockResult?.lock, 'Tâche en cours de modification') || 'Action non autorisée');
         return;
       }
       opts.setActiveTaskEditLock?.({
@@ -300,55 +291,34 @@
     }
 
     async function deleteTask(taskId) {
-      const currentProjectId = getCurrentProjectId();
-      if (!currentProjectId) return;
-      const stateSnapshot = await opts.getProjectState?.(currentProjectId);
-      const task = stateSnapshot?.tasks?.find((t) => t.taskId === taskId);
-      if (!task) return;
-      if (!opts.canDeleteTaskInProject?.(task, stateSnapshot)) return opts.showToast?.('Action non autorisee');
-      if (!opts.ensureProjectResourceUnlockedForAction?.(stateSnapshot, opts.LOCK_SCOPE_TASK, task.taskId, 'Suppression')?.ok) return;
-      if (!global.confirm('Supprimer cette tâche ?')) return;
-      const event = opts.createEvent?.(opts.EventTypes?.DELETE_TASK, currentProjectId, getCurrentUser()?.userId, { taskId });
-      await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      opts.showToast?.('✅ Tâche supprimée');
-      opts.addNotification?.('Tache', 'Une tache a ete supprimee', currentProjectId, { targetView: 'list', linkLabel: 'Ouvrir le projet' });
-      await opts.showProjectDetail?.(currentProjectId);
+      const projectId = getCurrentProjectId();
+      if (!projectId) return;
+      const removed = await opts.tasksApi.removeLater({ projectId, taskId });
+      if (!removed.ok) return;
+      opts.offerTaskUndo('✅ Tâche supprimée', removed);
+      opts.addNotification?.('Tâche', 'Une tâche a été supprimée', projectId, { targetView: 'list', linkLabel: 'Ouvrir le projet' });
+      await opts.refreshTaskViews(removed);
     }
 
     async function archiveTask(taskId) {
-      const currentProjectId = getCurrentProjectId();
-      if (!currentProjectId) return;
-      const stateSnapshot = await opts.getProjectState?.(currentProjectId);
-      const task = stateSnapshot?.tasks?.find((t) => t.taskId === taskId);
-      if (!task) return;
-      if (!opts.canEditTaskInProject?.(task, stateSnapshot)) return opts.showToast?.('Action non autorisee');
-      if (!opts.ensureProjectResourceUnlockedForAction?.(stateSnapshot, opts.LOCK_SCOPE_TASK, task.taskId, 'Archivage')?.ok) return;
-      if (!global.confirm('Archiver cette tâche ?')) return;
-      const event = opts.createEvent?.(
-        opts.EventTypes?.UPDATE_TASK,
-        currentProjectId,
-        getCurrentUser()?.userId,
-        { taskId, changes: { status: 'termine', completedAt: Date.now(), archivedAt: Date.now() } }
-      );
-      await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      opts.showToast?.('✅ Tâche archivée');
-      await opts.showProjectDetail?.(currentProjectId);
+      const projectId = getCurrentProjectId();
+      if (!projectId) return;
+      const archived = await opts.tasksApi.archive({ projectId, taskId });
+      if (!archived.ok) return;
+      opts.offerTaskUndo('✅ Tâche archivée', archived);
+      await opts.refreshTaskViews(archived);
     }
 
     async function toggleSubtask(taskId, subtaskId, done) {
-      const currentProjectId = getCurrentProjectId();
-      if (!currentProjectId) return;
-      const stateSnapshot = await opts.getProjectState?.(currentProjectId);
+      const projectId = getCurrentProjectId();
+      if (!projectId) return;
+      const stateSnapshot = await opts.getProjectState?.(projectId);
       const task = stateSnapshot?.tasks?.find((t) => t.taskId === taskId);
       if (!task) return;
-      if (!opts.canChangeTaskStatus?.(task, stateSnapshot)) return opts.showToast?.('Action non autorisee');
       const subtasks = (task.subtasks || []).map((st) => st.id === subtaskId ? { ...st, done } : st);
-      const event = opts.createEvent?.(opts.EventTypes?.UPDATE_TASK, currentProjectId, getCurrentUser()?.userId, { taskId, changes: { subtasks } });
-      await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      await opts.showProjectDetail?.(currentProjectId);
+      const saved = await opts.tasksApi.update({ projectId, taskId }, { subtasks }, { label: 'Mise à jour sous-tâche' });
+      if (!saved.ok) return;
+      await opts.refreshTaskViews(saved);
     }
 
     async function saveTaskFromModal() {
@@ -374,7 +344,7 @@
       const subtasksParsed = opts.parseSubtasks?.(subtasksText) || [];
       const stateSnapshot = standaloneTaskMode ? null : await opts.getProjectState?.(currentProjectId);
       if (!standaloneTaskMode && !stateSnapshot?.project) {
-        opts.showToast?.('Action non autorisee');
+        opts.showToast?.('Action non autorisée');
         return;
       }
 
@@ -384,9 +354,9 @@
         : null;
       if (!standaloneTaskMode) {
         if (existingTask) {
-          if (!opts.canEditTaskInProject?.(existingTask, stateSnapshot)) return opts.showToast?.('Action non autorisee');
+          if (!opts.canEditTaskInProject?.(existingTask, stateSnapshot)) return opts.showToast?.('Action non autorisée');
         } else if (!opts.canCreateTaskInProject?.(stateSnapshot)) {
-          return opts.showToast?.('Action non autorisee');
+          return opts.showToast?.('Action non autorisée');
         }
       }
 
@@ -403,7 +373,7 @@
       if (!standaloneTaskMode && rawGroupValue) {
         const groupContext = await opts.resolveTaskSelectedGroupContext?.(stateSnapshot, rawGroupValue);
         if (!groupContext) {
-          opts.showToast?.('Groupe selectionne introuvable. Rechargez et reessayez.');
+          opts.showToast?.('Groupe sélectionné introuvable. Rechargez et réessayez.');
           return;
         }
         try {
@@ -500,7 +470,7 @@
         try {
           recurring = global.TaskMDARecurrenceUI.extractRecurrenceConfig();
         } catch (error) {
-          opts.showToast?.(`Erreur de recurrence: ${error.message}`);
+          opts.showToast?.(`Erreur de récurrence: ${error.message}`);
           return;
         }
       }
@@ -523,8 +493,7 @@
         const mergedStandaloneSubtasks = isEditStandalone
           ? (opts.mergeSubtasksWithExisting?.(existingStandalone?.subtasks || [], subtasksParsed) || subtasksParsed)
           : subtasksParsed;
-        const standaloneTask = {
-          id: isEditStandalone ? editingStandaloneTaskId : opts.uuidv4?.(),
+        const standaloneFields = {
           title: payload.title,
           internalReference: payload.internalReference || null,
           assignee: payload.assignee,
@@ -555,13 +524,13 @@
           featureId: null,
           sharingMode: standaloneSharingMode,
           recurring: recurring || null,
-          createdAt: existingStandalone?.createdAt || Date.now(),
-          updatedAt: Date.now(),
           archivedAt: existingStandalone?.archivedAt || null
         };
-        await opts.runWithLoading?.(async () => {
-          await opts.putEncrypted?.('globalTasks', standaloneTask, 'id');
-        });
+        const saved = await opts.runWithLoading?.(() => (isEditStandalone
+          ? opts.tasksApi.update({ id: editingStandaloneTaskId }, standaloneFields)
+          : opts.tasksApi.create(standaloneFields)));
+        if (!saved.ok) return;
+        const standaloneTask = saved.task;
         if (!isEditStandalone) {
           await opts.onStandaloneTaskCreated?.(standaloneTask);
           const standaloneFeedPostId = `auto-standalone-task-${standaloneTask.id}`;
@@ -569,6 +538,8 @@
           if (!existingStandalonePost) {
             const standaloneTaskRef = opts.buildGlobalTaskRef?.({ sourceType: 'standalone', sourceProjectId: null, taskId: null, id: standaloneTask.id });
             const me = getCurrentUser();
+            // Le fil du dossier partagé n'est pas chiffré : une tâche privée n'y est jamais annoncée.
+            const announce = Boolean(opts.isLinkedToSharedFolder?.()) && standaloneSharingMode === 'shared';
             const standaloneAutoPost = {
               postId: standaloneFeedPostId,
               authorUserId: String(me?.userId || ''),
@@ -577,14 +548,14 @@
               mentions: [],
               refs: [{ type: 'task', id: standaloneTaskRef, label: `${standaloneTask.title || 'Tâche'} • Hors projet` }],
               createdAt: Number(standaloneTask.createdAt || Date.now()),
-              source: opts.getSharedFolderHandle?.() ? 'shared' : 'local',
+              source: announce ? 'shared' : 'local',
               isAuto: true,
               autoKind: 'task-created',
               sourceEventId: `standalone:${standaloneTask.id}`
             };
             await opts.putEncrypted?.('globalPosts', standaloneAutoPost, 'postId');
             opts.addKnownGlobalPostId?.(standaloneAutoPost.postId);
-            if (opts.getSharedFolderHandle?.()) await opts.writeGlobalFeedPostToSharedFolder?.(standaloneAutoPost);
+            if (announce) await opts.shareGlobalFeedPost?.(standaloneAutoPost);
             if (opts.getWorkspaceMode?.() === 'global' && opts.getGlobalWorkspaceView?.() === 'feed') {
               await opts.renderGlobalFeed?.();
             }
@@ -592,42 +563,37 @@
         }
         document.getElementById('modal-new-task')?.classList.add('hidden');
         if (standaloneSharingMode === 'shared' && !opts.getSharedFolderHandle?.()) {
-          opts.showToast?.('Visibilite collaborative active: connectez un dossier partage pour synchroniser.');
+          opts.showToast?.('Visibilité collaborative active: connectez un dossier partagé pour synchroniser.');
         }
-        opts.showToast?.(isEditStandalone ? 'Tache hors projet mise a jour' : 'Tache hors projet creee');
-        opts.addNotification?.('Tache', isEditStandalone ? 'Tache hors projet mise a jour' : 'Nouvelle tache hors projet creee', null, {
+        opts.showToast?.(isEditStandalone ? 'Tâche hors projet mise à jour' : 'Tâche hors projet créée');
+        opts.addNotification?.('Tâche', isEditStandalone ? 'Tâche hors projet mise à jour' : 'Nouvelle tâche hors projet créée', null, {
           targetType: 'task',
           targetId: standaloneTask.id,
           targetView: 'global-tasks',
-          linkLabel: 'Ouvrir les taches'
+          linkLabel: 'Ouvrir les tâches'
         });
         setStandaloneTaskMode(false);
         setEditingStandaloneTaskId(null);
         await opts.renderGlobalTasks?.();
-        await opts.refreshStats?.();
+        await opts.refreshHome?.();
         return;
       }
 
-      const me = getCurrentUser();
-      const event = editingTaskId
-        ? opts.createEvent?.(opts.EventTypes?.UPDATE_TASK, currentProjectId, me?.userId, { taskId: editingTaskId, changes: payload })
-        : opts.createEvent?.(opts.EventTypes?.CREATE_TASK, currentProjectId, me?.userId, { taskId: opts.uuidv4?.(), createdBy: me?.userId, ...payload });
-
-      await opts.runWithLoading?.(async () => {
-        await opts.publishEvent?.(event);
-        if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      });
+      const saved = await opts.runWithLoading?.(() => (editingTaskId
+        ? opts.tasksApi.update({ projectId: currentProjectId, taskId: editingTaskId }, payload)
+        : opts.tasksApi.create(payload, { projectId: currentProjectId })));
+      if (!saved.ok) return;
 
       await opts.releaseActiveTaskEditLock?.();
       document.getElementById('modal-new-task')?.classList.add('hidden');
-      opts.showToast?.(editingTaskId ? 'Tache mise a jour' : 'Tache creee');
-      if (autoAddedMembersCount > 0) opts.showToast?.(`${autoAddedMembersCount} membre(s) du groupe ajoute(s) au projet`);
+      opts.showToast?.(editingTaskId ? 'Tâche mise à jour' : 'Tâche créée');
+      if (autoAddedMembersCount > 0) opts.showToast?.(`${autoAddedMembersCount} membre(s) du groupe ajouté(s) au projet`);
       setEditingTaskId(null);
-      opts.addNotification?.('Tache', event?.type === opts.EventTypes?.UPDATE_TASK ? 'Tache mise a jour' : 'Nouvelle tache creee', currentProjectId, {
+      opts.addNotification?.('Tâche', editingTaskId ? 'Tâche mise à jour' : 'Nouvelle tâche créée', currentProjectId, {
         targetType: 'task',
-        targetId: event?.payload?.taskId || null,
+        targetId: saved.task.taskId || null,
         targetView: 'list',
-        linkLabel: 'Ouvrir la tache'
+        linkLabel: 'Ouvrir la tâche'
       });
       await opts.showProjectDetail?.(currentProjectId);
     }
@@ -682,7 +648,7 @@
       const task = stateSnapshot?.tasks?.find((t) => t.taskId === normalizedTaskId);
       if (!task) return;
       if (!opts.canEditTaskInProject?.(task, stateSnapshot)) {
-        opts.showToast?.('Action non autorisee');
+        opts.showToast?.('Action non autorisée');
         return;
       }
 
@@ -690,15 +656,9 @@
       if (normalizedIndex >= attachments.length) return;
       attachments.splice(normalizedIndex, 1);
 
-      const event = opts.createEvent?.(
-        opts.EventTypes?.UPDATE_TASK,
-        projectId,
-        getCurrentUser()?.userId,
-        { taskId: normalizedTaskId, changes: { attachments } }
-      );
-      await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(projectId, [event]);
-      opts.showToast?.('Document supprime');
+      const saved = await opts.tasksApi.update({ projectId, taskId: normalizedTaskId }, { attachments });
+      if (!saved.ok) return;
+      opts.showToast?.('Document supprimé');
       if (opts.getWorkspaceMode?.() === 'project' && String(getCurrentProjectId() || '').trim() === projectId) {
         await opts.showProjectDetail?.(projectId);
       } else if (getCurrentGlobalTaskDetailRef()) {
@@ -803,12 +763,12 @@
         return;
       }
       const resolved = await opts.resolveGlobalTaskFromRef?.(taskRef);
-      if (!resolved?.task) return opts.showToast?.('Tache introuvable');
+      if (!resolved?.task) return opts.showToast?.('Tâche introuvable');
       const task = resolved.task;
       const sourceType = resolved.sourceType;
       const sourceState = sourceType === 'project' ? resolved.state : null;
       if (sourceType === 'project' && !opts.canEditTaskInProject?.(task, sourceState)) {
-        opts.showToast?.('Action non autorisee');
+        opts.showToast?.('Action non autorisée');
         return;
       }
 

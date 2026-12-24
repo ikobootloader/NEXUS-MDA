@@ -328,7 +328,7 @@
       const safeRef = ref && typeof ref === 'object' ? ref : {};
       const sourceType = String(safeRef.sourceType || '').trim();
       if (sourceType === 'standalone' && safeRef.id) {
-        const row = await opts.getDecrypted?.('globalDocs', safeRef.id, 'id');
+        const row = await opts.documentsApi.get({ id: safeRef.id });
         if (!row) return null;
         const hydrated = await hydrateDocumentDataForRuntime(row);
         return {
@@ -341,13 +341,9 @@
       }
       if (sourceType === 'project-doc' && safeRef.projectId && safeRef.docId) {
         const stateSnapshot = await opts.getProjectState?.(safeRef.projectId, { ignoreAccessCheck: true });
-        const doc = (stateSnapshot?.documents || []).find((item) => String(item.docId || '') === String(safeRef.docId || ''));
+        const doc = [...(stateSnapshot?.documents || []), ...(stateSnapshot?.removedDocuments || [])]
+          .find((item) => String(item.docId || '') === String(safeRef.docId || ''));
         if (!stateSnapshot?.project || !doc) return null;
-        const currentUserId = String(opts.getCurrentUserId?.() || '').trim();
-        const canEdit = !!(
-          opts.canEditProjectMeta?.(stateSnapshot)
-          || (doc.createdBy && String(doc.createdBy || '').trim() === currentUserId)
-        );
         const hydrated = await hydrateDocumentDataForRuntime({
           ...doc,
           sourceProjectName: stateSnapshot.project.name
@@ -357,7 +353,7 @@
           sourceType: 'project-doc',
           docRef: `${safeRef.projectId}:project-doc:${doc.docId}`,
           doc: hydrated,
-          canEdit
+          canEdit: !doc.removedAt && opts.canManageProjectDocument(doc, stateSnapshot)
         };
       }
       if ((sourceType === 'project' || sourceType === 'task-attachment') && safeRef.projectId && safeRef.taskId && Number.isFinite(Number(safeRef.attachmentIndex))) {
@@ -410,75 +406,14 @@
       const sourceType = String(context.sourceType || '').trim();
       let contextPatch = null;
 
-      if (sourceType === 'standalone') {
-        const row = await opts.getDecrypted?.('globalDocs', context.id, 'id');
-        if (!row) return { applied: false };
-        const next = { ...row, updatedAt: Date.now() };
-        if (field === 'name' && normalizedValue) next.name = normalizedValue;
-        if (field === 'theme') {
-          const themeTarget = normalizedValue || 'General';
-          const relocated = await maybeRelocateStoredDocumentByTheme(row, themeTarget, {
-            scope: 'global',
-            projectId: 'global',
-            rubric: inferStorageRubricFromPath(row?.storagePath || '', 'global-doc-upload')
-          });
-          Object.assign(next, relocated);
-          next.theme = themeTarget;
-        }
-        if (field === 'notes') next.notes = normalizedValue;
-        if (field === 'sharingMode') {
-          next.sharingMode = opts.normalizeSharingMode?.(
-            normalizedValue,
-            opts.normalizeSharingMode?.(row.sharingMode, 'private') || 'private'
-          ) || 'private';
-        }
-        await opts.putEncrypted?.('globalDocs', next, 'id');
-        contextPatch = next;
-      } else if (sourceType === 'project-doc') {
-        const stateSnapshot = await opts.getProjectState?.(context.projectId, { ignoreAccessCheck: true });
-        if (!stateSnapshot?.project) return { applied: false };
-        const doc = (stateSnapshot.documents || []).find((item) => String(item.docId || '') === String(context.docId || ''));
-        if (!doc) return { applied: false };
-        const currentUserId = String(opts.getCurrentUserId?.() || '').trim();
-        const canEdit = !!(
-          opts.canEditProjectMeta?.(stateSnapshot)
-          || (doc.createdBy && String(doc.createdBy || '').trim() === currentUserId)
-        );
-        if (!canEdit) return { applied: false, skipped: 'forbidden' };
-        const changes = {};
-        if (field === 'name' && normalizedValue) changes.name = normalizedValue;
-        if (field === 'theme') {
-          const themeTarget = normalizedValue || 'General';
-          const relocated = await maybeRelocateStoredDocumentByTheme(doc, themeTarget, {
-            scope: 'project',
-            projectId: context.projectId,
-            rubric: inferStorageRubricFromPath(doc?.storagePath || '', 'project-doc-upload')
-          });
-          Object.assign(changes, relocated);
-          changes.theme = themeTarget;
-        }
-        if (field === 'notes') changes.notes = normalizedValue;
-        if (field === 'sharingMode') {
-          changes.sharingMode = opts.normalizeSharingMode?.(
-            normalizedValue,
-            opts.normalizeSharingMode?.(
-              doc.sharingMode,
-              opts.normalizeSharingMode?.(stateSnapshot.project.sharingMode, 'shared') || 'shared'
-            ) || 'shared'
-          ) || 'shared';
-        }
-        if (!Object.keys(changes).length) return { applied: false };
-        const event = opts.createEvent?.(
-          opts.EventTypes?.UPDATE_DOCUMENT,
-          context.projectId,
-          currentUserId,
-          { docId: doc.docId, changes }
-        );
-        await opts.publishEvent?.(event);
-        if (opts.hasSharedFolderHandle?.()) {
-          void opts.syncProjectEventsToSharedSpace?.(context.projectId, [event]);
-        }
-        contextPatch = changes;
+      if (sourceType === 'standalone' || sourceType === 'project-doc') {
+        if (!['name', 'theme', 'notes', 'sharingMode'].includes(field) || (field === 'name' && !normalizedValue)) return { applied: false };
+        const target = sourceType === 'standalone' ? { id: context.id } : { projectId: context.projectId, docId: context.docId };
+        const saved = await opts.documentsApi.update(target, { [field]: normalizedValue });
+        if (!saved.ok) return { applied: false, skipped: saved.reason };
+        // Le contenu affiché reste en place : la fiche enregistrée peut ne pas le contenir.
+        const { data, ...stored } = saved.document;
+        contextPatch = stored;
       } else if ((sourceType === 'project' || sourceType === 'task-attachment') && field === 'name') {
         const stateSnapshot = await opts.getProjectState?.(context.projectId, { ignoreAccessCheck: true });
         const task = (stateSnapshot?.tasks || []).find((item) => String(item.taskId || '') === String(context.taskId || ''));
@@ -488,17 +423,8 @@
         }
         const attachments = [...(task.attachments || [])];
         attachments[idx] = { ...attachments[idx], name: normalizedValue || attachments[idx].name };
-        const currentUserId = String(opts.getCurrentUserId?.() || '').trim();
-        const event = opts.createEvent?.(
-          opts.EventTypes?.UPDATE_TASK,
-          context.projectId,
-          currentUserId,
-          { taskId: task.taskId, changes: { attachments } }
-        );
-        await opts.publishEvent?.(event);
-        if (opts.hasSharedFolderHandle?.()) {
-          void opts.syncProjectEventsToSharedSpace?.(context.projectId, [event]);
-        }
+        const saved = await opts.tasksApi.update({ projectId: context.projectId, taskId: task.taskId }, { attachments });
+        if (!saved.ok) return { applied: false, skipped: saved.reason };
         contextPatch = { name: attachments[idx].name };
       } else {
         return { applied: false };
@@ -909,7 +835,7 @@
         if (!safeSrc) {
           const p = document.createElement('p');
           p.className = 'text-sm text-slate-500';
-          p.textContent = 'Previsualisation bloquee (source non sure).';
+          p.textContent = 'Prévisualisation bloquée (source non sure).';
           contentEl.appendChild(p);
           return;
         }
@@ -933,7 +859,7 @@
         if (!safeSrc) {
           const p = document.createElement('p');
           p.className = 'text-sm text-slate-500';
-          p.textContent = 'Previsualisation PDF indisponible pour ce document.';
+          p.textContent = 'Prévisualisation PDF indisponible pour ce document.';
           contentEl.appendChild(p);
           return;
         }
@@ -955,7 +881,7 @@
         if (!safeSrc) {
           const p = document.createElement('p');
           p.className = 'text-sm text-slate-500';
-          p.textContent = 'Previsualisation bloquee (source non sure).';
+          p.textContent = 'Prévisualisation bloquée (source non sure).';
           contentEl.appendChild(p);
           return;
         }
@@ -969,7 +895,7 @@
 
       const p = document.createElement('p');
       p.className = 'text-sm text-slate-500';
-      p.textContent = 'Previsualisation non disponible. Utilisez Telecharger.';
+      p.textContent = 'Prévisualisation non disponible. Utilisez Télécharger.';
       contentEl.appendChild(p);
     }
 

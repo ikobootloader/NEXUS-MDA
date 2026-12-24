@@ -55,7 +55,7 @@
       const inserted = appendDigestBlocksToRichEditor('project-note-content-editor', 'project-note-content', digestBlocks);
       if (!inserted) return;
       options.scheduleProjectNoteDraftSave?.();
-      options.showToast?.(`${digestBlocks.length} digest importe(s) dans la note.`);
+      options.showToast?.(`${digestBlocks.length} digest importé(s) dans la note.`);
     }
 
     return {

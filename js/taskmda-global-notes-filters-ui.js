@@ -21,7 +21,7 @@
       if (tags.length > 0) return tags;
       const theme = String(note?.theme || '').trim();
       if (theme) return [theme];
-      return ['Sans thematique'];
+      return ['Sans thématique'];
     }
 
     function buildGlobalNotesThemeCatalog(notes = []) {

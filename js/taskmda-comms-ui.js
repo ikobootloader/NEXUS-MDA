@@ -82,11 +82,11 @@
       setGlobalFeedComposerCollapsed(expanded, { focusEditor: expanded });
     });
 
-    document.getElementById('btn-global-feed-digest')?.addEventListener('click', () => {
+    document.getElementById('btn-global-feed-digest')?.addEventListener('click', async () => {
       openGlobalFeedComposerForNewPost({ focusEditor: false });
       const input = document.getElementById('global-feed-digest-files');
       const chosenMode = typeof opts.pickGlobalFeedDigestImportMode === 'function'
-        ? opts.pickGlobalFeedDigestImportMode()
+        ? await opts.pickGlobalFeedDigestImportMode()
         : 'compact';
       if (chosenMode !== 'compact' && chosenMode !== 'full') return;
       if (input) input.dataset.importDigestView = chosenMode;

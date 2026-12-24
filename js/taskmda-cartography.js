@@ -886,7 +886,7 @@
     }
 
     async function clearImports() {
-      if (!global.confirm('Supprimer toutes les structures et tous les contacts importés ?')) return;
+      if (!await global.TaskMDAUI.askDelete('Supprimer toutes les structures et tous les contacts importés ?')) return;
       await opts.saveImports([]);
       await opts.saveContacts({});
       imported = [];

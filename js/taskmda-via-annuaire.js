@@ -1375,7 +1375,7 @@
     function bindViaAnnuaireEventHandlers() {
       document.getElementById('btn-via-annuaire-ror-save')?.addEventListener('click', async () => {
         if (!actions.isAppAdmin?.()) {
-          helpers.showToast?.('Action reservee a l admin application');
+          helpers.showToast?.('Action réservée à l\'admin application');
           await actions.renderGlobalSettings?.();
           return;
         }

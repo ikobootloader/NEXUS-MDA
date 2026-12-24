@@ -17,35 +17,22 @@
     }
 
     async collectGlobalNotesAggregationContext() {
-      const allNotesRaw = await this.actions.getAllGlobalNotes?.();
-      const notesGlobal = (Array.isArray(allNotesRaw) ? allNotesRaw : []).filter((note) => !Number(note?.archivedAt || 0));
-      const aggregatedProjectNotes = [];
       const me = String(this.state.getCurrentUserId?.() || '').trim();
-      if (me) {
-        const projects = await this.actions.getAllProjects?.();
-        const ownProjects = (Array.isArray(projects) ? projects : [])
-          .filter((project) => String(project?.createdBy || '').trim() === me);
-        for (const project of ownProjects) {
-          const projectId = String(project?.projectId || '').trim();
-          if (!projectId) continue;
-          const projectState = await this.actions.getProjectState?.(projectId);
-          if (!projectState?.project) continue;
-          const projectName = String(projectState.project?.name || 'Projet').trim() || 'Projet';
-          const projectNotes = (this.actions.getProjectNotesForState?.(projectState) || []).filter((note) => !Number(note?.archivedAt || 0));
-          projectNotes.forEach((note) => {
-            const sourceNoteId = String(note?.noteId || '').trim();
-            if (!sourceNoteId) return;
-            aggregatedProjectNotes.push({
-              ...note,
-              noteId: this.actions.buildGlobalHubProjectNoteRef?.(projectId, sourceNoteId) || sourceNoteId,
-              __origin: 'project',
-              __originProjectId: projectId,
-              __originProjectName: projectName,
-              __originNoteId: sourceNoteId
-            });
-          });
-        }
-      }
+      const { notes, stateByProjectId } = await this.actions.notes.list();
+      const active = notes.filter((note) => !Number(note.archivedAt || 0));
+      const notesGlobal = active.filter((note) => !note.sourceProjectId);
+      const aggregatedProjectNotes = active.flatMap((note) => {
+        const project = stateByProjectId.get(note.sourceProjectId)?.project;
+        if (!me || String(project?.createdBy || '').trim() !== me) return [];
+        return [{
+          ...note,
+          noteId: this.actions.buildGlobalHubProjectNoteRef(note.sourceProjectId, note.noteId),
+          __origin: 'project',
+          __originProjectId: note.sourceProjectId,
+          __originProjectName: String(project.name || 'Projet').trim() || 'Projet',
+          __originNoteId: note.noteId
+        }];
+      });
       return { me, notesGlobal, aggregatedProjectNotes };
     }
 
@@ -146,15 +133,15 @@
         const n = filtered.length;
         const selected = Number(this.state.getSelectedCount?.() || 0);
         countEl.textContent = this.state.getBulkSelectionMode?.()
-          ? `${n} note${n > 1 ? 's' : ''} • ${selected} selectionnee${selected > 1 ? 's' : ''} • favoris prioritaires`
+          ? `${n} note${n > 1 ? 's' : ''} • ${selected} sélectionnée${selected > 1 ? 's' : ''} • favoris prioritaires`
           : `${n} note${n > 1 ? 's' : ''} • favoris prioritaires`;
       }
       if (!filtered.length) {
         host.innerHTML = `
           <div class="workspace-empty-state">
             <span class="workspace-empty-icon material-symbols-outlined" aria-hidden="true">sticky_note_2</span>
-            <p class="workspace-empty-title">Aucune note pour ces criteres</p>
-            <p class="workspace-empty-text">Essayez un autre filtre ou creez une nouvelle note.</p>
+            <p class="workspace-empty-title">Aucune note pour ces critères</p>
+            <p class="workspace-empty-text">Essayez un autre filtre ou créez une nouvelle note.</p>
           </div>
         `;
         if (paginationContainer) paginationContainer.innerHTML = '';
@@ -165,7 +152,7 @@
       const pagination = this.actions.paginateItems?.(filtered, page, perPage) || { pageItems: filtered, currentPage: 1 };
       this.state.setPage?.(pagination.currentPage);
       if (this.state.getBulkSelectionMode?.()) {
-        host.innerHTML = (pagination.pageItems || [])
+        global.TaskMDAUI.patchHtml(host, (pagination.pageItems || [])
           .filter((note) => String(note?.__origin || '') !== 'project')
           .map((note) => {
             const identity = this.actions.resolveKnownUserIdentity?.(
@@ -179,19 +166,19 @@
               isSelectedForBulkDelete: this.state.isNoteSelected?.(String(note.noteId || '').trim()),
               linkedDocs: linkedDocsByNoteId.get(String(note.noteId || '').trim()) || []
             });
-          }).join('');
+          }).join(''));
         if (!host.innerHTML) {
           host.innerHTML = `
             <div class="workspace-empty-state">
               <span class="workspace-empty-icon material-symbols-outlined" aria-hidden="true">sticky_note_2</span>
-              <p class="workspace-empty-title">Aucune note globale selectionnable</p>
-              <p class="workspace-empty-text">Les notes projet restent visibles hors mode selection multiple.</p>
+              <p class="workspace-empty-title">Aucune note globale sélectionnable</p>
+              <p class="workspace-empty-text">Les notes projet restent visibles hors mode sélection multiple.</p>
             </div>
           `;
         }
       } else {
         const escapeHtml = this.helpers.escapeHtml || ((value) => String(value || ''));
-        host.innerHTML = (pagination.pageItems || []).map((note) => {
+        global.TaskMDAUI.patchHtml(host, (pagination.pageItems || []).map((note) => {
             if (String(note?.__origin || '') === 'project') {
               const identity = this.actions.resolveKnownUserIdentity?.(
                 String(note.createdBy || ''),
@@ -219,7 +206,7 @@
               isSelectedForBulkDelete: this.state.isNoteSelected?.(String(note.noteId || '').trim()),
               linkedDocs: linkedDocsByNoteId.get(String(note.noteId || '').trim()) || []
             });
-          }).join('');
+          }).join(''));
         }
       this.actions.renderPagination?.('global-notes-pagination', pagination, 'setGlobalNotesPage', 'notes');
     }

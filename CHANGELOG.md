@@ -1,5 +1,328 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (clé d'un projet au départ d'un membre)
+
+- Retirer un membre d'un projet partagé change la clé du projet : cette personne ne peut plus lire ce qui est ajouté ensuite dans le dossier partagé. Elle est d'abord prévenue de son départ.
+- Les autres membres reçoivent la nouvelle clé, chiffrée pour chacun, sans question ni phrase secrète. Les anciennes clés restent sur leur poste pour relire l'historique ; une personne invitée plus tard les reçoit aussi.
+- Un poste absent, ou resté sur l'ancienne version puis mis à jour, demande la clé qui lui manque. Le poste d'un responsable la renvoie, seulement si la personne est membre ; sinon le responsable est averti.
+- Une clé n'est acceptée que si elle vient d'un membre du projet dont l'identité est déjà connue. Si deux responsables changent la clé en même temps, tous les postes retiennent la même.
+- Sans mot de passe d'équipe, le changement est mémorisé et se fait dès qu'il est choisi. L'ancienne phrase secrète du projet n'ouvre plus rien et n'est plus affichée.
+- Un seul fichier illisible ne bloque plus la lecture automatique de tout le projet.
+- Limites : un poste resté sur l'ancienne version ne lit plus la suite du projet tant qu'il n'est pas à jour. Les fichiers joints ne sont pas chiffrés. Une personne retirée qui garde l'ancienne clé et l'accès au dossier Windows pourrait encore y déposer un événement. La clé ne change pas pour un projet ouvert à tous en lecture, ni si le retrait est fait par un administrateur qui n'en est pas membre.
+- @@TESTS@@
+
+## Mise à jour incrémentale - Décembre 2026 (accueil et menu)
+
+- Menu de 12 à 8 entrées : Accueil, Projets, Tâches, Calendrier, Documents, Échanges, Organisation, Réglages. Notes, Messagerie, Fil d'info, Workflow, État du SI, Cartographie et RGPD deviennent des onglets ; chaque entrée rouvre le dernier utilisé. « Référentiels » s'appelle désormais « Réglages ».
+- Bouton « Nouveau » : tâche, projet, note, événement ou message.
+- Accueil : une phrase de résumé, « Mes tâches », l'agenda du jour, les derniers échanges et cinq projets. Chaque bloc a son fond et sa bordure, en clair comme en sombre. Le carrousel, les compteurs et les boutons « Démarrage rapide » sont retirés.
+- En-tête allégé : état du dossier partagé et compte ouvrent chacun leur menu. Sur téléphone, il tient sur deux lignes.
+- Les messages non lus sont comptés dans le menu.
+- L'accueil ne relit plus la base pour les tâches et les projets déjà en mémoire.
+- Tests : Chrome est lancé sans carte graphique, en basse priorité et sans services annexes, après plusieurs blocages du poste.
+- @@TESTS@@
+
+## Mise à jour incrémentale - Décembre 2026 (invitations aux projets partagés)
+
+- Ajouter un collègue à un projet partagé suffit à l'inviter. Un bandeau « Paul vous invite dans … » s'affiche sur tous ses écrans, avec « Rejoindre » et « Décliner » : plus d'identifiant technique ni de phrase secrète à saisir.
+- La clé du projet est chiffrée pour cette seule personne. Ni la clé ni le nom du projet ne sont lisibles dans le dossier partagé, même par le reste de l'équipe, et la clé chiffrée quitte le dossier dès la réponse.
+- Le responsable est prévenu de la réponse. La liste des membres indique « Invitation envoyée », « déclinée » ou en attente de la première connexion, avec un bouton « Inviter » pour la renvoyer.
+- Un membre ajouté avant sa première connexion est invité automatiquement à son arrivée. Qui a déjà accès au projet n'est pas sollicité. Retirer un membre annule son invitation restée sans réponse.
+- Les invitations demandent un mot de passe d'équipe (Référentiels › Identité) : sans lui, toute personne ayant accès au dossier pourrait se faire passer pour un collègue. Si la clé d'un collègue change, une confirmation est demandée avant tout envoi. Si deux collègues portent le même nom, aucun n'est invité au hasard.
+- La connexion au dossier ne demande plus de phrase secrète pour chaque projet inconnu.
+- La phrase secrète devient facultative. « Rejoindre avec une phrase secrète » (Référentiels › Identité) retrouve seul le projet dans le dossier. Dans la fenêtre de modification d'un projet déjà partagé, la phrase n'est plus modifiable : la changer n'avait aucun effet sur la clé et donnait une phrase qui n'ouvrait rien.
+- Correction : depuis le passage des projets par NexusAPI, créer un projet par le formulaire se terminait par un message d'erreur. Le projet existait, mais la fenêtre restait ouverte, les documents joints n'étaient pas ajoutés et un projet partagé n'était pas envoyé dans le dossier. Un projet partagé resté dans ce cas est proposé au partage à la prochaine liaison manuelle du dossier.
+- Nouveau module : `js/taskmda-invitations.js`.
+- Limites : la clé d'un projet n'est pas encore changée au départ d'un membre. Un poste resté sur l'ancienne version ne reçoit pas d'invitation et demande toujours la phrase secrète.
+- Tests automatisés : 235 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (mot de passe d'équipe)
+
+- Les messages hors projet, le fil d'info et les données Workflow peuvent être chiffrés dans le dossier partagé. L'administrateur choisit un mot de passe d'équipe dans Référentiels › Identité ; chaque collègue le saisit une seule fois sur son poste.
+- À l'activation, les fichiers déjà en clair sont chiffrés sur place. Si l'opération est interrompue, elle se termine à la connexion suivante.
+- Sans le mot de passe, rien n'est lu ni envoyé en clair : les envois attendent sur le poste.
+- Une fois le dossier protégé, un nouveau fichier en clair est écarté et signalé. Un élément envoyé en clair par un poste qui ne connaissait pas encore la protection repart chiffré, sans perte, dès que ce poste a le mot de passe.
+- Si le fichier de protection (`config/team-key.json`) est supprimé ou abîmé, un poste autorisé le rétablit.
+- Le mot de passe peut être changé sans rechiffrer les données, par exemple s'il est oublié, depuis un poste d'administrateur déjà autorisé.
+- Lecture du dossier : un message, une information ou un changement Workflow déjà lu n'est plus relu toutes les 5 secondes, sauf s'il a changé.
+- Un seul module (`js/taskmda-team-exchange.js`) remplace les trois lectures et les trois écritures des messages, du fil d'info et de Workflow.
+- Correction : une même alerte pouvait s'accumuler dans les notifications. Elle n'y figure plus qu'une fois, à sa date la plus récente.
+- Limites : les fichiers joints restent lisibles dans le dossier partagé. Changer le mot de passe ne retire pas l'accès d'un poste déjà autorisé. Une version plus ancienne de l'application ne voit pas les échanges protégés. Les copies de sauvegarde du dossier faites avant l'activation restent en clair.
+- Tests automatisés : 220 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (listes fusionnées, projets archivés en lecture seule)
+
+- Projets partagés : les listes se fusionnent élément par élément (`js/taskmda-list-merge.js`). Ce que deux personnes ajoutent, cochent ou retirent en même temps est gardé, avec le même contenu et le même ordre sur tous les postes. Concerne les sous-tâches, les pièces jointes, les responsables, les liens entre tâches, notes et documents, et les membres des groupes.
+- Si deux personnes changent le même élément, le changement le plus récent l'emporte. Une sous-tâche supprimée puis cochée plus tard par un collègue réapparaît.
+- « Annuler » ne retire plus ce qu'un collègue a ajouté à la même liste entre-temps. Il en va de même pour les sous-tâches et les pièces jointes modifiées depuis la fiche d'une tâche.
+- Projet archivé pour tous : il se consulte, mais ne se modifie plus avant sa restauration par un propriétaire ou un manager. Un bandeau le signale. Son propriétaire peut toujours le supprimer. Un projet archivé pour soi reste modifiable.
+- Correction : cocher une sous-tâche depuis la fiche effaçait son intitulé sur les cartes et dans le formulaire, et l'enregistrement suivant du formulaire supprimait la sous-tâche. Les intitulés déjà touchés sont de nouveau affichés.
+- Correction : dans la fiche, les marques `[x]` et `[ ]` étaient enregistrées dans l'intitulé des sous-tâches et les décochaient. Elles cochent et décochent maintenant.
+- Limite : un poste resté sur l'ancienne version envoie encore des listes entières et ne bloque pas les projets archivés.
+- Tests automatisés : 213 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (partage : même valeur partout, projets créés avant la liaison)
+
+- Projets partagés : quand deux personnes modifient le même champ, le changement le plus récent l'emporte sur tous les postes, quel que soit l'ordre d'arrivée. Une modification reçue en retard ne touche que les champs que personne n'a changés depuis. Concerne le projet, ses tâches, notes, documents, messages, épics, features, groupes, invitations et rôles.
+- Un formulaire n'envoie plus que les champs réellement modifiés : enregistrer une description n'annule plus le titre changé par un collègue.
+- Un poste dont l'horloge avance ne bloque pas les modifications suivantes des autres.
+- À la liaison d'un dossier, l'application propose de partager les projets partagés créés sur ce poste et jamais envoyés. Rien ne part sans accord. Un projet déjà partagé ailleurs n'est pas proposé.
+- Correction : au partage d'un projet existant, l'historique partait du plus récent au plus ancien. Il part maintenant dans l'ordre.
+- Limites : une liste (sous-tâches, pièces jointes, responsables) compte pour un seul champ. Tous les postes doivent avoir cette version.
+- Tests automatisés : 207 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (partage : aucune modification perdue)
+
+- Correction : après trois échecs d'écriture dans le dossier partagé, une modification était abandonnée sans avertissement. Celles faites dossier non connecté n'étaient jamais envoyées, et « Recharger » les effaçait aussi du poste.
+- Une seule file d'attente chiffrée, conservée sur le poste (`js/taskmda-outbox.js`, nouveau magasin `sharedOutbox`, `DB_VERSION = 22`), remplace les trois files en mémoire. Elle couvre les projets partagés, les messages, le fil d'info et Workflow.
+- Renvoi automatique toutes les 5 secondes et à la reconnexion, dans l'ordre des changements. L'indicateur affiche le nombre de modifications en attente ; une alerte unique prévient si l'attente dure.
+- Une modification en attente ne part que vers le dossier pour lequel elle a été faite. Après une déconnexion volontaire, rien n'est mis en attente.
+- « Recharger » conserve les modifications non partagées. Un projet illisible n'empêche plus le chargement des suivants.
+- Alertes désormais visibles dans les notifications : projet illisible faute de clé, projet non reconstruit, dossier partagé disparu, ancien fichier de clé à supprimer, sauvegarde conseillée.
+- Mise à jour de la base locale : si un ancien onglet est ouvert, l'application demande de le fermer. Vérifié depuis la version 21, sans perte.
+- Suppression des outils de mise au point `exportSharedQueueDebugSnapshot` et `runSharedQueueDebugProbe`, liés aux anciennes files.
+- Tests automatisés : 200 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (un seul rappel d'échéances par jour)
+
+- Les rappels d'échéance sont regroupés en un seul message par jour, par exemple « 1 tâche en retard, 2 à rendre aujourd'hui et 1 à rendre demain. ». Il ouvre « Ma journée ».
+- Ils ne concernent plus que les tâches de la personne, avec la même règle que « Ma journée » : celles dont elle est responsable, et celles sans responsable qu'elle a créées ou qui sont hors projet. Avant, chacun recevait un rappel pour chaque tâche visible.
+- Correction : les rappels d'échéance n'apparaissaient jamais dans le panneau de notifications, seulement dans les bulles du navigateur quand elles étaient autorisées.
+- Une tâche récurrente est comptée à la date de sa prochaine occurrence.
+- Tests automatisés : 192 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (projets archivés : rappels, calendrier et recherche)
+
+- Les tâches d'un projet archivé, pour soi ou pour tous, n'envoient plus de rappel d'échéance et n'apparaissent plus dans le calendrier général. Elles y reviennent à la restauration du projet.
+- Recherche (en-tête et Ctrl + K) : un projet archivé, ses tâches, ses documents et ses messages restent trouvables, avec la mention « Projet archivé ».
+- Tests automatisés : 191 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (tâches des projets archivés)
+
+- Les tâches d'un projet archivé, pour soi ou pour tous, n'apparaissent plus dans la rubrique Tâches, dans « Ma journée », dans l'export ni dans le compteur de tâches de l'accueil. Elles restent dans le projet et reviennent à sa restauration.
+- Inchangé : le calendrier, les rappels d'échéance et la recherche les prennent toujours en compte.
+- Suppression de `js/project-archives-patch.js`, ancien brouillon qui n'était chargé nulle part.
+- Tests automatisés : 190 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (archiver un projet, pour soi ou pour tous)
+
+- Un propriétaire ou un manager choisit, pour un projet partagé, entre « Archiver pour moi » (sur son poste seulement, comme avant) et « Archiver pour tous », avec une raison facultative.
+- Pour tous : rien n'est envoyé avant la fin des 8 secondes d'« Annuler ». Les membres sont ensuite prévenus et le projet passe dans leurs archives, avec la date, l'auteur et la raison.
+- Restaurer un projet archivé pour tous : réservé aux propriétaires et managers, les membres sont prévenus. L'archivage personnel de chacun n'est pas modifié.
+- Simple membre ou projet privé : archivage pour soi, sans question.
+- L'archivage et la restauration pour tous figurent dans l'activité du projet.
+- Cartes des projets archivés : marges intérieures rétablies.
+- API interne : `NexusAPI.projects.archiveForAll` et `restoreForAll`.
+- Tests automatisés : 189 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Workflow : statuts immédiats, « Annuler »)
+
+- Changer le statut d'une tâche (bouton, glisser-déposer ou fiche), publier ou archiver un modèle, soumettre, approuver ou refuser un processus : l'affichage change aussitôt (2 à 3 ms mesurées sur 60 tâches, contre plus de 400 ms), l'enregistrement suit.
+- « Annuler » est proposé pendant 8 secondes et rend l'état précédent, version du modèle comprise. L'annulation est inscrite au Journal. Elle est refusée si l'élément a été modifié entre-temps.
+- Si l'enregistrement échoue, l'ancien statut revient avec un message. Deux changements rapprochés sont enregistrés dans l'ordre.
+- Les changements de statut faits depuis une carte ou le Kanban figurent maintenant dans l'historique de la tâche.
+- Agents : l'étiquette « Peut modifier Workflow » signale dans la liste les fiches qui donnent ce droit.
+- Tests automatisés : 184 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (droit de modifier Workflow)
+
+- Le droit de modifier Workflow et l'État du SI se donne par une case de la fiche agent, et non plus par un intitulé de poste contenant « responsable » ou « manager ». Seule une personne qui a déjà ce droit peut la cocher.
+- Correction : le rôle saisi dans son propre profil est recopié dans la fiche agent ; y écrire « Responsable… » suffisait à obtenir ce droit.
+- Fiches existantes : le droit donné par leur intitulé est conservé et la case apparaît cochée ; la décocher le retire. Une nouvelle fiche n'a aucun droit.
+- Changer un intitulé, ou restaurer une version enregistrée avant l'ajout de la case, ne donne ni ne retire le droit.
+- Le champ « RBAC hints » de la fiche agent, qui ne servait qu'à cette règle, est remplacé par la case.
+- Tests automatisés : 178 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Workflow : droits, liens, rapidité)
+
+- Droits : toute écriture dans Workflow est vérifiée à un seul endroit, même depuis une fiche restée ouverte après le retrait des droits. « Synchroniser version » n'est plus proposé en lecture seule.
+- Désigner un membre comme responsable d'un processus ne lui donne plus les droits de manager Workflow : sa fiche agent était créée avec l'intitulé « Responsable workflow », qui les accorde. Les fiches déjà créées avec cet intitulé ne sont pas modifiées : à vérifier dans Workflow › Agents.
+- Demande d'habilitation : elle se crée en brouillon ou soumise. Elle pouvait être créée déjà approuvée, sans passer par la règle « demandeur et valideur différents ».
+- Filtres et vue affichée : ils restent sur le poste, au lieu d'être envoyés aux collègues et de remplacer les leurs.
+- Créer un processus par le formulaire fonctionne de nouveau.
+- Tâche Workflow : l'enregistrer ne casse plus le lien avec son agent responsable. Les liens déjà cassés sont relus correctement.
+- Procédure : la version n'augmente que si le contenu change.
+- Plan de contingence : confirmation avant de déclencher une crise, déclenchement et clôture inscrits au journal du plan et transmis aux collègues. Après la clôture, le plan redevient « Prêt » au lieu de « Brouillon ».
+- Suppressions : confirmation depuis une fiche, une étape ou une habilitation, avec ce qui sera supprimé en même temps. Les liens vers l'élément supprimé sont retirés, et une suppression groupée ne fait plus réapparaître un élément.
+- Revues d'habilitation automatiques : même identifiant sur tous les postes, donc plus de doublon quand deux postes les créent en même temps.
+- Rapidité : une vue Workflow s'affiche aussitôt, puis ses données sont relues ; l'ouverture lit environ deux fois moins de données. Les indicateurs ne sont enregistrés que s'ils changent.
+- Saisie : le bénéficiaire d'une habilitation se choisit dans une liste de noms au lieu d'un identifiant à taper ; les champs de date ont un libellé. Messages et journaux sans code technique, accents rétablis.
+- Tests automatisés : 176 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Fenêtres de question, notification des tâches confiées)
+
+- Les fenêtres grises du navigateur (confirmation, saisie, message) sont remplacées par une fenêtre dans le style de l'application, en mode clair, en mode sombre et sur téléphone. Seul reste le message d'erreur affiché quand l'application ne peut pas démarrer.
+  - Les boutons nomment l'action (« Supprimer », « Importer », « Transférer »). Pour une suppression, « Annuler » est sélectionné d'abord.
+  - Un clic à côté de la fenêtre ne ferme pas la question et ne perd pas la saisie.
+- Saisies réunies en une seule fenêtre : habilitation (les droits se choisissent dans une liste), version logicielle, lien vers une procédure, mot de passe oublié.
+- Choix dans une liste au lieu d'un identifiant à taper : fiche RGPD à relier, étape de la branche « Non » d'un processus, champs à restaurer depuis l'historique Workflow.
+- Mot de passe oublié : le nouveau mot de passe et la passphrase d'un projet partagé ne s'affichent plus en clair pendant la saisie.
+- Éditeur de texte : le bouton emoji ouvre le panneau d'emojis de l'application au lieu de demander un numéro.
+- Tâches confiées au retrait d'un membre : le nouveau responsable reçoit une seule notification, par exemple « Marie vous a confié 3 tâches dans "Accueil" ».
+- Tests automatisés : 164 contrôles OK. Non testés : dossier partagé réel, plusieurs postes, et les fenêtres propres à Workflow, à la cartographie et à la surveillance de dossiers.
+
+## Mise à jour incrémentale - Décembre 2026 (Habilitations personnalisées, réattribution des tâches)
+
+- Habilitations personnalisées : celle choisie à l'ajout d'un membre ou à l'acceptation d'une invitation est conservée et affichée avec ses droits, par exemple « Référent CAF (Manager) ». Elle devenait un simple « Membre », « Manager » ou « Propriétaire ». Elle peut aussi être choisie pour un membre déjà présent.
+  - Les droits sont fixés au moment de l'attribution : modifier ensuite les droits d'une habilitation, ou la supprimer, ne change pas ceux des membres qui la portent.
+  - Renommer une habilitation ne la détache plus des membres qui la portent.
+  - Les habilitations perdues avant cette version sont à attribuer de nouveau.
+- Retirer un membre qui a des tâches en cours dans le projet propose de les confier à un autre membre, de les laisser sans responsable ou de ne rien changer (choix par défaut). Les tâches terminées ou archivées ne changent pas. La réattribution se fait à la fin des 8 secondes, avec le retrait.
+- `NexusAPI.members` : `listOpenTasks`, et option `reassignTo` de `remove` et `removeLater`.
+- Tests automatisés : 154 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Membres d'un projet : rôles et retrait)
+
+- Changer le rôle d'un membre depuis Paramètres du projet › Membres : réservé aux propriétaires. Un manager peut seulement retirer un simple membre. Personne ne change son propre rôle.
+- Une personne retirée ne voit plus le projet dans l'application : elle y gardait accès si son poste possédait la clé partagée ou si elle avait créé le projet. Un projet en lecture publique lui reste visible, sans droit de modification.
+  - Une personne ajoutée par son nom, sous un autre identifiant que celui de son poste, est reconnue par ce nom.
+  - Les retraits antérieurs à cette version ne sont pas repris : ajouter la personne puis la retirer de nouveau.
+  - La clé partagée n'est pas changée : le retrait est une règle de l'application, pas une révocation cryptographique. Ce qui se trouve déjà sur le poste de la personne n'est pas effacé.
+- Le projet garde toujours au moins un propriétaire.
+- « Annuler » pendant 8 secondes, à la place de la confirmation pour un retrait. Le retrait n'est envoyé qu'à la fin de ce délai.
+- La personne retirée, ou dont le rôle change, reçoit une notification.
+- `NexusAPI.members` : `setRole`, `remove`, `removeLater`, avec droits vérifiés à l'enregistrement.
+- Tests automatisés : 151 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Messagerie et calendrier par NexusAPI, plusieurs onglets)
+
+- Messagerie hors projet : « Vider la conversation » ne retire plus les messages que de la vue de la personne. Auparavant, tout participant effaçait pour tous les messages des autres, canal général compris. Une case permet de supprimer aussi, pour tous, ses propres messages ; pour le super administrateur, tous les messages.
+- Un message hors projet supprimé ne laisse plus son texte dans le dossier partagé, où les messages ne sont pas chiffrés. Les messages supprimés avant cette version y gardent le leur.
+- Un message modifié affiche son nouveau texte : l'ancienne mise en forme restait affichée à sa place. Le texte modifié perd sa mise en forme.
+- La recherche ne propose plus les messages supprimés.
+- `NexusAPI.messages` et `NexusAPI.calendar` : droits, verrous et contenu vérifiés à chaque enregistrement, affichage immédiat et retour en arrière en cas d'échec. « Annuler » pendant 8 secondes remplace la confirmation pour supprimer un message ou une information de calendrier.
+- Discussion de projet : agir sur un message ne recharge plus toute la page et ne ramène plus en bas du fil.
+- Calendrier : modifier la date dans le détail d'une information garde sa durée ; ouvrir puis quitter le champ la ramenait à un seul jour. Un titre ou une date ne peuvent plus être vidés par erreur.
+- Plusieurs onglets : les modifications simultanées d'un même projet ne s'écrasent plus. La mise à jour des noms dans les projets passe par la même file d'attente. La messagerie et le calendrier suivent les changements d'un autre onglet.
+- README : liens vers des documents inexistants retirés.
+- Tests automatisés : 144 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Retrait et corbeille des documents de projet)
+
+- « Retirer » remplace « Supprimer » sur les documents de projet, avec « Annuler » pendant 8 secondes :
+  - **Retirer de ma vue**, pour tout membre : le document est masqué pour cette seule personne, sur ce poste, et peut être réaffiché. Rien n'est partagé.
+  - **Retirer pour tous**, pour l'auteur du document ou un responsable du projet : le document va dans la corbeille du projet, avec une raison facultative. L'envoi aux membres se fait à la fin des 8 secondes.
+- Les membres reçoivent une notification avec l'auteur du retrait et la raison, et une autre en cas de restauration. Rien n'est écrit dans le Fil d'info.
+- « Documents retirés » (vue Documents d'un projet et rubrique Documents) : ouvrir, télécharger, restaurer ou réafficher. « Effacer définitivement » est réservé à l'auteur du document et aux responsables, avec confirmation.
+  - Le fichier est supprimé du dossier partagé, qui doit être connecté, sauf si un autre élément présent sur le poste l'utilise encore.
+  - L'historique chiffré du projet n'est pas réécrit : il garde le nom et la vignette du document, et son contenu si celui-ci avait été enregistré dans la base plutôt que dans le dossier partagé (anciens documents).
+- Dans un projet privé, « Retirer » met directement à la corbeille. Les documents hors projet et les pièces jointes de tâches sont supprimés comme avant.
+- Le registre RGPD tient compte des documents en corbeille.
+- Tous les postes doivent utiliser cette version : une version antérieure continue d'afficher un document mis à la corbeille.
+- Tests automatisés : 135 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Documents et projets par NexusAPI)
+
+- `NexusAPI.documents` et `NexusAPI.projects` : création, modification, déplacement, archivage et suppression passent par un seul chemin, avec contrôle des droits, des verrous et du contenu. Affichage immédiat, et retour en arrière si l'enregistrement échoue.
+- « Annuler » pendant 8 secondes :
+  - à la place de la confirmation pour supprimer un document ou une pièce jointe depuis la rubrique Documents, et pour archiver un projet ;
+  - en plus de la confirmation pour supprimer un projet, qui reste masqué avec ses tâches pendant ce délai. La suppression groupée de projets reste immédiate après confirmation.
+  - Une suppression n'est effective qu'à la fin du délai : fermer ou recharger l'application avant conserve l'élément.
+- Documents de projet : renommer ou modifier un document ne le recrée plus. Il garde son auteur, sa vignette, son fichier lié et ses notes liées, qui étaient perdus. Les pertes antérieures ne sont pas rétablies.
+- Déplacer un document vers un projet non autorisé ne déplace plus son fichier avant d'être refusé.
+- Droits : l'auteur d'un document de projet peut aussi le gérer depuis la rubrique Documents, comme il le pouvait depuis le projet.
+- Projets : l'archivage d'un projet inaccessible est refusé, un projet verrouillé par une autre personne ne peut plus être renommé, et la vue Archives ne montre plus les projets inaccessibles. L'archivage reste propre à chaque poste.
+- Rubrique Documents : un changement survenu pendant un affichage en cours n'est plus ignoré ; les vignettes des documents de projet y apparaissent.
+- Tests automatisés : 126 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Notes par NexusAPI)
+
+- `NexusAPI.notes` : les notes de projet et hors projet sont créées, modifiées, archivées et supprimées par un seul chemin. Droits et contenu sont vérifiés à chaque enregistrement.
+- Affichage immédiat des changements, puis retour à l'état précédent avec un message si l'enregistrement échoue. Archiver ou supprimer une note affiche « Annuler » pendant 8 secondes, à la place de la confirmation. La suppression groupée demande toujours confirmation.
+  - Une suppression n'est effective qu'à la fin de ce délai : fermer ou recharger l'application avant conserve la note.
+- Recherche, thématiques et étiquettes : les notes privées d'une autre personne présentes sur le poste n'y apparaissent plus.
+- La thématique d'une note de projet, perdue à la création, est conservée. Les notes créées avant cette correction ne sont pas complétées.
+- Export groupé des notes : PDF et DOCX produisent de vrais fichiers de ce format, au lieu de HTML. Le générateur de PDF rendait une page blanche ; il est corrigé. Le texte de ces PDF est une image : il ne peut pas être sélectionné.
+- Pastille de thématique des notes et des impressions : couleur rétablie (perdue lors de la correction des accents).
+- Tests automatisés : 110 contrôles OK. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Exports de tâches, accents)
+
+- Rubrique Tâches et Ctrl + K : « Exporter des tâches » (`js/taskmda-task-export.js`), pour les tâches affichées avec les filtres en cours ou pour « Mes tâches ». Seules les tâches que la personne a le droit de voir sont proposées. La fenêtre rappelle que le fichier n'est pas chiffré.
+  - Agenda (`.ics`) : tâches datées et non terminées, en événements d'une journée ou de toute la période. La description n'y figure pas. Une tâche récurrente n'y a que sa prochaine échéance.
+  - Tableur (`.csv`) : une ligne par tâche, description comprise.
+  - JSON : relu par « Importer des tâches » sans doublon. Les pièces jointes sont exclues et une tâche importée est privée.
+- Tous les exports CSV fondés sur `toCsv` : un texte commençant par `=`, `+`, `-` ou `@` n'est plus exécuté comme une formule par le tableur.
+- Accents et apostrophes rétablis dans environ 800 textes affichés, surtout dans Workflow. La thématique par défaut « General » est conservée telle quelle : elle est enregistrée dans les données et sert au rangement des documents.
+- Les filtres de la rubrique Tâches et de ses archives utilisent une seule fonction, `filterGlobalTasks`.
+- Tests automatisés : 98 contrôles OK. Non testés : import réel dans Outlook, Google Agenda ou Excel, dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Identités, palette de couleurs, modes sombre et mobile)
+
+- Profil : liste des identités tenues pour les vôtres, avec leurs projets, quand il y en a plusieurs. « Ce n'est pas moi » retire une identité, avec annulation pendant 8 secondes. Les noms déjà remplacés dans des projets ne sont pas rétablis.
+- Palette unique (`css/taskmda-palette.css`) : les couleurs écrites en dur dans les feuilles de style passent de 605 à 242 teintes nommées, par regroupement des quasi-doublons. Les couleurs semi-transparentes, celles du code JavaScript et des gabarits HTML n'y sont pas encore.
+- Mode sombre, sur 53 écrans et fenêtres :
+  - textes illisibles corrigés (noms des membres, sous-tâches, titres Workflow, listes vides, chiffres clés) ; texte blanc lisible sur tous les boutons bleus ;
+  - boutons d'action, pastilles et étiquettes adaptés au fond sombre, au lieu de rester blancs.
+- Mode clair : gris des textes secondaires et des textes indicatifs des champs assombris ; couleurs des avatars assombries, elles changent donc pour certaines personnes.
+- Téléphone : plus de débordement dans la timeline d'un projet, la carte et l'organigramme Workflow.
+- Tests automatisés : 89 contrôles OK, dont la lisibilité des écrans principaux en clair, en sombre et sur téléphone. L'audit des 53 écrans a été fait une fois, avec des données fictives. Non testés : dossier partagé réel, lecteur réseau, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Accès aux projets, polices et icônes intégrées)
+
+- Accès aux projets : une personne qui n'avait accès à aucun projet présent sur son poste les voyait tous ; elle n'en voit désormais aucun. Le filtre est le même pour les listes, la recherche et l'accueil.
+- Identités : un collègue ajouté à un projet était pris, au démarrage suivant, pour une ancienne identité de l'utilisateur. Cela ouvrait l'accès à ses projets, et consulter un projet qu'il avait créé pouvait y remplacer son nom par celui de l'utilisateur. Seules les identités réellement utilisées sur le poste sont désormais retenues.
+  - Les confusions déjà enregistrées dans l'historique d'identités du poste (`taskmda_user_id_history`) et les noms déjà remplacés ne sont pas corrigés.
+- Clés de projets partagés : reconnues dès le démarrage, sans attendre la connexion du dossier partagé.
+- Polices et icônes intégrées dans `vendor/fonts` (Inter, Manrope, Material Symbols ; licences jointes) : affichage complet sans Internet, et plus aucun appel à Google à l'ouverture. Les fonds de carte en ligne ne sont pas concernés.
+- Tests automatisés : 83 contrôles OK. Non testés : dossier partagé réel, lecteur réseau, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Confidentialité du Fil d'info, Ctrl + K, « Ma journée »)
+
+- Confidentialité : créer un projet privé, une tâche d'un projet privé ou une tâche privée hors projet n'écrit plus rien dans le Fil d'info du dossier partagé, où les titres étaient enregistrés non chiffrés. L'annonce reste visible sur le poste. Les projets et tâches collaboratifs sont toujours annoncés.
+  - Les titres déjà écrits dans `global/feed/events` du dossier partagé ne sont pas supprimés.
+- Ctrl + K (`js/taskmda-command-palette.js`) : chercher, ouvrir ou créer depuis n'importe quel écran, y compris depuis un champ de saisie. Il ne s'ouvre pas par-dessus une autre fenêtre.
+  - Une phrase avec échéance, `#`, `@` ou `!` propose d'abord la création de la tâche ; Ctrl + Entrée la crée toujours. Elle va dans le projet ouvert si la création y est autorisée, sinon hors projet et privée.
+  - Les rubriques proposées sont celles du menu, y compris détachées ; une rubrique désactivée n'apparaît pas.
+- Recherche (en-tête et Ctrl + K) : les titres les plus proches d'abord, toutes les rubriques trouvées, accents rétablis. Les annonces automatiques du Fil d'info n'y figurent plus : elles doublaient le projet ou la tâche.
+- Accueil « Ma journée » (`js/taskmda-my-day.js`) : mes tâches en retard, du jour, des 7 prochains jours et sans échéance, avec saisie en une ligne. Cocher ou modifier une tâche ne quitte plus l'accueil.
+- Tests automatisés : 79 contrôles OK. Non testés : dossier partagé réel (simulé en mémoire), lecteur réseau, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Tâches : saisie en une ligne et formulaire court)
+
+- Nouveau module `js/taskmda-quick-entry.js` : barre de saisie en une ligne dans la vue Tâches et dans les vues de tâches des projets. Elle reconnaît l'échéance, `#thématique`, `@responsable`, `!urgent` et `!basse`, et montre en direct ce qu'elle a compris.
+  - Une date qui décrit la tâche (« la réunion de lundi », « chaque lundi ») reste dans le titre. Une date sans année déjà passée est reportée à l'année suivante.
+  - Un nom inconnu ou porté par plusieurs personnes reste dans le titre et est signalé.
+  - Hors projet, la tâche est privée et aucune publication n'est faite dans le Fil d'info. La création est annulable ; en cas d'échec, le texte saisi est rendu.
+  - Dans un projet, la barre n'apparaît que si la création est autorisée.
+- Formulaire de tâche : titre, échéance, urgence, thématique, responsables, visibilité et description d'abord ; les autres champs sont sous « Plus de détails », replié à la création et ouvert en modification. Le curseur est placé dans le titre à l'ouverture.
+- `NexusAPI.tasks.create` : un échec d'enregistrement est signalé (motif `failed`) et le formulaire reste ouvert.
+- Mode sombre : libellés des formulaires lisibles.
+- Tests automatisés : 64 contrôles OK. À lancer avec `--test-concurrency=1` pour ménager le poste.
+
+## Mise à jour incrémentale - Décembre 2026 (Tâches : retour immédiat et annulation)
+
+- Retour immédiat : `NexusAPI` affiche une modification avant la fin de son enregistrement. En cas d'échec, l'affichage revient à l'état précédent et un message le signale (motif `failed`).
+- Bandeau « Annuler » (8 secondes, suspendues au survol ou au focus) après un changement de statut, un archivage ou une suppression, dans la vue Tâches et dans les projets. Il remplace les confirmations pour archiver ou supprimer une tâche ; la suppression en masse la conserve.
+  - Annuler ne rétablit que les champs modifiés, échéance d'une tâche récurrente et date de réalisation comprises.
+  - Suppression différée (`tasks.removeLater`) : rien n'est effacé ni partagé avant la fin du délai, une nouvelle action annulable ou la déconnexion. Fermer ou recharger l'onglet avant conserve la tâche.
+- Rendu ciblé (`TaskMDAUI.patchHtml`) : dans les vues kanban, liste et cartes, seules les tâches modifiées sont redessinées. La timeline, le Gantt et le calendrier sont toujours redessinés en entier.
+- Projet : une action sur une tâche ne recharge plus toute la page et ne ramène plus à la première page de la liste.
+- Corrections :
+  - import de tâches : les statuts accentués, « En cours » et « Suspendue » sont reconnus ; les tâches importées avant cette version ne sont pas modifiées ;
+  - deux enregistrements simultanés dans un même projet pouvaient s'écraser : ils sont désormais appliqués l'un après l'autre (au sein d'un même onglet) ;
+  - une tâche de projet repassée à « Terminé » avec une date de réalisation connue conserve cette date ;
+  - un message affiché juste après un autre ne disparaît plus trop tôt.
+- Délai avant retour visuel (12 projets, 435 tâches fictives, médiane de 9 mesures, avant → après) : kanban de la vue Tâches 130 → 54 ms ; kanban d'un projet de 60 tâches 1 130 → 57 ms.
+- Tests automatisés : 50 contrôles OK, répartis en 8 parcours. Non testés : dossier partagé réel, lecteur réseau, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (NexusAPI : accès unique aux tâches)
+
+- Nouveau module `js/taskmda-api.js` : toutes les créations, modifications et suppressions de tâches (projet et hors projet) passent par `NexusAPI.tasks`. Les autres domaines (projets, notes, documents, messagerie, Workflow) ne sont pas encore concernés.
+- Contrôles désormais faits à chaque enregistrement, et plus seulement par l'écran :
+  - droits : modifier ou archiver (créateur, manager, propriétaire) ; changer le statut, les sous-tâches, les pièces jointes ou restaurer (également les responsables de la tâche) ;
+  - verrou : une tâche en cours de modification par une autre personne ne peut plus être écrasée depuis la fiche ;
+  - contenu : titre obligatoire ; identifiant, auteur et date de création non modifiables.
+- Changements de comportement :
+  - fiche d'une tâche : un enregistrement refusé affiche une erreur au lieu de « enregistré » ;
+  - restauration depuis la vue Tâches : ouverte aux responsables de la tâche, comme dans la vue projet ;
+  - archivage d'une tâche de projet déjà terminée : la date de réalisation d'origine est conservée ;
+  - vue Tâches : rafraîchie à l'arrivée d'une modification d'un collègue ou d'un autre onglet.
+- Performances (12 projets, 400 tâches fictives, médiane de 7 mesures, avant → après) : compteurs 362 → 5 ms ; vue Tâches 102 → 19 ms ; changement de statut, vue et compteurs compris 494 → 167 ms. Les données lues restent en mémoire jusqu'à la prochaine écriture et sont effacées à la déconnexion.
+- Affichage : titre « Derniers projets créés » lisible en mode sombre ; accueil sans débordement sur téléphone ; accents rétablis dans environ 300 textes (messages, notifications, Workflow).
+- Tests automatisés (`tests/`) : 35 contrôles OK, répartis en 6 parcours. Non testés : dossier partagé réel, lecteur réseau, plusieurs postes.
+- Dépôt git local ; les sauvegardes et exports sont exclus (`.gitignore`).
+
 ## Mise à jour incrémentale - Décembre 2026 (Sauvegarde automatique restaurable)
 
 - Profil > `Sauvegarde automatique` (nouveau module `js/taskmda-backup.js`) : copie chiffrée dans un dossier choisi par l'utilisateur, faite à l'ouverture puis environ toutes les heures tant que l'application est ouverte.

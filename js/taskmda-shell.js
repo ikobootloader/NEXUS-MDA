@@ -21,62 +21,41 @@
       return 'structure';
     }
 
-    function setWorkflowSidebarSubnavOpen(nextOpen) {
-      const isOpen = !!nextOpen;
-      const panel = document.getElementById('workflow-sidebar-subnav');
-      const btn = document.getElementById('nav-workflow-subnav-toggle');
-      const icon = document.getElementById('nav-workflow-subnav-toggle-icon');
-      if (panel) panel.classList.toggle('hidden', !isOpen);
-      if (btn) {
-        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-        btn.setAttribute('aria-label', isOpen ? 'Masquer les sous-rubriques Workflow' : 'Afficher les sous-rubriques Workflow');
-        btn.setAttribute('title', isOpen ? 'Masquer les sous-rubriques Workflow' : 'Afficher les sous-rubriques Workflow');
-      }
-      if (icon) icon.textContent = isOpen ? 'keyboard_arrow_up' : 'keyboard_arrow_down';
-      localStorage.setItem('taskmda_workflow_sidebar_subnav_open', isOpen ? '1' : '0');
-      return isOpen;
-    }
-
+    /** Mémorise le groupe Workflow affiché, pour le retrouver à la prochaine ouverture. */
     function setActiveWorkflowSidebarGroup(rawGroup) {
       const group = normalizeWorkflowSidebarGroup(rawGroup);
-      const links = {
-        structure: document.getElementById('nav-workflow-group-structure'),
-        processes: document.getElementById('nav-workflow-group-processes'),
-        pilotage: document.getElementById('nav-workflow-group-pilotage'),
-        referentiels: document.getElementById('nav-workflow-group-referentiels'),
-        supervision: document.getElementById('nav-workflow-group-supervision')
-      };
-      Object.entries(links).forEach(([key, link]) => {
-        if (!link) return;
-        link.classList.toggle('active', key === group);
-      });
       localStorage.setItem('taskmda_sidebar_workflow_group', group);
       return group;
     }
 
-    function setActiveSidebarNav(navKey) {
-      const links = {
-        dashboard: document.getElementById('nav-dashboard'),
-        projects: document.getElementById('nav-projects'),
-        tasks: document.getElementById('nav-tasks'),
-        calendar: document.getElementById('nav-calendar'),
-        docs: document.getElementById('nav-docs'),
-        notes: document.getElementById('nav-notes'),
-        messages: document.getElementById('nav-messages'),
-        feed: document.getElementById('nav-feed'),
-        rgpd: document.getElementById('nav-rgpd'),
-        si: document.getElementById('nav-si'),
-        cartography: document.getElementById('nav-cartography'),
-        workflow: document.getElementById('nav-workflow'),
-        settings: document.getElementById('nav-settings')
-      };
-      Object.entries(links).forEach(([key, link]) => {
-        if (!link) return;
-        link.classList.toggle('active', key === navKey);
+    const getGroupTabs = (group) => document.querySelector(`[data-nav-tabs="${group}"]`);
+
+    /** Affiche le dernier onglet utilisé d'une entrée du menu, sinon le premier. */
+    function openNavGroup(group) {
+      const tabs = [...getGroupTabs(group).querySelectorAll('.section-tab:not(.hidden)')];
+      const last = localStorage.getItem(`taskmda_nav_${group}`);
+      (tabs.find((tab) => tab.id === last) || tabs[0])?.click();
+    }
+
+    /** Une entrée du menu dont tous les onglets sont masqués disparaît ; un onglet seul n'est pas affiché. */
+    function refreshNavGroups() {
+      document.querySelectorAll('#sidebar [data-nav-group]').forEach((link) => {
+        const tabs = getGroupTabs(link.dataset.navGroup);
+        const count = tabs.querySelectorAll('.section-tab:not(.hidden)').length;
+        link.classList.toggle('hidden', count === 0);
+        tabs.classList.toggle('hidden', count < 2 || !link.classList.contains('active'));
       });
-      if (navKey !== 'workflow') {
-        setWorkflowSidebarSubnavOpen(false);
-      }
+    }
+
+    function setActiveSidebarNav(navKey) {
+      document.querySelectorAll('#sidebar a.nav-link, .section-tab').forEach((link) => {
+        const active = link.id === `nav-${navKey}` || Boolean(getGroupTabs(link.dataset.navGroup)?.querySelector(`#nav-${navKey}`));
+        link.classList.toggle('active', active);
+        if (active) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+        if (active && link.matches('.section-tab')) localStorage.setItem(`taskmda_nav_${link.parentElement.dataset.navTabs}`, link.id);
+      });
+      refreshNavGroups();
       opts.applyWorkspaceWidthMode?.();
     }
 
@@ -98,35 +77,14 @@
       if (!main || !btn || !icon || !label) return;
       const collapsed = main.classList.contains('sidebar-collapsed');
       icon.textContent = collapsed ? 'left_panel_open' : 'left_panel_close';
-      label.textContent = collapsed ? 'Deplier' : 'Reduire';
-      const action = collapsed ? 'Deplier' : 'Reduire';
-      btn.setAttribute('aria-label', `${action} la barre laterale`);
-      btn.setAttribute('title', `${action} la barre laterale`);
+      label.textContent = collapsed ? 'Déplier' : 'Réduire';
+      const action = collapsed ? 'Déplier' : 'Réduire';
+      btn.setAttribute('aria-label', `${action} le menu`);
+      btn.setAttribute('title', `${action} le menu`);
 
-      document.querySelectorAll('.nav-link').forEach((link) => {
-        const text = String(link.querySelector('.nav-link-label')?.textContent || '').trim();
-        if (!text) return;
-        if (collapsed) {
-          link.setAttribute('title', text);
-          link.setAttribute('aria-label', text);
-        } else {
-          link.removeAttribute('title');
-          link.removeAttribute('aria-label');
-        }
-      });
-
-      ['sidebar-create-project', 'sidebar-link-folder'].forEach((id) => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        const text = String(el.textContent || '').replace(/\s+/g, ' ').trim();
-        if (!text) return;
-        if (collapsed) {
-          el.setAttribute('title', text);
-          el.setAttribute('aria-label', text);
-        } else {
-          el.removeAttribute('title');
-          el.removeAttribute('aria-label');
-        }
+      document.querySelectorAll('#sidebar a.nav-link, #btn-create').forEach((link) => {
+        if (collapsed) link.title = link.querySelector('.nav-link-label, .sidebar-btn-label').textContent;
+        else link.removeAttribute('title');
       });
     }
 
@@ -188,9 +146,16 @@
       opts.setGlobalDocsUploadCollapsed?.(opts.getGlobalDocsUploadCollapsed?.());
       opts.setProjectDocsUploadCollapsed?.(opts.getProjectDocsUploadCollapsed?.());
 
-      document.getElementById('sidebar-create-project')?.addEventListener('click', () => {
-        opts.onCreateProjectFromSidebar?.();
+      document.getElementById('create-menu').addEventListener('click', ({ target }) => {
+        const { create } = target.closest('button')?.dataset || {};
+        if (create) opts.create[create]();
         closeMobileSidebar();
+      });
+      document.getElementById('sidebar').addEventListener('click', (e) => {
+        const link = e.target.closest('[data-nav-group]');
+        if (!link) return;
+        e.preventDefault();
+        openNavGroup(link.dataset.navGroup);
       });
       document.getElementById('nav-dashboard')?.addEventListener('click', (e) => {
         e.preventDefault();
@@ -244,34 +209,6 @@
         const preferredGroup = localStorage.getItem('taskmda_sidebar_workflow_group') || 'structure';
         await opts.openWorkflowSidebarGroup?.(preferredGroup);
       });
-      document.getElementById('nav-workflow-group-structure')?.addEventListener('click', async (e) => {
-        e.preventDefault();
-        await opts.openWorkflowSidebarGroup?.('structure');
-      });
-      document.getElementById('nav-workflow-group-processes')?.addEventListener('click', async (e) => {
-        e.preventDefault();
-        await opts.openWorkflowSidebarGroup?.('processes');
-      });
-      document.getElementById('nav-workflow-group-pilotage')?.addEventListener('click', async (e) => {
-        e.preventDefault();
-        await opts.openWorkflowSidebarGroup?.('pilotage');
-      });
-      document.getElementById('nav-workflow-group-referentiels')?.addEventListener('click', async (e) => {
-        e.preventDefault();
-        await opts.openWorkflowSidebarGroup?.('referentiels');
-      });
-      document.getElementById('nav-workflow-group-supervision')?.addEventListener('click', async (e) => {
-        e.preventDefault();
-        await opts.openWorkflowSidebarGroup?.('supervision');
-      });
-      setActiveWorkflowSidebarGroup(localStorage.getItem('taskmda_sidebar_workflow_group') || 'structure');
-      setWorkflowSidebarSubnavOpen(localStorage.getItem('taskmda_workflow_sidebar_subnav_open') === '1');
-      document.getElementById('nav-workflow-subnav-toggle')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const current = document.getElementById('nav-workflow-subnav-toggle')?.getAttribute('aria-expanded') === 'true';
-        setWorkflowSidebarSubnavOpen(!current);
-      });
     }
 
     return {
@@ -283,7 +220,7 @@
       toggleSidebarCollapsed,
       setActiveSidebarNav,
       normalizeWorkflowSidebarGroup,
-      setWorkflowSidebarSubnavOpen,
+      refreshNavGroups,
       setActiveWorkflowSidebarGroup,
       bindShellNavigation
     };
@@ -626,7 +563,7 @@
       const target = e?.target;
       if (!target) return;
       if (!opts.isAppAdmin?.()) {
-        opts.showToast?.('Action reservee a l admin application');
+        opts.showToast?.('Action réservée à l\'admin application');
         await opts.renderGlobalSettings?.();
         return;
       }
@@ -698,18 +635,6 @@
         }
         return;
       }
-      if (target.classList.contains('view-option-workflow-group-tabs-visible')) {
-        const next = opts.deepClone?.(opts.getViewOptions?.() || opts.defaultViewOptions) || {};
-        next.ui = next.ui || {};
-        next.ui.workflowGroupTabsVisible = !!target.checked;
-        await opts.saveViewOptions?.(next);
-        opts.applyWorkflowGroupTabsVisibility?.();
-        if (opts.isWorkflowWorkspaceActive?.()) {
-          await opts.renderWorkflowIfAny?.();
-          opts.applyWorkflowGroupTabsVisibility?.();
-        }
-        return;
-      }
       if (target.classList.contains('view-option-workflow-actions-shape')) {
         const next = opts.deepClone?.(opts.getViewOptions?.() || opts.defaultViewOptions) || {};
         next.ui = next.ui || {};
@@ -725,7 +650,7 @@
       const pinBtn = e?.target?.closest?.('.view-option-pin-btn');
       if (pinBtn) {
         if (!opts.isAppAdmin?.()) {
-          opts.showToast?.('Action reservee a l admin application');
+          opts.showToast?.('Action réservée à l\'admin application');
           await opts.renderGlobalSettings?.();
           return;
         }
@@ -748,7 +673,7 @@
       const resetBtn = e?.target?.closest?.('[data-view-kpi-reset]');
       if (resetBtn) {
         if (!opts.isAppAdmin?.()) {
-          opts.showToast?.('Action reservee a l admin application');
+          opts.showToast?.('Action réservée à l\'admin application');
           await opts.renderGlobalSettings?.();
           return;
         }
@@ -761,7 +686,7 @@
       const presetBtn = e?.target?.closest?.('[data-view-preset]');
       if (!presetBtn) return;
       if (!opts.isAppAdmin?.()) {
-        opts.showToast?.('Action reservee a l admin application');
+        opts.showToast?.('Action réservée à l\'admin application');
         await opts.renderGlobalSettings?.();
         return;
       }
@@ -770,7 +695,7 @@
       const next = opts.buildViewOptionsFromPreset?.(presetKey);
       await opts.saveViewOptions?.(next);
       opts.renderViewOptionsMatrix?.(true);
-      opts.showToast?.(`Preset applique: ${opts.viewRolePresets[presetKey].label}`);
+      opts.showToast?.(`Preset appliqué: ${opts.viewRolePresets[presetKey].label}`);
     }
 
     return {
@@ -802,7 +727,7 @@
       document.getElementById('btn-quick-link-save')?.addEventListener('click', () => {
         opts.saveQuickAccessLinkFromForm?.().catch((error) => {
           console.error('quick link save failed', error);
-          opts.showToast?.('Erreur lors de l enregistrement du raccourci');
+          opts.showToast?.('Erreur lors de l\'enregistrement du raccourci');
         });
       });
 

@@ -379,7 +379,7 @@
         opts.hideProjectNoteSelectionMenu?.();
         const snippet = opts.normalizeProjectNoteSelectionSnippet?.(opts.getProjectNoteSelectionMenuPayload?.());
         if (!snippet?.text && !snippet?.html) {
-          opts.showToast?.('Aucun texte selectionne');
+          opts.showToast?.('Aucun texte sélectionné');
           return;
         }
         await opts.appendProjectNoteSelectionToProjectDescription?.(snippet);
@@ -389,11 +389,11 @@
         opts.hideProjectNoteSelectionMenu?.();
         const snippet = opts.normalizeProjectNoteSelectionSnippet?.(opts.getProjectNoteSelectionMenuPayload?.());
         if (!snippet?.text) {
-          opts.showToast?.('Aucun texte selectionne');
+          opts.showToast?.('Aucun texte sélectionné');
           return;
         }
         const copied = await opts.copyTextToClipboard?.(snippet.text);
-        opts.showToast?.(copied ? 'Texte copie' : 'Copie impossible');
+        opts.showToast?.(copied ? 'Texte copié' : 'Copie impossible');
       });
 
       document.getElementById('btn-note-selection-to-task')?.addEventListener('click', () => {
@@ -401,7 +401,7 @@
         const payload = opts.getProjectNoteSelectionMenuPayload?.() || {};
         const snippet = opts.normalizeProjectNoteSelectionSnippet?.(payload);
         if (!snippet?.text && !snippet?.html) {
-          opts.showToast?.('Aucun texte selectionne');
+          opts.showToast?.('Aucun texte sélectionné');
           return;
         }
         opts.openNoteSelectionTaskTargetModal?.(
@@ -416,7 +416,7 @@
         const payload = opts.getProjectNoteSelectionMenuPayload?.() || {};
         const snippet = opts.normalizeProjectNoteSelectionSnippet?.(payload);
         if (!snippet?.text && !snippet?.html) {
-          opts.showToast?.('Aucun texte selectionne');
+          opts.showToast?.('Aucun texte sélectionné');
           return;
         }
         opts.openNoteSelectionTaskTargetModal?.(
@@ -463,7 +463,7 @@
         const themeLine = theme ? `Thématique: ${theme}\n\n` : '';
         const payload = `${title}\n\n${themeLine}${plain}\n`;
         opts.downloadBlobFile?.(payload, `note_projet_${safeTitle}_${tag}.txt`, 'text/plain;charset=utf-8');
-        opts.showToast?.('Note projet exportee (TXT)');
+        opts.showToast?.('Note projet exportée (TXT)');
         return;
       }
       if (targetFormat === 'html') {
@@ -474,7 +474,7 @@
         ].join('');
         const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#1e293b}h1{margin:0 0 8px}.meta{color:#64748b;font-size:13px;margin-bottom:12px}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}.chip{font-size:11px;border:1px solid #cbd5e1;border-radius:999px;padding:3px 8px;background:#f8fafc;color:#334155}.chip-theme{background:#ecfdf5;border-color:#a7f3d0;color:#047857}</style></head><body><h1>${escapeHtml(title)}</h1><p class="meta">${escapeHtml(author)} | ${escapeHtml(dateFormatted)}</p>${chips ? `<div class="chips">${chips}</div>` : ''}<article>${contentHtml || '<p>Aucun contenu.</p>'}</article></body></html>`;
         opts.downloadBlobFile?.(html, `note_projet_${safeTitle}_${tag}.html`, 'text/html;charset=utf-8');
-        opts.showToast?.('Note projet exportee (HTML)');
+        opts.showToast?.('Note projet exportée (HTML)');
         return;
       }
       if (targetFormat === 'pdf') {
@@ -493,7 +493,7 @@
           setTimeout(() => { try { popup.print(); } catch (_) {} }, 300);
           opts.showToast?.('Impression ouverte - choisissez Enregistrer en PDF');
         } else {
-          opts.showToast?.('Impossible d ouvrir la fenetre d impression');
+          opts.showToast?.('Impossible d\'ouvrir la fenêtre d\'impression');
         }
         return;
       }
@@ -515,7 +515,7 @@
         }
         const zipBytes = opts.buildZipStoreArchive?.(files);
         if (!zipBytes) {
-          opts.showToast?.('Echec export DOCX');
+          opts.showToast?.('Échec export DOCX');
           return;
         }
         opts.downloadBlobFile?.(
@@ -523,7 +523,7 @@
           `note_projet_${safeTitle}_${tag}.docx`,
           'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
         );
-        opts.showToast?.('Note projet exportee (DOCX)');
+        opts.showToast?.('Note projet exportée (DOCX)');
       }
     }
 
@@ -597,9 +597,9 @@
         });
       });
 
-      document.getElementById('btn-project-note-digest')?.addEventListener('click', () => {
+      document.getElementById('btn-project-note-digest')?.addEventListener('click', async () => {
         const input = document.getElementById('project-note-digest-files');
-        const chosenMode = opts.pickGlobalFeedDigestImportMode?.();
+        const chosenMode = await opts.pickGlobalFeedDigestImportMode?.();
         if (chosenMode !== 'compact' && chosenMode !== 'full') return;
         if (input) input.dataset.importDigestView = chosenMode;
         input?.click();
@@ -854,7 +854,7 @@
 
       document.getElementById('view-activity')?.addEventListener('click', async () => {
         if (!opts.canReadProjectActivity?.(opts.getCurrentProjectState?.())) {
-          opts.showToast?.('Action non autorisee');
+          opts.showToast?.('Action non autorisée');
           opts.setProjectView?.('list');
           return;
         }
@@ -1095,12 +1095,12 @@
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              ${isArchived ? '<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-slate-200 text-slate-700 font-semibold">Archivee</span>' : ''}
-              ${Number(note.pinnedAt || 0) > 0 ? '<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-amber-100 text-amber-700 font-semibold">Epinglee</span>' : ''}
+              ${isArchived ? '<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-slate-200 text-slate-700 font-semibold">Archivée</span>' : ''}
+              ${Number(note.pinnedAt || 0) > 0 ? '<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-amber-100 text-amber-700 font-semibold">Épinglée</span>' : ''}
               ${note.shareToGlobalFeed ? '<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-blue-100 text-blue-700 font-semibold">Fil transverse</span>' : ''}
               ${Number(note.favoriteAt || 0) > 0 ? '<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-amber-100 text-amber-700 font-semibold">Favori</span>' : ''}
-              ${linkedTaskIds.length > 0 ? `<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold">${linkedTaskIds.length} tache(s) liee(s)</span>` : ''}
-              ${linkedDocsCount > 0 ? `<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-indigo-100 text-indigo-700 font-semibold">${linkedDocsCount} document(s) lie(s)</span>` : ''}
+              ${linkedTaskIds.length > 0 ? `<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold">${linkedTaskIds.length} tâche(s) liée(s)</span>` : ''}
+              ${linkedDocsCount > 0 ? `<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-indigo-100 text-indigo-700 font-semibold">${linkedDocsCount} document(s) lié(s)</span>` : ''}
               ${theme ? `<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 font-semibold">${escapeHtml(theme)}</span>` : ''}
               ${extraBadgesHtml}
             </div>
@@ -1110,7 +1110,7 @@
           ${actionsHtml ? `<div class="flex items-center gap-1" onclick="event.stopPropagation();">${actionsHtml}</div>` : ''}
         </div>
         ${tags.length ? `<div class="mt-3 flex flex-wrap gap-1">${tags.map((tag) => `<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold">#${escapeHtml(tag)}</span>`).join('')}</div>` : ''}
-        ${(ctx.showTaskLinks !== false && taskLabels.length) ? `<p class="mt-2 text-xs text-slate-500">Liens taches: ${escapeHtml(taskLabels.join(' • '))}</p>` : ''}
+        ${(ctx.showTaskLinks !== false && taskLabels.length) ? `<p class="mt-2 text-xs text-slate-500">Liens tâches: ${escapeHtml(taskLabels.join(' • '))}</p>` : ''}
       </article>
     `;
   }
@@ -1122,8 +1122,8 @@
       return `<button type="button" class="workspace-action-inline" onclick="restoreProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="unarchive">Restaurer</button>`;
     }
     return `
-      <button type="button" class="workspace-action-inline" onclick="openProjectNoteEditor(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="edit">Editer</button>
-      <button type="button" class="workspace-action-inline" onclick="toggleProjectNotePinned(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="manage">${Number(note.pinnedAt || 0) > 0 ? 'Desepingler' : 'Epingler'}</button>
+      <button type="button" class="workspace-action-inline" onclick="openProjectNoteEditor(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="edit">Éditer</button>
+      <button type="button" class="workspace-action-inline" onclick="toggleProjectNotePinned(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="manage">${Number(note.pinnedAt || 0) > 0 ? 'Désépingler' : 'Épingler'}</button>
       <button type="button" class="workspace-action-inline" onclick="toggleProjectNoteFeedPublish(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="notify">${note.shareToGlobalFeed ? 'Retirer fil' : 'Publier fil'}</button>
       <div class="relative inline-block">
         <button type="button" class="workspace-action-inline" onclick="toggleProjectNoteExportMenu(${global.TaskMDACoreUtils.jsArg(noteIdRaw)}, event)" data-action-kind="export" aria-haspopup="true" aria-expanded="false" id="project-note-export-menu-btn-${noteId}">
@@ -1136,7 +1136,7 @@
           <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)}, 'txt'); closeProjectNoteExportMenu(${global.TaskMDACoreUtils.jsArg(noteIdRaw)});" role="menuitem">Exporter TXT</button>
         </div>
       </div>
-      <button type="button" class="workspace-action-inline" onclick="convertProjectNoteToTask(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="convert">En tache</button>
+      <button type="button" class="workspace-action-inline" onclick="convertProjectNoteToTask(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="convert">En tâche</button>
       <button type="button" class="workspace-action-inline" onclick="archiveProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="archive">Archiver</button>
       <button type="button" class="workspace-action-inline" onclick="deleteProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="danger">Supprimer</button>
     `;
@@ -1187,13 +1187,13 @@
     if (!visible.length) {
       container.innerHTML = `
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-slate-500">
-          ${escapeHtml(String(options.emptyText || 'Aucune note pour ces criteres.'))}
+          ${escapeHtml(String(options.emptyText || 'Aucune note pour ces critères.'))}
         </div>
       `;
       return { total: notes.length, visible: 0 };
     }
 
-    container.innerHTML = visible.map((note) => buildUnifiedCardHtml(note, {
+    global.TaskMDAUI.patchHtml(container, visible.map((note) => buildUnifiedCardHtml(note, {
       taskTitleById,
       authorById,
       canManageById,
@@ -1204,7 +1204,7 @@
       actionsRenderer: options.actionsRenderer,
       showTaskLinks: options.showTaskLinks,
       extraBadgesRenderer: options.extraBadgesRenderer
-    })).join('');
+    })).join(''));
     return { total: notes.length, visible: visible.length };
   }
 
@@ -1568,7 +1568,6 @@
 
     global.addEventListener('resize', scheduleSync, { passive: true });
     document.getElementById('nav-projects')?.addEventListener('click', scheduleSync);
-    document.getElementById('sidebar-create-project')?.addEventListener('click', scheduleSync);
 
     const addBtn = getAddButton();
     if (addBtn && global.ResizeObserver) {
@@ -1762,8 +1761,15 @@
         if (!button || !targetId) return;
         const editor = document.getElementById(targetId);
         if (!editor) return;
-        editor.focus();
-        document.execCommand('insertText', false, button.dataset.emoji || '');
+        const quill = window.Quill?.find(editor);
+        if (quill) {
+          const { index } = quill.getSelection(true);
+          quill.insertText(index, button.dataset.emoji, 'user');
+          quill.setSelection(index + button.dataset.emoji.length, 0, 'user');
+        } else {
+          editor.focus();
+          document.execCommand('insertText', false, button.dataset.emoji || '');
+        }
         opts.toggleProjectEditorEmojiPicker?.(null, null, false);
       });
 
@@ -1890,7 +1896,7 @@
       const summary = document.getElementById('project-doc-selected-files');
       if (!summary) return;
       const files = Array.from(input?.files || []);
-      summary.textContent = formatFilesSummary(files, 'Aucun fichier selectionne');
+      summary.textContent = formatFilesSummary(files, 'Aucun fichier sélectionné');
     }
 
     function updateProjectNoteAttachmentFilesSummary() {
@@ -1939,11 +1945,11 @@
           host.classList.add('file-drop-host');
           const title = document.createElement('div');
           title.className = 'file-drop-title';
-          title.innerHTML = '<span class="material-symbols-outlined">upload_file</span><span>Zone de depot</span>';
+          title.innerHTML = '<span class="material-symbols-outlined">upload_file</span><span>Zone de dépôt</span>';
           host.insertBefore(title, input);
           const hint = document.createElement('p');
           hint.className = 'file-drop-hint';
-          hint.textContent = input.dataset.dropLabel || 'Glissez-deposez des fichiers ici ou cliquez pour selectionner.';
+          hint.textContent = input.dataset.dropLabel || 'Glissez-déposez des fichiers ici ou cliquez pour sélectionner.';
           host.appendChild(hint);
         }
 
@@ -1966,7 +1972,7 @@
           const files = Array.from(event.dataTransfer?.files || []);
           if (!files.length) return;
           assignFilesToInput(input, files);
-          opts.showToast?.(String(files.length) + ' fichier(s) ajoute(s)');
+          opts.showToast?.(String(files.length) + ' fichier(s) ajouté(s)');
         });
         input.dataset.dropBound = '1';
       });
@@ -2269,7 +2275,7 @@
       const shareToDocs = !!document.getElementById('task-share-docs')?.checked;
       const files = Array.from(input?.files || []);
       if (files.length > 0 && !canUseSharedFilesystemStorage()) {
-        throw new Error('Versement indisponible: liez un dossier partage.');
+        throw new Error('Versement indisponible: liez un dossier partagé.');
       }
 
       const attachments = [];
@@ -2300,7 +2306,7 @@
       const input = document.getElementById(targetInputId);
       const files = Array.from(input?.files || []);
       if (files.length > 0 && !canUseSharedFilesystemStorage()) {
-        throw new Error('Versement indisponible: liez un dossier partage.');
+        throw new Error('Versement indisponible: liez un dossier partagé.');
       }
 
       const attachments = [];
@@ -2330,7 +2336,7 @@
       if (rejected.length > 0) {
         // Keep legacy UX: first error + optional count suffix.
         const suffix = rejected.length > 1 ? ' (+' + (rejected.length - 1) + ')' : '';
-        opts.showToast?.('⚠ Piece jointe ignoree: ' + rejected[0] + suffix);
+        opts.showToast?.('⚠ Pièce jointe ignorée: ' + rejected[0] + suffix);
       }
       return attachments;
     }

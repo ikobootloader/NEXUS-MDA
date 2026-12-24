@@ -43,7 +43,7 @@
       const currentProjectState = getCurrentProjectState();
       if (!currentProjectId || !currentProjectState) return;
       if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Action non autorisee');
+        opts.showToast?.('Action non autorisée');
         return;
       }
 
@@ -55,7 +55,7 @@
       const targetRoleBase = opts.normalizeProjectRole?.(selectedRoleKey) || 'member';
       const myRole = opts.normalizeProjectRole?.(opts.getMyProjectRole?.(currentProjectState)) || 'member';
       if (myRole === 'manager' && targetRoleBase !== 'member') {
-        opts.showToast?.('Action non autorisee');
+        opts.showToast?.('Action non autorisée');
         return;
       }
       if (!name) {
@@ -66,9 +66,22 @@
 
       const users = await opts.getAllDecrypted?.('users', 'userId') || [];
       const directoryUsers = await opts.getAllDecrypted?.('directoryUsers', 'userId') || [];
-      const byName = (entry) => opts.normalizeSearch?.(entry?.name || '') === opts.normalizeSearch?.(name);
-      let user = users.find(byName);
-      const directoryUser = directoryUsers.find(byName);
+      // Un collègue déjà connecté au dossier partagé passe avant une fiche locale de même nom, qui n'est pas forcément la sienne.
+      const reachable = opts.invitations.findByName(name);
+      if (reachable.length > 1) {
+        opts.showToast?.(`Plusieurs collègues s’appellent « ${name} » : demandez-leur de préciser leur nom dans leur profil`);
+        return;
+      }
+      const isWanted = (entry) => (reachable.length
+        ? entry?.userId === reachable[0].userId
+        : opts.normalizeSearch?.(entry?.name || '') === opts.normalizeSearch?.(name));
+      const members = currentProjectState.members || [];
+      if (reachable.length && members.some((m) => m.userId !== reachable[0].userId && opts.normalizeSearch(m.displayName) === opts.normalizeSearch(name))) {
+        opts.showToast(`« ${name} » figure déjà dans le projet sous une ancienne fiche : retirez-la, puis ajoutez la personne de nouveau`);
+        return;
+      }
+      let user = users.find(isWanted);
+      const directoryUser = reachable[0] || directoryUsers.find(isWanted);
       if (!user && directoryUser) {
         user = {
           userId: directoryUser.userId,
@@ -102,57 +115,110 @@
         opts.EventTypes?.ADD_MEMBER,
         currentProjectId,
         currentUser?.userId,
-        { userId: user.userId, role, displayName: user.name }
+        { userId: user.userId, ...opts.resolveProjectRole(role), displayName: user.name }
       );
       await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) {
-        void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      }
+      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
 
       if (input) input.value = '';
-      opts.showToast?.('Membre ajouté');
-      opts.addNotification?.('Membre', `${user.name} a ete ajoute au projet`, currentProjectId);
+      await sendProjectInvitation(user.userId, user.name, event.payload, 'Membre ajouté');
+      opts.addNotification?.('Membre', `${user.name} a été ajouté au projet`, currentProjectId);
       await opts.showProjectDetail?.(currentProjectId);
     }
 
+    /** Transmet la clé d'un projet partagé à un membre ; `added` précède le message s'il vient d'être ajouté. */
+    async function sendProjectInvitation(userId, name, member, added = '') {
+      const { project } = getCurrentProjectState();
+      if (project.sharingMode !== 'shared') {
+        opts.showToast(added);
+        return;
+      }
+      const result = await opts.invitations.send({
+        projectId: getCurrentProjectId(), projectName: project.name, userId, roleLabel: getMemberRoleLabel(member)
+      });
+      if (result === 'sent') {
+        opts.showToast(`Invitation envoyée à ${name}`);
+        return;
+      }
+      const reason = {
+        none: 'Pour envoyer des invitations, l’administrateur doit d’abord choisir un mot de passe d’équipe (Réglages › Identité)',
+        locked: 'L’invitation partira quand vous aurez saisi le mot de passe d’équipe (Réglages › Identité)',
+        unreachable: 'L’invitation partira dès sa première connexion au dossier partagé',
+        cancelled: 'L’invitation n’a pas été envoyée'
+      }[result] || 'L’invitation partira dès que le dossier partagé répondra';
+      opts.showToast([added, reason].filter(Boolean).join('. '));
+    }
+
+    async function inviteProjectMember(userId) {
+      const projectId = getCurrentProjectId();
+      const member = (getCurrentProjectState()?.members || []).find((item) => item.userId === userId);
+      if (!member || !opts.canManageProjectMember(member, null, getCurrentProjectState())) return;
+      await sendProjectInvitation(userId, member.displayName || opts.fallbackDirectoryName(userId), member);
+      await opts.refreshMemberViews({ projectId });
+    }
+
+    async function setProjectMemberRole(userId, role) {
+      const projectId = getCurrentProjectId();
+      const changed = await opts.members.setRole(projectId, userId, role);
+      if (changed.ok) opts.offerUndo(`Rôle modifié : ${getMemberRoleLabel(changed.member)}`, changed, opts.refreshMemberViews);
+      await opts.refreshMemberViews({ projectId });
+    }
+
+    const plural = (count, one, many) => `${count} ${count > 1 ? many : one}`;
+    let handoverDialog = null;
+
+    /** Que faire des tâches en cours ? Renvoie les options du retrait, ou `null` si la personne renonce. */
+    async function askHandover(name, count, userId) {
+      const members = (await opts.getProjectMembersResolved(getCurrentProjectState())).filter((member) => member.userId !== userId);
+      const { escapeHtml } = opts;
+      handoverDialog ||= global.TaskMDAUI.createDialog('member-removal');
+      handoverDialog.innerHTML = `
+        <form method="dialog">
+          <h3 id="member-removal-title" class="section-title text-xl font-extrabold">Retirer « ${escapeHtml(name)} »</h3>
+          <div class="document-removal-reason">
+            <label for="member-removal-handover" class="text-sm">${plural(count, 'tâche en cours lui est attribuée', 'tâches en cours lui sont attribuées')} dans ce projet. À qui les confier&nbsp;?</label>
+            <select id="member-removal-handover" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+              <option value="keep">Ne rien changer</option>
+              <option value="none">Laisser sans responsable</option>
+              <optgroup label="Membres du projet">${members.map((member) => `<option value="user:${escapeHtml(member.userId)}">${escapeHtml(member.displayNameResolved)}</option>`).join('')}</optgroup>
+            </select>
+          </div>
+          <div class="task-export-actions">
+            <button type="button" class="document-removal-btn" data-action-utility="excluded" data-close>Annuler</button>
+            <button type="submit" value="remove" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold">Retirer</button>
+          </div>
+        </form>`;
+      handoverDialog.returnValue = '';
+      handoverDialog.showModal();
+      await new Promise((resolve) => handoverDialog.addEventListener('close', resolve, { once: true }));
+      if (handoverDialog.returnValue !== 'remove') return null;
+      const choice = handoverDialog.querySelector('select').value;
+      if (choice === 'keep') return {};
+      return { reassignTo: choice === 'none' ? null : choice.slice('user:'.length) };
+    }
+
     async function removeProjectMember(userId) {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      const currentUser = getCurrentUser();
-      if (!currentProjectId || !currentProjectState || !userId) return;
-      if (userId === currentUser?.userId) {
-        opts.showToast?.('Vous ne pouvez pas vous retirer vous-même');
-        return;
-      }
-
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Action non autorisee');
-        return;
-      }
-
-      const target = (currentProjectState.members || []).find((m) => m.userId === userId);
-      if (!target) return;
-      const myRole = opts.normalizeProjectRole?.(opts.getMyProjectRole?.(currentProjectState)) || 'member';
-      const targetRole = opts.normalizeProjectRole?.(target.role) || 'member';
-      if (myRole === 'manager' && targetRole !== 'member') {
-        opts.showToast?.('Action non autorisee');
-        return;
-      }
-      if (!global.confirm(`Retirer ${target.displayName || userId} du projet ?`)) return;
-
-      const event = opts.createEvent?.(
-        opts.EventTypes?.REMOVE_MEMBER,
-        currentProjectId,
-        currentUser?.userId,
-        { userId }
-      );
-      await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) {
-        void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event], { ensureRegistered: true });
-      }
-      opts.showToast?.('Membre retiré');
-      opts.addNotification?.('Membre', 'Un membre a ete retire du projet', currentProjectId);
-      await opts.showProjectDetail?.(currentProjectId);
+      const projectId = getCurrentProjectId();
+      const member = (getCurrentProjectState()?.members || []).find((item) => item.userId === userId);
+      if (!member) return;
+      const name = member.displayName || opts.fallbackDirectoryName(userId);
+      const tasks = await opts.members.listOpenTasks(projectId, userId);
+      const options = tasks.length ? await askHandover(name, tasks.length, userId) : {};
+      if (!options) return;
+      const removed = await opts.members.removeLater(projectId, userId, options);
+      if (!removed.ok) return;
+      const commit = async () => {
+        const done = await removed.commit();
+        if (!done.ok) return;
+        await opts.invitations.withdraw(projectId, userId);
+        const tasksNotice = done.notReassigned ? `${plural(done.notReassigned, 'tâche', 'tâches')} de ${name} à réattribuer à la main`
+          : done.reassigned && plural(done.reassigned, 'tâche réattribuée', 'tâches réattribuées');
+        const notice = [tasksNotice, await opts.requestProjectKeyRenewal(projectId)].filter(Boolean).join('. ');
+        if (notice) opts.showToast(notice);
+        await opts.refreshMemberViews(removed);
+        if (done.reassigned) await opts.refreshProjectTasks(projectId);
+      };
+      opts.offerUndo(`${name} : membre retiré`, { ...removed, commit }, opts.refreshMemberViews);
     }
 
     async function createUserGroup() {
@@ -161,7 +227,7 @@
       const currentUser = getCurrentUser();
       if (!currentProjectId || !currentProjectState) return;
       if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Action non autorisee');
+        opts.showToast?.('Action non autorisée');
         return;
       }
       const nameInput = document.getElementById('user-group-name-input');
@@ -175,7 +241,7 @@
         (g) => opts.normalizeSearch?.(g.name) === opts.normalizeSearch?.(name)
       );
       if (exists) {
-        opts.showToast?.('Ce groupe utilisateurs existe deja');
+        opts.showToast?.('Ce groupe utilisateurs existe déjà');
         return;
       }
       const selectedIds = Array.from(membersSelect?.selectedOptions || []).map((o) => o.value).filter(Boolean);
@@ -186,9 +252,9 @@
         { groupId: opts.uuidv4?.() || String(Date.now()), name, memberUserIds: selectedIds }
       );
       await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
+      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
       if (nameInput) nameInput.value = '';
-      opts.showToast?.('Groupe utilisateurs cree');
+      opts.showToast?.('Groupe utilisateurs créé');
       await opts.showProjectDetail?.(currentProjectId);
     }
 
@@ -199,12 +265,12 @@
       const selectedUserGroupId = getSelectedUserGroupId();
       if (!currentProjectId || !currentProjectState || !selectedUserGroupId) return;
       if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Action non autorisee');
+        opts.showToast?.('Action non autorisée');
         return;
       }
       const exists = (currentProjectState.userGroups || []).some((g) => g.groupId === selectedUserGroupId);
       if (!exists) {
-        opts.showToast?.('Selectionnez un groupe utilisateurs');
+        opts.showToast?.('Sélectionnez un groupe utilisateurs');
         return;
       }
       const membersSelect = document.getElementById('user-group-members-input');
@@ -216,8 +282,8 @@
         { groupId: selectedUserGroupId, changes: { memberUserIds: [...new Set(selectedIds)] } }
       );
       await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      opts.showToast?.('Groupe utilisateurs mis a jour');
+      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
+      opts.showToast?.('Groupe utilisateurs mis à jour');
       await opts.showProjectDetail?.(currentProjectId);
     }
 
@@ -227,12 +293,12 @@
       const currentUser = getCurrentUser();
       if (!currentProjectId || !currentProjectState || !groupId) return;
       if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Action non autorisee');
+        opts.showToast?.('Action non autorisée');
         return;
       }
       const group = (currentProjectState.userGroups || []).find((g) => g.groupId === groupId);
       if (!group) return;
-      if (!global.confirm(`Supprimer le groupe utilisateurs "${group.name}" ?`)) return;
+      if (!await global.TaskMDAUI.askDelete(`Supprimer le groupe utilisateurs "${group.name}" ?`)) return;
       const event = opts.createEvent?.(
         opts.EventTypes?.DELETE_USER_GROUP,
         currentProjectId,
@@ -240,9 +306,9 @@
         { groupId }
       );
       await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
+      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
       if (getSelectedUserGroupId() === groupId) setSelectedUserGroupId(null);
-      opts.showToast?.('Groupe utilisateurs supprime');
+      opts.showToast?.('Groupe utilisateurs supprimé');
       await opts.showProjectDetail?.(currentProjectId);
     }
 
@@ -294,7 +360,7 @@
                 <p class="text-xs text-slate-500 mt-1">${memberSummary}</p>
               </div>
               <div class="flex items-center gap-2 text-xs">
-                <button onclick="selectUserGroup(${global.TaskMDACoreUtils.jsArg(group.groupId)})" class="task-action-btn task-action-btn-subtle" data-action-kind="open">Selectionner</button>
+                <button onclick="selectUserGroup(${global.TaskMDACoreUtils.jsArg(group.groupId)})" class="task-action-btn task-action-btn-subtle" data-action-kind="open">Sélectionner</button>
                 ${canManage ? `<button onclick="deleteUserGroup(${global.TaskMDACoreUtils.jsArg(group.groupId)})" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>` : ''}
               </div>
             </div>
@@ -318,7 +384,6 @@
 
       const members = await opts.getProjectMembersResolved?.(state) || [];
       const canManage = opts.canManageProjectCollaboration?.(state);
-      const myRole = opts.normalizeProjectRole?.(opts.getMyProjectRole?.(state));
       renderProjectRoleSelectors(state);
 
       addBtn.disabled = !canManage;
@@ -332,26 +397,37 @@
         return;
       }
 
-      const currentUser = getCurrentUser();
+      const assignableRoles = getAssignableProjectRolesForUser(state);
+      const isShared = state?.project?.sharingMode === 'shared';
+      const invitationLabels = { sent: 'Invitation envoyée', declined: 'Invitation déclinée', unreachable: 'Invitation à sa première connexion' };
       container.innerHTML = members.map((member) => {
         const displayName = opts.escapeHtml?.(member.displayNameResolved || opts.fallbackDirectoryName?.(member.userId) || member.userId)
           || (member.displayNameResolved || opts.fallbackDirectoryName?.(member.userId) || member.userId);
-        const normalizedRole = opts.normalizeProjectRole?.(member.role);
-        const role = opts.escapeHtml?.(opts.getProjectRoleLabel?.(member.role) || '')
-          || (opts.getProjectRoleLabel?.(member.role) || '');
-        const canRemoveMember = canManage
-          && member.userId !== currentUser?.userId
-          && (myRole === 'owner' || normalizedRole === 'member');
-        const removeBtn = canRemoveMember
+        const current = assignableRoles.find((item) => item.roleKey === (member.roleKey || member.role) && (item.isSystem || item.baseRole === member.role));
+        // Habilitation supprimée, ou dont les droits ont changé depuis : affichée telle qu'attribuée.
+        const outdated = current ? '' : `<option value="" selected disabled>${opts.escapeHtml(getMemberRoleLabel(member))}</option>`;
+        const roleControl = assignableRoles.length > 1 && opts.canManageProjectMember(member, member.role, state)
+          ? `<select onchange="setProjectMemberRole(${global.TaskMDACoreUtils.jsArg(member.userId)}, this.value)" aria-label="Rôle de ${displayName}" class="mt-1 px-2 py-1 border border-slate-300 rounded-lg text-xs">${outdated}${renderRoleOptions(assignableRoles, current?.roleKey)}</select>`
+          : `<p class="text-xs text-slate-500">Rôle: ${opts.escapeHtml(getMemberRoleLabel(member))}</p>`;
+        const invitation = isShared && opts.canManageProjectMember(member, null, state)
+          ? opts.invitations.getStatus(state.project.projectId, member.userId)
+          : null;
+        const invitationState = invitationLabels[invitation]
+          ? `<span class="member-invitation" data-status="${invitation}">${invitationLabels[invitation]}</span>`
+          : '';
+        const inviteBtn = ['none', 'declined', 'withdrawn'].includes(invitation)
+          ? `<button onclick="inviteProjectMember(${global.TaskMDACoreUtils.jsArg(member.userId)})" class="document-removal-btn" data-action-utility="excluded">Inviter</button>`
+          : '';
+        const removeBtn = opts.canManageProjectMember(member, null, state)
           ? `<button onclick="removeProjectMember(${global.TaskMDACoreUtils.jsArg(member.userId)})" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Retirer</button>`
           : '';
         return `
           <div class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 bg-slate-50">
             <div class="min-w-0">
               <p class="text-sm font-semibold text-slate-800 truncate">${displayName}</p>
-              <p class="text-xs text-slate-500">Rôle: ${role}</p>
+              ${roleControl}
             </div>
-            ${removeBtn}
+            <div class="member-actions">${invitationState}${inviteBtn}${removeBtn}</div>
           </div>
         `;
       }).join('');
@@ -382,6 +458,19 @@
       return [];
     }
 
+    function renderRoleOptions(roles, selectedKey) {
+      return roles.map((item) => {
+        const label = item.isSystem ? item.label : `${item.label} (${opts.getBaseProjectRoleLabel(item.baseRole)})`;
+        return `<option value="${opts.escapeHtml(item.roleKey)}"${item.roleKey === selectedKey ? ' selected' : ''}>${opts.escapeHtml(label)}</option>`;
+      }).join('');
+    }
+
+    function getMemberRoleLabel(member) {
+      if (!member.roleKey) return opts.getProjectRoleLabel(member.role);
+      const label = opts.getProjectRoleCatalog().find((item) => item.roleKey === member.roleKey)?.label || member.roleLabel;
+      return `${label} (${opts.getBaseProjectRoleLabel(member.role)})`;
+    }
+
     function renderProjectRoleSelectors(state = getCurrentProjectState()) {
       const roleInputs = [
         document.getElementById('member-role-input'),
@@ -391,13 +480,7 @@
       const options = getAssignableProjectRolesForUser(state);
       roleInputs.forEach((input) => {
         const previous = String(input.value || '').trim();
-        input.innerHTML = options.length === 0
-          ? ''
-          : options.map((item) => {
-            const baseLabel = opts.getBaseProjectRoleLabel?.(item.baseRole) || String(item.baseRole || '');
-            const label = item.isSystem ? item.label : `${item.label} (${baseLabel})`;
-            return `<option value="${opts.escapeHtml?.(item.roleKey) || item.roleKey}">${opts.escapeHtml?.(label) || label}</option>`;
-          }).join('');
+        input.innerHTML = renderRoleOptions(options);
         if (options.length === 0) {
           input.disabled = true;
           return;
@@ -437,7 +520,7 @@
         '',
         'Merci de confirmer votre disponibilité et votre prise en charge.',
         '',
-        `Envoyé par: ${currentUser?.name || 'Equipe projet'}`,
+        `Envoyé par: ${currentUser?.name || 'Équipe projet'}`,
         `Date: ${new Date().toLocaleDateString('fr-FR')}`
       ].join('\n');
 
@@ -450,7 +533,7 @@
         { inviteId, changes: { status: 'sent', lastSentAt: Date.now() } }
       );
       await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
+      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
       await opts.showProjectDetail?.(currentProjectId);
     }
 
@@ -467,7 +550,7 @@
       const invite = (currentProjectState?.invites || []).find((i) => i.inviteId === inviteId);
       const myRole = opts.normalizeProjectRole?.(opts.getMyProjectRole?.(currentProjectState)) || 'member';
       if (normalized === 'accepted' && myRole === 'manager' && (opts.normalizeProjectRole?.(invite?.role) || 'member') !== 'member') {
-        opts.showToast?.('Action non autorisee');
+        opts.showToast?.('Action non autorisée');
         return;
       }
       const event = opts.createEvent?.(
@@ -477,7 +560,7 @@
         { inviteId, changes: { status: normalized } }
       );
       await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
+      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
       if (normalized === 'accepted' && invite) {
         const users = await opts.getAllDecrypted?.('users', 'userId') || [];
         let user = users.find((u) => opts.normalizeSearch?.(u.name) === opts.normalizeSearch?.(invite.displayName));
@@ -503,10 +586,10 @@
             opts.EventTypes?.ADD_MEMBER,
             currentProjectId,
             currentUser?.userId,
-            { userId: user.userId, role: invite.role || 'member', displayName: user.name }
+            { userId: user.userId, ...(opts.resolveProjectRole(invite.role) || { role: 'member' }), displayName: user.name }
           );
           await opts.publishEvent?.(memberEvent);
-          if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [memberEvent]);
+          void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [memberEvent]);
         }
       }
       opts.showToast?.(`Invitation marquée: ${normalized}`);
@@ -535,7 +618,7 @@
       const targetRoleBase = opts.normalizeProjectRole?.(selectedRoleKey) || 'member';
       const myRole = opts.normalizeProjectRole?.(opts.getMyProjectRole?.(currentProjectState)) || 'member';
       if (myRole === 'manager' && targetRoleBase !== 'member') {
-        opts.showToast?.('Action non autorisee');
+        opts.showToast?.('Action non autorisée');
         return;
       }
 
@@ -568,7 +651,7 @@
         }
       );
       await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
+      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
 
       if (nameInput) nameInput.value = '';
       if (emailInput) emailInput.value = '';
@@ -666,7 +749,7 @@
           { groupId, changes: { name, description } }
         );
         await opts.publishEvent?.(event);
-        if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
+        void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
       } else {
         const event = opts.createEvent?.(
           opts.EventTypes?.CREATE_GROUP,
@@ -675,7 +758,7 @@
           { groupId, name, description }
         );
         await opts.publishEvent?.(event);
-        if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
+        void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
       }
 
       const existingUserGroup = (currentProjectState.userGroups || []).find(
@@ -689,7 +772,7 @@
           { groupId: existingUserGroup.groupId, changes: { memberUserIds: [...new Set(selectedIds)], name, description } }
         );
         await opts.publishEvent?.(eventUserGroupUpdate);
-        if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [eventUserGroupUpdate]);
+        void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [eventUserGroupUpdate]);
       } else {
         const eventUserGroupCreate = opts.createEvent?.(
           opts.EventTypes?.CREATE_USER_GROUP,
@@ -698,7 +781,7 @@
           { groupId, name, memberUserIds: [...new Set(selectedIds)] }
         );
         await opts.publishEvent?.(eventUserGroupCreate);
-        if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [eventUserGroupCreate]);
+        void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [eventUserGroupCreate]);
       }
 
       await opts.refreshGlobalTaxonomyCache?.();
@@ -725,7 +808,7 @@
         return;
       }
       const groupName = opts.getGroupNameById?.(currentProjectState, groupId) || 'ce groupe';
-      if (!global.confirm(`Supprimer le groupe "${groupName}" ?`)) return;
+      if (!await global.TaskMDAUI.askDelete(`Supprimer le groupe "${groupName}" ?`)) return;
       const event = opts.createEvent?.(
         opts.EventTypes?.DELETE_GROUP,
         currentProjectId,
@@ -733,7 +816,7 @@
         { groupId }
       );
       await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
+      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
       const linkedUserGroups = (currentProjectState.userGroups || []).filter(
         (g) => g.groupId === groupId || opts.normalizeSearch?.(g.name) === opts.normalizeSearch?.(groupName)
       );
@@ -745,7 +828,7 @@
           { groupId: userGroup.groupId }
         );
         await opts.publishEvent?.(userGroupDeleteEvent);
-        if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [userGroupDeleteEvent]);
+        void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [userGroupDeleteEvent]);
       }
       opts.showToast?.('Groupe supprimé');
       await opts.showProjectDetail?.(currentProjectId);
@@ -851,7 +934,7 @@
       const selectedProjectGroupId = getSelectedProjectGroupId();
       if (!currentProjectId || !currentProjectState || !selectedProjectGroupId) return;
       if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Action non autorisee');
+        opts.showToast?.('Action non autorisée');
         return;
       }
       const group = (currentProjectState.groups || []).find((g) => g.groupId === selectedProjectGroupId);
@@ -878,7 +961,7 @@
             { groupId: group.groupId, name: group.name, memberUserIds: [...new Set(selectedIds)] }
           );
       await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
+      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
       opts.showToast?.('Membres du groupe mis à jour');
       await opts.showProjectDetail?.(currentProjectId);
     }
@@ -912,7 +995,7 @@
         { theme }
       );
       await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
+      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
       await opts.upsertGlobalTheme?.(theme);
       await opts.refreshGlobalTaxonomyCache?.();
       if (input) input.value = '';
@@ -936,7 +1019,7 @@
         { theme }
       );
       await opts.publishEvent?.(event);
-      if (opts.getSharedFolderHandle?.()) void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
+      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
       opts.showToast?.('Thématique retirée');
       await opts.showProjectDetail?.(currentProjectId);
     }
@@ -977,9 +1060,11 @@
 
       const roleRaw = opts.getMyProjectRole?.(state);
       const role = opts.normalizeProjectRole?.(roleRaw);
-      const roleLabel = roleRaw ? opts.getProjectRoleLabel?.(roleRaw) : 'Aucun';
+      const me = (state?.members || []).find((member) => member.userId === getCurrentUser()?.userId);
+      const myRoleLabel = me?.role === roleRaw ? getMemberRoleLabel(me) : opts.getProjectRoleLabel?.(roleRaw);
+      const roleLabel = roleRaw ? myRoleLabel : 'Aucun';
       if (roleBadge) {
-        roleBadge.textContent = `Role: ${roleLabel}`;
+        roleBadge.textContent = `Rôle: ${roleLabel}`;
         roleBadge.className = `text-xs font-semibold px-2 py-1 rounded-full ${
           role === 'owner'
             ? 'bg-amber-100 text-amber-800'
@@ -992,18 +1077,18 @@
       }
 
       const rows = [
-        { action: 'Lire le projet (taches, docs, discussion)', owner: true, manager: true, member: true },
+        { action: 'Lire le projet (tâches, docs, discussion)', owner: true, manager: true, member: true },
         { action: 'Modifier les infos projet', owner: true, manager: true, member: false },
         { action: 'Supprimer le projet', owner: true, manager: false, member: false },
-        { action: 'Creer une tache', owner: true, manager: true, member: true },
-        { action: 'Editer/supprimer ses taches', owner: true, manager: true, member: true },
-        { action: 'Editer/supprimer toutes les taches', owner: true, manager: true, member: false },
-        { action: 'Changer statut de toute tache', owner: true, manager: true, member: false },
+        { action: 'Créer une tâche', owner: true, manager: true, member: true },
+        { action: 'Éditer/supprimer ses tâches', owner: true, manager: true, member: true },
+        { action: 'Éditer/supprimer toutes les tâches', owner: true, manager: true, member: false },
+        { action: 'Changer statut de toute tâche', owner: true, manager: true, member: false },
         { action: 'Envoyer un message', owner: true, manager: true, member: true },
-        { action: 'Editer/supprimer tous les messages', owner: true, manager: true, member: false },
-        { action: 'Consulter le journal activite', owner: true, manager: true, member: false },
-        { action: 'Invitations / Groupes sur-mesure (avec membres) / Thematiques', owner: true, manager: true, member: false },
-        { action: 'Gerer les membres du projet*', owner: true, manager: true, member: false }
+        { action: 'Éditer/supprimer tous les messages', owner: true, manager: true, member: false },
+        { action: 'Consulter le journal activité', owner: true, manager: true, member: false },
+        { action: 'Invitations / Groupes sur-mesure (avec membres) / Thématiques', owner: true, manager: true, member: false },
+        { action: 'Gérer les membres du projet*', owner: true, manager: true, member: false }
       ];
 
       const roleRules = {
@@ -1108,6 +1193,8 @@
 
     return {
       addProjectMember,
+      inviteProjectMember,
+      setProjectMemberRole,
       removeProjectMember,
       createUserGroup,
       updateUserGroupSelection,

@@ -95,7 +95,7 @@
   border: 1px solid transparent;
   border-radius: 0.65rem;
   background: transparent;
-  color: #475569;
+  color: var(--ui-card-subtitle);
   font-size: 0.82rem;
   font-weight: 600;
   padding: 0.55rem 0.65rem;
@@ -105,7 +105,7 @@
 
 .workflow-quick-add-item .material-symbols-outlined {
   font-size: 1.15rem;
-  color: #64748b;
+  color: var(--text-secondary);
   transition: all 0.2s ease;
 }
 
@@ -208,7 +208,7 @@
   scrollbar-width: none;
   padding: 5px;
   border-radius: 14px;
-  background: linear-gradient(180deg, #f2f4fb, #eaedf7);
+  background: linear-gradient(180deg, var(--ardoise-96b), var(--ardoise-94));
   box-shadow: inset 0 0 0 1px rgba(101, 115, 141, 0.14);
 }
 
@@ -234,7 +234,7 @@
   gap: 4px;
   padding: 5px;
   border-radius: 14px;
-  background: linear-gradient(180deg, #f2f4fb, #eaedf7);
+  background: linear-gradient(180deg, var(--ardoise-96b), var(--ardoise-94));
   box-shadow: inset 0 0 0 1px rgba(101, 115, 141, 0.14);
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -254,7 +254,7 @@
   border: 1px solid transparent;
   border-radius: 0.65rem;
   min-height: 38px;
-  color: #334155;
+  color: var(--ui-action-text);
   background: transparent;
   font-size: 0.82rem;
   font-weight: 700;
@@ -271,12 +271,12 @@
 .workflow-group-tab:hover {
   background: rgba(255, 255, 255, 0.85);
   border-color: rgba(101, 115, 141, 0.2);
-  color: #0f172a;
+  color: var(--text-strong);
 }
 
 .workflow-group-tab.is-active {
-  background: var(--primary) !important;
-  color: #fff !important;
+  background: var(--primary-fill) !important;
+  color: var(--blanc) !important;
   border-color: transparent !important;
   box-shadow: 0 2px 8px rgba(0, 43, 107, 0.18);
 }
@@ -329,7 +329,7 @@
   border: 1px solid transparent;
   border-radius: 0.65rem;
   min-height: 34px;
-  color: #334155;
+  color: var(--ui-action-text);
   background: transparent;
   font-size: 0.8rem;
   font-weight: 700;
@@ -340,12 +340,12 @@
 .workflow-view-tab:hover {
   background: rgba(255, 255, 255, 0.85);
   border-color: rgba(101, 115, 141, 0.2);
-  color: #0f172a;
+  color: var(--text-strong);
 }
 
 .workflow-view-tab.is-active {
-  background: var(--primary) !important;
-  color: #fff !important;
+  background: var(--primary-fill) !important;
+  color: var(--blanc) !important;
   border-color: transparent !important;
   box-shadow: none;
 }
@@ -375,7 +375,7 @@
   transform: translateY(-50%);
   font-size: 18px;
   line-height: 1;
-  color: #64748b;
+  color: var(--text-secondary);
   pointer-events: none;
 }
 
@@ -410,7 +410,7 @@
   border-radius: 999px;
   border: 1px solid rgba(101, 115, 141, 0.34);
   background: rgba(255, 255, 255, 0.92);
-  color: #334155;
+  color: var(--ui-action-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -419,9 +419,9 @@
 }
 
 .workflow-breadcrumb-help-btn:hover {
-  background: #eef4ff;
+  background: var(--bleu-97b);
   border-color: rgba(30, 64, 175, 0.45);
-  color: #1d4ed8;
+  color: var(--bleu-39);
 }
 
 .workflow-breadcrumb-help-btn .material-symbols-outlined {
@@ -431,13 +431,13 @@
 
 .workflow-breadcrumb-item {
   font-size: 0.75rem;
-  color: #334155;
+  color: var(--ui-action-text);
   font-weight: 700;
 }
 
 .workflow-breadcrumb-sep {
   font-size: 0.7rem;
-  color: #94a3b8;
+  color: var(--text-faint);
 }
 
 .workflow-layout {
@@ -451,7 +451,7 @@
 .workflow-detail {
   border: 1px solid rgba(101, 115, 141, 0.2);
   border-radius: 0.95rem;
-  background: linear-gradient(180deg, #ffffff, #f7f9ff);
+  background: linear-gradient(180deg, var(--blanc), var(--ardoise-96b));
   overflow: hidden;
 }
 
@@ -488,7 +488,7 @@
 .workflow-detail-close {
   border: 0;
   background: transparent;
-  color: #64748b;
+  color: var(--text-secondary);
   border-radius: 0.5rem;
   width: 28px;
   height: 28px;
@@ -510,7 +510,7 @@
   gap: 8px !important;
   font-size: 0.75rem;
   font-weight: 700;
-  color: #64748b;
+  color: var(--text-secondary);
   margin-bottom: 0.2rem;
 }
 
@@ -522,7 +522,7 @@
   border-radius: 0.6rem;
   padding: 0.45rem 0.55rem;
   font-size: 0.82rem;
-  background: #ffffff;
+  background: var(--blanc);
   color: var(--text);
 }
 
@@ -539,7 +539,7 @@
   overflow: auto;
   border: 1px solid rgba(101, 115, 141, 0.24);
   border-radius: 0.6rem;
-  background: #ffffff;
+  background: var(--blanc);
   padding: 0.5rem 0.55rem;
 }
 
@@ -549,14 +549,14 @@
   gap: 0.45rem;
   min-height: 24px;
   font-size: 0.8rem;
-  color: #334155;
+  color: var(--ui-action-text);
 }
 
 .workflow-multi-check-input {
   width: 15px;
   height: 15px;
   margin: 0;
-  accent-color: #1d4ed8;
+  accent-color: var(--bleu-39);
 }
 
 .workflow-form-hint {
@@ -570,11 +570,16 @@
   width: 16px;
   height: 16px;
   border-radius: 999px;
-  background: #e2e8f0;
-  color: #334155;
+  background: var(--ardoise-92);
+  color: var(--ardoise-27);
   font-size: 0.67rem;
   font-weight: 800;
   cursor: help;
+}
+
+html.dark .workflow-form-help {
+  background: var(--ui-action-bg);
+  color: var(--ui-action-text);
 }
 
 .workflow-form-help-btn {
@@ -585,8 +590,8 @@
   height: 18px;
   border-radius: 999px;
   border: 1px solid rgba(148, 163, 184, 0.55);
-  background: #e2e8f0;
-  color: #334155;
+  background: var(--ardoise-92);
+  color: var(--ardoise-27);
   font-size: 0.67rem;
   font-weight: 800;
   line-height: 1;
@@ -594,18 +599,36 @@
   padding: 0;
 }
 
+html.dark .workflow-form-help-btn {
+  background: var(--ui-action-bg);
+  border-color: var(--ui-action-border);
+  color: var(--ui-action-text);
+}
+
 .workflow-form-help-btn:hover,
 .workflow-form-help-btn:focus-visible {
   border-color: rgba(37, 99, 235, 0.45);
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: var(--bleu-92);
+  color: var(--bleu-39);
+}
+
+html.dark .workflow-form-help-btn:hover,
+html.dark .workflow-form-help-btn:focus-visible {
+  background: var(--bleu-30);
+  border-color: var(--bleu-39b);
+  color: var(--bleu-82);
 }
 
 .workflow-form-section {
-  border: 1px dashed #cbd5e1;
+  border: 1px dashed var(--ardoise-85);
   border-radius: 0.7rem;
   padding: 0.55rem 0.65rem;
-  background: #f8fafc;
+  background: var(--gris-98);
+}
+
+html.dark .workflow-form-section {
+  background: var(--ui-action-bg);
+  border-color: var(--ui-action-border);
 }
 
 .workflow-form-section-head {
@@ -625,24 +648,34 @@
   font-weight: 800;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: var(--bleu-92);
+  color: var(--bleu-39);
+}
+
+html.dark .workflow-form-section-pill {
+  background: var(--ardoise-24b);
+  color: var(--bleu-82);
 }
 
 .workflow-form-section--role .workflow-form-section-pill {
-  background: #ede9fe;
-  color: #6d28d9;
+  background: var(--violet-93b);
+  color: var(--violet-37);
+}
+
+html.dark .workflow-form-section--role .workflow-form-section-pill {
+  background: var(--ardoise-22);
+  color: var(--violet-82);
 }
 
 .workflow-form-section-title {
   font-size: 0.75rem;
-  color: #0f172a;
+  color: var(--text-strong);
 }
 
 .workflow-form-section-sub {
   margin: 0.25rem 0 0;
   font-size: 0.72rem;
-  color: #64748b;
+  color: var(--text-secondary);
 }
 
 .workflow-detail-actions {
@@ -656,8 +689,8 @@
 .workflow-btn-danger {
   border: 1px solid rgba(101, 115, 141, 0.24);
   border-radius: 0.6rem;
-  background: #f5f7fb;
-  color: #334155;
+  background: var(--gris-98);
+  color: var(--ui-action-text);
   font-size: 0.74rem;
   font-weight: 800;
   min-height: 32px;
@@ -666,14 +699,14 @@
 
 .workflow-btn-danger {
   border-color: rgba(239, 68, 68, 0.3);
-  color: #b91c1c;
-  background: #fff1f2;
+  color: var(--rouge-40);
+  background: var(--rouge-96);
 }
 
 .workflow-btn-warn {
   border-color: rgba(245, 158, 11, 0.35);
-  color: #92400e;
-  background: #fffbeb;
+  color: var(--orange-37);
+  background: var(--orange-99);
 }
 
 .workflow-grid {
@@ -697,7 +730,7 @@
   font-size: 1.45rem;
   line-height: 1;
   font-weight: 800;
-  color: #0f305f;
+  color: var(--bleu-20);
 }
 
 .workflow-kpi-panels {
@@ -728,11 +761,11 @@
   justify-content: space-between;
   gap: 0.45rem;
   font-size: 0.75rem;
-  color: #475569;
+  color: var(--ui-card-subtitle);
 }
 
 .workflow-kpi-line-head strong {
-  color: #0f172a;
+  color: var(--text-strong);
   font-weight: 800;
 }
 
@@ -748,13 +781,13 @@
   width: 0;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #2e63c7, #4f85e6);
+  background: linear-gradient(90deg, var(--bleu-43), var(--bleu-56));
 }
 
 .workflow-card {
   border: 1px solid rgba(101, 115, 141, 0.2);
   border-radius: 0.85rem;
-  background: linear-gradient(180deg, #ffffff, #f8faff);
+  background: linear-gradient(180deg, var(--blanc), var(--gris-98));
   padding: 0.7rem;
   cursor: pointer;
   position: relative;
@@ -782,8 +815,8 @@
   padding: 0.16rem 0.42rem;
   border: 1px solid rgba(100, 116, 139, 0.35);
   border-radius: 999px;
-  background: #ffffff;
-  color: #334155;
+  background: var(--blanc);
+  color: var(--ui-action-text);
   font-size: 0.68rem;
   font-weight: 700;
   line-height: 1;
@@ -792,7 +825,7 @@
 .workflow-bulk-check-input {
   width: 0.9rem;
   height: 0.9rem;
-  accent-color: #002b6b;
+  accent-color: var(--bleu-19);
 }
 
 .workflow-card-bulk-active {
@@ -808,7 +841,7 @@
 
 .workflow-card-sub {
   margin-top: 0.2rem;
-  color: #64748b;
+  color: var(--text-secondary);
   font-size: 0.75rem;
 }
 
@@ -844,8 +877,8 @@
 .workflow-card-action-btn {
   border: 1px solid rgba(101, 115, 141, 0.28);
   border-radius: 999px;
-  background: #ffffff;
-  color: #334155;
+  background: var(--blanc);
+  color: var(--ui-action-text);
   font-size: 0.68rem;
   font-weight: 800;
   line-height: 1;
@@ -891,8 +924,8 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-card-action-btn:hover {
   border-color: rgba(26, 66, 138, 0.4);
-  background: #eef2ff;
-  color: #1a428a;
+  background: var(--bleu-96);
+  color: var(--bleu-29);
 }
 
 .workflow-card-action-btn:focus-visible {
@@ -902,14 +935,14 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-card-action-btn.is-primary {
   border-color: rgba(26, 66, 138, 0.42);
-  background: #eef2ff;
-  color: #1a428a;
+  background: var(--bleu-96);
+  color: var(--bleu-29);
 }
 
 .workflow-card-action-btn.is-danger {
   border-color: rgba(239, 68, 68, 0.34);
-  background: #fff1f2;
-  color: #b91c1c;
+  background: var(--rouge-96);
+  color: var(--rouge-40);
 }
 
 .workflow-chip {
@@ -918,25 +951,31 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   padding: 0.14rem 0.48rem;
   font-size: 0.68rem;
   font-weight: 800;
-  background: #edf2ff;
-  color: #1e3a8a;
+  background: var(--bleu-96);
+  color: var(--bleu-27);
+}
+
+html.dark .workflow-chip {
+  background: var(--ardoise-24b);
+  border-color: var(--bleu-39b);
+  color: var(--bleu-82);
 }
 
 .workflow-chip-poste {
   border-color: rgba(29, 78, 216, 0.25);
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: var(--bleu-92);
+  color: var(--bleu-39);
 }
 
 .workflow-chip-role {
   border-color: rgba(109, 40, 217, 0.24);
-  background: #ede9fe;
-  color: #6d28d9;
+  background: var(--violet-93b);
+  color: var(--violet-37);
 }
 
 .workflow-chip-warning {
-  background: #fff4e5;
-  color: #9a3412;
+  background: var(--orange-97);
+  color: var(--orange-37b);
   border: 1px solid rgba(249, 115, 22, 0.28);
 }
 
@@ -948,6 +987,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-map-shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.6rem;
 }
 
@@ -1059,32 +1099,33 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   margin: 0 0 0.2rem;
   font-size: 0.72rem;
   font-weight: 800;
-  color: #1e3a8a;
+  color: var(--bleu-27);
 }
 
 .workflow-history-diff-val {
   margin: 0.1rem 0 0;
   font-size: 0.72rem;
-  color: #475569;
+  color: var(--ui-card-subtitle);
 }
 
 .workflow-history-diff-before {
-  color: #b91c1c;
+  color: var(--rouge-40);
 }
 
 .workflow-history-diff-after {
-  color: #15803d;
+  color: var(--vert-47);
 }
 
 .workflow-map-controls {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;
 }
 
 .workflow-map-zoom {
   font-size: 0.75rem;
-  color: #475569;
+  color: var(--ui-card-subtitle);
   font-weight: 700;
   min-width: 52px;
 }
@@ -1095,7 +1136,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   gap: 0.55rem;
   flex-wrap: wrap;
   font-size: 0.74rem;
-  color: #334155;
+  color: var(--ui-action-text);
 }
 
 .workflow-map-legend label {
@@ -1109,7 +1150,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   border-radius: 0.85rem;
   overflow: hidden;
   min-height: 260px;
-  background: linear-gradient(180deg, #ffffff, #f8faff);
+  background: linear-gradient(180deg, var(--blanc), var(--gris-98));
   cursor: grab;
 }
 
@@ -1140,7 +1181,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   height: 130px;
   border: 1px solid rgba(101, 115, 141, 0.28);
   border-radius: 0.7rem;
-  background: linear-gradient(180deg, #ffffff, #f8faff);
+  background: linear-gradient(180deg, var(--blanc), var(--gris-98));
   overflow: hidden;
   cursor: crosshair;
 }
@@ -1158,7 +1199,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-map-minimap-viewport {
   position: absolute;
-  border: 2px solid #1d4ed8;
+  border: 2px solid var(--bleu-39);
   background: rgba(29, 78, 216, 0.12);
   border-radius: 0.3rem;
   pointer-events: none;
@@ -1167,7 +1208,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 .workflow-flow-graph-wrap {
   border: 1px solid rgba(101, 115, 141, 0.24);
   border-radius: 0.75rem;
-  background: linear-gradient(180deg, #ffffff, #f8faff);
+  background: linear-gradient(180deg, var(--blanc), var(--gris-98));
   padding: 0.4rem;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
@@ -1215,46 +1256,46 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-flow-graph-node-type {
   font-size: 9px;
-  fill: #334155;
+  fill: var(--ardoise-27);
   font-weight: 700;
   text-transform: uppercase;
 }
 
 .workflow-flow-graph-node-label {
   font-size: 10px;
-  fill: #0f172a;
+  fill: var(--ardoise-08);
   font-weight: 700;
 }
 
 .workflow-flow-graph-edge-label {
   font-size: 10px;
-  fill: #334155;
+  fill: var(--ardoise-27);
   font-weight: 700;
 }
 
 .workflow-map-links-col {
   border: 1px solid rgba(101, 115, 141, 0.2);
   border-radius: 0.75rem;
-  background: linear-gradient(180deg, #ffffff, #f8faff);
+  background: linear-gradient(180deg, var(--blanc), var(--gris-98));
   padding: 0.55rem 0.62rem;
 }
 
 .workflow-map-links-col.is-structure {
-  border-left: 4px solid #2563eb;
+  border-left: 4px solid var(--bleu-46b);
 }
 
 .workflow-map-links-col.is-transverse {
-  border-left: 4px solid #7c3aed;
+  border-left: 4px solid var(--violet-43);
 }
 
 .workflow-map-links-col.is-applicative {
-  border-left: 4px solid #16a34a;
+  border-left: 4px solid var(--vert-59);
 }
 
 .workflow-map-links-col h6 {
   margin: 0 0 0.42rem;
   font-size: 0.76rem;
-  color: #475569;
+  color: var(--ui-card-subtitle);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
@@ -1269,13 +1310,13 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-map-links-col li {
   font-size: 0.74rem;
-  color: #475569;
+  color: var(--ui-card-subtitle);
 }
 
 .workflow-map-link-btn {
   border: 0;
   background: transparent;
-  color: #1e3a8a;
+  color: var(--bleu-27);
   font-weight: 700;
   text-decoration: underline;
   text-decoration-style: dotted;
@@ -1285,8 +1326,8 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   margin-top: 0.35rem;
   border: 1px solid rgba(101, 115, 141, 0.28);
   border-radius: 0.55rem;
-  background: #eef2ff;
-  color: #1e3a8a;
+  background: var(--bleu-96);
+  color: var(--bleu-27);
   font-size: 0.72rem;
   font-weight: 800;
   padding: 0.2rem 0.5rem;
@@ -1310,7 +1351,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   width: 0.62rem;
   height: 0.62rem;
   border-radius: 999px;
-  background: #2563eb;
+  background: var(--bleu-46b);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
 }
 
@@ -1384,28 +1425,28 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 .workflow-map-col {
   border: 1px solid rgba(101, 115, 141, 0.2);
   border-radius: 0.85rem;
-  background: linear-gradient(180deg, #ffffff, #f8faff);
+  background: linear-gradient(180deg, var(--blanc), var(--gris-98));
   padding: 0.65rem;
 }
 
 .workflow-map-col--community {
   border-color: rgba(14, 116, 144, 0.28);
-  background: linear-gradient(180deg, #f0f9ff, #ecfeff);
+  background: linear-gradient(180deg, var(--bleu-97), var(--cyan-98));
 }
 
 .workflow-map-col--service {
   border-color: rgba(37, 99, 235, 0.24);
-  background: linear-gradient(180deg, #eef2ff, #eff6ff);
+  background: linear-gradient(180deg, var(--bleu-96), var(--bleu-97b));
 }
 
 .workflow-map-col--group {
   border-color: rgba(124, 58, 237, 0.24);
-  background: linear-gradient(180deg, #f5f3ff, #f3e8ff);
+  background: linear-gradient(180deg, var(--violet-96), var(--violet-93));
 }
 
 .workflow-map-col--agent {
   border-color: rgba(22, 163, 74, 0.24);
-  background: linear-gradient(180deg, #ecfdf5, #f0fdf4);
+  background: linear-gradient(180deg, var(--vert-98), var(--vert-98));
 }
 
 .workflow-map-col h6 {
@@ -1413,7 +1454,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   font-size: 0.76rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #475569;
+  color: var(--ui-card-subtitle);
 }
 
 .workflow-perm-panel {
@@ -1426,6 +1467,12 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 0.5rem;
   margin-top: 0.35rem;
+  align-items: end;
+}
+
+.workflow-perm-create-grid label {
+  display: block !important;
+  min-width: 0;
 }
 
 .workflow-perm-table-wrap {
@@ -1451,8 +1498,8 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-perm-table th {
   font-weight: 800;
-  color: #334155;
-  background: #f8fafc;
+  color: var(--ui-action-text);
+  background: var(--gris-98);
 }
 
 .workflow-perm-table tr:last-child td {
@@ -1468,7 +1515,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-perm-audit-list li {
   font-size: 0.73rem;
-  color: #475569;
+  color: var(--ui-card-subtitle);
 }
 
 .workflow-map-list {
@@ -1481,30 +1528,50 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-map-item {
   border-radius: 0.62rem;
-  background: #eef3ff;
+  background: var(--bleu-96);
   padding: 0.42rem 0.5rem;
   font-size: 0.78rem;
-  color: #1f2937;
+  color: var(--text-primary);
 }
 
 .workflow-map-item--community {
-  background: #dff5fb;
+  background: var(--cyan-95b);
   border: 1px solid rgba(8, 145, 178, 0.2);
 }
 
+html.dark .workflow-map-item--community {
+  background: var(--ardoise-26);
+  border-color: var(--cyan-44b);
+}
+
 .workflow-map-item--service {
-  background: #e3edff;
+  background: var(--bleu-95);
   border: 1px solid rgba(37, 99, 235, 0.2);
 }
 
+html.dark .workflow-map-item--service {
+  background: var(--ardoise-24b);
+  border-color: var(--bleu-39b);
+}
+
 .workflow-map-item--group {
-  background: #efe7ff;
+  background: var(--violet-93);
   border: 1px solid rgba(124, 58, 237, 0.2);
 }
 
+html.dark .workflow-map-item--group {
+  background: var(--ardoise-22);
+  border-color: var(--violet-36);
+}
+
 .workflow-map-item--agent {
-  background: #dcfce7;
+  background: var(--vert-96);
   border: 1px solid rgba(22, 163, 74, 0.2);
+}
+
+html.dark .workflow-map-item--agent {
+  background: var(--cyan-24);
+  border-color: var(--vert-41b);
 }
 
 .workflow-org {
@@ -1514,7 +1581,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 .workflow-org-hint {
   margin: 0 0 0.55rem;
   font-size: 0.77rem;
-  color: #64748b;
+  color: var(--text-secondary);
 }
 
 .workflow-org-actions {
@@ -1527,8 +1594,8 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 .workflow-org-action {
   border: 1px solid rgba(101, 115, 141, 0.3);
   border-radius: 0.6rem;
-  background: #eef2ff;
-  color: #1f3b78;
+  background: var(--bleu-96);
+  color: var(--bleu-25);
   font-size: 0.74rem;
   font-weight: 800;
   padding: 0.28rem 0.56rem;
@@ -1536,7 +1603,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-org-action:hover {
   border-color: rgba(26, 66, 138, 0.38);
-  color: #12306a;
+  color: var(--bleu-19);
 }
 
 .workflow-org-root,
@@ -1574,10 +1641,10 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-org-card {
   border: 1px solid rgba(101, 115, 141, 0.24);
-  border-left: 5px solid #64748b;
+  border-left: 5px solid var(--ardoise-48);
   border-radius: 0.8rem;
   padding: 0.6rem 0.7rem;
-  background: linear-gradient(180deg, #ffffff, #f8faff);
+  background: linear-gradient(180deg, var(--blanc), var(--gris-98));
   cursor: pointer;
 }
 
@@ -1600,8 +1667,8 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #eef2ff;
-  color: #334155;
+  background: var(--bleu-96);
+  color: var(--ui-action-text);
   font-size: 0.72rem;
   line-height: 1;
   font-weight: 800;
@@ -1609,7 +1676,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-org-toggle:hover {
   border-color: rgba(26, 66, 138, 0.36);
-  color: #1e3a8a;
+  color: var(--bleu-27);
 }
 
 .workflow-org-branch[data-wf-branch-state="closed"] > .workflow-org-children {
@@ -1617,23 +1684,23 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 }
 
 .workflow-org-node--community > .workflow-org-card {
-  border-left-color: #0891b2;
-  background: linear-gradient(180deg, #f0f9ff, #ecfeff);
+  border-left-color: var(--cyan-56);
+  background: linear-gradient(180deg, var(--bleu-97), var(--cyan-98));
 }
 
 .workflow-org-node--service > .workflow-org-card {
-  border-left-color: #2563eb;
-  background: linear-gradient(180deg, #eef2ff, #eff6ff);
+  border-left-color: var(--bleu-46b);
+  background: linear-gradient(180deg, var(--bleu-96), var(--bleu-97b));
 }
 
 .workflow-org-node--group > .workflow-org-card {
-  border-left-color: #7c3aed;
-  background: linear-gradient(180deg, #f5f3ff, #f3e8ff);
+  border-left-color: var(--violet-43);
+  background: linear-gradient(180deg, var(--violet-96), var(--violet-93));
 }
 
 .workflow-org-node--agent > .workflow-org-card {
-  border-left-color: #16a34a;
-  background: linear-gradient(180deg, #ecfdf5, #f0fdf4);
+  border-left-color: var(--vert-59);
+  background: linear-gradient(180deg, var(--vert-98), var(--vert-98));
 }
 
 .workflow-org-title {
@@ -1645,7 +1712,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-org-sub {
   margin: 0.2rem 0 0;
-  color: #64748b;
+  color: var(--text-secondary);
   font-size: 0.76rem;
 }
 
@@ -1656,21 +1723,22 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 .workflow-org-card--ghost {
   cursor: default;
   border-style: dashed;
-  border-left-color: #94a3b8;
-  background: linear-gradient(180deg, #f8fafc, #f1f5f9);
+  border-left-color: var(--ardoise-66);
+  background: linear-gradient(180deg, var(--gris-98), var(--ardoise-96));
 }
 
 .workflow-org-ghost {
   border: 1px dashed rgba(101, 115, 141, 0.35);
   border-radius: 0.7rem;
   padding: 0.45rem 0.55rem;
-  color: #64748b;
+  color: var(--text-secondary);
   font-size: 0.75rem;
   background: rgba(248, 250, 255, 0.75);
 }
 
 .workflow-organigram {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
 
@@ -1688,18 +1756,19 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   letter-spacing: 0.18em;
   font-size: 0.66rem;
   font-weight: 800;
-  color: #1e3a8a;
+  color: var(--bleu-27);
 }
 
 .workflow-organigram-title {
   margin: 0.18rem 0 0;
   font-size: 1.55rem;
   font-weight: 900;
-  color: #0f172a;
+  color: var(--text-strong);
 }
 
 .workflow-organigram-controls {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;
 }
@@ -1709,7 +1778,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   border-radius: 0.85rem;
   min-height: 420px;
   overflow: hidden;
-  background: linear-gradient(180deg, #f8f9ff, #f2f4fb);
+  background: linear-gradient(180deg, var(--gris-98b), var(--ardoise-96b));
   cursor: grab;
 }
 
@@ -1764,7 +1833,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   width: min(100%, 290px);
   border: 1px dashed rgba(124, 58, 237, 0.35);
   border-radius: 0.9rem;
-  background: linear-gradient(180deg, #faf5ff, #f5f3ff);
+  background: linear-gradient(180deg, var(--violet-96), var(--violet-96));
   padding: 0.62rem;
   display: grid;
   gap: 0.55rem;
@@ -1780,18 +1849,18 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   font-size: 0.62rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #6d28d9;
+  color: var(--violet-37);
   font-weight: 800;
 }
 
 .workflow-organigram-orphan-head strong {
   font-size: 0.86rem;
-  color: #4c1d95;
+  color: var(--violet-26);
 }
 
 .workflow-organigram-orphan-head span {
   font-size: 0.72rem;
-  color: #7c3aed;
+  color: var(--violet-43);
 }
 
 .workflow-organigram-orphan-list {
@@ -1812,7 +1881,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   overflow: hidden;
   border: 1px solid rgba(29, 78, 216, 0.34);
   border-radius: 0.9rem;
-  background: linear-gradient(140deg, #002b6b 0%, #1f4c9a 100%);
+  background: linear-gradient(140deg, var(--bleu-19) 0%, var(--bleu-33) 100%);
   padding: 0.9rem 1rem;
   box-shadow: 0 18px 30px -22px rgba(12, 28, 64, 0.92);
   cursor: pointer;
@@ -1821,7 +1890,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 .workflow-organigram-community-card.is-ghost {
   border-style: dashed;
   border-color: rgba(100, 116, 139, 0.35);
-  background: linear-gradient(180deg, #f8fafc, #f1f5f9);
+  background: linear-gradient(180deg, var(--gris-98), var(--ardoise-96));
 }
 
 .workflow-organigram-community-kicker {
@@ -1829,7 +1898,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-size: 0.62rem;
-  color: #dbeafe;
+  color: var(--bleu-92);
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -1841,7 +1910,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 .workflow-organigram-community-card h6 {
   margin: 0.56rem 0 0;
   font-size: 1.8rem;
-  color: #f8fbff;
+  color: var(--gris-98);
   font-weight: 900;
 }
 
@@ -1864,12 +1933,12 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-organigram-community-meta-label {
   margin: 0;
-  color: #bfdbfe;
+  color: var(--bleu-86);
   font-size: 0.68rem;
 }
 
 .workflow-organigram-community-foot strong {
-  color: #ffffff;
+  color: var(--blanc);
   font-size: 1.02rem;
 }
 
@@ -1907,7 +1976,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   width: min(100%, 460px);
   border-radius: 0.95rem;
   border: 1px solid rgba(29, 78, 216, 0.3);
-  background: linear-gradient(140deg, #002b6b 0%, #1f4c9a 100%);
+  background: linear-gradient(140deg, var(--bleu-19) 0%, var(--bleu-33) 100%);
   padding: 1rem;
   box-shadow: 0 16px 30px -22px rgba(12, 28, 64, 0.9);
   cursor: pointer;
@@ -1918,7 +1987,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   align-items: center;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.18);
-  color: #e2e8f0;
+  color: var(--ardoise-92);
   font-size: 0.64rem;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -1930,7 +1999,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   margin: 0.62rem 0 0;
   font-size: 1.5rem;
   font-weight: 900;
-  color: #f8fbff;
+  color: var(--gris-98);
 }
 
 .workflow-organigram-root-foot {
@@ -1944,11 +2013,11 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 .workflow-organigram-root-foot p {
   margin: 0;
   font-size: 0.68rem;
-  color: #bfdbfe;
+  color: var(--bleu-86);
 }
 
 .workflow-organigram-root-foot strong {
-  color: #ffffff;
+  color: var(--blanc);
   font-size: 1.03rem;
 }
 
@@ -1986,16 +2055,16 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 .workflow-organigram-service-card {
   width: 100%;
   border: 1px solid rgba(101, 115, 141, 0.24);
-  border-top: 4px solid #1d4ed8;
+  border-top: 4px solid var(--bleu-39);
   border-radius: 0.88rem;
-  background: linear-gradient(180deg, #ffffff, #f8faff);
+  background: linear-gradient(180deg, var(--blanc), var(--gris-98));
   padding: 0.82rem;
   box-shadow: 0 8px 20px -20px rgba(15, 23, 42, 0.9);
   cursor: pointer;
 }
 
 .workflow-organigram-service-card.is-root {
-  border-top-color: #0f766e;
+  border-top-color: var(--cyan-44);
 }
 
 .workflow-organigram-service-meta {
@@ -2015,18 +2084,18 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 }
 
 .workflow-organigram-service-root-badge {
-  background: #ccfbf1;
-  color: #115e59;
+  background: var(--vert-95);
+  color: var(--cyan-36);
 }
 
 .workflow-organigram-service-linkstate.is-linked {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--vert-96);
+  color: var(--vert-37);
 }
 
 .workflow-organigram-service-linkstate.is-unlinked {
-  background: #fff7ed;
-  color: #9a3412;
+  background: var(--orange-98);
+  color: var(--orange-37b);
 }
 
 .workflow-organigram-group-level {
@@ -2065,7 +2134,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   position: relative;
   border: 1px solid rgba(124, 58, 237, 0.3);
   border-radius: 0.7rem;
-  background: linear-gradient(180deg, #f5f3ff, #f3e8ff);
+  background: linear-gradient(180deg, var(--violet-96), var(--violet-93));
   padding: 0.45rem 0.52rem;
   cursor: pointer;
 }
@@ -2099,13 +2168,13 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   margin: 0;
   font-size: 0.75rem;
   font-weight: 900;
-  color: #4c1d95;
+  color: var(--violet-26);
 }
 
 .workflow-organigram-group-sub {
   margin: 0.18rem 0 0;
   font-size: 0.66rem;
-  color: #6b21a8;
+  color: var(--violet-32);
 }
 
 .workflow-organigram-group-badge {
@@ -2117,8 +2186,8 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   font-size: 0.61rem;
   font-weight: 900;
   letter-spacing: 0.02em;
-  background: #fee2e2;
-  color: #b91c1c;
+  background: var(--rouge-92);
+  color: var(--rouge-40);
   border: 1px solid rgba(239, 68, 68, 0.35);
 }
 
@@ -2129,7 +2198,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 .workflow-organigram-group-empty {
   margin-top: 0.22rem;
   font-size: 0.68rem;
-  color: #64748b;
+  color: var(--text-secondary);
 }
 
 .workflow-organigram-service-card:hover {
@@ -2147,7 +2216,7 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   margin: 0;
   font-size: 1.02rem;
   font-weight: 900;
-  color: #0f172a;
+  color: var(--text-strong);
 }
 
 .workflow-organigram-status {
@@ -2159,23 +2228,23 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 }
 
 .workflow-organigram-status.is-active {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--vert-96);
+  color: var(--vert-37);
 }
 
 .workflow-organigram-status.is-warning {
-  background: #fff7ed;
-  color: #9a3412;
+  background: var(--orange-98);
+  color: var(--orange-37b);
 }
 
 .workflow-organigram-status.is-review {
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: var(--bleu-97b);
+  color: var(--bleu-39);
 }
 
 .workflow-organigram-service-sub {
   margin: 0.55rem 0 0;
-  color: #475569;
+  color: var(--ui-card-subtitle);
   font-size: 0.82rem;
   line-height: 1.45;
   min-height: 2.35rem;
@@ -2200,15 +2269,15 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  border: 2px solid #f8faff;
+  border: 2px solid var(--gris-98);
   margin-left: -8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 0.62rem;
   font-weight: 900;
-  color: #f8fbff;
-  background: linear-gradient(135deg, #1e3a8a, #2563eb);
+  color: var(--gris-98);
+  background: linear-gradient(135deg, var(--bleu-27), var(--bleu-46b));
 }
 
 .workflow-organigram-avatar:first-child {
@@ -2216,11 +2285,11 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 }
 
 .workflow-organigram-avatar.is-extra {
-  background: linear-gradient(135deg, #334155, #64748b);
+  background: linear-gradient(135deg, var(--ardoise-27), var(--ardoise-48));
 }
 
 .workflow-organigram-avatar.is-empty {
-  background: linear-gradient(135deg, #64748b, #94a3b8);
+  background: linear-gradient(135deg, var(--ardoise-48), var(--ardoise-66));
 }
 
 .workflow-organigram-manager {
@@ -2230,27 +2299,27 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 .workflow-organigram-manager p {
   margin: 0;
   font-size: 0.62rem;
-  color: #64748b;
+  color: var(--text-secondary);
 }
 
 .workflow-organigram-manager strong {
   display: block;
-  color: #0f172a;
+  color: var(--text-strong);
   font-size: 0.84rem;
 }
 
 .workflow-organigram-manager span {
   display: block;
   margin-top: 0.1rem;
-  color: #64748b;
+  color: var(--text-secondary);
   font-size: 0.68rem;
 }
 
 .workflow-btn-link-root {
   border: 1px solid rgba(37, 99, 235, 0.36);
   border-radius: 0.62rem;
-  background: linear-gradient(135deg, #dbeafe, #eff6ff);
-  color: #1d4ed8;
+  background: linear-gradient(135deg, var(--bleu-92), var(--bleu-97b));
+  color: var(--bleu-39);
   font-size: 0.74rem;
   font-weight: 900;
   padding: 0.36rem 0.58rem;
@@ -2266,27 +2335,39 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 
 .workflow-btn-link-root:hover {
   border-color: rgba(29, 78, 216, 0.55);
-  background: linear-gradient(135deg, #bfdbfe, #dbeafe);
-  color: #1e3a8a;
+  background: linear-gradient(135deg, var(--bleu-86), var(--bleu-92));
+  color: var(--bleu-27);
+}
+
+html.dark .workflow-btn-link-root:hover {
+  background: var(--bleu-30);
+  border-color: var(--bleu-39b);
+  color: var(--bleu-82);
 }
 
 .workflow-btn-unlink-root {
   border-color: rgba(244, 63, 94, 0.42);
-  background: linear-gradient(135deg, #ffe4e6, #fff1f2);
-  color: #be123c;
+  background: linear-gradient(135deg, var(--rouge-92), var(--rouge-96));
+  color: var(--rouge-41);
 }
 
 .workflow-btn-unlink-root:hover {
   border-color: rgba(225, 29, 72, 0.5);
-  background: linear-gradient(135deg, #fecdd3, #ffe4e6);
-  color: #9f1239;
+  background: linear-gradient(135deg, var(--rouge-87), var(--rouge-92));
+  color: var(--rouge-34);
+}
+
+html.dark .workflow-btn-unlink-root:hover {
+  background: var(--rouge-26);
+  border-color: var(--rouge-35);
+  color: var(--rouge-80);
 }
 
 .workflow-empty {
   border: 1px dashed rgba(101, 115, 141, 0.42);
   border-radius: 0.9rem;
   padding: 1.2rem;
-  color: #64748b;
+  color: var(--text-secondary);
   font-size: 0.85rem;
   text-align: center;
   background: rgba(248, 250, 255, 0.7);
@@ -2576,12 +2657,12 @@ html[data-wf-action-buttons="text"] .workflow-card-action-btn .taskmda-action-ic
 }
 
 html.dark .workflow-view-tabs {
-  background: linear-gradient(180deg, #1a2744, #16223c);
+  background: linear-gradient(180deg, var(--ardoise-16c), var(--ardoise-16c));
   box-shadow: inset 0 0 0 1px rgba(138, 161, 202, 0.18);
 }
 
 html.dark .workflow-view-tab {
-  color: #aebfde;
+  color: var(--ardoise-77);
   background: transparent;
   border-color: transparent;
 }
@@ -2589,28 +2670,28 @@ html.dark .workflow-view-tab {
 html.dark .workflow-view-tab:hover {
   background: rgba(138, 161, 202, 0.14);
   border-color: rgba(138, 161, 202, 0.2);
-  color: #e8f0ff;
+  color: var(--bleu-95);
 }
 
 html.dark .workflow-view-tab.is-active {
-  background: var(--primary) !important;
-  color: #fff !important;
+  background: var(--primary-fill) !important;
+  color: var(--blanc) !important;
   border-color: transparent !important;
 }
 
 html.dark .workflow-quick-add-menu {
   border-color: rgba(138, 161, 202, 0.35);
-  background: #16213a;
+  background: var(--ardoise-16c);
 }
 
 html.dark .workflow-quick-add-item {
-  background: #1f2f4f;
-  color: #dce8ff;
+  background: var(--ardoise-16c);
+  color: var(--bleu-92b);
 }
 
 html.dark .workflow-quick-add-item:hover {
   border-color: rgba(122, 162, 255, 0.5);
-  background: #22365b;
+  background: var(--ardoise-24b);
 }
 
 html.dark .workflow-filters {
@@ -2624,51 +2705,51 @@ html.dark .workflow-breadcrumbs {
 }
 
 html.dark .workflow-breadcrumb-item {
-  color: #dce8ff;
+  color: var(--bleu-92b);
 }
 
 html.dark .workflow-breadcrumb-sep {
-  color: #8aa1ca;
+  color: var(--ardoise-66b);
 }
 
 html.dark .workflow-breadcrumb-help-btn {
   border-color: rgba(138, 161, 202, 0.35);
   background: rgba(27, 40, 70, 0.9);
-  color: #dbe8ff;
+  color: var(--bleu-92);
 }
 
 html.dark .workflow-breadcrumb-help-btn:hover {
   background: rgba(37, 56, 96, 0.95);
   border-color: rgba(122, 162, 255, 0.5);
-  color: #bfd4ff;
+  color: var(--bleu-82);
 }
 
 html.dark .workflow-detail,
 html.dark .workflow-card,
 html.dark .workflow-map-col {
   border-color: rgba(138, 161, 202, 0.26);
-  background: linear-gradient(180deg, #1a2744, #15213b);
+  background: linear-gradient(180deg, var(--ardoise-16c), var(--ardoise-16c));
 }
 
 html.dark .workflow-map-viewport,
 html.dark .workflow-map-links-col {
   border-color: rgba(138, 161, 202, 0.26);
-  background: linear-gradient(180deg, #1a2744, #15213b);
+  background: linear-gradient(180deg, var(--ardoise-16c), var(--ardoise-16c));
 }
 
 html.dark .workflow-map-minimap-surface {
   border-color: rgba(138, 161, 202, 0.32);
-  background: linear-gradient(180deg, #1a2744, #15213b);
+  background: linear-gradient(180deg, var(--ardoise-16c), var(--ardoise-16c));
 }
 
 html.dark .workflow-map-minimap-viewport {
-  border-color: #60a5fa;
+  border-color: var(--bleu-67b);
   background: rgba(96, 165, 250, 0.18);
 }
 
 html.dark .workflow-flow-graph-wrap {
   border-color: rgba(138, 161, 202, 0.32);
-  background: linear-gradient(180deg, #1a2744, #15213b);
+  background: linear-gradient(180deg, var(--ardoise-16c), var(--ardoise-16c));
 }
 
 html.dark .workflow-flow-graph-wrap.is-link-mode {
@@ -2678,25 +2759,25 @@ html.dark .workflow-flow-graph-wrap.is-link-mode {
 
 html.dark .workflow-flow-graph-node-type,
 html.dark .workflow-flow-graph-edge-label {
-  fill: #c8d8f5;
+  fill: var(--bleu-86b);
 }
 
 html.dark .workflow-flow-graph-node-label {
-  fill: #e8f0ff;
+  fill: var(--bleu-95);
 }
 
 html.dark .workflow-map-legend,
 html.dark .workflow-map-zoom,
 html.dark .workflow-map-links-col h6,
 html.dark .workflow-map-links-col li {
-  color: #c8d8f5;
+  color: var(--bleu-86b);
 }
 
 html.dark .workflow-map-link-search,
 html.dark .workflow-map-link-sort {
-  background: #101b32;
-  border-color: #334769;
-  color: #e8f0ff;
+  background: var(--ardoise-08);
+  border-color: var(--ardoise-30);
+  color: var(--bleu-95);
 }
 
 html.dark .workflow-history-row {
@@ -2713,19 +2794,19 @@ html.dark .workflow-history-diff-row {
 }
 
 html.dark .workflow-history-diff-key {
-  color: #9ec5ff;
+  color: var(--bleu-78b);
 }
 
 html.dark .workflow-history-diff-val {
-  color: #c8d8f5;
+  color: var(--bleu-86b);
 }
 
 html.dark .workflow-history-diff-before {
-  color: #fca5a5;
+  color: var(--rouge-76b);
 }
 
 html.dark .workflow-history-diff-after {
-  color: #86efac;
+  color: var(--vert-87);
 }
 
 html.dark .workflow-perm-table-wrap {
@@ -2739,21 +2820,21 @@ html.dark .workflow-perm-table td {
 
 html.dark .workflow-perm-table th {
   background: rgba(22, 33, 58, 0.84);
-  color: #dce8ff;
+  color: var(--bleu-92b);
 }
 
 html.dark .workflow-perm-audit-list li {
-  color: #c8d8f5;
+  color: var(--bleu-86b);
 }
 
 html.dark .workflow-map-link-btn {
-  color: #9ec5ff;
+  color: var(--bleu-78b);
 }
 
 html.dark .workflow-map-more-btn {
   border-color: rgba(138, 161, 202, 0.4);
-  background: #22365b;
-  color: #dce8ff;
+  background: var(--ardoise-24b);
+  color: var(--bleu-92b);
 }
 
 html.dark .workflow-map-col--community {
@@ -2780,19 +2861,19 @@ html.dark .workflow-map-item--community,
 html.dark .workflow-map-item--service,
 html.dark .workflow-map-item--group,
 html.dark .workflow-map-item--agent {
-  color: #e6efff;
+  color: var(--bleu-95);
 }
 
 html.dark .workflow-org-hint,
 html.dark .workflow-org-sub,
 html.dark .workflow-org-ghost {
-  color: #a9b6cf;
+  color: var(--ardoise-74b);
 }
 
 html.dark .workflow-org-action {
   border-color: rgba(138, 161, 202, 0.45);
-  background: #22365b;
-  color: #dce8ff;
+  background: var(--ardoise-24b);
+  color: var(--bleu-92b);
 }
 
 html.dark .workflow-org-children {
@@ -2805,32 +2886,32 @@ html.dark .workflow-org-children > .workflow-org-node::before {
 
 html.dark .workflow-org-card {
   border-color: rgba(138, 161, 202, 0.34);
-  background: linear-gradient(180deg, #1a2744, #15213b);
+  background: linear-gradient(180deg, var(--ardoise-16c), var(--ardoise-16c));
 }
 
 html.dark .workflow-card-action-btn {
   border-color: rgba(138, 161, 202, 0.36);
-  background: #1a2744;
-  color: #d5e4ff;
+  background: var(--ardoise-16c);
+  color: var(--bleu-92b);
 }
 
 html.dark .workflow-card-action-btn:hover,
 html.dark .workflow-card-action-btn.is-primary {
   border-color: rgba(122, 162, 255, 0.56);
-  background: #22365b;
-  color: #e8f1ff;
+  background: var(--ardoise-24b);
+  color: var(--bleu-95);
 }
 
 html.dark .workflow-card-action-btn.is-danger {
   border-color: rgba(244, 114, 182, 0.46);
-  background: #3c1f2b;
-  color: #fda4af;
+  background: var(--rouge-16);
+  color: var(--rouge-76);
 }
 
 html.dark .workflow-kanban-add-btn {
   border-color: rgba(122, 162, 255, 0.42);
-  background: #203a68;
-  color: #e8f1ff;
+  background: var(--bleu-25);
+  color: var(--bleu-95);
 }
 
 html.dark .workflow-org-node--community > .workflow-org-card {
@@ -2851,12 +2932,12 @@ html.dark .workflow-org-node--agent > .workflow-org-card {
 
 html.dark .workflow-org-toggle {
   border-color: rgba(138, 161, 202, 0.4);
-  background: #22365b;
-  color: #dce8ff;
+  background: var(--ardoise-24b);
+  color: var(--bleu-92b);
 }
 
 html.dark .workflow-org-card--ghost {
-  background: linear-gradient(180deg, #1b2a48, #16223b);
+  background: linear-gradient(180deg, var(--ardoise-16c), var(--ardoise-16c));
 }
 
 html.dark .workflow-org-ghost {
@@ -2867,43 +2948,44 @@ html.dark .workflow-org-ghost {
 html.dark .workflow-card-title,
 html.dark .workflow-title,
 html.dark .workflow-detail-title {
-  color: #e8f0ff;
+  color: var(--bleu-95);
 }
 
 html.dark .workflow-card-sub,
 html.dark .workflow-subtitle,
 html.dark .workflow-form-label,
 html.dark .workflow-empty {
-  color: #a9b6cf;
+  color: var(--ardoise-74b);
+  background: rgba(24, 36, 64, 0.6);
 }
 
 html.dark .workflow-form-input,
 html.dark .workflow-form-textarea,
 html.dark .workflow-form-select {
-  background: #101b32;
-  border-color: #334769;
-  color: #e8f0ff;
+  background: var(--ardoise-08);
+  border-color: var(--ardoise-30);
+  color: var(--bleu-95);
 }
 
 html.dark .workflow-multi-checklist {
-  background: #101b32;
-  border-color: #334769;
+  background: var(--ardoise-08);
+  border-color: var(--ardoise-30);
 }
 
 html.dark .workflow-multi-check-item {
-  color: #dce8ff;
+  color: var(--bleu-92b);
 }
 
 html.dark .workflow-kpi-value {
-  color: #dce8ff;
+  color: var(--bleu-92b);
 }
 
 html.dark .workflow-kpi-line-head {
-  color: #a9b6cf;
+  color: var(--ardoise-74b);
 }
 
 html.dark .workflow-kpi-line-head strong {
-  color: #e8f0ff;
+  color: var(--bleu-95);
 }
 
 html.dark .workflow-kpi-bar {
@@ -2911,18 +2993,18 @@ html.dark .workflow-kpi-bar {
 }
 
 html.dark .workflow-kpi-bar > span {
-  background: linear-gradient(90deg, #4f85e6, #6ca7ff);
+  background: linear-gradient(90deg, var(--bleu-56), var(--bleu-67b));
 }
 
 html.dark .workflow-map-item {
-  background: #22365b;
-  color: #dce8ff;
+  background: var(--ardoise-24b);
+  color: var(--bleu-92b);
 }
 
 html.dark .workflow-organigram-title,
 html.dark .workflow-organigram-service-title,
 html.dark .workflow-organigram-manager strong {
-  color: #e8f0ff;
+  color: var(--bleu-95);
 }
 
 html.dark .workflow-organigram-kicker,
@@ -2930,66 +3012,66 @@ html.dark .workflow-organigram-service-sub,
 html.dark .workflow-organigram-manager p,
 html.dark .workflow-organigram-manager span,
 html.dark .workflow-organigram-root-foot p {
-  color: #a9b6cf;
+  color: var(--ardoise-74b);
 }
 
 html.dark .workflow-organigram-viewport {
   border-color: rgba(138, 161, 202, 0.26);
-  background: linear-gradient(180deg, #1a2744, #15213b);
+  background: linear-gradient(180deg, var(--ardoise-16c), var(--ardoise-16c));
 }
 
 html.dark .workflow-organigram-orphan-rail {
   border-color: rgba(167, 139, 250, 0.42);
-  background: linear-gradient(180deg, #2a1d45, #201736);
+  background: linear-gradient(180deg, var(--violet-16), var(--violet-10));
 }
 
 html.dark .workflow-organigram-orphan-kicker,
 html.dark .workflow-organigram-orphan-head span {
-  color: #c4b5fd;
+  color: var(--violet-77);
 }
 
 html.dark .workflow-organigram-orphan-head strong {
-  color: #ede9fe;
+  color: var(--violet-93b);
 }
 
 html.dark .workflow-organigram-root-card {
   border-color: rgba(122, 162, 255, 0.48);
-  background: linear-gradient(140deg, #102854 0%, #1f4185 100%);
+  background: linear-gradient(140deg, var(--ardoise-16) 0%, var(--bleu-29) 100%);
 }
 
 html.dark .workflow-organigram-status.is-active {
   background: rgba(22, 101, 52, 0.35);
-  color: #bbf7d0;
+  color: var(--vert-92);
 }
 
 html.dark .workflow-organigram-status.is-warning {
   background: rgba(146, 64, 14, 0.35);
-  color: #fed7aa;
+  color: var(--orange-88);
 }
 
 html.dark .workflow-organigram-status.is-review {
   background: rgba(30, 64, 175, 0.38);
-  color: #bfdbfe;
+  color: var(--bleu-86);
 }
 
 html.dark .workflow-organigram-service-card {
   border-color: rgba(138, 161, 202, 0.34);
-  background: linear-gradient(180deg, #1a2744, #15213b);
+  background: linear-gradient(180deg, var(--ardoise-16c), var(--ardoise-16c));
 }
 
 html.dark .workflow-organigram-community-card {
   border-color: rgba(122, 162, 255, 0.5);
-  background: linear-gradient(140deg, #102854 0%, #1f4185 100%);
+  background: linear-gradient(140deg, var(--ardoise-16) 0%, var(--bleu-29) 100%);
 }
 
 html.dark .workflow-organigram-community-card.is-ghost {
   border-color: rgba(138, 161, 202, 0.35);
-  background: linear-gradient(180deg, #1b2a48, #16223b);
+  background: linear-gradient(180deg, var(--ardoise-16c), var(--ardoise-16c));
 }
 
 html.dark .workflow-organigram-community-kicker,
 html.dark .workflow-organigram-community-meta-label {
-  color: #99f6e4;
+  color: var(--vert-91);
 }
 
 html.dark .workflow-organigram-service-line,
@@ -3014,66 +3096,66 @@ html.dark .workflow-organigram-group-card {
 }
 
 html.dark .workflow-organigram-group-title {
-  color: #ddd6fe;
+  color: var(--violet-87);
 }
 
 html.dark .workflow-organigram-group-sub,
 html.dark .workflow-organigram-group-empty {
-  color: #c4b5fd;
+  color: var(--violet-77);
 }
 
 html.dark .workflow-organigram-group-badge {
   background: rgba(127, 29, 29, 0.42);
-  color: #fecaca;
+  color: var(--rouge-86);
   border-color: rgba(248, 113, 113, 0.46);
 }
 
 html.dark .workflow-organigram-service-root-badge {
   background: rgba(13, 148, 136, 0.34);
-  color: #99f6e4;
+  color: var(--vert-91);
 }
 
 html.dark .workflow-organigram-service-linkstate.is-linked {
   background: rgba(22, 101, 52, 0.35);
-  color: #bbf7d0;
+  color: var(--vert-92);
 }
 
 html.dark .workflow-organigram-service-linkstate.is-unlinked {
   background: rgba(146, 64, 14, 0.35);
-  color: #fed7aa;
+  color: var(--orange-88);
 }
 
 html.dark .workflow-organigram-avatar {
-  border-color: #1a2744;
+  border-color: var(--ardoise-16c);
 }
 
 html.dark .workflow-btn-link-root {
   border-color: rgba(122, 162, 255, 0.5);
-  background: linear-gradient(135deg, #22365b, #2a4270);
-  color: #dce8ff;
+  background: linear-gradient(135deg, var(--ardoise-24b), var(--ardoise-28));
+  color: var(--bleu-92b);
 }
 
 html.dark .workflow-btn-unlink-root {
   border-color: rgba(251, 113, 133, 0.5);
-  background: linear-gradient(135deg, #4a1f33, #5a223b);
-  color: #fecdd3;
+  background: linear-gradient(135deg, var(--rouge-19), var(--rouge-22));
+  color: var(--rouge-87);
 }
 
 html.dark .workflow-chip-warning {
   background: rgba(154, 52, 18, 0.28);
-  color: #ffd8bf;
+  color: var(--orange-89);
   border-color: rgba(251, 146, 60, 0.4);
 }
 
 html.dark .workflow-chip-poste {
   background: rgba(30, 64, 175, 0.28);
-  color: #bfdbfe;
+  color: var(--bleu-86);
   border-color: rgba(96, 165, 250, 0.42);
 }
 
 html.dark .workflow-chip-role {
   background: rgba(107, 33, 168, 0.28);
-  color: #ddd6fe;
+  color: var(--violet-87);
   border-color: rgba(167, 139, 250, 0.42);
 }
 
@@ -3101,7 +3183,7 @@ html.dark .workflow-chip-role {
 /* Workflow dark-mode harmonization */
 html.dark #global-workflow-section {
   border-color: rgba(138, 161, 202, 0.3);
-  background: linear-gradient(180deg, #0f1d35, #0d182d) !important;
+  background: linear-gradient(180deg, var(--ardoise-08), var(--ardoise-08)) !important;
 }
 
 html.dark #global-workflow-section .workflow-toolbar {
@@ -3112,18 +3194,18 @@ html.dark #global-workflow-section .workflow-toolbar {
 }
 
 html.dark .workflow-group-tabs {
-  background: linear-gradient(180deg, #1a2744, #16223c);
+  background: linear-gradient(180deg, var(--ardoise-16c), var(--ardoise-16c));
   box-shadow: inset 0 0 0 1px rgba(138, 161, 202, 0.2);
 }
 
 html.dark .workflow-group-tab {
-  color: #b8c9e6;
+  color: var(--ardoise-83);
 }
 
 html.dark .workflow-group-tab:hover {
   background: rgba(138, 161, 202, 0.14);
   border-color: rgba(138, 161, 202, 0.24);
-  color: #e8f0ff;
+  color: var(--bleu-95);
 }
 
 html.dark .workflow-sub-tabs {
@@ -3140,30 +3222,30 @@ html.dark .workflow-content {
 
 html.dark .workflow-btn-light {
   border-color: rgba(138, 161, 202, 0.38);
-  background: #1a2744;
-  color: #dce8ff;
+  background: var(--ardoise-16c);
+  color: var(--bleu-92b);
 }
 
 html.dark .workflow-btn-light:hover {
   border-color: rgba(122, 162, 255, 0.52);
-  background: #22365b;
-  color: #eef4ff;
+  background: var(--ardoise-24b);
+  color: var(--bleu-97b);
 }
 
 html.dark .workflow-btn-danger {
   border-color: rgba(244, 114, 182, 0.4);
-  background: #3c1f2b;
-  color: #fda4af;
+  background: var(--rouge-16);
+  color: var(--rouge-76);
 }
 
 html.dark .workflow-btn-warn {
   border-color: rgba(245, 158, 11, 0.35);
-  background: #3a2c12;
-  color: #fcd34d;
+  background: var(--orange-18);
+  color: var(--orange-86);
 }
 
 html.dark .workflow-bulk-check-wrap {
   background: rgba(15, 23, 42, 0.88);
   border-color: rgba(138, 161, 202, 0.35);
-  color: #dce8ff;
+  color: var(--bleu-92b);
 }

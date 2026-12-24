@@ -1,0 +1,247 @@
+/**
+ * Échanges de l'équipe hors projet (messages, fil d'info, Workflow) dans le dossier partagé : un fichier par élément,
+ * dans `global/<canal>/events`. Un mot de passe d'équipe facultatif les chiffre : une clé aléatoire protège les données,
+ * et le dossier n'en contient qu'une copie chiffrée par le mot de passe (`config/team-key.json`).
+ */
+(function (global) {
+  'use strict';
+
+  const KEY_FILE = 'team-key.json';
+  const KEY_TYPE = 'taskmda_team_key';
+  const RECHECK_MS = 2000;
+
+  /**
+   * - `getRoot()`, `getFolderName()` : dossier relié ;
+   * - `readKey(folder)`, `saveKey(record)` : clé conservée, chiffrée, sur ce poste ;
+   * - `channels[nom]` : `type` et `idOf(payload)` ; `immutable` si un fichier n'est jamais modifié ; `resend(payload)` renvoie
+   *   la version locale d'un élément écrit par la personne connectée, ou `false` s'il n'est pas d'elle ; `sealedOnly` pour un
+   *   canal fermé tant que l'équipe n'a pas de mot de passe, où chaque élément garde le même fichier ;
+   * - `isUnsafe(path, payload)` ; `onStateChange(state)` ; `onPlainIgnored()`.
+   *
+   * États : `none` (dossier non protégé), `ready`, `locked` (mot de passe à saisir), `unknown` (pas encore lu).
+   */
+  function createModule(opts) {
+    const { channels, crypto } = opts;
+    let status = { state: 'unknown' };
+    let checkedAt = 0;
+    const readFiles = new Map();
+
+    const parse = (text) => {
+      try {
+        return JSON.parse(text);
+      } catch {
+        return null;
+      }
+    };
+
+    async function writeText(fileHandle, text) {
+      const writable = await fileHandle.createWritable();
+      await writable.write(text);
+      await writable.close();
+    }
+
+    async function openEvents(name) {
+      const root = await opts.getRoot().getDirectoryHandle('global', { create: true });
+      const channel = await root.getDirectoryHandle(name, { create: true });
+      return channel.getDirectoryHandle('events', { create: true });
+    }
+
+    async function listEntries(name) {
+      const entries = [];
+      for await (const entry of (await openEvents(name)).values()) {
+        if (entry.kind === 'file' && entry.name.endsWith('.json')) entries.push(entry);
+      }
+      return entries;
+    }
+
+    // ------------------------------------------------------------- Protection
+
+    const openConfig = () => opts.getRoot().getDirectoryHandle('config', { create: true });
+
+    /** `null` si le dossier n'a pas de fichier de protection ; `{}` s'il est illisible. Un dossier injoignable est une erreur. */
+    async function readKeyFile() {
+      const config = await openConfig();
+      try {
+        const file = await (await config.getFileHandle(KEY_FILE)).getFile();
+        const content = parse(await file.text());
+        return content?.type === KEY_TYPE && content.keyId && content.wrapped ? content : {};
+      } catch (error) {
+        if (error?.name === 'NotFoundError') return null;
+        throw error;
+      }
+    }
+
+    async function writeKeyFile({ keyId, wrapped, convertedAt }) {
+      const handle = await (await openConfig()).getFileHandle(KEY_FILE, { create: true });
+      await writeText(handle, JSON.stringify({ type: KEY_TYPE, version: 1, keyId, wrapped, convertedAt }));
+    }
+
+    function setStatus(next) {
+      const changed = next.state !== status.state || next.keyId !== status.keyId;
+      status = next;
+      checkedAt = Date.now();
+      if (!changed) return;
+      readFiles.clear();
+      opts.onStateChange(next.state);
+    }
+
+    /** Relit la protection du dossier. Si son fichier a disparu, il est rétabli : aucun retour aux envois en clair. */
+    async function refresh() {
+      const record = await opts.readKey(opts.getFolderName());
+      let file = await readKeyFile();
+      if (record && file && !file.keyId) file = null;
+      if (record && !file) {
+        file = record;
+        await writeKeyFile(record);
+      }
+      if (!file) return setStatus({ state: 'none' });
+      if (record?.keyId !== file.keyId) return setStatus({ state: 'locked', keyId: file.keyId, file });
+      const current = { ...record, wrapped: file.wrapped, convertedAt: record.convertedAt || file.convertedAt || null };
+      if (JSON.stringify(current) !== JSON.stringify(record)) await opts.saveKey(current);
+      const key = status.keyId === current.keyId && status.key ? status.key : await crypto.importSharedKey(current.keyHex);
+      return setStatus({ state: 'ready', keyId: current.keyId, key, record: current });
+    }
+
+    /** À appeler au changement de dossier. */
+    function reset() {
+      status = { state: 'unknown' };
+      checkedAt = 0;
+      readFiles.clear();
+    }
+
+    /** Protège le dossier par un mot de passe, ou change ce mot de passe. */
+    async function protect(password) {
+      await refresh();
+      if (status.state === 'locked') return false;
+      const record = status.record || {
+        keyId: opts.uuid(),
+        keyHex: await crypto.exportSharedKey(await crypto.generateSharedKey()),
+        convertedAt: null
+      };
+      const next = { ...record, folder: opts.getFolderName(), wrapped: await crypto.encryptWithPassword({ keyHex: record.keyHex }, password) };
+      await opts.saveKey(next);
+      await writeKeyFile(next);
+      await refresh();
+      await convert();
+      return status.state === 'ready';
+    }
+
+    /** Renvoie `false` si le mot de passe ne convient pas. */
+    async function unlock(password) {
+      await refresh();
+      if (status.state !== 'locked') return status.state === 'ready';
+      const { keyId, wrapped, convertedAt = null } = status.file;
+      let keyHex;
+      try {
+        ({ keyHex } = await crypto.decryptWithPassword(wrapped, password));
+      } catch {
+        return false;
+      }
+      await opts.saveKey({ keyId, keyHex, convertedAt, folder: opts.getFolderName(), wrapped });
+      await refresh();
+      return status.state === 'ready';
+    }
+
+    async function convertFile(name, entry) {
+      const { type } = channels[name];
+      for (;;) {
+        const file = await entry.getFile();
+        const content = parse(await file.text());
+        if (content?.type !== type || !content.payload) return;
+        const sealed = await seal(name, content.payload);
+        // Modifié entre-temps par un collègue : on repart de sa version.
+        if ((await entry.getFile()).lastModified !== file.lastModified) continue;
+        await writeText(entry, sealed);
+        return;
+      }
+    }
+
+    /** Chiffre ce qui est encore en clair. Une fois terminé (`convertedAt`), tout nouveau fichier en clair est écarté. */
+    async function convert() {
+      if (status.state !== 'ready' || status.record.convertedAt) return;
+      await navigator.locks.request('taskmda-team-key', async () => {
+        await refresh();
+        if (status.state !== 'ready' || status.record.convertedAt) return;
+        for (const name of Object.keys(channels)) {
+          if (channels[name].sealedOnly) continue;
+          for (const entry of await listEntries(name)) await convertFile(name, entry);
+        }
+        const done = { ...status.record, convertedAt: Date.now() };
+        await writeKeyFile(done);
+        await opts.saveKey(done);
+        await refresh();
+      });
+    }
+
+    // -------------------------------------------------------- Lecture, écriture
+
+    async function seal(name, payload) {
+      const { type } = channels[name];
+      if (status.state !== 'ready') return JSON.stringify({ type, version: 1, payload });
+      const encrypted = await crypto.encryptWithSharedKey({ type, payload }, status.key);
+      return JSON.stringify({ type, version: 2, keyId: status.keyId, encrypted });
+    }
+
+    /** Écrit un élément ; `false` s'il doit attendre (dossier injoignable, mot de passe à saisir). */
+    async function write(name, payload) {
+      if (!opts.getRoot()) return false;
+      try {
+        if (Date.now() - checkedAt > RECHECK_MS) await refresh();
+        const { idOf, sealedOnly } = channels[name];
+        if (status.state !== 'ready' && (sealedOnly || status.state !== 'none')) return false;
+        const fileName = `${sealedOnly ? '' : `${Number(payload.createdAt || Date.now())}_`}${idOf(payload)}.json`;
+        await writeText(await (await openEvents(name)).getFileHandle(fileName, { create: true }), await seal(name, payload));
+        return true;
+      } catch (error) {
+        console.warn('Team exchange write failed:', name, error);
+        return false;
+      }
+    }
+
+    async function openContent(name, text) {
+      const { type, resend, sealedOnly } = channels[name];
+      const content = parse(text);
+      if (content?.type !== type) return null;
+      if (content.encrypted) {
+        if (status.state !== 'ready' || content.keyId !== status.keyId) return null;
+        try {
+          const opened = await crypto.decryptWithSharedKey(content.encrypted, status.key);
+          return opened.type === type ? opened.payload : null;
+        } catch (error) {
+          console.warn('Team exchange unreadable:', name, error);
+          return null;
+        }
+      }
+      if (!content.payload || sealedOnly) return null;
+      if (status.state === 'locked' ? !status.file.convertedAt : !status.record?.convertedAt) return content.payload;
+      if (status.state === 'ready' && !await resend(content.payload)) opts.onPlainIgnored();
+      return null;
+    }
+
+    /** Éléments nouveaux ou modifiés depuis la dernière lecture de ce canal. */
+    async function* readNew(name) {
+      if (status.state === 'unknown') return;
+      for (const entry of await listEntries(name)) {
+        const path = `global/${name}/events/${entry.name}`;
+        if (readFiles.get(path) === 'final') continue;
+        let version;
+        let payload;
+        try {
+          const file = await entry.getFile();
+          version = `${file.lastModified}:${file.size}`;
+          if (readFiles.get(path) === version) continue;
+          payload = await openContent(name, await file.text());
+        } catch (error) {
+          console.warn('Team exchange read failed:', path, error);
+          continue;
+        }
+        if (payload && !opts.isUnsafe(path, payload)) yield payload;
+        readFiles.set(path, payload && channels[name].immutable ? 'final' : version);
+      }
+    }
+
+    return { getState: () => status.state, refresh, reset, protect, unlock, convert, write, readNew };
+  }
+
+  global.TaskMDATeamExchange = { createModule };
+}(window));

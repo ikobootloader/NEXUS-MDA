@@ -27,14 +27,14 @@
             <button type="button" class="ql-italic" title="Italique"></button>
             <button type="button" class="ql-underline" title="Souligne"></button>
             <button type="button" class="ql-strike" title="Barre"></button>
-            <button type="button" class="ql-list" value="ordered" title="Liste numerotee"></button>
+            <button type="button" class="ql-list" value="ordered" title="Liste numérotée"></button>
             <button type="button" class="ql-list" value="bullet" title="Liste a puces"></button>
             <button type="button" class="ql-code" title="Code en ligne"></button>
             <button type="button" class="ql-code-block" title="Bloc de code"></button>
             <button type="button" class="ql-link" title="Lien"></button>
             <button type="button" class="ql-clean" title="Nettoyer"></button>
           </div>
-          <div id="global-read-inline-editor" class="project-description-editor task-description-editor bg-white rounded-b-lg" style="min-height: 180px;" aria-label="Edition inline de la note globale"></div>
+          <div id="global-read-inline-editor" class="project-description-editor task-description-editor bg-white rounded-b-lg" style="min-height: 180px;" aria-label="Édition inline de la note globale"></div>
         `;
         displayWrap.insertAdjacentElement('afterend', editWrap);
         toolbarEl = document.getElementById('global-read-inline-toolbar');
@@ -135,7 +135,7 @@
       if (titleEl) titleEl.textContent = state.getInlineOriginalTitle?.() || 'Note sans titre';
       if (contentEl) contentEl.innerHTML = state.getInlineOriginalContentHtml?.() || '<p>Aucun contenu.</p>';
       resetGlobalReadInlineEditState();
-      if (!options?.silent) helpers.showToast?.('Edition annulee');
+      if (!options?.silent) helpers.showToast?.('Édition annulée');
     }
 
     async function saveGlobalReadInlineEdit(options = {}) {
@@ -147,7 +147,7 @@
       const note = await actions.getGlobalNoteById?.(noteId);
       if (!note) return false;
       if (!actions.canManageGlobalNote?.(note)) {
-        helpers.showToast?.('Action non autorisee');
+        helpers.showToast?.('Action non autorisée');
         return false;
       }
 
@@ -172,22 +172,12 @@
 
       state.setInlineEditSaving?.(true);
       try {
-        const updated = {
-          ...note,
-          title: nextTitle,
-          content: nextContent,
-          contentHtml: nextContentHtml,
-          updatedAt: Date.now()
-        };
-        await actions.saveGlobalNote?.(updated);
-        await actions.syncGlobalNoteFeed?.(updated);
-        if (actions.isGlobalFeedView?.()) {
-          await actions.renderGlobalFeed?.();
-        }
+        const saved = await actions.notes.update(noteId, { title: nextTitle, content: nextContent, contentHtml: nextContentHtml });
+        if (!saved.ok) return false;
         actions.setGlobalNotesFocusNoteId?.(noteId);
-        await actions.renderGlobalNotes?.();
+        await actions.refreshNoteViews(saved);
         await actions.openGlobalNoteReadModal?.(noteId);
-        if (!options?.silent) helpers.showToast?.('Note mise a jour');
+        if (!options?.silent) helpers.showToast?.('Note mise à jour');
         return true;
       } catch (error) {
         console.error('Erreur sauvegarde note globale inline:', error);

@@ -36,14 +36,14 @@
               <div class="flex flex-wrap items-center gap-2">
                 ${bulkSelectionMode ? `
                   <label class="taskmda-bulk-checkbox-wrap" onclick="event.stopPropagation()">
-                    <input type="checkbox" class="taskmda-bulk-checkbox-input" data-note-id="${escapeHtml(note.noteId)}" ${isSelectedForBulkDelete ? 'checked' : ''} ${canManage ? '' : 'disabled'} onchange="toggleGlobalNoteBulkSelection(${global.TaskMDACoreUtils.jsArg(note.noteId)}, this.checked)" aria-label="Selectionner la note ${escapeHtml(note.title || '')}">
-                    <span class="taskmda-bulk-checkbox-label">Selection</span>
+                    <input type="checkbox" class="taskmda-bulk-checkbox-input" data-note-id="${escapeHtml(note.noteId)}" ${isSelectedForBulkDelete ? 'checked' : ''} ${canManage ? '' : 'disabled'} onchange="toggleGlobalNoteBulkSelection(${global.TaskMDACoreUtils.jsArg(note.noteId)}, this.checked)" aria-label="Sélectionner la note ${escapeHtml(note.title || '')}">
+                    <span class="taskmda-bulk-checkbox-label">Sélection</span>
                   </label>
                 ` : ''}
-                <span class="inline-flex text-[10px] px-2 py-1 rounded-full ${visibility === 'transverse' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700'} font-semibold">${visibility === 'transverse' ? 'Transverse' : 'Privee'}</span>
+                <span class="inline-flex text-[10px] px-2 py-1 rounded-full ${visibility === 'transverse' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700'} font-semibold">${visibility === 'transverse' ? 'Transverse' : 'Privée'}</span>
                 ${note.shareToGlobalFeed ? '<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-indigo-100 text-indigo-700 font-semibold">Dans le fil</span>' : ''}
                 ${isFavorite ? '<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-amber-100 text-amber-700 font-semibold">Favori</span>' : ''}
-                ${linkedDocs.length > 0 ? `<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-indigo-100 text-indigo-700 font-semibold">${linkedDocs.length} document(s) lie(s)</span>` : ''}
+                ${linkedDocs.length > 0 ? `<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-indigo-100 text-indigo-700 font-semibold">${linkedDocs.length} document(s) lié(s)</span>` : ''}
                 ${theme ? `<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 font-semibold">${escapeHtml(theme)}</span>` : ''}
               </div>
               <h4 class="mt-2 text-base font-bold text-slate-800">${escapeHtml(note.title || 'Note sans titre')}</h4>
@@ -65,7 +65,7 @@
               ${tags.length ? `<div class="mt-3 flex flex-wrap gap-1">${tags.map((tag) => `<span class="inline-flex text-[10px] px-2 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold">#${escapeHtml(tag)}</span>`).join('')}</div>` : ''}
               ${linkedDocs.length ? `
                 <div class="mt-3 note-linked-docs-block">
-                  <p class="text-xs font-semibold text-slate-600 mb-1">Documents lies (${linkedDocs.length})</p>
+                  <p class="text-xs font-semibold text-slate-600 mb-1">Documents liés (${linkedDocs.length})</p>
                   <div class="flex flex-wrap items-center gap-2">
                     ${linkedDocs.slice(0, 4).map((doc) => {
                       const ref = this.actions.encodeDocumentPreviewRef?.({

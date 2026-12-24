@@ -4,28 +4,28 @@
   const TASK_STATUS_ALIAS_MAP = Object.freeze({
     'todo': 'todo',
     'a-faire': 'todo',
-    'Ã -faire': 'todo',
     'afaire': 'todo',
     'a faire': 'todo',
-    'Ã  faire': 'todo',
     'en-cours': 'en-cours',
+    'en cours': 'en-cours',
     'encours': 'en-cours',
     'in-progress': 'en-cours',
     'in progress': 'en-cours',
     'en-attente': 'suspendu',
     'en attente': 'suspendu',
     'suspendu': 'suspendu',
+    'suspendue': 'suspendu',
     'paused': 'suspendu',
     'termine': 'termine',
-    'terminÃ©': 'termine',
     'done': 'termine',
     'completed': 'termine',
+    'terminee': 'termine',
     'realise': 'termine',
-    'rÃ©alisÃ©': 'termine'
+    'realisee': 'termine'
   });
 
   function normalizeTaskStatusValue(rawStatus) {
-    const value = String(rawStatus || '').trim().toLowerCase();
+    const value = normalizeSearch(rawStatus).trim();
     if (!value) return 'todo';
     return TASK_STATUS_ALIAS_MAP[value] || 'todo';
   }
@@ -267,7 +267,9 @@
   }
 
   function escapeCsvValue(value) {
-    const raw = String(value ?? '');
+    const text = String(value ?? '');
+    // Un texte commençant par = + - @ serait exécuté comme une formule par le tableur.
+    const raw = /^[=+\-@\t\r]/.test(text) && !/^[+-]?[\d\s.,]+$/.test(text) ? `'${text}` : text;
     if (/[;"\n\r]/.test(raw)) {
       return `"${raw.replace(/"/g, '""')}"`;
     }
@@ -321,7 +323,7 @@
 
   function stringToColor(str) {
     const source = String(str || '');
-    const colors = ['#006c4a', '#6366f1', '#ec4899', '#f59e0b', '#10b981', '#8b5cf6', '#ef4444', '#3b82f6'];
+    const colors = ['#006c4a', '#4f46e5', '#be185d', '#b45309', '#047857', '#7c3aed', '#b91c1c', '#2563eb'];
     let hash = 0;
     for (let i = 0; i < source.length; i++) {
       hash = source.charCodeAt(i) + ((hash << 5) - hash);

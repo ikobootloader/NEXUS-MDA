@@ -142,7 +142,7 @@
         .sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
 
       select.innerHTML = `
-        <option value="">Choisir une thematique a epingler...</option>
+        <option value="">Choisir une thématique a épingler...</option>
         ${allKnown
           .filter((theme) => !pinnedThemes.some((pinned) => themeKey(pinned) === themeKey(theme)))
           .map((theme) => `<option value="${escapeHtml(theme)}">${escapeHtml(theme)}</option>`)
@@ -150,7 +150,7 @@
       `;
 
       if (pinnedThemes.length === 0) {
-        pinsWrap.innerHTML = '<p class="text-xs text-slate-500">Aucune thematique epinglee.</p>';
+        pinsWrap.innerHTML = '<p class="text-xs text-slate-500">Aucune thématique épinglée.</p>';
         if (counter) counter.textContent = '(0/0 actives)';
         return;
       }
@@ -162,7 +162,7 @@
         <label class="calendar-theme-pin-chip">
           <input type="checkbox" data-calendar-theme-check="${escapeHtml(theme)}" ${isPinnedCalendarThemeChecked(theme) ? 'checked' : ''}>
           <span>${escapeHtml(theme)}</span>
-          <button type="button" class="calendar-theme-pin-unpin" data-calendar-theme-unpin="${escapeHtml(theme)}" aria-label="Desepingler ${escapeHtml(theme)}">x</button>
+          <button type="button" class="calendar-theme-pin-unpin" data-calendar-theme-unpin="${escapeHtml(theme)}" aria-label="Désépingler ${escapeHtml(theme)}">x</button>
         </label>
       `).join('');
     }

@@ -609,22 +609,25 @@
     if (forgotBtn) {
       forgotBtn.addEventListener('click', async () => {
         try {
-          const code = window.prompt('Saisissez votre clé de récupération');
-          if (!code) return;
-          const newPwd = window.prompt('Nouveau mot de passe (min 8 caractères)');
-          if (!newPwd) return;
-          const confirmPwd = window.prompt('Confirmez le nouveau mot de passe');
-          if (!confirmPwd) return;
-          if (newPwd !== confirmPwd) {
-            const lockError = document.getElementById('lockError');
-            if (lockError) {
-              lockError.textContent = '❌ Les mots de passe ne correspondent pas';
-              lockError.classList.remove('hidden');
-            }
-            return;
-          }
-          const result = await recoverAccessWithRecoveryCode(code, newPwd);
-          alert(`Accès restauré. Nouvelle clé de récupération:\n\n${result.recoveryCode}\n\nConservez-la hors ligne.`);
+          const answer = await window.TaskMDAUI.ask({
+            title: 'Mot de passe oublié',
+            fields: [
+              { name: 'code', label: 'Clé de récupération', required: true },
+              { name: 'password', label: `Nouveau mot de passe (${MIN_NEW_PASSWORD_LENGTH} caractères minimum)`, type: 'password', required: true, minlength: MIN_NEW_PASSWORD_LENGTH },
+              { name: 'confirmation', label: 'Confirmez le nouveau mot de passe', type: 'password', required: true }
+            ],
+            validate: ({ password, confirmation }) => (password === confirmation ? '' : 'Les mots de passe ne correspondent pas'),
+            confirmLabel: "Retrouver l'accès"
+          });
+          if (!answer) return;
+          const result = await recoverAccessWithRecoveryCode(answer.code, answer.password);
+          await window.TaskMDAUI.ask({
+            title: 'Accès restauré',
+            text: "Voici votre nouvelle clé de récupération : l'ancienne ne fonctionne plus. Conservez-la hors ligne.",
+            fields: [{ name: 'code', label: 'Clé', value: result.recoveryCode, readonly: true }],
+            confirmLabel: "J'ai noté la clé",
+            cancelLabel: ''
+          });
           hideLockScreen();
           window.dispatchEvent(new CustomEvent('taskmda-crypto-recovered'));
         } catch (error) {
@@ -782,6 +785,36 @@
     return JSON.parse(new TextDecoder().decode(decrypted));
   }
 
+  const ECDH_CURVE = { name: 'ECDH', namedCurve: 'P-256' };
+
+  /**
+   * Clés personnelles servant aux invitations : la clé publique est diffusée à l'équipe, la clé privée reste sur ce poste.
+   */
+  async function generateIdentityKeys() {
+    const { privateKey, publicKey } = await crypto.subtle.generateKey(ECDH_CURVE, true, ['deriveBits']);
+    return {
+      privateKey: await crypto.subtle.exportKey('jwk', privateKey),
+      publicKey: bufToHex(new Uint8Array(await crypto.subtle.exportKey('raw', publicKey)))
+    };
+  }
+
+  /**
+   * Clé propre à deux personnes : chacune l'obtient avec sa clé privée et la clé publique de l'autre, et elles seules.
+   */
+  async function derivePairKey(privateKeyJwk, publicKeyHex) {
+    const privateKey = await crypto.subtle.importKey('jwk', privateKeyJwk, ECDH_CURVE, false, ['deriveBits']);
+    const publicKey = await crypto.subtle.importKey('raw', hexToBuf(publicKeyHex), ECDH_CURVE, false, []);
+    const secret = await crypto.subtle.deriveBits({ name: 'ECDH', public: publicKey }, privateKey, 256);
+    const material = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('taskmda-invitation') },
+      material,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
   // ============================================================================
   // API PUBLIQUE
   // ============================================================================
@@ -857,7 +890,9 @@
     importSharedKey,
     deriveSharedKeyFromPassphrase,
     encryptWithSharedKey,
-    decryptWithSharedKey
+    decryptWithSharedKey,
+    generateIdentityKeys,
+    derivePairKey
   };
 
   // Log de chargement

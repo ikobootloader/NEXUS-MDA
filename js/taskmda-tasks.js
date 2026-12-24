@@ -28,7 +28,7 @@
     return [
       `<div class="${wrapperClass}">`,
       '  <div class="subtask-progress-head">',
-      `    <span class="subtask-progress-title">Sous-taches (${stats.done}/${stats.total})</span>`,
+      `    <span class="subtask-progress-title">Sous-tâches (${stats.done}/${stats.total})</span>`,
       `    <span class="subtask-progress-percent">${stats.percent}%</span>`,
       '  </div>',
       '  <div class="subtask-progress-track">',
@@ -51,7 +51,7 @@
 
     return subtasksParsed.map((nextSt) => {
       const matchIndex = existing.findIndex((oldSt, idx) => (
-        !used.has(idx) && normalize(oldSt && oldSt.label) === normalize(nextSt && nextSt.label)
+        !used.has(idx) && normalize(oldSt && (oldSt.label || oldSt.text)) === normalize(nextSt && nextSt.label)
       ));
       if (matchIndex >= 0) {
         used.add(matchIndex);
@@ -132,7 +132,7 @@
       { wch: 24 }, { wch: 20 }, { wch: 20 }, { wch: 20 },
       { wch: 20 }, { wch: 10 }, { wch: 14 }, { wch: 60 }
     ];
-    global.XLSX.utils.book_append_sheet(workbook, worksheet, 'Taches accomplies');
+    global.XLSX.utils.book_append_sheet(workbook, worksheet, 'Tâches accomplies');
     return workbook;
   }
 

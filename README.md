@@ -53,7 +53,7 @@
 
 ### Configuration collaborative (optionnelle)
 
-1. Accéder au menu utilisateur → **Lier un dossier partagé**
+1. Dans l'en-tête, cliquer sur **Non connecté** → **Lier un dossier**
 2. Sélectionner un dossier accessible par les membres de l'équipe
 3. Autoriser l'accès (File System Access API)
 4. La synchronisation automatique est activée
@@ -67,7 +67,7 @@
 ### 📊 Gestion de projets
 
 - **Création** de projets solo ou collaboratifs
-- **Épinglage** d'un projet en tête du carrousel de la page d'accueil (personnel)
+- **Épinglage** d'un projet en tête de la page d'accueil (personnel)
 - **Vues multiples** : liste, kanban, timeline, calendrier
 - **Éditeur enrichi** : insertion d'images, titres hiérarchiques (H1/H2/H3)
 - **Gestion documentaire** : versionnement et association aux tâches
@@ -113,7 +113,7 @@ Carte interactive des structures d'accompagnement par département :
 - **Plein écran** : la rubrique occupe tout l'écran, sans en-tête ni menu ; sortie par le même bouton ou la touche Échap
 - Limites : répertoire FINESS d'Opendatasoft arrêté à mai 2026 (les fiches dont le SIRET est fermé portent la mention « À vérifier ») ; contours d'outre-mer non dessinés
 
-#### Référentiels
+#### Réglages
 
 - **Thématiques** réutilisables, partagées entre postes (création ouverte à tous, modification et suppression réservées à l'Admin application) ; les **groupes** sont ceux de Workflow › Structure (communautés, services, groupes), partagés entre postes et utilisés pour les tâches, la messagerie et les groupes de projet
 - **Versions logicielles** : registre centralisé (environnement et date d'effectivité)
@@ -136,7 +136,7 @@ Carte interactive des structures d'accompagnement par département :
 - **Groupes** métier et utilisateurs
 - **RBAC** : owner, manager, member
 - **Rôles globaux** : admin application, manager workflow
-- **Super-administrateur** : le compte désigné par un Admin application dans `Référentiels > Identité application` (reconnu par son compte, plus par son nom affiché) dispose de tous les droits sur toutes les données présentes sur son poste, y compris celles des autres utilisateurs
+- **Super-administrateur** : le compte désigné par un Admin application dans `Réglages > Identité application` (reconnu par son compte, plus par son nom affiché) dispose de tous les droits sur toutes les données présentes sur son poste, y compris celles des autres utilisateurs
 - **Messagerie** directe inter-agents
 - **Fil d'info** : posts collaboratifs avec mentions ; diffusion ciblée vers des unités du Workflow (communautés, services, groupes), onglet `Mes unités`, transmission d'une information d'un service à un autre avec trace de l'origine
 
@@ -207,6 +207,25 @@ L'application est structurée en modules spécialisés :
 - `taskmda-document-storage.js` - Stockage documents
 
 #### Modules infrastructure
+- `taskmda-quick-entry.js` - Saisie d'une tâche en une ligne : lecture de la phrase et barre de saisie
+- `taskmda-command-palette.js` - Palette Ctrl + K : fenêtre, liste et clavier
+- `taskmda-task-export.js` - Export des tâches : agenda (ICS), tableur (CSV), JSON
+- `taskmda-document-trash.js` - Retrait des documents de projet : fenêtre de choix, corbeille et documents masqués
+- `taskmda-home.js` - Accueil : résumé du jour, agenda, échanges et projets
+- `taskmda-my-day.js` - « Mes tâches » sur l'accueil, et rappel du jour
+- `taskmda-outbox.js` - File d'attente des envois vers le dossier partagé
+- `taskmda-team-exchange.js` - Messages, fil d'info et Workflow dans le dossier partagé : lecture, écriture, mot de passe d'équipe
+- `taskmda-invitations.js` - Invitations aux projets partagés : clés personnelles, envoi, réponse
+- `taskmda-list-merge.js` - Fusion des listes élément par élément
+- `taskmda-api.js` - **NexusAPI**, point d'accès unique aux données (projets, calendrier, et tâches, notes, documents et messages, de projet et hors projet) : droits, verrous, validation, enregistrement, partage et lecture en mémoire
+  - `NexusAPI.tasks` : `list`, `create`, `update`, `setStatus`, `archive`, `restore`, `remove`, `removeLater` (suppression annulable) ; `NexusAPI.subscribe` signale les changements, y compris ceux d'un autre onglet
+  - `NexusAPI.notes` : `list`, `get`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater`
+  - `NexusAPI.documents` : `list`, `get`, `create`, `update`, `move`, `remove`, `removeLater` ; pour un document de projet, `trash`, `restore`, `erase` (corbeille), `hide`, `show` (pour soi seul) et `listSetAside`
+  - `NexusAPI.messages` : `list` (hors projet), `send`, `update`, `react`, `remove`, `removeLater`
+  - `NexusAPI.calendar` : `list`, `create`, `update`, `archive`, `remove`, `removeLater`
+  - `NexusAPI.members` : `setRole`, `listOpenTasks`, `remove`, `removeLater` (membres d'un projet)
+  - `NexusAPI.projects` : `list`, `get`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater` ; `archiveForAll` et `restoreForAll` valent pour tous les membres
+  - Règle : aucune rubrique n'écrit une tâche directement en base ni ne publie elle-même `CREATE_TASK`, `UPDATE_TASK` ou `DELETE_TASK`
 - `taskmda-core-utils.js` - Utilitaires purs
   - Centralise aussi `sharingModeBadge`, `matchesQuery`, `sanitizeFilenameSegment` (Lot 2)
   - Utilise aussi par `taskmda-file-watcher.js` et `taskmda-notes-shared.js` pour `escapeHtml` / `formatFileSize`
@@ -218,7 +237,7 @@ L'application est structurée en modules spécialisés :
 - `taskmda-app-init.js` - Initialisation
 - `taskmda-backup.js` - Sauvegarde automatique chiffrée
 - `taskmda-read-modal-zoom.js` - Accessibilité zoom de lecture
-- `taskmda-ui.js` - Composants UI
+- `taskmda-ui.js` - Composants UI : messages, bandeau « Annuler », fenêtre de question (`ask`, `askConfirm`, `askDelete`, `tell`)
 - `taskmda-theme.js` - Gestion des thèmes
 - `taskmda-editor.js` - Éditeur Quill
 - `taskmda-team.js` - Orchestrateur principal
@@ -226,7 +245,7 @@ L'application est structurée en modules spécialisés :
 ### Base de données
 
 **Nom** : `taskmda-team-standalone`
-**Version du schéma** : `DB_VERSION = 21`
+**Version du schéma** : `DB_VERSION = 22`
 
 #### Stores principaux
 
@@ -250,9 +269,10 @@ L'application est structurée en modules spécialisés :
 #### Mécanisme
 
 1. **Écriture locale immédiate** (IndexedDB)
-2. **Réplication asynchrone** vers dossier partagé
+2. **Réplication asynchrone** vers dossier partagé, par une file d'attente chiffrée conservée sur le poste : une modification n'en sort qu'une fois écrite dans le dossier. L'indicateur affiche le nombre de modifications en attente.
 3. **Détection des changements** à l'ouverture
-4. **Fusion intelligente** avec résolution de conflits
+4. **Fusion champ par champ** : dans un projet, le changement le plus récent l'emporte sur tous les postes. Les listes (sous-tâches, pièces jointes, responsables) se fusionnent élément par élément.
+5. **Projets créés avant la liaison** : l'application propose de les partager au moment de relier un dossier
 
 #### Structure du dossier partagé
 
@@ -261,11 +281,22 @@ projects/
   <projectId>/
     events/
       <timestamp>.json
+global/
+  messages/events/   messages hors projet
+  feed/events/       fil d'info
+  workflow/events/   données Workflow et référentiels
+  people/events/     nom et clé publique de chaque collègue (avec mot de passe d'équipe)
+  invitations/events/ invitations aux projets, lisibles par la seule personne invitée
+config/
+  app-branding.json
+  team-key.json      clé d'équipe, chiffrée par le mot de passe d'équipe
 ```
 
 #### Sécurité
 
 - Clé partagée AES-256 par projet
+- Mot de passe d'équipe facultatif (Réglages › Identité, administrateur) : messages hors projet, fil d'info et Workflow chiffrés en AES-256, clé protégée par PBKDF2 (600 000 itérations). Sans lui, ces échanges sont en clair.
+- Fichiers joints : non chiffrés dans le dossier partagé
 - Double chiffrement : local + transport
 - Format `v1-e2e-encrypted`
 - Événements en JSON clair acceptés uniquement pour les anciens projets sans clé partagée ; refusés dans un projet chiffré (un ancien événement clair déjà accepté par un poste y est re-chiffré automatiquement)
@@ -273,13 +304,71 @@ projects/
 - Écriture partagée refusée si la clé partagée est indisponible (pas de fallback JSON en clair)
 - Détection automatique des anciens fichiers `shared-key.json` avec alerte explicite, sans import de clé en clair
 - Action utilisateur disponible dans les notifications: `Marquer comme traité` pour mémoriser localement les projets legacy déjà audités
-- UI dédiée de rattachement manuel d'un projet partagé (`projectId` + passphrase) pour importer la clé locale sans clé en clair sur disque
+- Invitations : la clé d'un projet est chiffrée pour la seule personne invitée (échange de clés ECDH P-256, puis AES-256), à l'intérieur des échanges déjà protégés par le mot de passe d'équipe, sans lequel elles sont indisponibles. Une clé de collègue qui change demande une confirmation
+- Départ d'un membre : le projet passe à une nouvelle clé, transmise aux seuls membres restants ; l'ancienne ne sert plus qu'à relire l'historique. Conditions : mot de passe d'équipe choisi, projet non ouvert à tous en lecture
+- Phrase secrète de projet facultative, pour rejoindre un projet sans invitation (Réglages › Identité, « Rejoindre avec une phrase secrète »)
 
 ---
 
 ## 🆕 Nouveautés récentes
 
 ### Décembre 2026
+
+#### ✅ Nouvel accueil et menu plus court
+- Le menu compte huit entrées. Documents, Échanges et Organisation regroupent les autres rubriques sous des onglets et rouvrent le dernier utilisé.
+- **Nouveau** crée une tâche, un projet, une note, un événement ou un message depuis n'importe quel écran.
+- L'accueil résume la journée en une phrase, puis affiche mes tâches, l'agenda du jour, les derniers échanges et mes projets.
+- L'en-tête garde l'essentiel : recherche, état du dossier partagé, notifications et compte. Le profil, le thème, l'aide et la déconnexion sont dans le menu du compte.
+
+#### ✅ Départ d'un membre : la clé du projet change
+- Une personne retirée d'un projet partagé ne peut plus lire ce qui y est ajouté ensuite. Les autres membres reçoivent la nouvelle clé sans rien faire.
+- Un poste absent à ce moment-là demande la clé à son retour ; elle lui est envoyée dès qu'un responsable du projet est connecté.
+- À prévoir : mettre tous les postes à jour avant de retirer un membre. Un poste ancien ne sait pas recevoir la nouvelle clé.
+- Les fichiers joints ne sont pas chiffrés : retirez aussi à cette personne l'accès au dossier Windows si nécessaire.
+
+#### ✅ Rejoindre un projet partagé en un clic
+- Ajouter un collègue dans les membres d'un projet partagé lui envoie une invitation, affichée en haut de tous ses écrans : « Rejoindre » ou « Décliner ». Le responsable est prévenu de la réponse.
+- Condition : l'administrateur a choisi un mot de passe d'équipe (Réglages › Identité).
+
+#### ✅ Créer une tâche en une ligne
+- Barre de saisie dans la vue Tâches (tâche privée hors projet) et dans les vues kanban, cartes, liste, Gantt et timeline d'un projet : `Appeler la CAF demain #droits`, puis Entrée.
+- Reconnus, avec aperçu pendant la frappe ; le reste forme le titre :
+  - échéance, en début ou en fin de phrase : `aujourd'hui`, `demain`, `vendredi`, `dans 3 jours`, `12/01`, `12 janvier 2027` ;
+  - `#thématique` (`_` pour une espace), `@responsable`, `!urgent`, `!basse`.
+- **Détails** ouvre le formulaire complet, prérempli.
+- Formulaire de tâche raccourci : les champs moins courants sont repliés sous **Plus de détails** à la création, et affichés en modification.
+
+#### ✅ Tâches : retour immédiat et bouton « Annuler »
+- Une tâche déplacée, réalisée, archivée ou supprimée change à l'écran sans attendre la fin de l'enregistrement. Si l'enregistrement échoue, elle revient à sa place et un message l'indique.
+- Le bandeau **Annuler** (8 secondes, suspendues au survol) remplace la demande de confirmation pour archiver ou supprimer une tâche. La suppression en masse demande toujours confirmation.
+- Une suppression n'est effectuée et partagée qu'à la fin de ce délai : fermer ou recharger l'application avant conserve la tâche.
+- L'import de tâches reconnaît les statuts accentués (« Terminé », « Réalisé »).
+
+#### ✅ Projets : archiver pour soi ou pour tous
+- Un projet partagé s'archive pour vous seul, ou pour tous si vous en êtes propriétaire ou manager ; les membres sont alors prévenus, avec une raison facultative. Un propriétaire ou un manager peut le restaurer.
+- Un projet archivé pour tous est en lecture seule jusqu'à sa restauration. Un projet archivé pour vous seul reste modifiable.
+- Les tâches d'un projet archivé sont masquées dans Tâches, « Ma journée », le calendrier et l'export, et n'envoient plus de rappel ; elles restent visibles dans le projet, et la recherche les trouve avec la mention « Projet archivé ».
+
+#### ✅ Documents de projet : retirer sans effacer
+- **Retirer de ma vue** masque un document pour vous seul. **Retirer pour tous**, réservé à son auteur et aux responsables du projet, le met à la corbeille et prévient les membres, avec une raison facultative.
+- **Documents retirés**, dans la vue Documents, permet de l'ouvrir, le télécharger, le restaurer ou le réafficher.
+- **Effacer définitivement** le supprime pour tous avec son fichier. Une copie déjà téléchargée par un collègue n'est pas effacée.
+
+#### ✅ Membres d'un projet
+- Un propriétaire change le rôle des autres membres dans Paramètres du projet › Membres. Un manager peut retirer un simple membre. Le projet garde toujours au moins un propriétaire.
+- Une personne retirée est prévenue et ne voit plus le projet dans l'application. Ce qu'elle a déjà téléchargé lui reste.
+- Si elle a des tâches en cours dans le projet, l'application propose de les confier à un autre membre.
+- Une habilitation personnalisée (Réglages) s'attribue comme un rôle. Ses droits sont ceux qu'elle avait au moment de l'attribution.
+
+#### ✅ Messagerie et calendrier
+- Supprimer ou modifier un message, archiver ou supprimer une information de calendrier : effet immédiat, avec **Annuler** pendant 8 secondes, sans confirmation.
+- **Vider la conversation** la retire de votre seule vue. Vous pouvez aussi supprimer pour tous les messages que vous avez écrits.
+
+#### ✅ NexusAPI : un seul chemin pour lire et modifier les données
+
+- Droits, verrous et contenu vérifiés à chaque enregistrement, d'où que vienne la modification ; un refus est signalé.
+- Affichage plus rapide des tâches et des compteurs ; deux onglets ouverts restent à jour l'un par rapport à l'autre.
+- Accueil lisible en mode sombre et sur téléphone ; accents rétablis dans les messages et les rubriques.
 
 #### ✅ Sauvegarde automatique restaurable
 
@@ -290,8 +379,12 @@ projects/
 
 #### ✅ Ergonomie : clavier, menu et indicateurs
 
-- Toutes les rubriques sont visibles dans le menu d'un poste neuf ; l'Admin peut en détacher dans `Référentiels > Options de vues`.
-- Ctrl + K ouvre la palette de commandes ; Tab permet de sortir d'un éditeur de texte.
+- Toutes les rubriques sont visibles dans le menu d'un poste neuf ; l'Admin peut en détacher dans `Réglages > Options de vues`.
+- Ctrl + K, depuis n'importe quel écran : chercher (projets, tâches, documents, notes, messages, calendrier, fil d'info), ouvrir une rubrique ou créer. Une phrase comme `Appeler la CAF demain #droits` propose directement la tâche ; Ctrl + Entrée la crée dans tous les cas. Dans un éditeur de texte, Ctrl + K garde sa fonction de lien, et Tab permet d'en sortir.
+- Le profil liste les identités que le poste reconnaît comme les vôtres, s'il y en a plusieurs : retirez celles d'un collègue avec « Ce n'est pas moi ».
+- L'accueil affiche « Mes tâches » : celles en retard, du jour, des 7 prochains jours et sans échéance, à cocher ou à ouvrir sur place. Une tâche de projet sans responsable y figure chez son auteur ; les tâches suspendues n'y figurent pas.
+- Un seul rappel par jour résume mes tâches en retard, du jour et du lendemain, dans les notifications ; il ouvre l'accueil.
+- Rubrique Tâches, bouton « Exporter » : les tâches affichées ou les miennes, vers un agenda (`.ics`), un tableur (`.csv`) ou un autre logiciel (`.json`). Le fichier n'est pas chiffré.
 - Fermer une fenêtre de tâche avec Échap ou un clic à côté demande confirmation si une saisie est en cours.
 - L'avancement d'un projet correspond à la part de ses tâches terminées ; la Timeline sépare les tâches terminées des retards.
 
@@ -300,7 +393,17 @@ projects/
 - L'application autonome `carto-structures-mda` est intégrée nativement : entrée `Cartographie` dans la navigation, mêmes fonctionnalités, thème clair/sombre et affichage mobile de NEXUS.
 - Les structures importées par CSV sont conservées dans la base chiffrée du poste et incluses dans l'export JSON. Elles ne sont pas partagées entre postes.
 - Les imports déjà présents dans l'ancienne application sont repris à la première ouverture, si le navigateur est le même.
-- Rubrique activable, épinglable et réglable en largeur dans `Référentiels > Options de vues`.
+- Rubrique activable, épinglable et réglable en largeur dans `Réglages > Options de vues`.
+
+#### ✅ Workflow : droits, liens et rapidité
+
+- Toute écriture est vérifiée au même endroit : sans droit d'édition, rien n'est modifié. Exception prévue : un approbateur désigné peut valider un processus.
+- Le droit de modifier Workflow et l'État du SI se donne par la case « Peut modifier Workflow et l'État du SI » de la fiche agent (rubrique Droits), cochée par une personne qui a déjà ce droit. L'intitulé du poste ne donne aucun droit. Les fiches plus anciennes gardent celui qu'elles avaient, à retirer en décochant la case. Dans la liste des agents, l'étiquette « Peut modifier Workflow » signale les fiches concernées.
+- Supprimer un élément demande confirmation, annonce ce qui sera supprimé en même temps et retire les liens vers lui.
+- Un changement de statut (tâche, modèle, processus) s'affiche aussitôt et peut être annulé pendant 8 secondes, sauf si l'élément a été modifié entre-temps.
+- Déclencher ou clore une crise est inscrit au journal du plan de contingence.
+- Une demande d'habilitation se crée en brouillon ou soumise ; le bénéficiaire se choisit par son nom.
+- Les données Workflow partagées, dont les coordonnées des agents, sont écrites non chiffrées dans le dossier partagé.
 
 #### ✅ Workflow : statuts en français, Journal lisible
 
@@ -312,7 +415,7 @@ projects/
 #### ✅ Sécurité : export chiffré, super-admin par compte, projets chiffrés protégés
 
 - L'export JSON est chiffré par un mot de passe d'export (fichier `…enc.json`) ; l'import le demande et ne modifie rien en cas d'erreur ou d'annulation.
-- Le super-admin est désigné par compte dans `Référentiels > Identité application` (liste d'utilisateurs) ; se renommer ne donne plus aucun droit. Migration automatique pour l'Admin application qui portait le nom de super-admin configuré.
+- Le super-admin est désigné par compte dans `Réglages > Identité application` (liste d'utilisateurs) ; se renommer ne donne plus aucun droit. Migration automatique pour l'Admin application qui portait le nom de super-admin configuré.
 - Un événement en JSON clair déposé dans le dossier d'un projet chiffré est ignoré.
 
 #### ✅ Fil d'info : diffusion ciblée par unité et transmission entre services
@@ -335,7 +438,7 @@ projects/
 
 #### ✅ Accès rapides sur la page d'accueil
 
-- Les liens d'accès rapide paramétrés dans `Référentiels` apparaissent en bas du bloc `Démarrage rapide`.
+- Les liens d'accès rapide paramétrés dans `Réglages` apparaissent sur l'accueil.
 - 6 liens visibles au maximum, bouton `+N autres` pour afficher le reste ; rangée masquée s'il n'y a aucun lien.
 - Ouverture dans un nouvel onglet ; catégorie et description en infobulle.
 
@@ -352,10 +455,10 @@ projects/
 - S'applique au calendrier transverse (vues Mois, Liste, Année) et au calendrier des projets (onglet Timeline, y compris le filtre par jour).
 - Les échéances au mois/à l'année et les tâches récurrentes restent affichées sur leur date d'échéance.
 
-#### ✅ Projet épinglé en tête du carrousel d'accueil
+#### ✅ Projet épinglé en tête de l'accueil
 
-- Icône punaise sur les cartes du carrousel et de la liste Projets, et bouton `Épingler` dans l'en-tête d'un projet.
-- Le projet épinglé s'affiche en première position (à gauche) du carrousel de la page d'accueil, même s'il ne fait pas partie des 9 plus récents.
+- Icône punaise sur les cartes de la liste Projets, et bouton `Épingler` dans l'en-tête d'un projet.
+- Le projet épinglé s'affiche en premier dans « Mes projets », sur l'accueil, même s'il ne fait pas partie des plus récents.
 - Un seul projet épinglé à la fois ; épinglage personnel, conservé dans l'export JSON.
 
 #### ✅ Tâches réalisées par un tiers
@@ -374,7 +477,7 @@ projects/
 
 #### ✅ Identité du super-admin configurable
 
-- `Référentiels > Identité application` : champ `Nom affiché du super-admin` + bouton `Definir Super-admin` (réservé aux Admins application).
+- `Réglages > Identité application` : champ `Nom affiché du super-admin` + bouton `Definir Super-admin` (réservé aux Admins application).
 - Le nom est enregistré dans la configuration applicative : poste local, export JSON et dossier partagé (appliqué à tous les postes connectés).
 - Repli sur `Frédérick MURAT` si aucune configuration n'est disponible.
 - Correctif : sur un poste neuf, la configuration partagée existante n'est plus écrasée par la configuration générée par défaut.
@@ -717,12 +820,7 @@ Vue synthétique de pilotage :
 
 | Document | Description |
 |----------|-------------|
-| [`QUICKSTART.md`](docs/QUICKSTART.md) | Guide de démarrage rapide |
 | [`CHANGELOG.md`](CHANGELOG.md) | Historique des versions |
-| [`QA_REGRESSION_CHECKLIST.md`](docs/QA_REGRESSION_CHECKLIST.md) | Checklist de tests |
-| [`RECURRENCE.md`](docs/RECURRENCE.md) | Tâches récurrentes (détails) |
-| [`FILE_WATCHER.md`](docs/FILE_WATCHER.md) | Surveillance fichiers (technique) |
-| [`QUICKSTART_FILE_WATCHER.md`](docs/QUICKSTART_FILE_WATCHER.md) | Surveillance fichiers (guide) |
 
 ---
 
@@ -739,6 +837,7 @@ Vue synthétique de pilotage :
 
 - Tout membre qui se connecte au dossier partagé peut y écrire : la sécurité de la collaboration repose sur les droits d'accès à ce dossier.
 - Les projets sont chiffrés par une clé partagée entre leurs membres ; un membre peut techniquement écrire au nom d'un autre (pas de signature individuelle).
+- Retirer un membre ferme le projet dans son application, sans changer la clé partagée : pour couper réellement l'accès, retirer aussi ses droits sur le dossier.
 - Fil d'info, messagerie, Workflow, versions de l'État du SI et thématiques sont partagés en clair dans le dossier ; la diffusion ciblée du fil est un filtre d'affichage, pas une confidentialité.
 - Décisions et évolutions envisagées : voir [`DECISIONS_SECURITE.md`](DECISIONS_SECURITE.md).
 
@@ -778,9 +877,10 @@ Vue synthétique de pilotage :
 - ✅ Responsive : mobile, tablette, desktop
 - ✅ Persistance : refresh, cohérence IndexedDB
 
-### Non-régression
+### Tests automatisés
 
-Consulter [`docs/QA_REGRESSION_CHECKLIST.md`](docs/QA_REGRESSION_CHECKLIST.md) pour la checklist détaillée.
+`node --experimental-websocket --test --test-concurrency=1 tests/` (un seul Chrome à la fois, sans carte graphique et en basse priorité, pour ménager le poste ; Node 20 ou plus récent, Google Chrome installé ; chemin modifiable par la variable `CHROME_PATH`).
+Les tests ouvrent l'application dans un Chrome sans fenêtre, avec un profil temporaire et des données fictives, réseau coupé : les données du poste ne sont pas touchées.
 
 ---
 
@@ -875,7 +975,7 @@ SOFTWARE.
 - Export/import de clés (fichier .key)
 - Interface de gestion des clés partagées
 - Rotation automatique des clés
-- Révocation de membres
+- Changement de la clé partagée au retrait d'un membre
 - Notifications temps réel (WebSocket/SSE)
 
 ---

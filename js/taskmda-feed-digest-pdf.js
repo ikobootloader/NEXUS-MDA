@@ -247,7 +247,7 @@
       const list = Array.isArray(links) ? links.filter(Boolean) : [];
       if (!list.length) return '';
       const sectionId = `${anchorPrefix}-links-page-${Number(pageNo || 1)}`;
-      return `<details id="${escapeHtml(sectionId)}" class="feed-digest-pdf-links"><summary>Liens detectes (${list.length})</summary><ul>${list.map((href, idx) => `<li id="${escapeHtml(`${sectionId}-ref-${idx + 1}`)}"><a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(href)}</a></li>`).join('')}</ul></details>`;
+      return `<details id="${escapeHtml(sectionId)}" class="feed-digest-pdf-links"><summary>Liens détectés (${list.length})</summary><ul>${list.map((href, idx) => `<li id="${escapeHtml(`${sectionId}-ref-${idx + 1}`)}"><a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(href)}</a></li>`).join('')}</ul></details>`;
     }
 
     function linkifyPdfMarkersToPageLinksSection(html, links = [], pageNo = 1, anchorPrefix = 'feed-digest-pdf') {
@@ -258,7 +258,7 @@
       return source.replace(/\[(\d{1,3})\]/g, (_full, n) => {
         const idx = Number(n);
         if (!Number.isFinite(idx) || idx < 1 || idx > list.length) return `[${n}]`;
-        return `<a href="#${escapeHtml(sectionId)}" class="feed-digest-marker-link" title="Aller aux liens detectes de la page">[${escapeHtml(String(n))}]</a>`;
+        return `<a href="#${escapeHtml(sectionId)}" class="feed-digest-marker-link" title="Aller aux liens détectés de la page">[${escapeHtml(String(n))}]</a>`;
       });
     }
 

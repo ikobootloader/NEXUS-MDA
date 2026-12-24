@@ -85,18 +85,13 @@
 
     async function confirmGlobalNotesBulkExportFromModal() {
       const checked = document.querySelector('input[name="global-notes-export-format"]:checked');
-      const format = String(checked?.value || 'html').trim().toLowerCase() === 'txt' ? 'txt' : 'html';
+      const format = checked?.value || 'html';
       closeGlobalNotesBulkExportModal();
       await exportSelectedGlobalNotesAsZip(format);
     }
 
     async function generatePdfBlobForNote({ title, contentHtml, theme, tags, dateFormatted }) {
       const tempDiv = document.createElement('div');
-      tempDiv.style.position = 'fixed';
-      tempDiv.style.left = '0';
-      tempDiv.style.top = '0';
-      tempDiv.style.width = '800px';
-      tempDiv.style.zIndex = '-1';
       tempDiv.style.fontFamily = "'Segoe UI', Arial, sans-serif";
       tempDiv.style.padding = '20px';
       tempDiv.style.color = '#1e293b';
@@ -107,10 +102,15 @@
         .pdf-title { margin: 0 0 8px; font-size: 24px; font-weight: bold; color: #1e293b; }
         .pdf-meta { color: #64748b; font-size: 12px; margin-bottom: 12px; }
         .pdf-tags { margin-bottom: 14px; }
-        .pdf-tag-theme { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
         .pdf-tag { display: inline-block; font-size: 10px; border: 1px solid #cbd5e1; border-radius: 999px; padding: 3px 8px; background: #f8fafc; color: #334155; margin-right: 6px; margin-bottom: 4px; }
+        .pdf-tag-theme { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
         .pdf-content { margin-top: 20px; line-height: 1.6; color: #1e293b; }
         .pdf-content img { max-width: 100%; height: auto; }
+        .pdf-content p { margin: 0 0 8px; }
+        .pdf-content h1, .pdf-content h2, .pdf-content h3 { margin: 14px 0 6px; font-weight: bold; color: #1e293b; }
+        .pdf-content h1 { font-size: 21px; } .pdf-content h2 { font-size: 18px; } .pdf-content h3 { font-size: 16px; }
+        .pdf-content ul { list-style: disc; } .pdf-content ol { list-style: decimal; }
+        .pdf-content ul, .pdf-content ol { margin: 0 0 8px; padding-left: 24px; }
       `;
       tempDiv.appendChild(styleBlock);
 
@@ -148,16 +148,14 @@
       contentDiv.innerHTML = contentHtml || '<p>Cette note ne contient aucun contenu.</p>';
       tempDiv.appendChild(contentDiv);
 
-      document.body.appendChild(tempDiv);
-
       const pdfOpts = {
         margin: [10, 10, 10, 10],
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['h1', 'h2', 'h3', 'p', 'li', 'tr', 'img'] },
         image: { type: 'jpeg', quality: 0.92 },
         html2canvas: {
           scale: 1.5,
           useCORS: true,
-          logging: false,
-          width: 800
+          logging: false
         },
         jsPDF: {
           unit: 'mm',
@@ -167,18 +165,11 @@
       };
 
       try {
-        await new Promise((resolve) => setTimeout(resolve, 150));
         const pdfBlob = await html2pdf().set(pdfOpts).from(tempDiv).outputPdf('blob');
         return pdfBlob;
       } catch (error) {
         console.error('Erreur génération PDF:', error);
         return null;
-      } finally {
-        setTimeout(() => {
-          if (tempDiv && tempDiv.parentNode) {
-            document.body.removeChild(tempDiv);
-          }
-        }, 1000);
       }
     }
 
@@ -273,7 +264,7 @@
           ) || '';
           if (mode === 'txt') {
             const plain = helpers.getProjectDescriptionPlainText?.(contentHtml) || '';
-            const payload = `${title}\nAuteur: ${String(note.createdByName || helpers.fallbackDirectoryName?.(note.createdBy || '') || 'Auteur')}\nMise a jour: ${new Date(Number(note.updatedAt || note.createdAt || Date.now())).toLocaleString('fr-FR')}\n${theme ? `Thematique: ${theme}\n` : ''}Tags: ${tags.join(', ')}\n\n${plain}\n`;
+            const payload = `${title}\nAuteur: ${String(note.createdByName || helpers.fallbackDirectoryName?.(note.createdBy || '') || 'Auteur')}\nMise à jour: ${new Date(Number(note.updatedAt || note.createdAt || Date.now())).toLocaleString('fr-FR')}\n${theme ? `Thématique: ${theme}\n` : ''}Tags: ${tags.join(', ')}\n\n${plain}\n`;
             files.push({ name: `${baseName}.txt`, data: payload, mtime: Number(note.updatedAt || note.createdAt || Date.now()) });
           } else {
             const escapeHtml = helpers.escapeHtml || ((value) => String(value || ''));
@@ -289,7 +280,7 @@
 
       const zipBytes = helpers.buildZipStoreArchive?.(files);
       if (!zipBytes) {
-        helpers.showToast?.('Echec export ZIP');
+        helpers.showToast?.('Échec export ZIP');
         return;
       }
       const exportTag = helpers.formatExportDateTag?.() || String(Date.now());
@@ -413,60 +404,34 @@
         helpers.showToast?.('Aucune note supprimable dans la sélection');
         return;
       }
-      if (!global.confirm(`Supprimer ${deletableIds.length} note(s) sélectionnée(s) ?`)) return;
+      if (!await global.TaskMDAUI.askDelete(`Supprimer ${deletableIds.length} note(s) sélectionnée(s) ?`)) return;
+      let removedCount = 0;
       for (const noteId of deletableIds) {
-        await actions.deleteGlobalNoteById?.(noteId);
-        await actions.removeGlobalNoteFromFeed?.(noteId);
-      }
-      if (actions.isGlobalFeedView?.()) {
-        await actions.renderGlobalFeed?.();
+        if ((await actions.notes.remove(noteId)).ok) removedCount += 1;
       }
       state.clearSelectedNotes?.();
-      await rerenderGlobalNotesViewIfActive();
-      helpers.showToast?.(`${deletableIds.length} note(s) supprimée(s)`);
+      await actions.refreshNoteViews({});
+      helpers.showToast?.(`${removedCount} note(s) supprimée(s)`);
     }
 
     async function toggleGlobalNoteFavorite(noteId = '') {
       const nid = String(noteId || '').trim();
-      if (!nid) return;
-      const note = await actions.getGlobalNoteById?.(nid);
+      const note = await actions.getGlobalNoteById(nid);
       if (!note) return;
-      if (!actions.canManageGlobalNote?.(note)) {
-        helpers.showToast?.('Action non autorisée');
-        return;
-      }
-      const isFavorite = Number(note.favoriteAt || 0) > 0;
-      const next = {
-        ...note,
-        favoriteAt: isFavorite ? null : Date.now(),
-        updatedAt: Date.now()
-      };
-      await actions.saveGlobalNote?.(next);
-      await rerenderGlobalNotesViewIfActive();
-      helpers.showToast?.(isFavorite ? 'Note retirée des favoris' : 'Note ajoutée aux favoris');
+      const saved = await actions.notes.update(nid, { favoriteAt: Number(note.favoriteAt || 0) > 0 ? null : Date.now() });
+      if (!saved.ok) return;
+      await actions.refreshNoteViews(saved);
+      helpers.showToast?.(saved.note.favoriteAt ? 'Note ajoutée aux favoris' : 'Note retirée des favoris');
     }
 
     async function toggleGlobalNoteFeedPublish(noteId = '') {
       const nid = String(noteId || '').trim();
-      if (!nid) return;
-      const note = await actions.getGlobalNoteById?.(nid);
+      const note = await actions.getGlobalNoteById(nid);
       if (!note) return;
-      if (!actions.canManageGlobalNote?.(note)) {
-        helpers.showToast?.('Action non autorisee');
-        return;
-      }
-      const next = {
-        ...note,
-        shareToGlobalFeed: !note.shareToGlobalFeed,
-        updatedAt: Date.now()
-      };
-      await actions.saveGlobalNote?.(next);
-      await actions.syncGlobalNoteFeed?.(next);
-      if (actions.isGlobalFeedView?.()) {
-        await actions.renderGlobalFeed?.();
-      }
-      await rerenderGlobalNotesViewIfActive();
-      helpers.showToast?.(next.shareToGlobalFeed ? 'Note publiee dans le fil' : 'Note retiree du fil');
+      const saved = await actions.notes.update(nid, { shareToGlobalFeed: !note.shareToGlobalFeed });
+      if (!saved.ok) return;
+      await actions.refreshNoteViews(saved);
+      helpers.showToast?.(saved.note.shareToGlobalFeed ? 'Note publiée dans le fil' : 'Note retirée du fil');
     }
 
     async function exportGlobalNote(noteId = '', format = 'html') {
@@ -486,7 +451,7 @@
       const theme = String(note.theme || '').trim();
       if (String(format || '').toLowerCase() === 'txt') {
         const plain = helpers.getProjectDescriptionPlainText?.(contentHtml) || '';
-        const payload = `${title}\n\n${theme ? `Thematique: ${theme}\n\n` : ''}${plain}\n`;
+        const payload = `${title}\n\n${theme ? `Thématique: ${theme}\n\n` : ''}${plain}\n`;
         helpers.downloadBlobFile?.(payload, `note_${safeTitle}_${tag}.txt`, 'text/plain;charset=utf-8');
         helpers.showToast?.('Note exportée (TXT)');
         return;
@@ -551,7 +516,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         }, 300);
         helpers.showToast?.('Impression ouverte - choisissez Enregistrer en PDF');
       } else {
-        helpers.showToast?.('Impossible d\'ouvrir la fenetre d\'impression (popup bloquee ?)');
+        helpers.showToast?.('Impossible d\'ouvrir la fenêtre d\'impression (popup bloquée ?)');
       }
     }
 
@@ -597,7 +562,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
       }
       const zipBytes = helpers.buildZipStoreArchive?.(files);
       if (!zipBytes) {
-        helpers.showToast?.('Echec export DOCX');
+        helpers.showToast?.('Échec export DOCX');
         return;
       }
       const tag = helpers.formatExportDateTag?.() || String(now);
@@ -787,7 +752,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         actions.closeGlobalNoteEditor?.();
       });
       document.getElementById('btn-global-note-digest')?.addEventListener('click', async () => {
-        const chosenMode = actions.pickGlobalFeedDigestImportMode?.();
+        const chosenMode = await actions.pickGlobalFeedDigestImportMode?.();
         if (chosenMode !== 'compact' && chosenMode !== 'full') return;
         await actions.requestDigestImportForEditor?.('global-note-content-editor', 'global-note-content', { digestView: chosenMode });
       });
@@ -871,6 +836,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
     const helpers = opts.helpers || {};
     let bound = false;
     let pendingLinkedStandaloneDocs = [];
+    let renderTurn = 0;
 
     function resetDocumentBindingInlineEditingState() {
       const debounceTimers = state.getDocBindingInlineDebounceTimers?.();
@@ -1138,7 +1104,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
       if (!ctx?.doc) return;
       if (state.getDocBindingInlineSaving?.()) return;
       const doc = ctx.doc;
-      const docData = await actions.resolveDocumentDataForRuntime?.(doc);
+      if (doc.sourceType !== 'standalone' && doc.sourceType !== 'project-doc') return;
       const projectSelect = document.getElementById('doc-binding-project');
       const taskSelect = document.getElementById('doc-binding-task');
       const modeSelect = document.getElementById('doc-binding-mode');
@@ -1153,8 +1119,6 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
       const nextSharingMode = (helpers.normalizeSharingMode?.(modeSelect.value, 'private')) || 'private';
       const nextTheme = String(themeInput.value || '').trim() || 'General';
       const nextName = String(nameInput.value || '').trim() || String(doc.name || 'Document').trim() || 'Document';
-      const normalizeNameForCompare = (value) => String(value || '').trim();
-      const nameChangedFromDoc = normalizeNameForCompare(nextName) !== normalizeNameForCompare(doc?.name || '');
       let changed = false;
       let nextBindingId = '';
       const silent = options?.silent === true;
@@ -1163,169 +1127,21 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
       state.setDocBindingInlineSaving?.(true);
 
       const persistChanges = async () => {
-        if (doc.sourceType === 'standalone') {
-          if (!targetProjectId) {
-            const current = await actions.getDecrypted?.('globalDocs', doc.id, 'id');
-            if (!current) {
-              if (!silent) helpers.showToast?.('Document introuvable');
-              return;
-            }
-            const nameChangedFromCurrent = normalizeNameForCompare(nextName) !== normalizeNameForCompare(current?.name || '');
-            const currentWithNextName = {
-              ...(current || {}),
-              name: nextName
-            };
-            const relocated = await actions.maybeRelocateStoredDocumentByTheme?.(currentWithNextName, nextTheme, {
-              scope: 'global',
-              projectId: 'global',
-              rubric: actions.inferStorageRubricFromPath?.(current?.storagePath || '', 'global-doc-upload'),
-              force: nameChangedFromCurrent
-            });
-            await actions.putEncrypted?.('globalDocs', {
-              ...current,
-              ...relocated,
-              name: nextName,
-              sharingMode: nextSharingMode,
-              theme: nextTheme,
-              updatedAt: Date.now()
-            }, 'id');
-            if (!silent) helpers.showToast?.('Document mis à jour');
-            changed = true;
-            nextBindingId = String(doc.id || '');
-            return;
-          }
-
-          const targetState = await actions.getProjectState?.(targetProjectId);
-          if (!targetState?.project || !actions.canEditProjectMeta?.(targetState)) {
-            if (!silent) helpers.showToast?.('Action non autorisée sur le projet cible');
-            return;
-          }
-          const relocationForTarget = await actions.maybeRelocateStoredDocumentByTheme?.({
-            ...(doc || {}),
-            name: nextName
-          }, nextTheme, {
-            scope: 'project',
-            projectId: targetProjectId,
-            rubric: actions.inferStorageRubricFromPath?.(doc?.storagePath || '', 'project-doc-upload'),
-            force: true
-          });
-          const newDocId = helpers.uuidv4?.() || String(Date.now());
-          const createEventDoc = actions.createEvent?.(
-            helpers.EventTypes?.CREATE_DOCUMENT,
-            targetProjectId,
-            helpers.getCurrentUserId?.(),
-            {
-              docId: newDocId,
-              name: nextName,
-              type: doc.type,
-              size: doc.size,
-              data: relocationForTarget?.data || docData || doc.data || '',
-              storageMode: relocationForTarget?.storageMode || doc.storageMode || '',
-              storageProvider: relocationForTarget?.storageProvider || doc.storageProvider || '',
-              storagePath: relocationForTarget?.storagePath || doc.storagePath || '',
-              storedAt: Number(relocationForTarget?.storedAt || doc.storedAt || 0) || null,
-              theme: nextTheme,
-              notes: doc.notes || '',
-              sharingMode: nextSharingMode,
-              linkedTaskIds: targetProjectId ? selectedTaskIds : [],
-              linkedNoteIds: Array.isArray(doc.linkedNoteIds) ? [...doc.linkedNoteIds] : []
-            }
-          );
-          await actions.publishEvent?.(createEventDoc);
-          if (helpers.getSharedFolderHandle?.()) {
-            void actions.syncProjectEventsToSharedSpace?.(targetProjectId, [createEventDoc]);
-          }
-          await actions.deleteFromStore?.('globalDocs', doc.id);
-          if (!silent) helpers.showToast?.('Document rattaché au projet');
-          changed = true;
-          nextBindingId = `${targetProjectId}:project-doc:${newDocId}`;
-          return;
+        const sourceProjectId = String(doc.sourceProjectId || '').trim();
+        const target = sourceProjectId ? { projectId: sourceProjectId, docId: doc.docId } : { id: doc.id };
+        const changes = { name: nextName, theme: nextTheme, sharingMode: nextSharingMode };
+        if (targetProjectId) changes.linkedTaskIds = selectedTaskIds;
+        const moved = targetProjectId !== sourceProjectId;
+        const saved = moved
+          ? await actions.documentsApi.move(target, targetProjectId, changes, { silent })
+          : await actions.documentsApi.update(target, changes, { silent, renameFile: true });
+        if (!saved.ok) return;
+        if (!silent) {
+          const movedLabel = targetProjectId ? 'Document rattaché au projet' : 'Document détaché hors projet';
+          helpers.showToast?.(moved ? movedLabel : 'Document mis à jour');
         }
-
-        if (doc.sourceType === 'project-doc') {
-          const sourceState = await actions.getProjectState?.(doc.sourceProjectId);
-          if (!sourceState?.project || !actions.canEditProjectMeta?.(sourceState)) {
-            if (!silent) helpers.showToast?.('Action non autorisée');
-            return;
-          }
-          const relocationForTarget = await actions.maybeRelocateStoredDocumentByTheme?.({
-            ...(doc || {}),
-            name: nextName
-          }, nextTheme, {
-            scope: targetProjectId ? 'project' : 'global',
-            projectId: targetProjectId || 'global',
-            rubric: actions.inferStorageRubricFromPath?.(doc?.storagePath || '', targetProjectId ? 'project-doc-upload' : 'global-doc-upload'),
-            force: String(targetProjectId || '').trim() !== String(doc.sourceProjectId || '').trim() || nameChangedFromDoc
-          });
-
-          if (!targetProjectId) {
-            const newGlobalId = helpers.uuidv4?.() || String(Date.now());
-            await actions.putEncrypted?.('globalDocs', {
-              id: newGlobalId,
-              name: nextName,
-              type: doc.type,
-              size: doc.size,
-              data: relocationForTarget?.data || docData || doc.data || '',
-              storageMode: relocationForTarget?.storageMode || doc.storageMode || '',
-              storageProvider: relocationForTarget?.storageProvider || doc.storageProvider || '',
-              storagePath: relocationForTarget?.storagePath || doc.storagePath || '',
-              storedAt: Number(relocationForTarget?.storedAt || doc.storedAt || 0) || null,
-              theme: nextTheme,
-              notes: doc.notes || '',
-              sharingMode: nextSharingMode,
-              linkedNoteIds: Array.isArray(doc.linkedNoteIds) ? [...doc.linkedNoteIds] : [],
-              createdAt: Date.now(),
-              updatedAt: Date.now()
-            }, 'id');
-            nextBindingId = newGlobalId;
-          } else {
-            const targetState = await actions.getProjectState?.(targetProjectId);
-            if (!targetState?.project || !actions.canEditProjectMeta?.(targetState)) {
-              if (!silent) helpers.showToast?.('Action non autorisée sur le projet cible');
-              return;
-            }
-            const newDocId = helpers.uuidv4?.() || String(Date.now());
-            const createEventDoc = actions.createEvent?.(
-              helpers.EventTypes?.CREATE_DOCUMENT,
-              targetProjectId,
-              helpers.getCurrentUserId?.(),
-              {
-                docId: newDocId,
-                name: nextName,
-                type: doc.type,
-                size: doc.size,
-                data: relocationForTarget?.data || docData || doc.data || '',
-                storageMode: relocationForTarget?.storageMode || doc.storageMode || '',
-                storageProvider: relocationForTarget?.storageProvider || doc.storageProvider || '',
-                storagePath: relocationForTarget?.storagePath || doc.storagePath || '',
-                storedAt: Number(relocationForTarget?.storedAt || doc.storedAt || 0) || null,
-                theme: nextTheme,
-                notes: doc.notes || '',
-                sharingMode: nextSharingMode,
-                linkedTaskIds: targetProjectId ? selectedTaskIds : [],
-                linkedNoteIds: Array.isArray(doc.linkedNoteIds) ? [...doc.linkedNoteIds] : []
-              }
-            );
-            await actions.publishEvent?.(createEventDoc);
-            if (helpers.getSharedFolderHandle?.()) {
-              void actions.syncProjectEventsToSharedSpace?.(targetProjectId, [createEventDoc]);
-            }
-            nextBindingId = `${targetProjectId}:project-doc:${newDocId}`;
-          }
-
-          const deleteEventDoc = actions.createEvent?.(
-            helpers.EventTypes?.DELETE_DOCUMENT,
-            doc.sourceProjectId,
-            helpers.getCurrentUserId?.(),
-            { docId: doc.docId }
-          );
-          await actions.publishEvent?.(deleteEventDoc);
-          if (helpers.getSharedFolderHandle?.()) {
-            void actions.syncProjectEventsToSharedSpace?.(doc.sourceProjectId, [deleteEventDoc]);
-          }
-          if (!silent) helpers.showToast?.(targetProjectId ? 'Document déplacé / mis à jour' : 'Document détaché hors projet');
-          changed = true;
-        }
+        changed = true;
+        nextBindingId = saved.projectId ? `${saved.projectId}:project-doc:${saved.document.docId}` : String(saved.document.id);
       };
 
       try {
@@ -1387,37 +1203,8 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         return;
       }
 
-      if (doc.sourceType === 'standalone') {
-        if (!confirm('Supprimer ce document hors projet ?')) return;
-        await actions.deleteFromStore?.('globalDocs', doc.id);
-        helpers.showToast?.('Document supprimé');
-        actions.addNotification?.('Documents', 'Document hors projet supprimé', null);
-        await actions.renderGlobalDocs?.();
-        return;
-      }
-
-      if (doc.sourceType === 'project-doc') {
-        const stateSnapshot = await actions.getProjectState?.(doc.sourceProjectId);
-        if (!stateSnapshot?.project) {
-          helpers.showToast?.('Projet source introuvable');
-          return;
-        }
-        if (!actions.canEditProjectMeta?.(stateSnapshot)) {
-          helpers.showToast?.('Action non autorisee');
-          return;
-        }
-        if (!confirm('Supprimer ce document du projet ?')) return;
-        const event = actions.createEvent?.(
-          helpers.EventTypes?.DELETE_DOCUMENT,
-          doc.sourceProjectId,
-          helpers.getCurrentUserId?.(),
-          { docId: doc.docId }
-        );
-        await actions.publishEvent?.(event);
-        if (helpers.getSharedFolderHandle?.()) void actions.syncProjectEventsToSharedSpace?.(doc.sourceProjectId, [event]);
-        helpers.showToast?.('Document projet supprimé');
-        actions.addNotification?.('Documents', 'Document de projet supprimé', doc.sourceProjectId);
-        await actions.renderGlobalDocs?.();
+      if (doc.sourceType !== 'project') {
+        await actions.deleteDocument(doc.sourceProjectId ? { projectId: doc.sourceProjectId, docId: doc.docId } : { id: doc.id });
         return;
       }
 
@@ -1428,21 +1215,13 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         return;
       }
       if (!actions.canChangeTaskStatus?.(task, stateSnapshot)) {
-        helpers.showToast?.('Action non autorisee');
+        helpers.showToast?.('Action non autorisée');
         return;
       }
-      if (!confirm('Supprimer cette pièce jointe du projet ?')) return;
-
       const attachments = (task.attachments || []).filter((_, idx) => idx !== Number(doc.attachmentIndex));
-      const event = actions.createEvent?.(
-        helpers.EventTypes?.UPDATE_TASK,
-        doc.sourceProjectId,
-        helpers.getCurrentUserId?.(),
-        { taskId: doc.taskId, changes: { attachments } }
-      );
-      await actions.publishEvent?.(event);
-      if (helpers.getSharedFolderHandle?.()) void actions.syncProjectEventsToSharedSpace?.(doc.sourceProjectId, [event]);
-      helpers.showToast?.('Pièce jointe supprimée');
+      const saved = await actions.tasksApi.update({ projectId: doc.sourceProjectId, taskId: doc.taskId }, { attachments });
+      if (!saved.ok) return;
+      actions.offerUndo('Pièce jointe supprimée', saved, actions.refreshDocumentViews);
       actions.addNotification?.('Documents', 'Pièce jointe de projet supprimée', doc.sourceProjectId);
       await actions.renderGlobalDocs?.();
     }
@@ -1472,25 +1251,10 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
           ...pendingLinkedStandaloneDocs
         ];
         if (allDocsToInsert.length === 0) return;
-        for (const file of allDocsToInsert) {
-          await actions.putEncrypted?.('globalDocs', {
-            id: helpers.uuidv4?.(),
-            name: file.name,
-            type: file.type || 'application/octet-stream',
-            size: file.size,
-            data: file.data || '',
-            storageMode: file.storageMode || '',
-            storageProvider: file.storageProvider || '',
-            storagePath: file.storagePath || '',
-            thumbnailDataUrl: String(file.thumbnailDataUrl || ''),
-            linked: file.linked && typeof file.linked === 'object' ? { ...file.linked } : null,
-            storedAt: Number(file.storedAt || 0) || null,
-            theme,
-            sharingMode: helpers.normalizeSharingMode?.(sharingMode, 'private') || 'private',
-            createdAt: Date.now()
-          }, 'id');
-          insertedCount += 1;
-        }
+        insertedCount = (await actions.createStandaloneDocuments(allDocsToInsert, {
+          theme,
+          sharingMode: helpers.normalizeSharingMode?.(sharingMode, 'private') || 'private'
+        })).length;
 
         if (filesInput) filesInput.value = '';
         pendingLinkedStandaloneDocs = [];
@@ -1593,12 +1357,15 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
     async function renderGlobalDocs() {
       const container = document.getElementById('global-docs-container');
       if (!container) return;
+      const turn = ++renderTurn;
       const all = await actions.getGlobalDocumentsList?.();
       const states = await actions.getAllProjectStates?.();
+      if (turn !== renderTurn) return; // un affichage plus récent est en cours
       const safeAll = Array.isArray(all) ? all : [];
       const safeStates = Array.isArray(states) ? states : [];
       const stateByProjectId = new Map(safeStates.map((s) => [s?.project?.projectId, s]));
       actions.refreshGlobalDocumentThemePicker?.(safeAll, safeStates);
+      void actions.updateDocumentTrashButton();
 
       const searchInputValue = String(document.getElementById('global-doc-search')?.value || '').trim();
       const q = searchInputValue;
@@ -1634,8 +1401,8 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         return 'description';
       };
 
-      container.innerHTML = filtered.map((doc) => `
-          <div class="doc-card workspace-card-shell bg-surface-container-low rounded-xl p-4">
+      global.TaskMDAUI.patchHtml(container, filtered.map((doc) => `
+          <div id="global-doc-${esc(doc.id)}" class="doc-card workspace-card-shell bg-surface-container-low rounded-xl p-4">
           <div class="doc-card-layout">
             <div class="doc-card-thumb-wrap">
               ${String(doc.thumbnailDataUrl || '').trim()
@@ -1660,28 +1427,16 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
               ${helpers.isDocumentPreviewable?.(doc) ? `<button onclick="openDocumentPreviewByRef(${global.TaskMDACoreUtils.jsArg(actions.encodeDocumentPreviewRef?.(doc) || '')})" class="workspace-action-inline" data-action-kind="preview" data-action-label="Aperçu">Aperçu</button>` : ''}
               <button onclick="downloadDocumentByRef(${global.TaskMDACoreUtils.jsArg(actions.encodeDocumentPreviewRef?.(doc) || '')})" class="workspace-action-inline" data-action-kind="export" data-action-label="Télécharger">Télécharger</button>
               ${(() => {
-                const canManageDocBinding = doc.sourceType === 'standalone'
-                  || (doc.sourceType === 'project-doc' && (() => {
-                    const stateSnapshot = stateByProjectId.get(doc.sourceProjectId);
-                    return !!(stateSnapshot && actions.canEditProjectMeta?.(stateSnapshot));
-                  })());
-                if (doc.sourceType === 'standalone') {
+                if (doc.sourceType !== 'project') {
+                  const canManage = doc.sourceType === 'standalone'
+                    || actions.canManageProjectDocument(doc, stateByProjectId.get(doc.sourceProjectId));
+                  const remove = (label) => `<button onclick="deleteGlobalDocument(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="danger" data-action-label="${label}">${label}</button>`;
+                  if (!canManage) return remove('Retirer');
                   return `
                     ${helpers.isDocumentEditable?.(doc) ? `<button onclick="openGlobalDocumentEditor(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="edit" data-action-label="Modifier">Modifier</button>` : ''}
-                    ${canManageDocBinding ? `<button onclick="openDocumentBindingModal(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="manage" data-action-label="Gérer">Gérer</button>` : ''}
-                    <button onclick="deleteGlobalDocument(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="danger" data-action-label="Supprimer">Supprimer</button>
+                    <button onclick="openDocumentBindingModal(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="manage" data-action-label="Gérer">Gérer</button>
+                    ${remove(doc.sourceType === 'standalone' ? 'Supprimer' : 'Retirer')}
                   `;
-                }
-                if (doc.sourceType === 'project-doc') {
-                  const stateSnapshot = stateByProjectId.get(doc.sourceProjectId);
-                  if (stateSnapshot && actions.canEditProjectMeta?.(stateSnapshot)) {
-                    return `
-                      ${helpers.isDocumentEditable?.(doc) ? `<button onclick="openGlobalDocumentEditor(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="edit" data-action-label="Modifier">Modifier</button>` : ''}
-                      ${canManageDocBinding ? `<button onclick="openDocumentBindingModal(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="manage" data-action-label="Gérer">Gérer</button>` : ''}
-                      <button onclick="deleteGlobalDocument(${global.TaskMDACoreUtils.jsArg(doc.id)})" class="workspace-action-inline" data-action-kind="danger" data-action-label="Supprimer">Supprimer</button>
-                    `;
-                  }
-                  return '';
                 }
                 const stateSnapshot = stateByProjectId.get(doc.sourceProjectId);
                 const task = (stateSnapshot?.tasks || []).find((t) => t.taskId === doc.taskId);
@@ -1696,7 +1451,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
             </div>
           </div>
         </div>
-      `).join('');
+      `).join(''));
     }
 
     function bindDom() {
@@ -1821,7 +1576,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
       actions.openGlobalFeedComposerForNewPost?.({ focusEditor: false });
       actions.appendDigestBlocksToRichEditor?.('global-feed-editor', 'global-feed-input', digestBlocks);
       await actions.updateGlobalFeedMentionCounter?.();
-      helpers.showToast?.(`${digestBlocks.length} digest importe(s) dans l editeur (publication manuelle).`);
+      helpers.showToast?.(`${digestBlocks.length} digest importé(s) dans l'éditeur (publication manuelle).`);
     }
 
     async function publishGlobalFeedPost() {
@@ -1869,7 +1624,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
       }
       if (taskSelect.value) {
         const opt = taskSelect.options[taskSelect.selectedIndex];
-        refs.push({ type: 'task', id: taskSelect.value, label: opt?.textContent || 'Tache' });
+        refs.push({ type: 'task', id: taskSelect.value, label: opt?.textContent || 'Tâche' });
       }
       if (calendarSelect.value) {
         const opt = calendarSelect.options[calendarSelect.selectedIndex];
@@ -1909,9 +1664,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
             }
           }
           actions.resetGlobalFeedLinkedDocIdsDraft?.();
-          if (state.getSharedFolderHandle?.()) {
-            actions.writeGlobalFeedPostToSharedFolder?.(existing);
-          }
+          actions.shareGlobalFeedPost?.(existing);
           helpers.showToast?.('Post mis à jour');
           actions.cancelEditGlobalFeedPost?.();
           return;
@@ -1955,10 +1708,8 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
       }
       actions.resetGlobalFeedLinkedDocIdsDraft?.();
       actions.resetGlobalFeedAudienceDraft?.();
-      if (state.getSharedFolderHandle?.()) {
-        actions.writeGlobalFeedPostToSharedFolder?.(post);
-      }
-      helpers.showToast?.('Post publie');
+      actions.shareGlobalFeedPost?.(post);
+      helpers.showToast?.('Post publié');
       actions.setGlobalFeedComposerCollapsed?.(true);
     }
 
@@ -2122,7 +1873,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
       contentEl.innerHTML = actions.renderGlobalFeedContentHtml?.(post.content || '', mentionCatalog) || '<p>Aucun contenu.</p>';
       const refsHtml = refs.map((ref) => `
         <button type="button" class="workspace-action-inline" data-action-kind="open" data-action-label="Ouvrir la reference" data-doc-action="open-reference" data-doc-ref-type="${helpers.escapeHtml?.(String(ref?.type || ''))}" data-doc-ref-id="${encodeURIComponent(String(ref?.id || ''))}">
-          ${helpers.escapeHtml?.(String(ref?.label || 'Reference'))}
+          ${helpers.escapeHtml?.(String(ref?.label || 'Référence'))}
         </button>
       `).join('');
       const docsHtml = linkedDocs.map((doc) => {
@@ -2221,7 +1972,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         <span class="feed-summary-chip"><span class="material-symbols-outlined text-[14px]">edit_square</span>${manualCount} posts manuels</span>
         <span class="feed-summary-chip"><span class="material-symbols-outlined text-[14px]">alternate_email</span>${mentionCount} mentions</span>
         <span class="feed-summary-chip"><span class="material-symbols-outlined text-[14px]">folder</span>${projectRefsCount} refs projet</span>
-        <span class="feed-summary-chip"><span class="material-symbols-outlined text-[14px]">assignment</span>${taskRefsCount} refs tache</span>
+        <span class="feed-summary-chip"><span class="material-symbols-outlined text-[14px]">assignment</span>${taskRefsCount} refs tâche</span>
         <span class="feed-summary-chip"><span class="material-symbols-outlined text-[14px]">group</span>${knownMentions} agents connus</span>
       `;
     }
@@ -2627,15 +2378,15 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
       const linkedNoteTheme = await resolveLinkedNoteTheme(post);
       if (String(format || '').toLowerCase() === 'txt') {
         const plain = helpers.getProjectDescriptionPlainText?.(contentHtml) || '';
-        const payload = `${title}\n\n${linkedNoteTheme ? `Thematique: ${linkedNoteTheme}\n\n` : ''}${plain}\n`;
+        const payload = `${title}\n\n${linkedNoteTheme ? `Thématique: ${linkedNoteTheme}\n\n` : ''}${plain}\n`;
         helpers.downloadBlobFile?.(payload, `post_${safeTitle}_${tag}.txt`, 'text/plain;charset=utf-8');
-        helpers.showToast?.('Post exporte (TXT)');
+        helpers.showToast?.('Post exporté (TXT)');
         return;
       }
       const escapeHtml = helpers.escapeHtml || ((value) => String(value || ''));
       const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#1e293b}h1{margin:0 0 8px}.meta{color:#64748b;font-size:13px;margin-bottom:14px}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}.chip{font-size:11px;border:1px solid #cbd5e1;border-radius:999px;padding:3px 8px;background:#f8fafc;color:#334155}.chip-theme{background:#ecfdf5;border-color:#a7f3d0;color:#047857}</style></head><body><h1>${escapeHtml(title)}</h1><p class="meta">${escapeHtml(String(post.authorName || actions.fallbackDirectoryName?.(post.authorUserId || '')))} | ${escapeHtml(new Date(Number(post.updatedAt || post.createdAt || Date.now())).toLocaleString('fr-FR'))}</p>${linkedNoteTheme ? `<div class="chips"><span class="chip chip-theme">${escapeHtml(linkedNoteTheme)}</span></div>` : ''}<article>${contentHtml || '<p>Aucun contenu.</p>'}</article></body></html>`;
       helpers.downloadBlobFile?.(html, `post_${safeTitle}_${tag}.html`, 'text/html;charset=utf-8');
-      helpers.showToast?.('Post exporte (HTML)');
+      helpers.showToast?.('Post exporté (HTML)');
     }
 
     async function exportGlobalFeedPostAsPdf(postId = '') {
@@ -2705,7 +2456,7 @@ ${linkedNoteTheme ? `<div class="tags"><span class="tag tag-theme">${escapeHtml(
         }, 300);
         helpers.showToast?.('Impression ouverte - choisissez Enregistrer en PDF');
       } else {
-        helpers.showToast?.('Impossible d ouvrir la fenetre d impression (popup bloquee ?)');
+        helpers.showToast?.('Impossible d\'ouvrir la fenêtre d\'impression (popup bloquée ?)');
       }
     }
 
@@ -2768,7 +2519,7 @@ ${linkedNoteTheme ? `<div class="tags"><span class="tag tag-theme">${escapeHtml(
       }
       const zipBytes = helpers.buildZipStoreArchive?.(files);
       if (!zipBytes) {
-        helpers.showToast?.('Echec export DOCX');
+        helpers.showToast?.('Échec export DOCX');
         return;
       }
       const tag = helpers.formatExportDateTag?.() || String(now);
@@ -2777,7 +2528,7 @@ ${linkedNoteTheme ? `<div class="tags"><span class="tag tag-theme">${escapeHtml(
         `post_${safeTitle}_${tag}.docx`,
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
       );
-      helpers.showToast?.('Post exporte (DOCX)');
+      helpers.showToast?.('Post exporté (DOCX)');
     }
 
     function toggleGlobalFeedExportMenu(postId, event) {
@@ -3073,7 +2824,7 @@ ${linkedNoteTheme ? `<div class="tags"><span class="tag tag-theme">${escapeHtml(
 
       const me = String(opts.getCurrentUserId?.() || '').trim();
       if (!me) {
-        select.innerHTML = '<option value="">-- Selectionner un groupe --</option>';
+        select.innerHTML = '<option value="">-- Sélectionner un groupe --</option>';
         return;
       }
 
@@ -3106,7 +2857,7 @@ ${linkedNoteTheme ? `<div class="tags"><span class="tag tag-theme">${escapeHtml(
       });
 
       select.innerHTML = [
-        '<option value="">-- Selectionner un groupe --</option>',
+        '<option value="">-- Sélectionner un groupe --</option>',
         ...htmlOptions
       ].join('\n');
     }

@@ -243,7 +243,7 @@
     }
 
     async function disable() {
-      if (!global.confirm('Désactiver la sauvegarde automatique ? Les copies existantes sont conservées.')) return;
+      if (!await global.TaskMDAUI.askConfirm('Désactiver la sauvegarde automatique ?\n\nLes copies existantes sont conservées.', { confirmLabel: 'Désactiver' })) return;
       await running;
       await deps.deleteConfig();
       await withHandles((db) => db.delete('handles', HANDLE_KEY));

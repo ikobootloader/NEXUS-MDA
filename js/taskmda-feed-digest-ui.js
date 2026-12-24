@@ -16,9 +16,10 @@
       return fallback === 'full' ? 'full' : 'compact';
     }
 
-    function pickGlobalFeedDigestImportMode() {
-      const isFull = window.confirm(
-        'Mode de digest pour cet import:\n\nOK = complet\nAnnuler = compact'
+    async function pickGlobalFeedDigestImportMode() {
+      const isFull = await window.TaskMDAUI.askConfirm(
+        'Quel digest pour cet import ?',
+        { confirmLabel: 'Complet', cancelLabel: 'Compact' }
       );
       const normalized = isFull ? 'full' : 'compact';
       options.setViewMode?.(normalized);
