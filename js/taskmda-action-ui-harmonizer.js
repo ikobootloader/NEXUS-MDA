@@ -436,10 +436,8 @@
     function harmonizeCreateCtaButtons(root = document) {
       if (!root?.querySelectorAll) return;
       const createButtonCatalog = [
-        ['btn-global-doc-add', 'Ajouter doc hors projet'],
         ['btn-create-user-group', 'Créer groupe utilisateurs'],
         ['btn-add-project-documents', 'Ajouter document(s)'],
-        ['btn-open-global-calendar-item-modal', 'Ajouter info hors projet'],
         ['rgpd-new-btn', 'Nouvelle activité'],
         ['workflow-quick-add-toggle', 'Ajouter']
       ];
@@ -462,17 +460,9 @@
       if (!root?.querySelectorAll) return;
       const actionButtonCatalog = [
         ['btn-send-message', 'submit', 'Envoyer'],
-        ['btn-global-send-message', 'submit', 'Envoyer'],
-        ['global-doc-reset', 'default', 'Réinitialiser'],
-        ['btn-global-feed-post', 'submit', 'Publier'],
-        ['btn-global-feed-cancel', 'close', 'Annuler'],
-        ['btn-global-feed-digest', 'convert', 'Synthétiser un document'],
         ['btn-project-note-digest', 'convert', 'Digérer document'],
-        ['btn-global-feed-insert-mention', 'link', 'Insérer @mention'],
-        ['btn-global-calendar-pin-theme', 'manage', 'Épingler la thématique'],
         ['btn-project-doc-select-all', 'manage', 'Tout sélectionner'],
         ['btn-project-doc-clear-selection', 'manage', 'Tout désélectionner'],
-        ['btn-save-doc-binding', 'save', 'Enregistrer'],
         ['btn-save-doc-editor', 'save', 'Enregistrer']
       ];
       actionButtonCatalog.forEach(([id, actionKind, fallbackLabel]) => {
@@ -498,8 +488,6 @@
         'btn-sidebar-collapse',
         'btn-project-prev',
         'btn-project-next',
-        'btn-toggle-global-message-sidebar',
-        'btn-toggle-global-feed-composer',
         'btn-toggle-docs-upload'
       ];
       utilityExclusionIds.forEach((id) => {

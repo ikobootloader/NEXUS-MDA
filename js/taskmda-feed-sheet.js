@@ -1,0 +1,505 @@
+/**
+ * Fiche d'une information du Fil : la lire, l'écrire ou la corriger, à côté du fil.
+ * Rien ne part avant « Publier » : une phrase inachevée arriverait chez toute l'équipe. Le brouillon reste sur ce poste.
+ */
+(function (global) {
+  'use strict';
+
+  const TITLES = { read: 'Information', write: 'Nouvelle information', edit: 'Modifier l’information' };
+  const LINKS = {
+    project: ['folder', 'Projet', 'Projet lié'],
+    task: ['task_alt', 'Tâche', 'Tâche liée'],
+    'calendar-info': ['event', 'Événement', 'Événement lié']
+  };
+  const DRAFT_DELAY = 1500;
+
+  const byId = (name) => document.getElementById(`feed-sheet-${name}`);
+  const icon = (name) => `<span class="material-symbols-outlined" aria-hidden="true">${name}</span>`;
+  const isBlankText = (html) => !String(html || '').replace(/<(?!img|iframe|video)[^>]*>|&nbsp;|\s/g, '');
+  const isBlank = ({ title, html, files }) => !title && isBlankText(html) && !files.length;
+  const newDraft = () => ({ title: '', html: '', isTargeted: false, units: [], links: {}, files: [], created: [] });
+
+  function createModule(opts) {
+    const { api, escapeHtml, editor } = opts;
+    let current = null; // { mode, item, draft, before }
+    let stored = null; // brouillon d'une nouvelle information
+    let draftOwner = '';
+    let choices = { units: [], links: {}, people: [] };
+    let opener = null;
+    let isSending = false;
+    let draftTimer = 0;
+    let menuActions = [];
+    let typedMention = ''; // ce qui suit « @ », pendant la frappe
+    const added = new Set(); // liens ajoutés, encore vides
+    const drawn = new Map();
+
+    const isWriting = () => Boolean(current) && current.mode !== 'read';
+
+    // --- Brouillon -----------------------------------------------------------------------------------------------------
+
+    function capture() {
+      const { draft } = current;
+      draft.title = byId('name').value.replace(/\s+/g, ' ').trim();
+      draft.html = isBlankText(editor.read()) ? '' : editor.read();
+    }
+
+    /** Relit le brouillon de la personne, une seule fois. */
+    async function loadDraft() {
+      if (draftOwner === opts.getUserId()) return;
+      draftOwner = opts.getUserId();
+      stored = await opts.readDraft();
+    }
+
+    async function storeDraft(draft) {
+      stored = draft && !isBlank(draft) ? draft : null;
+      await opts.saveDraft(stored);
+    }
+
+    function keepDraft() {
+      clearTimeout(draftTimer);
+      draftTimer = 0;
+      if (current?.mode !== 'write') return;
+      capture();
+      void storeDraft(current.draft);
+    }
+
+    function noteInput() {
+      if (!isWriting()) return;
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(keepDraft, DRAFT_DELAY);
+      suggestPeople();
+    }
+
+    const eraseFiles = (draft) => opts.eraseDocuments(draft.created);
+
+    async function dropDraft() {
+      const draft = stored;
+      if (!draft) return;
+      if (current?.mode === 'write') {
+        current = null;
+        hide();
+      }
+      await storeDraft(null);
+      opts.redraw();
+      global.TaskMDAUI.showUndo('Brouillon supprimé', {
+        undo: async () => {
+          await storeDraft(draft);
+          opts.redraw();
+        },
+        commit: () => eraseFiles(draft)
+      });
+    }
+
+    // --- Ouverture, fermeture ------------------------------------------------------------------------------------------
+
+    async function open(postId) {
+      if (current?.mode === 'read' && current.item.id === postId) return;
+      await leave();
+      const item = await opts.find(postId);
+      if (!item) opts.notify('Information introuvable');
+      else await begin({ mode: 'read', item });
+    }
+
+    async function compose() {
+      if (current?.mode === 'write') {
+        byId('name').focus();
+        return;
+      }
+      await leave();
+      await loadDraft();
+      await begin({ mode: 'write', draft: stored || newDraft() });
+    }
+
+    async function edit(item) {
+      await leave();
+      const { record } = item;
+      const links = Object.fromEntries((record.refs || []).filter(({ type }) => type in LINKS).map((ref) => [ref.type, ref]));
+      const draft = {
+        title: record.title || '', html: item.html ? opts.stripFileBlocks(record.content || '') : '', isTargeted: item.units.length > 0, units: [...item.units], links,
+        files: item.files.map(opts.toDescriptor), created: []
+      };
+      await begin({ mode: 'edit', item, draft });
+      if (current?.item !== item) return;
+      capture();
+      current.before = JSON.stringify(draft);
+    }
+
+    async function begin(sheet) {
+      opener = document.activeElement;
+      await opts.closeOthers();
+      current = sheet;
+      added.clear();
+      drawn.clear();
+      const writes = isWriting();
+      const name = byId('name');
+      name.readOnly = !writes;
+      name.value = writes ? sheet.draft.title : '';
+      const root = document.getElementById('feed-sheet');
+      root.classList.remove('hidden', 'is-large');
+      byId('large').setAttribute('aria-pressed', 'false');
+      byId('body').scrollTop = 0;
+      ['text-block', 'infos', 'more', 'foot'].forEach((block) => byId(block).classList.toggle('hidden', !writes));
+      byId('read').classList.toggle('hidden', writes);
+      opts.setMenuCompact(true);
+      if (writes) {
+        setAllTools(false);
+        editor.write(sheet.draft.html);
+        editor.watch(noteInput);
+        clearTimeout(draftTimer);
+      }
+      paint();
+      opts.redraw();
+      if (!writes) {
+        byId('close').focus({ preventScroll: true });
+        return;
+      }
+      name.focus({ preventScroll: true });
+      const [audience, links, people] = await Promise.all([opts.loadAudience(), opts.loadLinkChoices(), opts.loadPeople()]);
+      if (current !== sheet) return;
+      choices = { units: audience.directory.units, links, people };
+      paint();
+    }
+
+    /** Ferme sans publier : un brouillon est gardé, une modification abandonnée se récupère. */
+    async function leave() {
+      if (!current) return;
+      const sheet = current;
+      clearTimeout(draftTimer);
+      if (isWriting()) capture();
+      current = null;
+      hide();
+      if (sheet.mode === 'write') {
+        await storeDraft(sheet.draft);
+        if (stored) opts.notify('Brouillon gardé sur ce poste');
+      } else if (sheet.mode === 'edit' && sheet.before && JSON.stringify(sheet.draft) !== sheet.before) {
+        global.TaskMDAUI.showUndo('Modification abandonnée', { undo: () => leave().then(() => begin(sheet)), commit: () => eraseFiles(sheet.draft) });
+      }
+      opts.redraw();
+    }
+
+    function hide() {
+      hidePeople();
+      document.getElementById('feed-sheet').classList.add('hidden');
+      opts.setMenuCompact(false);
+      if (document.activeElement === document.body) opener?.focus({ preventScroll: true });
+    }
+
+    /** Échap ferme d'abord un menu ouvert. */
+    function escape() {
+      if (current && !document.querySelector('#feed-sheet :popover-open')) void leave();
+    }
+
+    // --- Publication ---------------------------------------------------------------------------------------------------
+
+    async function readRecord({ title, html, isTargeted, units, links, files }, item) {
+      const others = (item?.record.refs || []).filter(({ type }) => !(type in LINKS));
+      const audienceUnits = isTargeted ? units.map(({ key, type, label }) => ({ key, type, label })) : [];
+      return {
+        title, content: html, audienceUnits, mentions: await opts.findMentions(html), refs: [...others, ...Object.values(links).filter(Boolean)],
+        linkedDocIds: files.map(({ id }) => id), files, summary: opts.summarize(html)
+      };
+    }
+
+    async function publish() {
+      if (isSending || !isWriting()) return;
+      capture();
+      const sheet = current;
+      const { mode, item, draft } = sheet;
+      if (isBlank(draft)) {
+        opts.notify('Écrivez un texte ou joignez un fichier');
+        editor.focus();
+        return;
+      }
+      if (draft.isTargeted && !draft.units.length) {
+        opts.notify('Choisissez au moins un destinataire, ou « Toute l’équipe »');
+        byId('unit')?.focus();
+        return;
+      }
+      isSending = true;
+      try {
+        const record = await readRecord(draft, item);
+        const saved = mode === 'edit' ? await api.update(item.id, record) : await api.create(record);
+        if (!saved.ok) return;
+        await opts.shareDocuments(record.linkedDocIds, !draft.isTargeted);
+        clearTimeout(draftTimer);
+        if (current === sheet) {
+          current = null;
+          hide();
+        }
+        if (mode === 'write') await storeDraft(null);
+        opts.offerUndo(mode === 'edit' ? 'Modification publiée' : 'Information publiée', { ...saved, undo: () => undoPublish(sheet, saved) }, opts.refresh);
+        await opts.refresh();
+      } finally {
+        isSending = false;
+      }
+    }
+
+    /** Une information retirée redevient un brouillon ; une correction annulée rend l'ancienne version à ses lecteurs. */
+    async function undoPublish({ mode, item, draft }, saved) {
+      const undone = await saved.undo();
+      if (!undone.ok) return undone;
+      if (mode === 'write') {
+        await opts.shareDocuments(draft.files.map(({ id }) => id), false);
+        await storeDraft(draft);
+      } else await opts.shareDocuments(item.files.map(({ id }) => id), !item.units.length);
+      return undone;
+    }
+
+    // --- Dessin --------------------------------------------------------------------------------------------------------
+
+    function paint() {
+      if (!current) return;
+      const { mode, item } = current;
+      byId('kind').textContent = TITLES[mode];
+      if (mode === 'read') {
+        byId('name').value = item.title || 'Information';
+        const byline = `${item.author}, ${opts.describeMoment(item.at).replace(/^[AH]/, (letter) => letter.toLowerCase())}, ${opts.describeAudience(item)}${item.isEdited ? '. Modifiée depuis' : ''}.`;
+        draw('read', `<p class="task-sheet-empty">${escapeHtml(byline)}</p>${opts.renderRelay(item)}<div class="feed-item-body markdown-content">${item.html}</div>${opts.renderLinks(item)}`);
+        return;
+      }
+      byId('publish').textContent = mode === 'edit' ? 'Publier la modification' : 'Publier';
+      byId('hint').textContent = mode === 'edit' ? 'L’équipe voit l’ancienne version d’ici là.' : 'Rien ne part avant « Publier ».';
+      draw('files', renderPills('remove-file', current.draft.files.map(({ id, name }) => [id, name])));
+      draw('infos', renderAudience() + Object.keys(LINKS).filter(isShown).map(renderLink).join(''));
+      draw('more', renderMore());
+    }
+
+    /** Remplace un bloc s'il a changé, sans perdre le clavier. */
+    function draw(name, html) {
+      if (drawn.get(name) === html) return;
+      const block = byId(name);
+      const focused = block.contains(document.activeElement) ? document.activeElement.id : '';
+      drawn.set(name, html);
+      block.innerHTML = html;
+      if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+    }
+
+    const isShown = (type) => added.has(type) || Boolean(current.draft.links[type]);
+    const options = (list, value = '') => list.map(([key, label]) => `<option value="${escapeHtml(key)}"${key === value ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+
+    function renderPills(action, items) {
+      if (!items.length) return '';
+      return `<ul class="sheet-pills">${items.map(([value, label]) => `<li><span>${escapeHtml(label)}</span><button type="button" data-act="${action}" data-value="${escapeHtml(value)}" data-action-utility="excluded" aria-label="Retirer ${escapeHtml(label)}" title="Retirer">${icon('close')}</button></li>`).join('')}</ul>`;
+    }
+
+    function renderAudience() {
+      const { isTargeted, units } = current.draft;
+      const choice = (value, symbol, label) => `<button type="button" id="feed-sheet-audience-${value}" data-act="audience" data-value="${value}" data-action-utility="excluded" aria-pressed="${isTargeted === (value === 'units')}">${icon(symbol)}${label}</button>`;
+      const free = choices.units.filter(({ key }) => !units.some((unit) => unit.key === key)).map((unit) => [unit.key, opts.describeUnit(unit)]).sort((a, b) => a[1].localeCompare(b[1], 'fr'));
+      const empty = choices.units.length ? 'Ajouter un service, une communauté, un groupe' : 'Aucune unité : renseignez Workflow, Structure';
+      const issue = opts.getSharingIssue();
+      return `<div class="task-sheet-info"><div class="task-sheet-label"><span>Pour qui ?</span></div>
+        <div class="project-segment" role="group" aria-label="Pour qui ?">${choice('team', 'groups', 'Toute l’équipe')}${choice('units', 'group', 'Certaines unités')}</div>
+        ${isTargeted ? `${renderPills('remove-unit', units.map((unit) => [unit.key, opts.describeUnit(unit)]))}
+          <select id="feed-sheet-unit" class="project-input" aria-label="Ajouter un destinataire"${free.length ? '' : ' disabled'}><option value="">${empty}</option>${options(free)}</select>
+          <p class="task-sheet-empty">Les autres ne la voient pas dans l’application. N’y mettez pas de secret : le dossier partagé reste commun à l’équipe.</p>` : ''}
+        ${issue ? `<p class="task-sheet-empty" role="status">${escapeHtml(issue)}</p>` : ''}</div>`;
+    }
+
+    function renderLink(type) {
+      const ref = current.draft.links[type];
+      const list = choices.links[type] || [];
+      // Un lien déjà posé reste proposé, même s'il a quitté la liste.
+      const all = ref && !list.some(([id]) => id === ref.id) ? [[ref.id, ref.label], ...list] : list;
+      return `<div class="task-sheet-info"><div class="task-sheet-label"><label for="feed-sheet-link-${type}">${LINKS[type][2]}</label></div>
+        <select id="feed-sheet-link-${type}" class="project-input" data-link="${type}"><option value="">Aucun lien</option>${options(all, ref?.id)}</select></div>`;
+    }
+
+    function renderMore() {
+      const button = (act, value, symbol, label) => `<button type="button" class="project-chip" data-act="${act}" data-value="${value}" data-action-utility="excluded">${icon(symbol)}<span>${label}</span></button>`;
+      return `<div class="home-block-head"><h2>Ajouter</h2></div><div class="sheet-additions">${button('pick-files', '', 'attach_file', 'Fichier')}
+        ${Object.keys(LINKS).filter((type) => !isShown(type)).map((type) => button('add-link', type, LINKS[type][0], LINKS[type][1])).join('')}</div>`;
+    }
+
+    function setAllTools(shown) {
+      byId('editor').classList.toggle('has-all-tools', shown);
+      byId('all-tools').setAttribute('aria-expanded', String(shown));
+    }
+
+    // --- Personnes mentionnées -----------------------------------------------------------------------------------------
+
+    const hidePeople = () => { if (byId('people').matches(':popover-open')) byId('people').hidePopover(); };
+
+    function showPeople(people) {
+      byId('people').innerHTML = people.length
+        ? people.map((name) => `<button type="button" data-mention="${escapeHtml(name)}" data-action-utility="excluded">${icon('alternate_email')}${escapeHtml(name)}</button>`).join('')
+        : '<p class="popup-menu-note">Aucune personne connue sur ce poste.</p>';
+      if (!byId('people').matches(':popover-open')) byId('people').showPopover();
+    }
+
+    /** « @ », puis le début d'un nom : la liste suit la frappe. */
+    function suggestPeople() {
+      const typed = /(?:^|\s)@([\p{L}\p{N}' .-]{0,30})$/u.exec(editor.readBeforeCaret());
+      const people = typed ? choices.people.filter((name) => opts.normalizeSearch(name).startsWith(opts.normalizeSearch(typed[1]))) : [];
+      if (people.length) {
+        typedMention = `@${typed[1]}`;
+        showPeople(people);
+      } else hidePeople();
+    }
+
+    function mention(name) {
+      hidePeople();
+      editor.insertMention(`@[${name}] `, typedMention.length);
+      typedMention = '';
+      noteInput();
+    }
+
+    // --- Fichiers ------------------------------------------------------------------------------------------------------
+
+    /** Un fichier joint reste privé jusqu'à la publication. */
+    async function addFiles(files) {
+      if (!files.length || !isWriting()) return;
+      const sheet = current;
+      const stored = await opts.storeFiles(files);
+      if (!stored.length) return;
+      const created = await opts.createDocuments(stored);
+      sheet.draft.files.push(...created.map(opts.toDescriptor));
+      sheet.draft.created.push(...created.map(({ id }) => id));
+      if (current === sheet) {
+        paint();
+        keepDraft();
+      } else if (sheet.mode === 'write') await storeDraft(sheet.draft);
+    }
+
+    async function removeFile(id) {
+      const { draft } = current;
+      draft.files = draft.files.filter((file) => file.id !== id);
+      const isNew = draft.created.includes(id);
+      draft.created = draft.created.filter((docId) => docId !== id);
+      paint();
+      keepDraft();
+      if (isNew) await opts.eraseDocuments([id]);
+    }
+
+    async function composeFromFile() {
+      if (!isWriting()) await compose();
+      await opts.importIntoEditor();
+      noteInput();
+    }
+
+    // --- Actions -------------------------------------------------------------------------------------------------------
+
+    function fillMenu() {
+      const { mode, item } = current;
+      menuActions = mode === 'read' ? opts.listActions(item)
+        : [['mail', 'Résumer un fichier ou un e-mail', composeFromFile], ...(mode === 'write' ? [null, ['delete', 'Supprimer le brouillon', async () => {
+          capture();
+          await storeDraft(current.draft);
+          if (stored) await dropDraft();
+          else await leave();
+        }, true]] : [])];
+      byId('menu').innerHTML = menuActions.map((action, index) => (action
+        ? `<button type="button" data-menu-action="${index}" popovertarget="feed-sheet-menu" popovertargetaction="hide" data-action-utility="excluded"${action[3] ? ' class="is-danger"' : ''}>${icon(action[0])}${escapeHtml(action[1])}</button>` : '<hr>')).join('');
+    }
+
+    function changeDraft(change) {
+      change(current.draft);
+      paint();
+      keepDraft();
+    }
+
+    const ACTIONS = {
+      close: () => void leave(),
+      publish: () => void publish(),
+      menu: fillMenu,
+      large: () => byId('large').setAttribute('aria-pressed', String(document.getElementById('feed-sheet').classList.toggle('is-large'))),
+      'all-tools': () => setAllTools(!byId('editor').classList.contains('has-all-tools')),
+      mention() {
+        typedMention = '';
+        showPeople(choices.people);
+        byId('people').querySelector('button')?.focus();
+      },
+      audience: (value) => changeDraft((draft) => { draft.isTargeted = value === 'units'; }),
+      'remove-unit': (key) => changeDraft((draft) => { draft.units = draft.units.filter((unit) => unit.key !== key); }),
+      'remove-file': (id) => void removeFile(id),
+      'pick-files': () => byId('file-input').click(),
+      'add-link'(type) {
+        added.add(type);
+        paint();
+        byId(`link-${type}`).focus();
+      }
+    };
+
+    function onChange({ target }) {
+      if (target.id === 'feed-sheet-file-input') {
+        const files = [...target.files];
+        target.value = '';
+        void addFiles(files);
+      } else if (target.id === 'feed-sheet-unit' && target.value) {
+        const unit = choices.units.find(({ key }) => key === target.value);
+        changeDraft((draft) => { draft.units = [...draft.units, unit]; });
+      } else if (target.dataset.link) {
+        const { link } = target.dataset;
+        added.add(link);
+        changeDraft((draft) => { draft.links[link] = target.value ? { type: link, id: target.value, label: target.selectedOptions[0].textContent } : null; });
+      }
+    }
+
+    function bindDom() {
+      const root = document.getElementById('feed-sheet');
+      root.addEventListener('click', ({ target }) => {
+        const menuAction = target.closest('[data-menu-action]');
+        const person = target.closest('[data-mention]');
+        const button = target.closest('[data-act]');
+        if (menuAction) void Promise.resolve(menuActions[Number(menuAction.dataset.menuAction)][2]()).then((done) => { if (done === true) void leave(); });
+        else if (person) mention(person.dataset.mention);
+        else if (!button) return;
+        else if (button.dataset.act in opts.linkActions) void opts.linkActions[button.dataset.act](current.item, button.dataset.value);
+        else ACTIONS[button.dataset.act](button.dataset.value);
+      });
+      root.addEventListener('change', onChange);
+      root.addEventListener('input', ({ target }) => {
+        if (target === byId('name') || target.closest('#feed-sheet-editor')) noteInput();
+      });
+      root.addEventListener('keydown', (event) => {
+        const { key, target } = event;
+        const isMenuOpen = byId('people').matches(':popover-open');
+        if (key === 'Enter' && (event.ctrlKey || event.metaKey) && isWriting()) {
+          event.preventDefault();
+          void publish();
+        } else if (key === 'Enter' && target === byId('name')) {
+          event.preventDefault();
+          if (isWriting()) editor.focus();
+        } else if (isMenuOpen && ['ArrowDown', 'ArrowUp'].includes(key)) {
+          event.preventDefault();
+          event.stopPropagation();
+          const buttons = [...byId('people').querySelectorAll('button')];
+          const index = buttons.indexOf(document.activeElement) + (key === 'ArrowDown' ? 1 : -1);
+          buttons[(index + buttons.length) % buttons.length]?.focus();
+        }
+      }, true);
+      const holdsFiles = (event) => isWriting() && [...(event.dataTransfer?.types || [])].includes('Files') && !event.target.closest('#feed-sheet-editor');
+      root.addEventListener('dragover', (event) => {
+        if (!holdsFiles(event)) return;
+        event.preventDefault();
+        root.classList.add('is-drop');
+      });
+      root.addEventListener('dragleave', ({ relatedTarget }) => { if (!root.contains(relatedTarget)) root.classList.remove('is-drop'); });
+      root.addEventListener('drop', (event) => {
+        root.classList.remove('is-drop');
+        if (!holdsFiles(event)) return;
+        event.preventDefault();
+        void addFiles([...event.dataTransfer.files]);
+      });
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepDraft(); });
+      // L'information lue ici peut être corrigée ou retirée depuis un autre poste.
+      opts.subscribe(async ({ storeName }) => {
+        if (storeName !== 'globalPosts' || current?.mode !== 'read') return;
+        const sheet = current;
+        const item = await opts.find(sheet.item.id);
+        if (current !== sheet) return;
+        if (item) {
+          sheet.item = item;
+          paint();
+        } else await leave();
+      });
+    }
+
+    return {
+      bindDom, open, compose, edit, composeFromFile, dropDraft, escape, isWriting, close: leave,
+      loadDraft, getDraft: () => stored
+    };
+  }
+
+  global.TaskMDAFeedSheet = { createModule };
+}(window));

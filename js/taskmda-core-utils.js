@@ -81,14 +81,6 @@
       : 'Visibilité privée';
   }
 
-  function sharingModeBadge(mode) {
-    const normalized = normalizeSharingMode(mode, 'private');
-    if (normalized === 'shared') {
-      return '<span class="text-[10px] px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 font-semibold">Collaborative</span>';
-    }
-    return '<span class="text-[10px] px-2 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold">Privée</span>';
-  }
-
   function normalizeProjectPriority(value) {
     const normalized = String(value || '').trim().toLowerCase();
     if (
@@ -149,18 +141,6 @@
     const date = new Date(dateValue);
     if (Number.isNaN(date.getTime())) return String(emptyLabel || '-');
     return date.toLocaleString('fr-FR');
-  }
-
-  function paginateItems(items, page, pageSize) {
-    const safeItems = Array.isArray(items) ? items : [];
-    const safePageSize = Math.max(1, Number(pageSize) || 1);
-    const totalItems = safeItems.length;
-    const totalPages = Math.max(1, Math.ceil(totalItems / safePageSize));
-    const currentPage = Math.min(Math.max(1, Number(page) || 1), totalPages);
-    const start = (currentPage - 1) * safePageSize;
-    const end = Math.min(totalItems, start + safePageSize);
-    const pageItems = safeItems.slice(start, start + safePageSize);
-    return { totalItems, totalPages, currentPage, start, end, pageItems };
   }
 
   function normalizeCalendarYmd(rawValue) {
@@ -622,7 +602,6 @@
     normalizeSharingMode,
     normalizeProjectReadAccess,
     sharingModeLabel,
-    sharingModeBadge,
     normalizeProjectPriority,
     getProjectPriorityLabel,
     getProjectPriorityChipClass,
@@ -631,7 +610,6 @@
     formatFileSize,
     formatDate,
     formatDateTime,
-    paginateItems,
     normalizeCalendarYmd,
     parseYmdLocalToDate,
     addDays,

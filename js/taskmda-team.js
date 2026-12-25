@@ -42,11 +42,9 @@
       normalizeSharingMode: coreNormalizeSharingMode,
       normalizeProjectReadAccess: coreNormalizeProjectReadAccess,
       sharingModeLabel: coreSharingModeLabel,
-      sharingModeBadge: coreSharingModeBadge,
       toYmd: coreToYmd,
       formatFileSize: coreFormatFileSize,
       formatDate: coreFormatDate,
-      paginateItems: corePaginateItems,
       matchesQuery: coreMatchesQuery,
       sanitizeFilenameSegment: coreSanitizeFilenameSegment,
       normalizeTaskStatusValue: coreNormalizeTaskStatusValue,
@@ -95,7 +93,7 @@
     // - taskmda-theme.js: theming, dark mode, tokens visuels
     // - taskmda-notifications.js: centre de notifications + persistance
     // - taskmda-tasks.js: rendu/operations taches (listes, kanban, timeline)
-    // - taskmda-social.js: templates UI social (messagerie hors projet + fil d info)
+    // - taskmda-messenger.js, taskmda-feed.js: messagerie et fil d'info
     // - taskmda-team.js: orchestration applicative, data flow, synchronisation FSA
     // ----------------------------------------------------------------------------
 
@@ -954,7 +952,7 @@
         timestamp: Date.now(),
         payload,
         metadata: {
-          appVersion: '1.0-standalone',
+          appVersion: '3.0-standalone',
           clientId: getCurrentClientId()
         }
       };
@@ -1087,12 +1085,7 @@
         sourceEventId
       };
 
-      await putEncrypted('globalPosts', autoPost, 'postId');
-      invalidateGlobalFeedReadModel();
-      knownGlobalPostIds.add(postId);
-      if (announce) {
-        await shareGlobalFeedPost(autoPost);
-      }
+      await nexusApi.posts.saveRecord(autoPost, { share: announce });
       if (isGlobalFeedViewActive()) {
         await renderGlobalFeed();
       }
@@ -2292,7 +2285,8 @@
           'messages', await getDecrypted('globalMessages', payload.messageId, 'messageId') || payload
         ),
         post: ({ payload }) => teamExchange.write('feed', payload),
-        workflow: ({ payload }) => teamExchange.write('workflow', payload)
+        workflow: ({ payload }) => teamExchange.write('workflow', payload),
+        item: ({ payload }) => sharedItems.send(payload)
       },
       onChange: showSharedOutboxState
     });
@@ -2304,7 +2298,9 @@
       if (status.sentLate) showToast(`${status.sentLate} modification${status.sentLate > 1 ? 's' : ''} en attente partagée${status.sentLate > 1 ? 's' : ''}`);
       if (!status.late || sharedOutboxAlerted) return;
       sharedOutboxAlerted = true;
-      addNotification('Partage en attente', 'Des modifications n’ont pas pu être écrites dans le dossier partagé. Elles restent sur ce poste et partiront automatiquement dès qu’il répondra.', null, {
+      addNotification('Partage en attente', teamExchange.getState() === 'none'
+        ? 'Ce que vous destinez à toute l’équipe attend un mot de passe d’équipe (Réglages › Dossier partagé). D’ici là, rien ne quitte ce poste.'
+        : 'Des modifications n’ont pas pu être écrites dans le dossier partagé. Elles restent sur ce poste et partiront automatiquement dès qu’il répondra.', null, {
         actorName: 'Système',
         allowSelf: true,
         dedupeKey: 'shared-outbox-waiting'
@@ -2336,7 +2332,6 @@
         feed: {
           type: 'taskmda_global_post',
           idOf: (post) => post.postId,
-          immutable: true,
           resend: async ({ postId, authorUserId }) => {
             const mine = getCurrentUserIdAliases().has(authorUserId) && await getDecrypted('globalPosts', postId, 'postId');
             if (mine) await shareGlobalFeedPost(mine);
@@ -2357,6 +2352,7 @@
             return true;
           }
         },
+        items: { type: 'taskmda_shared_item', idOf: window.TaskMDASharedItems.idOf, sealedOnly: true },
         people: { type: 'taskmda_person', idOf: (person) => person.userId, sealedOnly: true },
         invitations: { type: 'taskmda_invitation', idOf: window.TaskMDAInvitations.idOf, sealedOnly: true }
       },
@@ -2368,8 +2364,36 @@
       })
     });
 
+    const sharedItems = window.TaskMDASharedItems.createModule({
+      exchange: teamExchange,
+      read: getDecrypted,
+      readAll: getAllDecrypted,
+      write: (...args) => putEncrypted(...args),
+      remove: deleteFromStore,
+      hasFolder: () => getSharedFolderName() !== null,
+      queue: (id, item) => sharedOutbox.add('item', id, item),
+      listQueued: async () => (await sharedOutbox.list()).filter(({ kind }) => kind === 'item').map(({ payload }) => payload),
+      getAuthor: getItemAuthor,
+      canManage: canManageStandaloneItem,
+      clean: (kind, record) => (kind === 'note' ? { ...record, contentHtml: sanitizeRichTextHtmlPreserve(record.contentHtml || '') } : record),
+      onReceived: () => {
+        refreshAfterOtherTabChange();
+        void refreshHome();
+      }
+    });
+
+    function getItemAuthor() {
+      return { createdBy: String(currentUser?.userId || ''), createdByName: String(currentUser?.name || '') };
+    }
+
+    /** Événement ou document hors projet : son auteur et l'administrateur. Sans auteur, il date d'avant le partage : il est à ce poste. */
+    function canManageStandaloneItem(record) {
+      return !record.createdBy || getCurrentUserIdAliases().has(record.createdBy) || isAppAdmin();
+    }
+
     async function syncTeamExchanges() {
       await teamExchange.refresh();
+      await sharedItems.sync();
       await syncGlobalMessagesFromSharedFolder();
       await syncGlobalFeedFromSharedFolder();
       await syncWorkflowFromSharedFolder();
@@ -2512,7 +2536,7 @@
 
     /** Demande le mot de passe d'équipe jusqu'à ce qu'il convienne ou que la personne reporte. */
     async function askTeamPassword() {
-      let text = `Les messages, le fil d’info et Workflow sont chiffrés dans le dossier « ${getSharedFolderName()} ». Demandez ce mot de passe à votre administrateur ; il ne sera demandé qu’une fois sur ce poste.`;
+      let text = `Les messages, le fil d’info, Workflow et les événements, notes et documents de l’équipe sont chiffrés dans le dossier « ${getSharedFolderName()} ». Demandez ce mot de passe à votre administrateur ; il ne sera demandé qu’une fois sur ce poste.`;
       for (;;) {
         const answer = await window.TaskMDAUI.ask({
           title: 'Mot de passe d’équipe',
@@ -2547,7 +2571,7 @@
         title: isProtected ? 'Changer le mot de passe d’équipe' : 'Protéger les échanges de l’équipe',
         text: isProtected
           ? 'Les postes déjà autorisés continuent de fonctionner. Le nouveau mot de passe sera demandé sur les prochains postes.'
-          : 'Les messages, le fil d’info et Workflow seront chiffrés dans le dossier partagé. Chaque collègue saisira ce mot de passe une seule fois sur son poste.\n\nMettez d’abord tous les postes à jour : une version plus ancienne ne verrait plus ces échanges.',
+          : 'Les messages, le fil d’info, Workflow et les événements, notes et documents de l’équipe seront chiffrés dans le dossier partagé. Chaque collègue saisira ce mot de passe une seule fois sur son poste.\n\nMettez d’abord tous les postes à jour : une version plus ancienne ne verrait plus ces échanges.',
         fields: [
           { name: 'password', label: 'Mot de passe (12 caractères minimum)', type: 'password', required: true, minlength: 12 },
           { name: 'confirmation', label: 'Confirmez le mot de passe', type: 'password', required: true }
@@ -3282,6 +3306,7 @@
         await refreshLocalSharedKeyProjectIds();
         await loadAppBrandingConfig({ ensureRemote: true });
         await syncGlobalMessagesFromSharedFolder();
+        await sharedItems.sync();
         // Avant la lecture des projets : une reconstruction repart de ce que contient le dossier.
         await sharedOutbox.flush();
         const loadStats = await discoverAndLoadExistingProjects(options);
@@ -3532,14 +3557,10 @@
         }
       },
       globalNotes: {
-        label: 'Notes transverses',
+        label: 'Notes',
         tabs: {
-          all: { label: 'Toutes', buttonId: 'global-notes-tab-all' },
-          mine: { label: 'Mes notes', buttonId: 'global-notes-tab-mine' },
-          favorites: { label: 'Favoris', buttonId: 'global-notes-tab-favorites' },
-          private: { label: 'Privées', buttonId: 'global-notes-tab-private' },
-          transverse: { label: 'Transverses', buttonId: 'global-notes-tab-transverse' },
-          published: { label: 'Publiées dans le fil', buttonId: 'global-notes-tab-published' }
+          cards: { label: 'Cartes', buttonId: 'global-notes-view-cards' },
+          list: { label: 'Liste', buttonId: 'global-notes-view-list' }
         }
       },
       project: {
@@ -3579,23 +3600,20 @@
         }
       },
       globalCalendar: {
-        label: 'Calendrier transverse',
+        label: 'Calendrier',
         tabs: {
-          grid: { label: 'Calendrier', buttonId: 'global-calendar-view-grid' },
-          year: { label: 'Annuel', buttonId: 'global-calendar-view-year' },
+          grid: { label: 'Mois', buttonId: 'global-calendar-view-grid' },
+          week: { label: 'Semaine', buttonId: 'global-calendar-view-week' },
+          year: { label: 'Année', buttonId: 'global-calendar-view-year' },
           list: { label: 'Liste', buttonId: 'global-calendar-view-list' }
         }
       },
       globalFeed: {
         label: "Fil d'info",
         tabs: {
-          all: { label: 'Tout', buttonId: 'global-feed-filter-all' },
-          mentions: { label: 'Mes mentions', buttonId: 'global-feed-filter-mentions' },
-          auto: { label: 'Activité auto', buttonId: 'global-feed-filter-auto' },
-          manual: { label: 'Posts manuels', buttonId: 'global-feed-filter-manual' },
-          'project-refs': { label: 'Références projet', buttonId: 'global-feed-filter-project-refs' },
-          'task-refs': { label: 'Références tâches', buttonId: 'global-feed-filter-task-refs' },
-          units: { label: 'Mes unités', buttonId: 'global-feed-filter-units' }
+          all: { label: 'Tout', buttonId: 'global-feed-view-all' },
+          manual: { label: 'Publications', buttonId: 'global-feed-view-manual' },
+          auto: { label: 'Activité', buttonId: 'global-feed-view-auto' }
         }
       }
     };
@@ -3604,11 +3622,11 @@
       sections: {
         globalHub: { defaultTab: 'tasks', tabs: { tasks: true, notes: true, workflow: true, calendar: true, docs: true, messages: true, feed: true, rgpd: true, settings: true } },
         globalTasks: { defaultTab: 'kanban', tabs: { kanban: true, list: true, cards: true, calendar: true, archives: true } },
-        globalNotes: { defaultTab: 'all', tabs: { all: true, mine: true, favorites: true, private: true, transverse: true, published: true } },
+        globalNotes: { defaultTab: 'cards', tabs: { cards: true, list: true } },
         project: { defaultTab: 'kanban', tabs: { overview: true, cards: true, list: true, kanban: true, gantt: true, timeline: true, notes: true, chat: true, docs: true, activity: true, archives: true } },
         workflow: { defaultTab: 'organigram', tabs: { map: true, organization: true, organigram: true, agents: true, processes: true, templates: true, tasks: true, kanban: true, timeline: true, procedures: true, software: true, contingency: true, analytics: true, governance: true, journal: true } },
-        globalCalendar: { defaultTab: 'grid', tabs: { grid: true, year: true, list: true } },
-        globalFeed: { defaultTab: 'all', tabs: { all: true, mentions: true, auto: true, manual: true, 'project-refs': true, 'task-refs': true, units: true } }
+        globalCalendar: { defaultTab: 'grid', tabs: { grid: true, week: true, year: true, list: true } },
+        globalFeed: { defaultTab: 'all', tabs: { all: true, manual: true, auto: true } }
       },
       ui: {
         workflowActionButtons: 'icon',
@@ -3912,183 +3930,6 @@
       return viewOptions?.sections?.[sectionKey]?.pinned?.[tabKey] !== false;
     }
 
-    const TAB_OVERFLOW_CONFIG = [
-      { listId: 'global-feed-filter-tabs', maxVisible: 4, controlClass: 'feed-filter-btn', sectionKey: 'globalFeed' }
-    ];
-    const TAB_OVERFLOW_MIN_CONTAINER_WIDTH = 500;
-
-    function closeAllTabOverflowMenus(options = {}) {
-      const force = Boolean(options?.force);
-      document.querySelectorAll('.tab-overflow-wrap.is-open').forEach((wrap) => {
-        if (!force && wrap.classList.contains('is-pinned-open')) return;
-        wrap.classList.remove('is-open');
-        wrap.classList.remove('is-pinned-open');
-        const trigger = wrap.querySelector('.tab-overflow-control');
-        trigger?.setAttribute?.('aria-expanded', 'false');
-      });
-    }
-
-    function refreshSingleTabOverflow(listEl, maxVisible = 4, controlClass = 'project-view-tab', sectionKey = null) {
-      if (!listEl) return;
-      Array.from(listEl.children).forEach((child) => {
-        if (!(child instanceof HTMLElement)) return;
-        if (child.classList.contains('tab-overflow-wrap')) return;
-        child.classList.remove('tab-overflow-hidden');
-      });
-      listEl.querySelector('.tab-overflow-wrap')?.remove();
-
-      const containerWidth = Math.round(listEl.getBoundingClientRect?.().width || listEl.clientWidth || 0);
-      const disableOverflowMenu = containerWidth > 0 && containerWidth <= TAB_OVERFLOW_MIN_CONTAINER_WIDTH;
-      listEl.classList.toggle('tab-overflow-disabled', disableOverflowMenu);
-      if (disableOverflowMenu) {
-        closeAllTabOverflowMenus({ force: true });
-        return;
-      }
-
-      const controls = Array.from(listEl.querySelectorAll(':scope > button'))
-        .filter((btn) => !btn.classList.contains('tab-overflow-control'))
-        .filter((btn) => !btn.classList.contains('hidden'));
-
-      let direct = [];
-      let overflow = [];
-      
-      const metaTabs = sectionKey ? VIEW_SECTION_META[sectionKey]?.tabs : null;
-      const pinnedState = sectionKey ? viewOptions?.sections?.[sectionKey]?.pinned : null;
-
-      controls.forEach((btn) => {
-        let isPinned = false;
-        if (metaTabs && pinnedState) {
-          const tabEntry = Object.entries(metaTabs).find(([_, meta]) => meta.buttonId === btn.id);
-          if (tabEntry) {
-            isPinned = pinnedState[tabEntry[0]] !== false;
-          } else {
-            isPinned = true;
-          }
-        } else {
-          // Fallback legacy behavior: push first maxVisible elements
-          isPinned = direct.length < maxVisible;
-        }
-        
-        if (isPinned) direct.push(btn);
-        else overflow.push(btn);
-      });
-
-      if (overflow.length === 0) return;
-
-      overflow.forEach((btn) => btn.classList.add('tab-overflow-hidden'));
-
-      const wrap = document.createElement('div');
-      wrap.className = 'tab-overflow-wrap';
-      const trigger = document.createElement('button');
-      trigger.type = 'button';
-      trigger.className = `${controlClass} tab-overflow-control`;
-      trigger.setAttribute('aria-haspopup', 'menu');
-      trigger.setAttribute('aria-expanded', 'false');
-      trigger.textContent = `Plus (${overflow.length})`;
-      const menu = document.createElement('div');
-      menu.className = 'tab-overflow-menu';
-      menu.setAttribute('role', 'menu');
-      menu.innerHTML = overflow.map((btn) => {
-        const clone = btn.cloneNode(true);
-        clone.querySelectorAll('.tab-icon').forEach((el) => el.remove());
-        const label = String(clone.textContent || '').replace(/\s+/g, ' ').trim();
-        const iconEl = btn.querySelector('.tab-icon');
-        const iconHtml = iconEl ? `<span class="material-symbols-outlined tab-overflow-item-icon" aria-hidden="true">${escapeHtml(iconEl.textContent.trim())}</span> ` : '';
-        const id = String(btn.id || '').trim();
-        const active = btn.classList.contains('view-tab-active') || btn.classList.contains('is-active');
-        return `
-          <button type="button" class="tab-overflow-item ${active ? 'is-active' : ''}" role="menuitem" data-tab-overflow-target="${escapeHtml(id)}">
-            ${iconHtml}${escapeHtml(label)}
-          </button>
-        `;
-      }).join('');
-      let closeTimer = null;
-      const cancelClose = () => {
-        if (closeTimer) {
-          clearTimeout(closeTimer);
-          closeTimer = null;
-        }
-      };
-      const openMenu = (pinned = false) => {
-        cancelClose();
-        if (!wrap.classList.contains('is-open')) {
-          closeAllTabOverflowMenus({ force: true });
-          wrap.classList.add('is-open');
-        }
-        wrap.classList.toggle('is-pinned-open', Boolean(pinned));
-        trigger.setAttribute('aria-expanded', 'true');
-      };
-      const closeMenu = () => {
-        cancelClose();
-        wrap.classList.remove('is-open');
-        wrap.classList.remove('is-pinned-open');
-        trigger.setAttribute('aria-expanded', 'false');
-      };
-      const scheduleClose = () => {
-        if (wrap.classList.contains('is-pinned-open')) return;
-        cancelClose();
-        closeTimer = setTimeout(() => {
-          closeMenu();
-        }, 120);
-      };
-      trigger.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (wrap.classList.contains('is-open') && wrap.classList.contains('is-pinned-open')) {
-          closeMenu();
-          return;
-        }
-        openMenu(true);
-      });
-      trigger.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          closeMenu();
-          return;
-        }
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          if (wrap.classList.contains('is-open') && wrap.classList.contains('is-pinned-open')) {
-            closeMenu();
-            return;
-          }
-          openMenu(true);
-        }
-      });
-      wrap.addEventListener('mouseleave', (e) => {
-        const related = e.relatedTarget;
-        if (related instanceof Node && wrap.contains(related)) return;
-        scheduleClose();
-      });
-      wrap.addEventListener('focusout', (e) => {
-        const related = e.relatedTarget;
-        if (related instanceof Node && wrap.contains(related)) return;
-        scheduleClose();
-      });
-      menu.addEventListener('click', (e) => {
-        const item = e.target.closest('[data-tab-overflow-target]');
-        if (!item) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const targetId = String(item.getAttribute('data-tab-overflow-target') || '').trim();
-        const targetBtn = targetId ? document.getElementById(targetId) : null;
-        closeMenu();
-        targetBtn?.click();
-      });
-      wrap.appendChild(trigger);
-      wrap.appendChild(menu);
-      const lastVisible = direct[direct.length - 1];
-      if (lastVisible?.nextSibling) listEl.insertBefore(wrap, lastVisible.nextSibling);
-      else listEl.appendChild(wrap);
-    }
-
-    function refreshManagedTabOverflow() {
-      TAB_OVERFLOW_CONFIG.forEach((entry) => {
-        const listEl = document.getElementById(entry.listId);
-        refreshSingleTabOverflow(listEl, entry.maxVisible, entry.controlClass, entry.sectionKey);
-      });
-    }
-
     /** Les rubriques et leurs onglets viennent de l'équipe, le reste de chacun. */
     async function getViewOptions() {
       const own = (await getDecrypted('appSettings', 'viewOptions', 'key'))?.value;
@@ -4102,7 +3943,7 @@
     }
 
     // Dernier onglet d'ouverture appliqué : l'écran le suit tant que la personne n'en a pas choisi un autre.
-    const appliedDefaultTabs = { globalNotes: 'all', globalCalendar: 'grid', globalFeed: 'all' };
+    const appliedDefaultTabs = { globalNotes: 'cards', globalCalendar: 'grid', globalFeed: 'all' };
 
     function followDefaultTab(sectionKey, current) {
       const next = getDefaultTab(sectionKey);
@@ -4134,9 +3975,9 @@
       const chosenTasksView = localStorage.getItem('taskmda_global_tasks_view');
       globalTasksViewMode = [chosenTasksView === 'timeline' ? 'list' : chosenTasksView, getDefaultTab('globalTasks'), ...GLOBAL_TASK_VIEWS]
         .find((view) => GLOBAL_TASK_VIEWS.includes(view) && isTabEnabled('globalTasks', view)) || 'list';
-      globalNotesTabMode = followDefaultTab('globalNotes', globalNotesTabMode);
+      globalNotesViewMode = followDefaultTab('globalNotes', globalNotesViewMode);
       globalCalendarViewMode = followDefaultTab('globalCalendar', globalCalendarViewMode);
-      globalFeedFilterMode = followDefaultTab('globalFeed', globalFeedFilterMode);
+      globalFeedViewMode = followDefaultTab('globalFeed', globalFeedViewMode);
       if (workspaceMode === 'global' && !isTabEnabled('globalHub', globalWorkspaceView)) {
         const fallbackWorkspace = getDefaultTab('globalHub') || 'tasks';
         showGlobalWorkspace(fallbackWorkspace).catch(() => null);
@@ -4163,17 +4004,16 @@
         renderGlobalTasks().catch(() => null);
       }
       if (workspaceMode === 'global' && globalWorkspaceView === 'calendar') {
-        Promise.resolve(globalCalendarRuntime?.renderGlobalCalendar?.() ?? renderGlobalCalendar()).catch(() => null);
+        renderGlobalCalendar().catch(() => null);
       }
       if (workspaceMode === 'global' && globalWorkspaceView === 'notes') {
-        Promise.resolve(globalNotesRuntime?.renderGlobalNotes?.() ?? renderGlobalNotes()).catch(() => null);
+        renderGlobalNotes().catch(() => null);
       }
       if (isGlobalFeedViewActive()) {
         renderGlobalFeed().catch(() => null);
       }
       renderGlobalSettings().catch(() => null);
       applyWorkspaceWidthMode();
-      refreshManagedTabOverflow();
     }
 
     /**
@@ -4549,8 +4389,6 @@
      */
     function resolveInlineSaveIndicatorHost(scope) {
       if (scope === 'project-inline') return document.querySelector('#project-detail .project-header');
-      if (scope === 'calendar-detail') return document.querySelector('#modal-calendar-info-details .task-detail-modal-panel');
-      if (scope === 'doc-binding') return document.querySelector('#modal-doc-binding > div');
       if (scope === 'doc-preview') return document.querySelector('#modal-doc-preview > div');
       return null;
     }
@@ -4715,12 +4553,10 @@
     let listsRuntime = null;
     let taskSheetRuntime = null;
     let projectSheetRuntime = null;
-    let tabOverflowUiRuntime = null;
+    let itemsRuntime = null;
+    let feedRuntime = null;
+    let messengerRuntime = null;
     let docThemePickersUiRuntime = null;
-    let globalNotesFiltersUiRuntime = null;
-    let globalReadActionsUiRuntime = null;
-    let globalNotesReadModalContentRuntime = null;
-    let globalNotesReadInlineEditRuntime = null;
     let projectNotesActionsUiRuntime = null;
     let projectReadActionsUiRuntime = null;
     let projectNoteEditorActionsUiRuntime = null;
@@ -4740,8 +4576,6 @@
     let feedDigestContentRuntime = null;
     let attachmentsUiRuntime = null;
     let discussionInputUiRuntime = null;
-    let globalGroupChannelUiRuntime = null;
-    let globalReadInlineUiRuntime = null;
     let docPreviewInlineUiRuntime = null;
     let docPreviewModalUiRuntime = null;
 
@@ -5417,11 +5251,6 @@
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
     }
 
-    async function refreshGroupSelectorsAfterCatalogChange() {
-      // Rafraîchir également le sélecteur de canaux de groupe dans la messagerie
-      await populateGlobalMessageGroupChannelSelect();
-    }
-
     async function deleteGlobalThemeByKey(themeKey) {
       if (!isValidIdbKey(themeKey)) return;
       const db = getDatabase();
@@ -5545,7 +5374,6 @@
     async function removeGlobalGroup(groupKey) {
       await deleteGlobalGroupByKey(groupKey);
       await refreshGlobalTaxonomyCache();
-      await refreshGroupSelectorsAfterCatalogChange();
     }
 
     // ============================================================================
@@ -6701,34 +6529,25 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       }
       if (item.action === 'open-global-calendar-item') {
         await showGlobalWorkspace('calendar');
-        await openStandaloneCalendarDetails(item.itemId);
+        await itemsRuntime.openEvent(item.itemId);
         return;
       }
       if (item.action === 'open-global-document') {
         await showGlobalWorkspace('docs');
-        const input = document.getElementById('global-doc-search');
-        if (input) input.value = item.hint || '';
-        await renderGlobalDocs();
+        await itemsRuntime.openDocument(item.docId);
         return;
       }
       if (item.action === 'open-global-note') {
         await showGlobalWorkspace('notes');
-        if (item.noteId) {
-          globalNotesFocusNoteId = String(item.noteId || '').trim();
-          openGlobalNoteEditor(item.noteId);
-        }
+        await itemsRuntime.openNote(item.noteId);
         return;
       }
       if (item.action === 'open-global-message') {
-        await showGlobalWorkspace('messages');
-        const channelId = String(item.hint || '').trim();
-        if (channelId) {
-          await selectGlobalMessageChannel(channelId);
-        }
+        await messengerRuntime.open(item.hint, item.messageId);
         return;
       }
       if (item.action === 'open-global-post') {
-        await globalFeedRuntime?.openGlobalFeedPost?.(item.postId);
+        await openGlobalFeedPost(item.postId);
       }
     }
 
@@ -6832,7 +6651,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         push({
           key: `global-doc:${doc.id}`,
           action: 'open-global-document',
-          hint: doc.name || '',
+          docId: doc.id,
           icon: 'description',
           title: doc.name || 'Document hors projet',
           meta: 'Documents > Tous projets',
@@ -6844,7 +6663,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       (globalNotes || []).forEach((note) => {
         if (Number(note?.archivedAt || 0) > 0) return;
         if (!matchesQuery([note.title, note.content, note.theme, ...(Array.isArray(note.tags) ? note.tags : [])], q)) return;
-        const visibility = String(note.visibility || 'private') === 'transverse' ? 'Transverse' : 'Privée';
+        const visibility = String(note.visibility || 'private') === 'transverse' ? 'Toute l’équipe' : 'Moi seulement';
         push({
           key: `global-note:${note.noteId}`,
           action: 'open-global-note',
@@ -6857,28 +6676,20 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       });
 
       const me = String(currentUser?.userId || '');
-      (await nexusApi.messages.list()).forEach((msg) => {
-        const fromId = String(msg.fromUserId || '');
-        const toId = String(msg.toUserId || '');
-        if (!me) return;
-        const conversationId = String(msg.conversationId || '').trim();
-        const isGroup = isGlobalGroupConversationId(conversationId) || isGlobalGroupTarget(toId);
-        const peerId = isGroup ? `${GLOBAL_MESSAGE_GROUP_SELECTION_PREFIX}${conversationId}` : (fromId === me ? toId : fromId);
-        const recipients = getGlobalMessageRecipientIds(msg).filter((id) => id !== me);
-        const peerName = isGroup
-          ? (String(msg.toName || '').trim() || formatGlobalMessageGroupChannelLabel(recipients))
-          : (fromId === me
-            ? (msg.toName || fallbackDirectoryName(peerId))
-            : (msg.fromName || fallbackDirectoryName(peerId)));
-        if (!matchesQuery([msg.content, msg.fromName, msg.toName, peerName, recipients.join(' ')], q)) return;
-        push({
-          key: `global-message:${msg.messageId}`,
-          action: 'open-global-message',
-          hint: peerId,
-          icon: 'chat',
-          title: peerName || 'Messagerie hors projet',
-          meta: String(msg.content || '').slice(0, 80) || 'Message privé',
-          badge: isGroup ? 'Groupe' : 'Msg'
+      (await messengerRuntime.loadConversations()).filter(({ kind }) => kind !== 'project').forEach(({ id, kind, name, memberIds, messages }) => {
+        const people = memberIds.map((userId) => resolveKnownUserIdentity(userId, '').name);
+        messages.forEach((message) => {
+          if (!matchesQuery([message.text, message.author, name, ...people], q)) return;
+          push({
+            key: `global-message:${message.id}`,
+            action: 'open-global-message',
+            hint: id,
+            messageId: message.id,
+            icon: 'chat',
+            title: name,
+            meta: message.text.slice(0, 80) || 'Pièce jointe',
+            badge: kind === 'group' ? 'Groupe' : 'Msg'
+          });
         });
       });
 
@@ -6896,19 +6707,18 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         });
       });
 
-      const globalPosts = await filterVisibleGlobalPosts(await read('globalPosts', 'postId'));
-      (globalPosts || []).forEach((post) => {
+      (await nexusApi.posts.list()).forEach((post) => {
         // Une annonce automatique ferait doublon avec le projet ou la tâche qu'elle signale.
-        if (post.deletedAt || post.isAuto) return;
-        if (!matchesQuery([post.content, post.authorName, ...(post.refs || []).map((r) => r?.label || '')], q)) return;
+        if (post.isAuto) return;
+        if (!matchesQuery([post.title, post.content, post.authorName, ...(post.refs || []).map((r) => r?.label || '')], q)) return;
         push({
           key: `global-post:${post.postId}`,
           action: 'open-global-post',
           postId: post.postId,
           icon: 'campaign',
-          title: String(post.authorName || 'Post information'),
+          title: post.title || post.authorName || 'Information',
           meta: String(post.content || '').slice(0, 80) || "Fil d'info",
-          badge: 'Post'
+          badge: 'Information'
         });
       });
 
@@ -6996,26 +6806,16 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
     /** Dernier message reçu dans les trois conversations les plus récentes, et dernier post écrit du fil d'info. */
     async function listHomeExchanges() {
-      const [messages, posts] = await Promise.all([nexusApi.messages.list(), homePosts]);
-      updateUnreadCount(messages);
+      const [loaded, posts] = await Promise.all([messengerRuntime.loadConversations(homePeople), homePosts]);
+      showUnreadCount(messengerRuntime.countUnread(loaded));
       const newestFirst = (a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0);
-      const lastByConversation = new Map();
-      messages.filter(isReceivedGlobalMessage).sort(newestFirst).forEach((msg) => {
-        if (!lastByConversation.has(msg.conversationId)) lastByConversation.set(msg.conversationId, msg);
-      });
-      const conversations = [...lastByConversation.values()].slice(0, 3).map((msg) => {
-        const { name } = resolveKnownUserIdentity(msg.fromUserId, msg.fromName);
-        const isGroup = isGlobalGroupConversationId(msg.conversationId);
-        const isBroadcast = isGlobalBroadcastTarget(msg.toUserId);
-        const channel = isBroadcast ? 'Canal général' : isGroup && (msg.toName || 'Groupe');
-        return {
-          channelId: isBroadcast ? GLOBAL_MESSAGE_BROADCAST_TARGET : isGroup ? `${GLOBAL_MESSAGE_GROUP_SELECTION_PREFIX}${msg.conversationId}` : msg.fromUserId,
-          name: channel ? `${name}, ${channel}` : name,
-          text: stripMentionMarkupForDashboard(msg.content) || 'Pièce jointe',
-          avatar: renderParticipantsStack([{ userId: msg.fromUserId, name }], 1),
-          unread: isUnreadGlobalMessage(msg)
-        };
-      });
+      const conversations = loaded.filter(({ lastReceived }) => lastReceived).sort((a, b) => b.lastReceived.at - a.lastReceived.at).slice(0, 3).map(({ id, kind, name, unread, lastReceived }) => ({
+        channelId: id,
+        name: kind === 'person' ? name : `${lastReceived.author}, ${name}`,
+        text: lastReceived.text || 'Pièce jointe',
+        avatar: renderParticipantsStack([{ userId: lastReceived.authorId, name: lastReceived.author }], 1),
+        unread: unread > 0
+      }));
       const [post] = posts.filter(isManualUserWrittenGlobalFeedPost).sort(newestFirst);
       const title = post && (post.title || stripMentionMarkupForDashboard(getProjectDescriptionPlainText(post.content)));
       return { conversations, post: post ? { postId: post.postId, title } : null };
@@ -7047,8 +6847,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       listAgenda: listHomeAgenda,
       listExchanges: listHomeExchanges,
       listProjects: listHomeProjects,
-      openEvent: openStandaloneCalendarDetails,
-      openChannel: (channelId) => executeHeaderSearchResult({ action: 'open-global-message', hint: channelId }),
+      openEvent: (id) => itemsRuntime.openEvent(id),
+      openChannel: (channelId) => messengerRuntime.open(channelId),
       openPost: openGlobalFeedPost,
       openProject: (projectId) => showProjectDetail(projectId, { resetScroll: true }),
       open: (view) => {
@@ -7060,12 +6860,13 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
     /** Met à jour l'accueil, s'il est affiché. */
     let homePosts = Promise.resolve([]); // une seule lecture du fil d'info pour « Échanges » et les actualités
+    let homePeople = [];
 
     async function refreshHome() {
       if (!isHomeVisible()) return;
       try {
-        await refreshKnownUsersCache();
-        homePosts = getAllDecrypted('globalPosts', 'postId').then(filterVisibleGlobalPosts);
+        homePeople = await getKnownUsersForGlobalGroups();
+        homePosts = nexusApi.posts.list();
         await Promise.all([home.render(), renderDashboardQuickLinks(), renderDashboardNews(homePosts)]);
       } catch (error) {
         console.error('Error refreshing home:', error);
@@ -7074,13 +6875,14 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
     let homeRefreshTimer = null;
 
-    /** Après une écriture : regroupe les changements rapprochés, puis met à jour l'accueil ou, ailleurs, les messages non lus du menu. */
+    /** Après une écriture : regroupe les changements rapprochés, puis met à jour l'accueil, la messagerie ou, ailleurs, les messages non lus du menu. */
     function scheduleHomeRefresh() {
       clearTimeout(homeRefreshTimer);
       homeRefreshTimer = setTimeout(async () => {
         if (!window.TaskMDACrypto.isUnlocked() || !dbInstance) return;
         if (isHomeVisible()) await refreshHome();
-        else updateUnreadCount(await nexusApi.messages.list());
+        else if (isGlobalMessagesViewActive()) await renderGlobalMessages();
+        else showUnreadCount(messengerRuntime.countUnread(await messengerRuntime.loadConversations()));
       }, 200);
     }
 
@@ -7322,7 +7124,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     async function openNotification(notificationId) {
       const notif = notifications.find(n => n.id === notificationId);
       if (!notif) return;
-      let openedGlobalMessages = false;
       notifications = window.TaskMDANotifications?.markRead
         ? window.TaskMDANotifications.markRead(notifications, notificationId)
         : notifications.map(n => n.id === notificationId ? { ...n, read: true } : n);
@@ -7348,13 +7149,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       } else if (notif.targetView === 'feed') {
         await showGlobalWorkspace('feed');
       } else if (notif.targetView === 'messages') {
-        await showGlobalWorkspace('messages');
-        openedGlobalMessages = true;
-        const hinted = String(notif.hint || '').trim();
-        const channelId = hinted || String(notif.actorUserId || '').trim();
-        if (channelId) {
-          await selectGlobalMessageChannel(channelId);
-        }
+        await messengerRuntime.open(notif.hint || notif.actorUserId, notif.targetId);
       }
       if (notif.targetType === 'task' && notif.targetId) {
         const target = document.getElementById(`task-card-${notif.targetId}`);
@@ -7364,18 +7159,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         const target = document.getElementById(`message-item-${notif.targetId}`);
         target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
-      if (notif.targetType === 'global-message') {
-        if (!openedGlobalMessages) {
-          await showGlobalWorkspace('messages');
-        }
-        const hinted = String(notif.hint || '').trim();
-        const channelId = hinted || String(notif.actorUserId || '').trim();
-        if (channelId) {
-          await selectGlobalMessageChannel(channelId);
-        }
-      }
       if (notif.targetType === 'global-post' && notif.targetId) {
-        await globalFeedRuntime?.openGlobalFeedPost?.(notif.targetId);
+        await openGlobalFeedPost(notif.targetId);
       }
       toggleNotificationsPanel(false);
     }
@@ -8058,7 +7843,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         if (isGlobalTasksViewActive()) await renderGlobalTasks();
         if (isGlobalNotesViewActive()) await renderGlobalNotes();
         if (isGlobalDocsViewActive()) await renderGlobalDocs();
-        if (isGlobalMessagesViewActive()) await renderGlobalMessages({ keepThreadAnchor: true });
+        if (isGlobalMessagesViewActive()) await renderGlobalMessages();
         renderCalendarView();
       }, 200);
     }
@@ -8072,7 +7857,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       if (post?.isAuto && post?.autoKind === 'task-created') return { label: 'Tâche', icon: 'assignment_add' };
       if ((post?.mentions || []).length > 0) return { label: 'Mention', icon: 'alternate_email' };
       if ((post?.refs || []).length > 0) return { label: 'Référence', icon: 'link' };
-      return { label: 'Post', icon: 'campaign' };
+      return { label: 'Information', icon: 'campaign' };
     }
 
     function isAutoGlobalFeedPost(post) {
@@ -8280,7 +8065,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       const list = document.getElementById('dashboard-news-list');
       if (!panel || !list) return;
 
-      const posts = await (visiblePosts || filterVisibleGlobalPosts(await getAllDecrypted('globalPosts', 'postId') || []));
+      const posts = await (visiblePosts || nexusApi.posts.list());
       const majorItems = getDashboardMajorNewsItems(posts, 8);
       const latestManualPost = (Array.isArray(posts) ? posts : [])
         .filter((post) => isManualUserWrittenGlobalFeedPost(post))
@@ -8398,7 +8183,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
         const clickableClass = postId ? ' dashboard-news-item-clickable' : '';
         const interactiveAttrs = postId
-          ? ` role="button" tabindex="0" data-dashboard-news-post-id="${escapeHtml(postId)}" aria-label="Ouvrir ce post dans le fil d'information"`
+          ? ` role="button" tabindex="0" data-dashboard-news-post-id="${escapeHtml(postId)}" aria-label="Ouvrir cette information dans le fil"`
           : '';
 
         return `
@@ -8493,7 +8278,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
     async function renderProjects() {
       if (isHomeVisible() || !window.TaskMDACrypto.isUnlocked()) return; // l'accueil a son propre affichage : refreshHome()
-      await listsRuntime.renderProjects();
+      await listsRuntime.render('projects');
     }
 
     let currentProjectId = null;
@@ -8501,12 +8286,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     let currentProjectEvents = [];
     let workspaceMode = 'dashboard'; // dashboard | project | global
     let globalWorkspaceView = 'tasks'; // tasks | workflow | calendar | docs | notes | messages | feed | rgpd | settings
-    const GLOBAL_FEED_READ_MODEL_TTL_MS = 1200;
-    let globalFeedReadModelCache = {
-      key: '',
-      expiresAt: 0,
-      scope: null
-    };
     function isGlobalFeedViewActive() {
       return workspaceMode === 'global' && globalWorkspaceView === 'feed';
     }
@@ -8529,42 +8308,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       if (tasks.length === 0) return 0;
       return Math.round((tasks.filter(task => task.status === 'termine').length / tasks.length) * 100);
     }
-    function buildGlobalFeedReadModelKey() {
-      return [
-        String(globalFeedFilterMode || 'all'),
-        String(globalFeedSortMode || 'desc'),
-        String(currentUser?.userId || '')
-      ].join('|');
-    }
-    function invalidateGlobalFeedReadModel() {
-      globalFeedReadModelCache = {
-        key: '',
-        expiresAt: 0,
-        scope: null
-      };
-    }
-    async function getGlobalFeedRenderScopeCached(prepareScope) {
-      if (typeof prepareScope !== 'function') return null;
-      const now = Date.now();
-      const key = buildGlobalFeedReadModelKey();
-      if (
-        globalFeedReadModelCache.scope
-        && globalFeedReadModelCache.key === key
-        && now <= Number(globalFeedReadModelCache.expiresAt || 0)
-      ) {
-        return globalFeedReadModelCache.scope;
-      }
-      const scope = await prepareScope();
-      globalFeedReadModelCache = {
-        key,
-        expiresAt: now + GLOBAL_FEED_READ_MODEL_TTL_MS,
-        scope
-      };
-      return scope;
-    }
     let workflowRuntime = null;
-    let globalNotesThemesSidebarCollapsed = localStorage.getItem('taskmda_global_notes_themes_sidebar_collapsed') === '1';
-    let globalDocsUploadCollapsed = true;
     let activeProjectView = 'overview';
     const PROJECT_TASK_VIEWS = ['kanban', 'list', 'cards', 'gantt', 'timeline'];
     const GLOBAL_TASK_VIEWS = ['kanban', 'list', 'cards', 'calendar'];
@@ -8589,29 +8333,13 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     let messageMarkdownDebounceTimer = null;
     let messageRenderedDraftHtml = '';
     let emojiPickerOpen = false;
-    let globalEmojiPickerOpen = false;
     let projectMessageFilesPanelOpen = false;
-    let globalMessageFilesPanelOpen = false;
     let messageFilters = { query: '', onlyMine: false };
-    let globalNotesSearchQuery = '';
-    let globalNotesScopeFilter = 'all';
-    let globalNotesOriginFilter = 'all';
-    let globalNotesSortMode = 'recent';
     let globalNotesInlineDocsMigrationDone = false;
-    let globalNotesTabMode = 'all';
-    let globalNotesThemeFilter = 'all';
-    let globalNotesPage = 1;
-    let globalNotesBulkSelectionMode = false;
-    let selectedGlobalNoteIdsForBulkDelete = new Set();
-    let editingGlobalNoteId = '';
-    let globalNotesFocusNoteId = '';
-    let globalReadModalNoteId = '';
-    let globalReadModalLastFocusedElement = null;
-    let globalReadInlineEditActive = false;
-    let globalReadInlineEditSaving = false;
-    let globalReadInlineOriginalTitle = '';
-    let globalReadInlineOriginalContentHtml = '';
-    let globalReadInlineQuill = null;
+    let globalNotesViewMode = 'cards'; // cards | list
+    let globalDocsViewMode = 'list'; // list | cards
+    const NOTE_EDITOR = 'global-note-content-editor';
+    let watchesNoteEditor = false;
     let globalSearchQuery = '';
     let headerSearchResults = [];
     let headerSearchActiveIndex = -1;
@@ -8627,24 +8355,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     let dueReminderMemory = {};
     let browserNotifPermissionChecked = false;
     let globalTasksViewMode = 'kanban'; // voir GLOBAL_TASK_VIEWS
-    let globalCalendarViewMode = 'grid'; // list | grid | year
-    let globalCalendarSelectedDay = null;
-    let globalCalendarSelectedMonth = null;
-    let globalCalendarPinnedThemes = [];
-    let globalCalendarPinnedThemeChecks = [];
-    let globalCalendarControlsExpanded = true;
-    let editingGlobalCalendarItemId = null;
-    let currentCalendarInfoDetailId = null;
-    let currentCalendarInfoDetailItem = null;
-    let currentCalendarInfoDetailCanEdit = false;
-    const calendarDetailInlineDebounceTimers = new Map();
-    const calendarDetailInlineFinalizeTimers = new Map();
-    const calendarDetailInlineLastSavedValues = new Map();
-    let currentDocBindingContext = null;
-    let currentDocBindingCanEdit = false;
-    const docBindingInlineDebounceTimers = new Map();
-    const docBindingInlineFinalizeTimers = new Map();
-    let docBindingInlineSaving = false;
+    let globalCalendarViewMode = 'grid'; // grid | week | year | list
     let currentDocEditorContext = null;
     let currentDocPreviewContext = null;
     let currentDocPreviewCanEdit = false;
@@ -8673,20 +8384,11 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     let globalGroupMemberRepairAttempted = false;
     let knownUsersCache = new Map();
     let projectsViewMode = localStorage.getItem('taskmda_projects_view') === 'list' ? 'list' : 'grid';
-    const paginationConfig = {
-      globalNotesPerPage: 10,
-      globalFeedPerPage: 10
-    };
-    let globalFeedPage = 1;
     const GLOBAL_MESSAGE_BROADCAST_TARGET = '__all__';
     const GLOBAL_MESSAGE_BROADCAST_USER_ID = '*';
     const GLOBAL_MESSAGE_GROUP_TARGET_PREFIX = '__group__:';
     const GLOBAL_MESSAGE_GROUP_CONVERSATION_PREFIX = 'group__';
     const GLOBAL_MESSAGE_GROUP_SELECTION_PREFIX = 'group:';
-    const GLOBAL_MESSAGE_CONTACTS_INITIAL_BATCH = 24;
-    const GLOBAL_MESSAGE_CONTACTS_BATCH_SIZE = 20;
-    const GLOBAL_MESSAGE_THREAD_INITIAL_BATCH = 40;
-    const GLOBAL_MESSAGE_THREAD_BATCH_SIZE = 32;
     const GLOBAL_MESSAGE_BROADCAST_LABEL = 'Canal général (tous les agents connus)';
     const MESSAGE_REACTION_EMOJIS = ['👍', '❤️', '😂', '🎉', '😮', '😢'];
     const PROFANITY_FILTER_MODE_STORAGE_KEY = 'taskmda_profanity_mode_v1';
@@ -8721,24 +8423,10 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     const GLOBAL_MESSAGE_HIDDEN_PEERS_STORAGE_KEY = 'taskmda_global_hidden_peer_conversations_v1';
     const GLOBAL_FEED_DIGEST_VIEW_STORAGE_KEY = 'taskmda_global_feed_digest_view_v1';
     const GLOBAL_NOTES_INLINE_DOCS_MIGRATION_KEY = 'taskmda_global_notes_inline_docs_migrated_v1';
-    let globalMessagePeerUserId = GLOBAL_MESSAGE_BROADCAST_TARGET;
-    let globalMessageActiveGroupConversationId = '';
-    let globalMessageRecipientUserIds = new Set();
-    let globalMessageContactsRenderLimit = GLOBAL_MESSAGE_CONTACTS_INITIAL_BATCH;
-    let globalMessageThreadRenderLimit = GLOBAL_MESSAGE_THREAD_INITIAL_BATCH;
-    let editingGlobalMessageId = null;
-    let editingGlobalMessageDraft = '';
-    let globalMessageReplyTarget = null;
-    let globalReactionPickerMessageId = '';
-    let pendingGlobalConversationDelete = null;
     let knownGlobalMessageIds = new Set();
-    let knownGlobalPostIds = new Set();
     let knownWorkflowChangeIds = new Set();
-    let globalFeedFocusPostId = '';
-    let globalFeedFilterMode = 'all'; // all | auto | manual | mentions | project-refs | task-refs
-    let globalFeedSortMode = 'desc'; // desc | asc
+    let globalFeedViewMode = 'all'; // all | manual | auto
     let globalFeedMentionCatalogCache = null;
-    let globalFeedComposerCollapsed = true;
     let globalFeedDigestViewMode = String(localStorage.getItem(GLOBAL_FEED_DIGEST_VIEW_STORAGE_KEY) || '').trim().toLowerCase() === 'full' ? 'full' : 'compact';
     const GLOBAL_MESSAGE_READ_STORAGE_KEY = 'taskmda_global_message_reads_v1';
     let globalMessageReadMap = loadGlobalMessageReadMap();
@@ -8963,9 +8651,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     const LOCK_SCOPE_TASK = 'task';
     const LOCK_SCOPE_TASK_TEXT = 'task-description';
     const LOCK_SCOPE_PROJECT = 'project';
-    const LOCK_SCOPE_CALENDAR = 'calendar-item';
-    const CALENDAR_LOCKS_SETTINGS_KEY = 'calendar_resource_locks';
-    let activeCalendarEditLock = null;
 
     function buildResourceLockKey(resourceType, resourceId) {
       return `${String(resourceType || '').trim()}:${String(resourceId || '').trim()}`;
@@ -9083,71 +8768,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         return { ok: true, lock };
       }
       showToast(`${formatLockOwner(lock)} modifie en ce moment. ${actionLabel} temporairement bloquée.`);
-      return { ok: false, lock };
-    }
-
-    async function getCalendarLocksMap() {
-      const row = await getDecrypted('appSettings', CALENDAR_LOCKS_SETTINGS_KEY, 'key');
-      const map = (row && typeof row.value === 'object' && row.value) ? row.value : {};
-      return pruneResourceLocksMap(map);
-    }
-
-    async function saveCalendarLocksMap(lockMap) {
-      const cleaned = pruneResourceLocksMap(lockMap);
-      await putEncrypted('appSettings', {
-        key: CALENDAR_LOCKS_SETTINGS_KEY,
-        value: cleaned,
-        updatedAt: Date.now()
-      }, 'key');
-    }
-
-    async function acquireCalendarItemLock(itemId) {
-      const id = String(itemId || '').trim();
-      if (!id) return { ok: false, reason: 'invalid' };
-      const lockKey = buildResourceLockKey(LOCK_SCOPE_CALENDAR, id);
-      const locks = await getCalendarLocksMap();
-      const existing = normalizeResourceLockRow(locks[lockKey]);
-      if (existing && String(existing.ownerUserId || '') !== String(currentUser?.userId || '')) {
-        return { ok: false, reason: 'locked-by-other', lock: existing };
-      }
-      const lockId = uuidv4();
-      locks[lockKey] = {
-        resourceType: LOCK_SCOPE_CALENDAR,
-        resourceId: id,
-        lockId,
-        ownerUserId: currentUser.userId,
-        ownerName: getCurrentUserLockDisplayName(),
-        scope: 'calendar',
-        updatedAt: Date.now(),
-        expiresAt: Date.now() + DEFAULT_LOCK_TTL_MS
-      };
-      await saveCalendarLocksMap(locks);
-      return { ok: true, lockId };
-    }
-
-    async function releaseCalendarItemLock(itemId, lockId = '') {
-      const id = String(itemId || '').trim();
-      if (!id) return false;
-      const lockKey = buildResourceLockKey(LOCK_SCOPE_CALENDAR, id);
-      const locks = await getCalendarLocksMap();
-      const existing = normalizeResourceLockRow(locks[lockKey]);
-      if (!existing) return false;
-      if (String(existing.ownerUserId || '') !== String(currentUser?.userId || '')) return false;
-      if (lockId && String(existing.lockId || '') !== String(lockId || '')) return false;
-      delete locks[lockKey];
-      await saveCalendarLocksMap(locks);
-      return true;
-    }
-
-    async function ensureCalendarItemUnlockedForAction(itemId, actionLabel = 'Action') {
-      const id = String(itemId || '').trim();
-      if (!id) return { ok: true };
-      const locks = await getCalendarLocksMap();
-      const lock = normalizeResourceLockRow(locks[buildResourceLockKey(LOCK_SCOPE_CALENDAR, id)]);
-      if (!lock || String(lock.ownerUserId || '') === String(currentUser?.userId || '')) {
-        return { ok: true, lock };
-      }
-      showToast(`${formatLockOwner(lock)} modifie cette information. ${actionLabel} temporairement bloquée.`);
       return { ok: false, lock };
     }
 
@@ -9300,65 +8920,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       if (startTime) return `${periodLabel} • à partir de ${startTime}`;
       if (endTime) return `${periodLabel} • jusqu'à ${endTime}`;
       return periodLabel;
-    }
-
-    function doesCalendarRangeOverlapMonth(startDateRaw, endDateRaw, monthValue) {
-      const month = String(monthValue || '');
-      if (!/^\d{4}-\d{2}$/.test(month)) return false;
-      const monthStart = `${month}-01`;
-      const [yearStr, monthStr] = month.split('-');
-      const lastDay = new Date(Number(yearStr), Number(monthStr), 0).getDate();
-      const monthEnd = `${month}-${String(lastDay).padStart(2, '0')}`;
-      const startDate = normalizeCalendarYmd(startDateRaw);
-      const endDate = normalizeCalendarYmd(endDateRaw) || startDate;
-      if (!startDate) return false;
-      const safeEnd = endDate && endDate >= startDate ? endDate : startDate;
-      return startDate <= monthEnd && safeEnd >= monthStart;
-    }
-
-    function doesCalendarRangeOverlapYear(startDateRaw, endDateRaw, yearValue) {
-      const year = Number(yearValue);
-      if (!Number.isFinite(year)) return false;
-      const yearStart = `${year}-01-01`;
-      const yearEnd = `${year}-12-31`;
-      const startDate = normalizeCalendarYmd(startDateRaw);
-      const endDate = normalizeCalendarYmd(endDateRaw) || startDate;
-      if (!startDate) return false;
-      const safeEnd = endDate && endDate >= startDate ? endDate : startDate;
-      return startDate <= yearEnd && safeEnd >= yearStart;
-    }
-
-    function getCalendarRangeDayKeysInMonth(startDateRaw, endDateRaw, monthValue) {
-      if (!doesCalendarRangeOverlapMonth(startDateRaw, endDateRaw, monthValue)) return [];
-      const month = String(monthValue || '');
-      const monthStart = `${month}-01`;
-      const [yearStr, monthStr] = month.split('-');
-      const lastDay = new Date(Number(yearStr), Number(monthStr), 0).getDate();
-      const monthEnd = `${month}-${String(lastDay).padStart(2, '0')}`;
-      const startDate = normalizeCalendarYmd(startDateRaw);
-      const endDate = normalizeCalendarYmd(endDateRaw) || startDate;
-      if (!startDate) return [];
-      const rangeStart = startDate < monthStart ? monthStart : startDate;
-      const rangeEnd = endDate > monthEnd ? monthEnd : endDate;
-      const start = parseCalendarYmdToDate(rangeStart);
-      const end = parseCalendarYmdToDate(rangeEnd);
-      if (!start || !end) return [];
-      const keys = [];
-      let cursor = new Date(start);
-      while (cursor.getTime() <= end.getTime()) {
-        keys.push(toYmd(cursor));
-        cursor.setDate(cursor.getDate() + 1);
-      }
-      return keys;
-    }
-
-    function normalizeCalendarThemeName(rawTheme) {
-      const name = String(rawTheme || '').trim();
-      return name || 'Général';
-    }
-
-    function normalizeCalendarThemeKey(rawTheme) {
-      return normalizeCatalogKey(normalizeCalendarThemeName(rawTheme));
     }
 
     function parseYmdLocalToDate(dateKey) {
@@ -9579,10 +9140,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return coreSharingModeLabel(mode);
     }
 
-    function sharingModeBadge(mode) {
-      return coreSharingModeBadge(mode);
-    }
-
     function toYmd(date) {
       return coreToYmd(date);
     }
@@ -9618,56 +9175,11 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return coreFormatFileSize(size);
     }
 
-    function paginateItems(items, page, pageSize) {
-      return corePaginateItems(items, page, pageSize);
-    }
-
-    function renderPagination(containerId, pagination, setPageFunctionName, label) {
-  const container = document.getElementById(containerId);
-  if (!container) return;
-
-  const { totalItems, totalPages, currentPage, start, end } = pagination;
-  if (totalItems === 0) {
-    container.innerHTML = '';
-    return;
-  }
-
-  const info = `Affichage ${start + 1}-${end} sur ${totalItems} ${label}`;
-  if (totalPages <= 1) {
-    container.innerHTML = `<span>${info}</span><span></span>`;
-    return;
-  }
-
-  container.innerHTML = `
-    <span>${info}</span>
-    <div class="flex items-center gap-2">
-      <button
-        class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 ${currentPage <= 1 ? 'opacity-50 cursor-not-allowed' : ''}"
-        ${currentPage <= 1 ? 'disabled' : `onclick="${setPageFunctionName}(${currentPage - 1})"`}
-      >
-        Précédent
-      </button>
-      <span class="text-xs text-slate-500">Page ${currentPage}/${totalPages}</span>
-      <button
-        class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 ${currentPage >= totalPages ? 'opacity-50 cursor-not-allowed' : ''}"
-        ${currentPage >= totalPages ? 'disabled' : `onclick="${setPageFunctionName}(${currentPage + 1})"`}
-      >
-        Suivant
-      </button>
-    </div>
-  `;
-}
     async function setProjectsViewMode(mode) {
       projectsViewMode = mode;
       localStorage.setItem('taskmda_projects_view', mode);
       await renderProjects();
     }
-
-    async function setGlobalFeedPage(page) {
-      setGlobalFeedPageState(page);
-      await renderGlobalFeed();
-    }
-
 
     function renderSafeMarkdown(text) {
       let html = escapeHtml(applyProfanityFilterToText(text || ''));
@@ -10106,14 +9618,12 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       },
       async note() {
         await showGlobalWorkspace('notes');
-        await openGlobalNoteEditor();
+        await itemsRuntime.createNote();
       },
-      event() {
-        globalCalendarRuntime.openGlobalCalendarItemModal(toYmd(new Date()));
-      },
+      event: () => itemsRuntime.createEvent(),
       async message() {
         await showGlobalWorkspace('messages');
-        document.getElementById('global-message-input').focus();
+        await messengerRuntime.compose();
       }
     };
 
@@ -10128,12 +9638,12 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         ...(inProject ? [command('add_task', 'Nouvelle tâche dans ce projet', () => composeTask({}, currentProjectId))] : []),
         command('add_task', 'Nouvelle tâche hors projet', () => composeTask()),
         command('create_new_folder', 'Nouveau projet', () => projectSheetRuntime.compose()),
-        command('note_add', 'Nouvelle note transverse', creations.note),
+        command('note_add', 'Nouvelle note', creations.note),
         command('event', 'Nouvel événement', creations.event),
         command('chat', 'Nouveau message', creations.message),
-        command('upload_file', 'Nouveau document transverse', async () => {
+        command('upload_file', 'Ajouter un document', async () => {
           await showGlobalWorkspace('docs');
-          document.getElementById('btn-global-doc-add')?.click();
+          document.getElementById('library-files').click();
         }),
         command('download', 'Exporter des tâches', taskExport.open),
         command('account_tree', 'Organigramme', async () => {
@@ -10699,7 +10209,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
     async function appendProjectNoteSelectionToProjectDescription(snippetValue, options = {}) {
       const silent = Boolean(options && options.silent);
-      const projectId = String(currentProjectId || '').trim();
+      const projectId = options.projectId || currentProjectId;
       if (!projectId) return false;
       const snippet = normalizeProjectNoteSelectionSnippet(snippetValue);
       if (!snippet.text && !snippet.html) {
@@ -10782,7 +10292,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
     async function appendProjectNoteSelectionToTaskDescription(taskId, snippetValue, options = {}) {
       const silent = Boolean(options && options.silent);
-      const projectId = String(currentProjectId || '').trim();
+      const projectId = options.projectId || currentProjectId;
       const tid = String(taskId || '').trim();
       if (!projectId || !tid) return false;
       const snippet = normalizeProjectNoteSelectionSnippet(snippetValue);
@@ -10896,80 +10406,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         .map((tag) => String(tag || '').trim())
         .filter(Boolean)
         .join(', ');
-    }
-
-    function getNoteThemeLabels(note) {
-      const tags = Array.isArray(note?.tags)
-        ? Array.from(new Set(note.tags.map((tag) => String(tag || '').trim()).filter(Boolean)))
-        : [];
-      if (tags.length > 0) return tags;
-      const theme = String(note?.theme || '').trim();
-      if (theme) return [theme];
-      return ['Sans thématique'];
-    }
-
-    /** Même règle que `TaskMDAGlobalNotesFiltersUI` : tags prioritaires, sinon `theme`, sinon seau unique. */
-    function getGlobalNoteThemeLabels(note) {
-      return getNoteThemeLabels(note);
-    }
-
-    function renderGlobalNotesThemeTabs(notes = []) {
-      globalNotesFiltersUiRuntime?.renderGlobalNotesThemeTabs?.(notes);
-    }
-
-    function ensureGlobalNotesVerticalThemeLayout() {
-      const section = document.getElementById('global-notes-section');
-      const tabs = document.getElementById('global-notes-theme-tabs');
-      const list = document.getElementById('global-notes-list');
-      const pagination = document.getElementById('global-notes-pagination');
-      if (!section || !tabs || !list || !pagination) return;
-      if (section.querySelector('.global-notes-layout')) {
-        applyGlobalNotesThemesSidebarState();
-        return;
-      }
-
-      const layout = document.createElement('div');
-      layout.className = 'global-notes-layout';
-
-      const sidebar = document.createElement('aside');
-      sidebar.className = 'global-notes-themes-sidebar';
-      const toggle = document.createElement('button');
-      toggle.type = 'button';
-      toggle.className = 'notes-themes-toggle-btn';
-      toggle.id = 'global-notes-themes-toggle';
-      toggle.setAttribute('aria-expanded', globalNotesThemesSidebarCollapsed ? 'false' : 'true');
-      toggle.innerHTML = `
-        <span class="material-symbols-outlined" aria-hidden="true">${globalNotesThemesSidebarCollapsed ? 'chevron_right' : 'expand_more'}</span>
-        <span>Thématiques</span>
-      `;
-      toggle.addEventListener('click', () => {
-        globalNotesThemesSidebarCollapsed = !globalNotesThemesSidebarCollapsed;
-        localStorage.setItem('taskmda_global_notes_themes_sidebar_collapsed', globalNotesThemesSidebarCollapsed ? '1' : '0');
-        applyGlobalNotesThemesSidebarState();
-      });
-
-      const cardsArea = document.createElement('div');
-      cardsArea.className = 'global-notes-cards-area';
-
-      tabs.classList.add('global-notes-theme-tabs-vertical');
-      sidebar.appendChild(toggle);
-      sidebar.appendChild(tabs);
-      cardsArea.appendChild(list);
-      cardsArea.appendChild(pagination);
-      layout.appendChild(sidebar);
-      layout.appendChild(cardsArea);
-      section.appendChild(layout);
-      applyGlobalNotesThemesSidebarState();
-    }
-
-    function applyGlobalNotesThemesSidebarState() {
-      const layout = document.querySelector('#global-notes-section .global-notes-layout');
-      const toggle = document.getElementById('global-notes-themes-toggle');
-      if (!layout || !toggle) return;
-      layout.classList.toggle('is-themes-collapsed', !!globalNotesThemesSidebarCollapsed);
-      toggle.setAttribute('aria-expanded', globalNotesThemesSidebarCollapsed ? 'false' : 'true');
-      const icon = toggle.querySelector('.material-symbols-outlined');
-      if (icon) icon.textContent = globalNotesThemesSidebarCollapsed ? 'chevron_right' : 'expand_more';
     }
 
     function populateProjectNoteTaskOptions(state = currentProjectState, selectedTaskId = '') {
@@ -11317,21 +10753,11 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         sourceEventId: `project-note:${projectId}:${noteId}`,
         deletedAt: null
       };
-      await putEncrypted('globalPosts', post, 'postId');
-      invalidateGlobalFeedReadModel();
-      knownGlobalPostIds.add(post.postId);
-      await shareGlobalFeedPost(post);
+      await nexusApi.posts.saveRecord(post);
     }
 
     async function removeProjectNoteFromGlobalFeed(projectId, noteId) {
-      const postId = getProjectNotePostId(projectId, noteId);
-      const existing = await getDecrypted('globalPosts', postId, 'postId');
-      if (!existing || existing.deletedAt) return;
-      existing.deletedAt = Date.now();
-      existing.updatedAt = Date.now();
-      await putEncrypted('globalPosts', existing, 'postId');
-      invalidateGlobalFeedReadModel();
-      await shareGlobalFeedPost(existing);
+      await nexusApi.posts.remove(getProjectNotePostId(projectId, noteId), { system: true, silent: true });
     }
 
     async function syncProjectNoteGlobalFeed(projectId, noteId) {
@@ -11722,31 +11148,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return type === 'jpeg' ? 'jpg' : type;
     }
 
-    async function exportGlobalNote(noteId = '', format = 'html') {
-      await globalNotesRuntime?.exportGlobalNote?.(noteId, format);
-    }
-
-    // ========================================
-    // EXPORT PDF
-    // ========================================
-
-    /**
-     * Exporte une note individuelle au format PDF
-     * @param {string} noteId - ID de la note à exporter
-     */
-    async function exportGlobalNoteAsPdf(noteId = '') {
-      await globalNotesRuntime?.exportGlobalNoteAsPdf?.(noteId);
-    }
-
-    /**
-     * Génère un blob PDF pour une note (utilisé pour export ZIP multiple)
-     * @param {object} noteData - Données de la note {title, contentHtml, tags, dateFormatted}
-     * @returns {Promise<Blob|null>} Blob PDF ou null si erreur
-     */
-    async function generatePdfBlobForNote({ title, contentHtml, tags, dateFormatted }) {
-      return globalNotesRuntime?.generatePdfBlobForNote?.({ title, contentHtml, tags, dateFormatted }) || null;
-    }
-
     // ========================================
     // EXPORT DOCX - TEMPLATES XML
     // ========================================
@@ -12135,71 +11536,23 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       };
     }
 
+    /** Document Word complet ; `noteData` : `{ title, author, dateFormatted, theme, tags }`. */
+    function buildDocx(noteData, contentHtml) {
+      const { wordML, images, relationships } = convertHtmlToWordML(contentHtml);
+      const mtime = Date.now();
+      return buildZipStoreArchive([
+        { name: '[Content_Types].xml', data: generateContentTypesXml(images), mtime },
+        { name: '_rels/.rels', data: generateRootRelsXml(), mtime },
+        { name: 'word/document.xml', data: generateDocumentXml(noteData, wordML), mtime },
+        { name: 'word/styles.xml', data: generateStylesXml(), mtime },
+        ...(images.length ? [{ name: 'word/_rels/document.xml.rels', data: generateDocumentRelsXml(relationships), mtime }] : []),
+        ...images.map((image) => ({ name: `word/media/${image.filename}`, data: base64ToUint8Array(image.base64), mtime }))
+      ]);
+    }
+
     // ========================================
     // EXPORT DOCX - FONCTION PRINCIPALE
     // ========================================
-
-    /**
-     * Exporte une note individuelle au format DOCX
-     * @param {string} noteId - ID de la note à exporter
-     */
-    async function exportGlobalNoteAsDocx(noteId = '') {
-      await globalNotesRuntime?.exportGlobalNoteAsDocx?.(noteId);
-    }
-
-    // ========================================
-    // GESTION DU MENU DÉROULANT D'EXPORT
-    // ========================================
-
-    /**
-     * Toggle (afficher/masquer) le menu d'export d'une note
-     * @param {string} noteId - ID de la note
-     */
-    function toggleGlobalNoteExportMenu(noteId, event) {
-      globalNotesRuntime?.toggleGlobalNoteExportMenu?.(noteId, event);
-    }
-
-    /**
-     * Ferme le menu d'export d'une note
-     * @param {string} noteId - ID de la note
-     */
-    function closeGlobalNoteExportMenu(noteId) {
-      globalNotesRuntime?.closeGlobalNoteExportMenu?.(noteId);
-    }
-
-    // Event listener global pour fermer les menus au clic extérieur
-    document.addEventListener('click', (event) => {
-      globalNotesRuntime?.handleGlobalNotesExportMenuDocumentClick?.(event);
-      globalFeedRuntime?.handleGlobalFeedExportMenuDocumentClick?.(event);
-    });
-
-    async function exportSelectedGlobalNotesAsZip(format = 'html') {
-      await globalNotesRuntime?.exportSelectedGlobalNotesAsZip?.(format);
-    }
-
-    async function confirmGlobalNotesBulkExportFromModal() {
-      await globalNotesRuntime?.confirmGlobalNotesBulkExportFromModal?.();
-    }
-
-    function readGlobalNoteEditorDraft() {
-      const title = String(document.getElementById('global-note-title')?.value || '').trim();
-      const contentHtml = getProjectDescriptionHtmlForStorage('global-note-content-editor', 'global-note-content');
-      const content = getProjectDescriptionPlainText(contentHtml);
-      const tags = normalizeProjectNoteTags(document.getElementById('global-note-tags')?.value || '');
-      const themeInput = String(document.getElementById('global-note-theme')?.value || '').trim();
-      const visibility = document.getElementById('global-note-transverse')?.checked ? 'transverse' : 'private';
-      const shareToGlobalFeed = !!document.getElementById('global-note-share-feed')?.checked;
-      const theme = themeInput || (tags.length > 0 ? String(tags[0] || '').trim() : '');
-      return {
-        title,
-        content,
-        contentHtml,
-        tags,
-        theme,
-        visibility: normalizeGlobalNoteVisibility(visibility),
-        shareToGlobalFeed
-      };
-    }
 
     async function upsertGlobalNoteFeedPost(note) {
       const noteId = String(note?.noteId || '').trim();
@@ -12226,21 +11579,11 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         sourceEventId: `global-note:${noteId}`,
         deletedAt: null
       };
-      await putEncrypted('globalPosts', post, 'postId');
-      invalidateGlobalFeedReadModel();
-      knownGlobalPostIds.add(post.postId);
-      await shareGlobalFeedPost(post);
+      await nexusApi.posts.saveRecord(post);
     }
 
     async function removeGlobalNoteFromFeed(noteId) {
-      const postId = getGlobalNotePostId(noteId);
-      const existing = await getDecrypted('globalPosts', postId, 'postId');
-      if (!existing || existing.deletedAt) return;
-      existing.deletedAt = Date.now();
-      existing.updatedAt = Date.now();
-      await putEncrypted('globalPosts', existing, 'postId');
-      invalidateGlobalFeedReadModel();
-      await shareGlobalFeedPost(existing);
+      await nexusApi.posts.remove(getGlobalNotePostId(noteId), { system: true, silent: true });
     }
 
     async function syncGlobalNoteFeed(note) {
@@ -12254,6 +11597,16 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       }
     }
 
+    /** Les fichiers joints à une note hors projet sont lus par les mêmes personnes qu'elle, sauf s'ils servent ailleurs. */
+    async function followNoteSharing(note) {
+      const sharingMode = normalizeGlobalNoteVisibility(note.visibility) === 'transverse' ? 'shared' : 'private';
+      for (const id of note.linkedDocIds || []) {
+        const doc = await nexusApi.documents.get(id);
+        const isElsewhere = (doc?.linkedNoteIds || []).some((noteId) => noteId !== note.noteId);
+        if (doc && doc.sharingMode !== sharingMode && !(sharingMode === 'private' && isElsewhere)) await nexusApi.documents.update(id, { sharingMode }, { silent: true });
+      }
+    }
+
     /** Après l'enregistrement d'une note : documents liés et Fil d'info. */
     async function syncNoteLinks({ projectId, note, removed }, changes) {
       if (projectId) {
@@ -12261,352 +11614,11 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         return;
       }
       if (removed || 'linkedDocIds' in changes) await syncGlobalNoteLinkedDocuments(note.noteId, removed ? [] : note.linkedDocIds);
+      if (!removed && 'visibility' in changes) await followNoteSharing(note);
       await (removed ? removeGlobalNoteFromFeed(note.noteId) : syncGlobalNoteFeed(note));
     }
 
-    function closeGlobalNoteEditor() {
-      const modal = document.getElementById('modal-global-note');
-      if (!modal) return;
-      window.TaskMDANotesShared?.closeModal?.('modal-global-note');
-      if (!window.TaskMDANotesShared?.closeModal) {
-        modal.classList.add('hidden');
-        document.body.classList.remove('overflow-hidden');
-      }
-      editingGlobalNoteId = '';
-      const titleEl = document.getElementById('global-note-modal-title');
-      if (window.TaskMDANotesShared?.applyEditorForm) {
-        window.TaskMDANotesShared.applyEditorForm({
-          modalTitleId: 'global-note-modal-title',
-          modalTitle: 'Nouvelle note transverse',
-          titleInputId: 'global-note-title',
-          title: '',
-          themeInputId: 'global-note-theme',
-          theme: '',
-          tagsInputId: 'global-note-tags',
-          tags: '',
-          visibilityInputId: 'global-note-transverse',
-          isVisible: false,
-          shareInputId: 'global-note-share-feed',
-          share: false,
-          deleteBtnId: 'btn-global-note-delete',
-          showDelete: false,
-          saveBtnId: 'btn-global-note-save',
-          showSave: true,
-          digestBtnId: 'btn-global-note-digest',
-          showDigest: true,
-          attachBtnId: 'btn-global-note-attach-doc',
-          showAttach: true,
-          disabled: false
-        });
-      } else if (titleEl) {
-        titleEl.textContent = 'Nouvelle note transverse';
-      }
-      const titleInput = document.getElementById('global-note-title');
-      const themeInput = document.getElementById('global-note-theme');
-      const themeKnownSelect = document.getElementById('global-note-theme-known');
-      const tagsInput = document.getElementById('global-note-tags');
-      const tagsKnownSelect = document.getElementById('global-note-tags-known');
-      const linkedTaskSelect = document.getElementById('global-note-linked-task');
-      const transverseInput = document.getElementById('global-note-transverse');
-      const shareInput = document.getElementById('global-note-share-feed');
-      const deleteBtn = document.getElementById('btn-global-note-delete');
-      const saveBtn = document.getElementById('btn-global-note-save');
-      const digestBtn = document.getElementById('btn-global-note-digest');
-      const attachBtn = document.getElementById('btn-global-note-attach-doc');
-      const attachInput = document.getElementById('global-note-attach-doc-files');
-      if (!window.TaskMDANotesShared?.applyEditorForm) {
-        if (titleInput) titleInput.value = '';
-        if (themeInput) themeInput.value = '';
-        if (tagsInput) tagsInput.value = '';
-        if (tagsKnownSelect) tagsKnownSelect.value = '';
-        if (linkedTaskSelect) linkedTaskSelect.value = '';
-        if (transverseInput) transverseInput.checked = false;
-        if (shareInput) shareInput.checked = false;
-        if (deleteBtn) deleteBtn.classList.add('hidden');
-        if (saveBtn) saveBtn.classList.remove('hidden');
-        if (digestBtn) digestBtn.classList.remove('hidden');
-      }
-      if (attachInput) attachInput.value = '';
-      pendingLinkedGlobalNoteDocs = [];
-      refreshLinkedPendingSummaries();
-      updateGlobalNoteAttachmentFilesSummary();
-      if (attachBtn) attachBtn.disabled = false;
-      [titleInput, themeInput, themeKnownSelect, tagsInput, tagsKnownSelect, linkedTaskSelect, transverseInput, shareInput].forEach((el) => {
-        if (el) el.disabled = false;
-      });
-      syncGlobalNoteKnownTagsVisibility();
-      const quill = projectDescriptionQuillEditors.get('global-note-content-editor');
-      if (quill) quill.enable(true);
-      setProjectDescriptionEditorContent('global-note-content-editor', 'global-note-content', '');
-    }
-
-    async function openGlobalNoteEditor(noteId = '') {
-      const modal = document.getElementById('modal-global-note');
-      if (!modal) return;
-      const notesShared = window.TaskMDANotesShared;
-      const nid = String(noteId || '').trim();
-      const notes = await getStandaloneNotes();
-      const note = nid
-        ? (notes || []).find((item) => String(item?.noteId || '').trim() === nid)
-        : null;
-      if (nid && !note) {
-        showToast('Note introuvable');
-        return;
-      }
-      const canManage = note ? canManageGlobalNote(note) : true;
-      editingGlobalNoteId = note ? String(note.noteId || '').trim() : '';
-      const titleEl = document.getElementById('global-note-modal-title');
-      const titleInput = document.getElementById('global-note-title');
-      const themeInput = document.getElementById('global-note-theme');
-      const themeKnownSelect = document.getElementById('global-note-theme-known');
-      const tagsInput = document.getElementById('global-note-tags');
-      const tagsKnownSelect = document.getElementById('global-note-tags-known');
-      const linkedTaskSelect = document.getElementById('global-note-linked-task');
-      const transverseInput = document.getElementById('global-note-transverse');
-      const shareInput = document.getElementById('global-note-share-feed');
-      const deleteBtn = document.getElementById('btn-global-note-delete');
-      const saveBtn = document.getElementById('btn-global-note-save');
-      const digestBtn = document.getElementById('btn-global-note-digest');
-      const attachBtn = document.getElementById('btn-global-note-attach-doc');
-      if (notesShared?.applyEditorForm) {
-        notesShared.applyEditorForm({
-          modalTitleId: 'global-note-modal-title',
-          modalTitle: note ? (canManage ? 'Modifier la note' : 'Lecture de la note') : 'Nouvelle note transverse',
-          titleInputId: 'global-note-title',
-          title: String(note?.title || ''),
-          themeInputId: 'global-note-theme',
-          theme: String(note?.theme || ''),
-          tagsInputId: 'global-note-tags',
-          tags: stringifyProjectNoteTags(note?.tags || []),
-          visibilityInputId: 'global-note-transverse',
-          isVisible: normalizeGlobalNoteVisibility(note?.visibility || 'private') === 'transverse',
-          shareInputId: 'global-note-share-feed',
-          share: note?.shareToGlobalFeed === true,
-          deleteBtnId: 'btn-global-note-delete',
-          showDelete: !!note && canManage,
-          saveBtnId: 'btn-global-note-save',
-          showSave: canManage,
-          digestBtnId: 'btn-global-note-digest',
-          showDigest: canManage,
-          attachBtnId: 'btn-global-note-attach-doc',
-          showAttach: canManage,
-          disabled: !canManage
-        });
-      } else {
-        if (titleEl) titleEl.textContent = note ? (canManage ? 'Modifier la note' : 'Lecture de la note') : 'Nouvelle note transverse';
-        if (titleInput) titleInput.value = String(note?.title || '');
-        if (themeInput) themeInput.value = String(note?.theme || '');
-        if (tagsInput) tagsInput.value = stringifyProjectNoteTags(note?.tags || []);
-        if (tagsKnownSelect) tagsKnownSelect.value = '';
-        if (linkedTaskSelect) linkedTaskSelect.value = '';
-        if (transverseInput) transverseInput.checked = normalizeGlobalNoteVisibility(note?.visibility || 'private') === 'transverse';
-        if (shareInput) shareInput.checked = note?.shareToGlobalFeed === true;
-      }
-      await refreshGlobalNoteThemePicker();
-      await refreshGlobalNoteKnownTagsPicker();
-      if (deleteBtn) deleteBtn.classList.toggle('hidden', !note || !canManage);
-      if (saveBtn) saveBtn.classList.toggle('hidden', !canManage);
-      if (digestBtn) digestBtn.classList.toggle('hidden', !canManage);
-      if (attachBtn) attachBtn.classList.toggle('hidden', !canManage);
-      if (attachBtn) attachBtn.disabled = !canManage;
-      [titleInput, themeInput, themeKnownSelect, tagsInput, tagsKnownSelect, linkedTaskSelect, transverseInput, shareInput].forEach((el) => {
-        if (el) el.disabled = !canManage;
-      });
-      if (tagsKnownSelect && tagsKnownSelect.dataset.globalNoteTagsKnownBound !== '1') {
-        tagsKnownSelect.addEventListener('change', appendGlobalNoteTagFromKnownList);
-        tagsKnownSelect.dataset.globalNoteTagsKnownBound = '1';
-      }
-      if (linkedTaskSelect && linkedTaskSelect.dataset.globalNoteLinkedTaskBound !== '1') {
-        linkedTaskSelect.addEventListener('change', syncGlobalNoteKnownTagsVisibility);
-        linkedTaskSelect.dataset.globalNoteLinkedTaskBound = '1';
-      }
-      syncGlobalNoteKnownTagsVisibility();
-      setProjectDescriptionEditorContent(
-        'global-note-content-editor',
-        'global-note-content',
-        String(note?.contentHtml || '').trim() || plainTextToRichHtml(String(note?.content || '').trim())
-      );
-      const quill = projectDescriptionQuillEditors.get('global-note-content-editor');
-      if (quill) {
-        quill.enable(canManage);
-      } else {
-        const editor = document.getElementById('global-note-content-editor');
-        if (editor) editor.setAttribute('contenteditable', canManage ? 'true' : 'false');
-      }
-      notesShared?.openModal?.('modal-global-note');
-      if (!notesShared) {
-        modal.classList.remove('hidden');
-        document.body.classList.add('overflow-hidden');
-      }
-      requestAnimationFrame(() => titleInput?.focus());
-    }
-
-    async function saveGlobalNoteFromEditor() {
-      const draft = readGlobalNoteEditorDraft();
-      const effectiveThemeForAttachments = String(draft.theme || '').trim()
-        || (Array.isArray(draft.tags) && draft.tags.length > 0 ? String(draft.tags[0] || '').trim() : '');
-      const noteTheme = effectiveThemeForAttachments || 'General';
-      const noteAttachmentDocs = await readDocumentFilesFromInput('global-note-attach-doc-files', {
-        projectId: 'global',
-        scope: 'global',
-        rubric: 'global-note-attachment',
-        theme: noteTheme
-      });
-      const allNoteAttachmentDocs = mergeLinkedDocumentsWithUploads(noteAttachmentDocs, pendingLinkedGlobalNoteDocs);
-      const nowTs = Date.now();
-      const notes = await getStandaloneNotes();
-      let existing = editingGlobalNoteId
-        ? (notes || []).find((item) => String(item?.noteId || '').trim() === String(editingGlobalNoteId || '').trim())
-        : null;
-      let mergedByTitle = false;
-      if (!existing) {
-        const normalizedDraftTitle = String(draft.title || '').trim().toLocaleLowerCase('fr');
-        if (normalizedDraftTitle) {
-          const candidates = (Array.isArray(notes) ? notes : [])
-            .filter((item) => !Number(item?.archivedAt || 0) && canManageGlobalNote(item))
-            .filter((item) => String(item?.title || '').trim().toLocaleLowerCase('fr') === normalizedDraftTitle)
-            .sort((a, b) => Number(b?.updatedAt || b?.createdAt || 0) - Number(a?.updatedAt || a?.createdAt || 0));
-          if (candidates.length > 0) {
-            existing = candidates[0];
-            mergedByTitle = true;
-          }
-        }
-      }
-      let savedNote = null;
-      if (existing && !canManageGlobalNote(existing)) {
-        showToast('Action non autorisée');
-        return;
-      }
-      const noteId = String(existing?.noteId || uuidv4());
-      const existingLinkedDocIds = Array.isArray(existing?.linkedDocIds)
-        ? existing.linkedDocIds.map((id) => String(id || '').trim()).filter(Boolean)
-        : [];
-      let createdDocIds = [];
-      try {
-        if (Array.isArray(allNoteAttachmentDocs) && allNoteAttachmentDocs.length > 0) {
-          createdDocIds = await createStandaloneDocuments(allNoteAttachmentDocs, {
-            linkedNoteIds: [noteId],
-            theme: noteTheme,
-            sharingMode: normalizeGlobalNoteVisibility(draft.visibility) === 'transverse' ? 'shared' : 'private'
-          });
-        }
-        const linkedDocIds = Array.from(new Set([...existingLinkedDocIds, ...createdDocIds]));
-        const incomingContentHtml = String(draft.contentHtml || '').trim();
-        const previousContentHtml = String(existing?.contentHtml || '').trim()
-          || plainTextToRichHtml(String(existing?.content || '').trim());
-        let mergedContentHtml = incomingContentHtml;
-        if (mergedByTitle) {
-          if (incomingContentHtml && previousContentHtml) {
-            mergedContentHtml = `<section data-note-merge-latest="1">${incomingContentHtml}</section><div><br></div><hr><div><br></div><section data-note-merge-history="1">${previousContentHtml}</section>`;
-          } else if (!incomingContentHtml && previousContentHtml) {
-            mergedContentHtml = previousContentHtml;
-          }
-        }
-        const mergedContentText = String(getProjectDescriptionPlainText(mergedContentHtml || '') || '').trim();
-        const data = {
-          ...draft,
-          content: mergedContentText || draft.content,
-          contentHtml: mergedContentHtml || draft.contentHtml,
-          linkedDocIds,
-          archivedAt: null
-        };
-        const saved = existing
-          ? await nexusApi.notes.update(noteId, data)
-          : await nexusApi.notes.create({ noteId, ...data }, { hasDocuments: linkedDocIds.length > 0 });
-        if (!saved.ok) {
-          await cleanupGlobalDocsByIds(createdDocIds);
-          return;
-        }
-        savedNote = saved.note;
-      } catch (error) {
-        await cleanupGlobalDocsByIds(createdDocIds);
-        throw error;
-      }
-      pendingLinkedGlobalNoteDocs = [];
-      refreshLinkedPendingSummaries();
-      if (isGlobalFeedViewActive()) {
-        await renderGlobalFeed();
-      }
-      closeGlobalNoteEditor();
-      globalNotesFocusNoteId = String(savedNote?.noteId || '');
-      await renderGlobalNotes();
-      if (Array.isArray(allNoteAttachmentDocs) && allNoteAttachmentDocs.length > 0) {
-        const label = mergedByTitle ? 'Notes fusionnées' : (existing ? 'Note mise à jour' : 'Note créée');
-        showToast(`${label} + ${allNoteAttachmentDocs.length} document(s) ajouté(s)`);
-      } else {
-        showToast(mergedByTitle ? 'Notes fusionnées' : (existing ? 'Note mise à jour' : 'Note créée'));
-      }
-    }
-
-    async function deleteGlobalNote(noteId = '') {
-      const nid = String(noteId || editingGlobalNoteId || '').trim();
-      if (!nid) return;
-      const removed = await nexusApi.notes.removeLater(nid);
-      if (!removed.ok) return;
-      if (String(editingGlobalNoteId || '') === nid) {
-        closeGlobalNoteEditor();
-      }
-      offerUndo('Note supprimée', removed, refreshNoteViews);
-      await refreshNoteViews(removed);
-    }
-
-    async function deleteGlobalNoteLinkedDocument(noteId = '', docId = '') {
-      const nid = String(noteId || '').trim();
-      const did = String(docId || '').trim();
-      if (!nid || !did) return;
-      const note = await nexusApi.notes.get(nid);
-      if (!note || !canManageGlobalNote(note)) {
-        showToast('Action non autorisée');
-        return;
-      }
-      const doc = await nexusApi.documents.get(did);
-      if (!doc) return;
-      const linkedNoteIds = Array.isArray(doc.linkedNoteIds)
-        ? doc.linkedNoteIds.map((id) => String(id || '').trim()).filter(Boolean)
-        : [];
-      const nextLinked = linkedNoteIds.filter((id) => id !== nid);
-      if (nextLinked.length > 0) {
-        await nexusApi.documents.update(did, { linkedNoteIds: nextLinked }, { system: true });
-        showToast('Document retiré de la note');
-      } else {
-        await deleteDocument(did, {}, () => openGlobalNoteReadModal(nid));
-      }
-      if (String(editingGlobalNoteId || '').trim() === nid) {
-        const refreshed = await nexusApi.notes.get(nid);
-        if (refreshed) await syncGlobalNoteLinkedDocuments(nid, refreshed.linkedDocIds || []);
-      }
-      await openGlobalNoteReadModal(nid);
-    }
-
-    async function toggleGlobalNoteFeedPublish(noteId) {
-      await globalNotesRuntime?.toggleGlobalNoteFeedPublish?.(noteId);
-    }
-
-    function closeGlobalReadModal() {
-      globalNotesReadModalContentRuntime?.closeGlobalReadModal?.();
-    }
-
-    function ensureGlobalReadInlineQuillUi() {
-      return globalNotesReadInlineEditRuntime?.ensureGlobalReadInlineQuillUi?.() || null;
-    }
-
-    function resetGlobalReadInlineEditState() {
-      globalNotesReadInlineEditRuntime?.resetGlobalReadInlineEditState?.();
-    }
-
-    function canInlineEditGlobalReadModal() {
-      return !!globalNotesReadInlineEditRuntime?.canInlineEditGlobalReadModal?.();
-    }
-
-    function isElementInsideGlobalReadInlineEdit(el) {
-      return !!globalNotesReadInlineEditRuntime?.isElementInsideGlobalReadInlineEdit?.(el);
-    }
-
     function placeCaretAtEndOfElement(element) {
-      if (globalNotesReadInlineEditRuntime?.placeCaretAtEndOfElement) {
-        globalNotesReadInlineEditRuntime.placeCaretAtEndOfElement(element);
-        return;
-      }
       if (!element || typeof element.focus !== 'function') return;
       element.focus();
       try {
@@ -12618,18 +11630,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         selection.removeAllRanges();
         selection.addRange(range);
       } catch (_) {}
-    }
-
-    function beginGlobalReadInlineEdit(target = 'content') {
-      globalNotesReadInlineEditRuntime?.beginGlobalReadInlineEdit?.(target);
-    }
-
-    function cancelGlobalReadInlineEdit(options = {}) {
-      globalNotesReadInlineEditRuntime?.cancelGlobalReadInlineEdit?.(options);
-    }
-
-    async function saveGlobalReadInlineEdit(options = {}) {
-      return await globalNotesReadInlineEditRuntime?.saveGlobalReadInlineEdit?.(options);
     }
 
     async function migrateLegacyInlineGlobalNoteAttachmentsOnce() {
@@ -12697,18 +11697,12 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       }
     }
 
-    async function openGlobalNoteReadModal(noteId = '') {
-      await globalNotesReadModalContentRuntime?.openGlobalNoteReadModal?.(noteId);
-    }
-
     async function exportProjectNote(noteId = '', format = 'html') {
       await projectReadActionsUiRuntime?.exportProjectNote?.(noteId, format);
     }
 
     async function renderGlobalNotes() {
-      await migrateLegacyInlineGlobalNoteAttachmentsOnce();
-      ensureGlobalNotesVerticalThemeLayout();
-      await globalNotesRuntime?.renderGlobalNotes?.();
+      await listsRuntime.render('notes');
     }
 
     async function resolveUserRowsByIds(userIds = []) {
@@ -13453,6 +12447,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
     async function openGlobalTaskDetails(taskRef) {
       void projectSheetRuntime.close();
+      void itemsRuntime.sheet.close();
+      void feedRuntime.sheet.close();
       await taskSheetRuntime.open(taskRef);
     }
 
@@ -14108,38 +13104,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       fillThemePicker('project-doc-theme-known', 'project-doc-theme', themes, 'Thématiques projet + référentiel...');
     }
 
-    function refreshGlobalDocumentThemePicker(allDocs = [], states = []) {
-      const themes = [
-        ...((states || []).flatMap((state) => (state?.themes || []))),
-        ...((states || []).flatMap((state) => (state?.tasks || []).flatMap((task) => extractThemeTokens(task?.theme || '')))),
-        ...((allDocs || []).map((doc) => String(doc?.theme || '').trim())),
-        ...((globalThemeCatalog || []).map((theme) => String(theme?.name || '').trim()))
-      ];
-      fillThemePicker('global-doc-upload-theme-known', 'global-doc-upload-theme', themes, 'Thématiques existantes...');
-    }
-
-    /**
-     * Alimente le sélecteur de thématique de la modale Notes globales (référentiel + thèmes déjà portés par des notes).
-     * Le champ texte #global-note-theme doit être renseigné avant l'appel pour que la liste déroulante reflète la sélection courante.
-     */
-    async function refreshGlobalNoteThemePicker() {
-      const select = document.getElementById('global-note-theme-known');
-      const input = document.getElementById('global-note-theme');
-      if (!select || !input) return;
-      let fromNotes = [];
-      try {
-        const allNotes = await getStandaloneNotes();
-        fromNotes = (Array.isArray(allNotes) ? allNotes : [])
-          .map((n) => String(n?.theme || '').trim())
-          .filter(Boolean);
-      } catch (e) {
-        fromNotes = [];
-      }
-      const fromCatalog = (globalThemeCatalog || []).map((theme) => String(theme?.name || '').trim());
-      const themes = [...fromNotes, ...fromCatalog];
-      fillThemePicker('global-note-theme-known', 'global-note-theme', themes, 'Thématiques existantes...');
-    }
-
     async function refreshProjectNoteThemePicker(state = currentProjectState) {
       const select = document.getElementById('project-note-theme-known');
       const input = document.getElementById('project-note-theme');
@@ -14158,46 +13122,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       const fromCatalog = (globalThemeCatalog || []).map((theme) => String(theme?.name || '').trim());
       const themes = [...fromNotes, ...fromProjectThemes, ...fromCatalog];
       fillThemePicker('project-note-theme-known', 'project-note-theme', themes, 'Thématiques existantes...');
-    }
-
-    async function refreshGlobalNoteKnownTagsPicker() {
-      const select = document.getElementById('global-note-tags-known');
-      if (!select) return;
-      let uniqueTags = [];
-      try {
-        const allNotes = await getStandaloneNotes();
-        uniqueTags = Array.from(new Set(
-          (Array.isArray(allNotes) ? allNotes : [])
-            .flatMap((note) => Array.isArray(note?.tags) ? note.tags : [])
-            .map((tag) => String(tag || '').trim())
-            .filter(Boolean)
-        ));
-      } catch (_) {
-        uniqueTags = [];
-      }
-      uniqueTags.sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
-      select.innerHTML = `<option value="">Tags existants...</option>${uniqueTags.map((tag) => `<option value="${escapeHtml(tag)}">${escapeHtml(tag)}</option>`).join('')}`;
-    }
-
-    function syncGlobalNoteKnownTagsVisibility() {
-      const linkedTaskSelect = document.getElementById('global-note-linked-task');
-      const wrap = document.getElementById('global-note-tags-known-wrap');
-      if (!linkedTaskSelect || !wrap) return;
-      wrap.classList.toggle('hidden', Boolean(String(linkedTaskSelect.value || '').trim()));
-    }
-
-    function appendGlobalNoteTagFromKnownList() {
-      const tagsInput = document.getElementById('global-note-tags');
-      const knownTagsSelect = document.getElementById('global-note-tags-known');
-      if (!tagsInput || !knownTagsSelect) return;
-      const picked = String(knownTagsSelect.value || '').trim();
-      if (!picked) return;
-      const existing = normalizeProjectNoteTags(tagsInput.value || '');
-      if (!existing.includes(picked)) {
-        existing.push(picked);
-      }
-      tagsInput.value = existing.join(', ');
-      knownTagsSelect.value = '';
     }
 
     function refreshProjectDocumentTaskOptions(state) {
@@ -14382,6 +13306,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     /** Ouvre la fiche d'une nouvelle tâche, dans un projet ou hors projet ; `prefill` : valeurs proposées. */
     function composeTask(prefill = {}, projectId = null) {
       void projectSheetRuntime.close();
+      void itemsRuntime.sheet.close();
+      void feedRuntime.sheet.close();
       void taskSheetRuntime.compose(prefill, projectId);
     }
 
@@ -15598,6 +14524,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     function closeSheets() {
       void taskSheetRuntime.close();
       void projectSheetRuntime.close();
+      void itemsRuntime.sheet.close();
+      void feedRuntime.sheet.close();
     }
 
     /** Affiche l'accueil, la liste des projets, un projet ou une rubrique ; un choix multiple ne survit pas au changement. */
@@ -15767,478 +14695,11 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     }
 
     async function renderGlobalTasks() {
-      await listsRuntime.renderTasks();
+      await listsRuntime.render('tasks');
     }
-
-    let globalCalendarRenderTurn = 0;
 
     async function renderGlobalCalendar() {
-      const turn = ++globalCalendarRenderTurn;
-      globalCalendarRuntime?.initGlobalCalendarPinnedThemesState?.();
-      globalCalendarRuntime?.setGlobalCalendarControlsExpanded?.(globalCalendarControlsExpanded, { skipPersist: true });
-      const container = document.getElementById('global-calendar-container');
-      const monthInput = document.getElementById('global-calendar-month');
-      const monthLabel = document.getElementById('global-calendar-month-label');
-      const listWrap = document.getElementById('global-calendar-list-wrap');
-      const gridWrap = document.getElementById('global-calendar-grid-wrap');
-      const yearWrap = document.getElementById('global-calendar-year-wrap');
-      const grid = document.getElementById('global-calendar-grid');
-      const dayDetails = document.getElementById('global-calendar-day-details');
-      const yearGrid = document.getElementById('global-calendar-year-grid');
-      const yearDetails = document.getElementById('global-calendar-year-details');
-      const periodHint = document.getElementById('global-calendar-period-hint');
-      const btnViewList = document.getElementById('global-calendar-view-list');
-      const btnViewGrid = document.getElementById('global-calendar-view-grid');
-      const btnViewYear = document.getElementById('global-calendar-view-year');
-      if (!container || !monthInput || !listWrap || !gridWrap || !yearWrap || !grid || !dayDetails || !yearGrid || !yearDetails) return;
-
-      if (monthInput.options.length === 0) {
-        const base = new Date();
-        const options = [];
-        for (let offset = -60; offset <= 60; offset++) {
-          const d = new Date(base.getFullYear(), base.getMonth() + offset, 1);
-          const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-          const label = d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-          options.push(`<option value="${value}">${label}</option>`);
-        }
-        monthInput.innerHTML = options.join('');
-        monthInput.value = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}`;
-      }
-
-      const { tasks: all } = await listCurrentTasks();
-      const q = `${globalSearchQuery} ${document.getElementById('global-calendar-search')?.value || ''}`.trim();
-      let month = monthInput.value || toYmd(new Date()).slice(0, 7);
-      if (!/^\d{4}-\d{2}$/.test(String(month))) {
-        const now = new Date();
-        month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        monthInput.value = month;
-      }
-
-      const isList = globalCalendarViewMode === 'list';
-      const isGrid = globalCalendarViewMode === 'grid';
-      const isYear = globalCalendarViewMode === 'year';
-      const selectedYear = Number(String(month).slice(0, 4));
-      if (monthLabel) {
-        const [yy, mm] = String(month).split('-');
-        const d = new Date(Number(yy), Number(mm) - 1, 1);
-        monthLabel.textContent = isYear
-          ? d.toLocaleDateString('fr-FR', { year: 'numeric' })
-          : d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-      }
-      if (periodHint) {
-        periodHint.textContent = isYear
-          ? 'Année affichée'
-          : 'Période affichée';
-      }
-
-      const standaloneItems = await nexusApi.calendar.list();
-      if (turn !== globalCalendarRenderTurn) return; // un affichage plus récent est en cours
-      const taskEntries = all
-        .filter(task => task.dueDate && !task.archivedAt)
-        .map(task => {
-          const period = getTaskCalendarPeriod(task);
-          return {
-            entryType: 'task',
-            taskRef: buildGlobalTaskRef(task),
-            date: taskDueDateKey(task),
-            isPeriod: !!period,
-            startDate: period?.start || '',
-            endDate: period?.end || '',
-            title: task.title || 'Tâche',
-            status: task.status || 'todo',
-            description: task.description || '',
-            theme: task.theme || 'General',
-            source: task.sourceProjectName || 'Hors projet',
-            sharingMode: task.sharingMode || (task.sourceType === 'standalone' ? 'private' : 'shared'),
-            sortDate: period
-              ? (parseCalendarYmdToDate(period.start)?.getTime() || 0)
-              : new Date(task.dueDate).getTime()
-          };
-        });
-      const infoEntries = (standaloneItems || []).map(item => ({
-        entryType: 'info',
-        id: item.id,
-        date: getCalendarItemStartDate(item),
-        startDate: getCalendarItemStartDate(item),
-        endDate: getCalendarItemEndDate(item),
-        startTime: getCalendarItemStartTime(item),
-        endTime: getCalendarItemEndTime(item),
-        title: item.title || 'Information',
-        description: item.notes || '',
-        theme: item.theme || 'General',
-        source: 'Hors projet',
-        sharingMode: item.sharingMode || 'private',
-        archivedAt: item.archivedAt || null,
-        sortDate: getCalendarItemStartDate(item) ? (parseCalendarYmdToDate(getCalendarItemStartDate(item))?.getTime() || 0) : 0
-      }));
-
-      const allEntries = [...taskEntries, ...infoEntries].filter((entry) => !entry.archivedAt);
-      // Entrées affichées sur chaque jour de leur plage: infos hors projet et tâches "période".
-      const isRangeEntry = (entry) => entry.entryType === 'info' || entry.isPeriod === true;
-      const getEntryDateLabel = (entry) => (isRangeEntry(entry) ? buildCalendarItemDateLabel(entry) : formatDate(entry.date));
-      const availableThemes = allEntries.map((entry) => normalizeCalendarThemeName(entry.theme));
-      globalCalendarRuntime?.renderGlobalCalendarThemePins?.(availableThemes);
-      const checkedThemeKeys = new Set(globalCalendarPinnedThemeChecks.map(normalizeCalendarThemeKey));
-
-      const mixed = allEntries
-        .filter(entry => (
-          isYear
-            ? (
-              isRangeEntry(entry)
-                ? doesCalendarRangeOverlapYear(entry.startDate, entry.endDate, selectedYear)
-                : String(entry.date || '').startsWith(`${selectedYear}-`)
-            )
-            : (
-              isRangeEntry(entry)
-                ? doesCalendarRangeOverlapMonth(entry.startDate, entry.endDate, month)
-                : String(entry.date || '').startsWith(month)
-            )
-        ))
-        .filter((entry) => {
-          if (checkedThemeKeys.size === 0) return true;
-          return checkedThemeKeys.has(normalizeCalendarThemeKey(entry.theme));
-        })
-        .filter(entry => matchesQuery([
-          entry.title,
-          entry.description,
-          entry.theme,
-          entry.source,
-          sharingModeLabel(entry.sharingMode),
-          getEntryDateLabel(entry)
-        ], q))
-        .sort((a, b) => a.sortDate - b.sortDate);
-
-      const isSharedEntry = (entry) => normalizeSharingMode(entry?.sharingMode, 'private') === 'shared';
-      const isCompletedEntry = (entry) => (
-        entry?.entryType === 'task'
-        && normalizeTaskStatusValue(entry?.status) === 'termine'
-      );
-      const buildCompletedDot = (entry) => (
-        isCompletedEntry(entry)
-          ? '<span class="calendar-completed-dot" title="Tâche terminée" aria-label="Tâche terminée"></span>'
-          : ''
-      );
-      const getEntryOpenAction = (entry) => {
-        if (entry?.entryType === 'task' && entry?.taskRef) {
-          return `openGlobalTaskDetails(${jsArg(entry.taskRef)})`;
-        }
-        if (entry?.entryType === 'info' && entry?.id) {
-          return `openStandaloneCalendarDetails(${jsArg(entry.id)})`;
-        }
-        return '';
-      };
-
-      listWrap.classList.toggle('hidden', !isList);
-      gridWrap.classList.toggle('hidden', !isGrid);
-      yearWrap.classList.toggle('hidden', !isYear);
-      if (btnViewList && btnViewGrid && btnViewYear) {
-        btnViewList.classList.toggle('view-tab-active', isList);
-        btnViewGrid.classList.toggle('view-tab-active', isGrid);
-        btnViewYear.classList.toggle('view-tab-active', isYear);
-      }
-
-      if ((isList || isYear) && mixed.length === 0) {
-        container.innerHTML = buildWorkspaceEmptyState({
-          icon: 'calendar_month',
-          title: 'Aucune échéance pour ces critères',
-          text: 'Ajoutez une information hors projet ou élargissez vos filtres.',
-          ctaLabel: 'Ajouter une information',
-          ctaOnclick: 'openGlobalCalendarItemModal()'
-        });
-        yearGrid.innerHTML = '';
-        yearDetails.innerHTML = '';
-        return;
-      }
-
-      if (isGrid) {
-        const [yearStr, monthStr] = month.split('-');
-        let year = Number(yearStr);
-        let monthIndex = Number(monthStr) - 1;
-        if (!Number.isFinite(year) || !Number.isFinite(monthIndex) || monthIndex < 0 || monthIndex > 11) {
-          const fallback = new Date();
-          year = fallback.getFullYear();
-          monthIndex = fallback.getMonth();
-          month = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
-          monthInput.value = month;
-        }
-        const firstDay = new Date(year, monthIndex, 1);
-        const startOffset = (firstDay.getDay() + 6) % 7;
-        const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-        if (!Number.isFinite(daysInMonth) || daysInMonth <= 0) {
-          grid.innerHTML = '<div class="col-span-7 text-center text-sm text-slate-500 py-4">Mois invalide, réinitialisation appliquée.</div>';
-          dayDetails.innerHTML = '';
-          return;
-        }
-
-        const todayKey = toYmd(new Date());
-        const monthPrefix = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
-        const entriesByDay = new Map();
-
-        mixed.forEach(entry => {
-          if (isRangeEntry(entry)) {
-            const keys = getCalendarRangeDayKeysInMonth(entry.startDate, entry.endDate, month);
-            keys.forEach((key) => {
-              if (!entriesByDay.has(key)) entriesByDay.set(key, []);
-              entriesByDay.get(key).push(entry);
-            });
-            return;
-          }
-          const key = String(entry.date || '');
-          if (!entriesByDay.has(key)) entriesByDay.set(key, []);
-          entriesByDay.get(key).push(entry);
-        });
-
-        if (!globalCalendarSelectedDay || !String(globalCalendarSelectedDay).startsWith(monthPrefix)) {
-          globalCalendarSelectedDay = todayKey.startsWith(monthPrefix)
-            ? todayKey
-            : `${monthPrefix}-01`;
-        }
-
-        const dayHeaders = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
-          .map(label => `<div class="calendar-day-header">${label}</div>`)
-          .join('');
-        const blanks = Array.from({ length: startOffset }).map(() => '<div></div>').join('');
-        const dayCells = Array.from({ length: daysInMonth }).map((_, idx) => {
-          const day = idx + 1;
-          const dayKey = `${monthPrefix}-${String(day).padStart(2, '0')}`;
-          const dayEntries = entriesByDay.get(dayKey) || [];
-          const sharedCount = dayEntries.filter(isSharedEntry).length;
-          const privateCount = Math.max(0, dayEntries.length - sharedCount);
-          const modeClass = sharedCount > 0 && privateCount === 0
-            ? 'global-cal-day-mode-shared'
-            : privateCount > 0 && sharedCount === 0
-              ? 'global-cal-day-mode-private'
-              : (sharedCount > 0 && privateCount > 0 ? 'global-cal-day-mode-mixed' : '');
-          const isToday = dayKey === todayKey;
-          const isSelected = dayKey === globalCalendarSelectedDay;
-          return `
-            <div class="global-cal-day min-h-[72px] rounded-lg border p-1 text-left ${modeClass} ${isSelected ? 'global-cal-day-selected' : ''} ${isToday ? 'global-cal-day-today' : ''}" data-day="${dayKey}" role="button" tabindex="0" aria-label="Jour ${day} du calendrier">
-              <div class="global-cal-day-number ${isToday ? 'global-cal-day-number-today' : ''}">${day}</div>
-              <button type="button" class="global-cal-day-add" data-day="${dayKey}" aria-label="Ajouter une info hors projet le ${dayKey}">
-                <span class="material-symbols-outlined">add</span>
-              </button>
-              <div class="mt-1 space-y-1">
-                ${(dayEntries || []).slice(0, 2).map(item => `<div class="calendar-day-item ${isSharedEntry(item) ? 'calendar-day-item-shared' : 'calendar-day-item-private'}">${buildCompletedDot(item)}${escapeHtml(item.title || '')}</div>`).join('')}
-                ${dayEntries.length > 2 ? `<div class="calendar-day-more">+${dayEntries.length - 2}</div>` : ''}
-              </div>
-              ${(sharedCount + privateCount) > 0 ? `
-                <div class="mt-1 flex items-center gap-1 text-[9px]">
-                  ${sharedCount > 0 ? `<span class="calendar-mini-chip calendar-mini-chip-shared">Collab ${sharedCount}</span>` : ''}
-                  ${privateCount > 0 ? `<span class="calendar-mini-chip calendar-mini-chip-private">Privée ${privateCount}</span>` : ''}
-                </div>
-              ` : ''}
-            </div>
-          `;
-        }).join('');
-
-        grid.innerHTML = `${dayHeaders}${blanks}${dayCells}`;
-        grid.querySelectorAll('.global-cal-day').forEach(dayCell => {
-          const selectDay = () => {
-            globalCalendarSelectedDay = dayCell.getAttribute('data-day');
-            renderGlobalCalendar();
-          };
-          dayCell.addEventListener('click', selectDay);
-          dayCell.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              selectDay();
-            }
-          });
-        });
-
-        grid.querySelectorAll('.global-cal-day-add').forEach(addButton => {
-          addButton.addEventListener('click', (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            const dayKey = String(addButton.getAttribute('data-day') || '');
-            if (!dayKey) return;
-            globalCalendarSelectedDay = dayKey;
-            globalCalendarRuntime?.openGlobalCalendarItemModal?.(dayKey);
-          });
-        });
-
-        const selectedEntries = entriesByDay.get(globalCalendarSelectedDay) || [];
-        if (selectedEntries.length === 0) {
-          dayDetails.innerHTML = buildWorkspaceEmptyState({
-            icon: 'event_busy',
-            title: `Aucun élément le ${formatDate(globalCalendarSelectedDay)}`,
-            text: 'Cette journée est libre pour le moment.',
-            compact: true
-          });
-          return;
-        }
-
-        dayDetails.innerHTML = selectedEntries.map(entry => `
-          <div class="calendar-detail-card ${isSharedEntry(entry) ? 'calendar-detail-card-shared' : 'calendar-detail-card-private'} ${getEntryOpenAction(entry) ? 'cursor-pointer' : ''}" ${getEntryOpenAction(entry) ? `onclick="${getEntryOpenAction(entry)}" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${getEntryOpenAction(entry)};}"` : ''}>
-            <div class="flex items-center justify-between gap-2">
-              <p class="font-semibold text-slate-800">${buildCompletedDot(entry)}${escapeHtml(entry.title || 'Élément')}</p>
-              <span class="inline-flex text-[10px] px-2 py-1 rounded-full font-semibold ${isSharedEntry(entry) ? 'calendar-chip-shared' : 'calendar-chip-private'}">${isSharedEntry(entry) ? 'Collaborative' : 'Privée'}</span>
-            </div>
-            <p class="text-xs text-slate-500 mt-1">${escapeHtml(entry.source || 'Hors projet')} - ${escapeHtml(entry.theme || 'Général')}</p>
-            <p class="text-xs text-slate-500 mt-1">${escapeHtml(getEntryDateLabel(entry))}</p>
-            <p class="text-sm text-slate-600 mt-1">${escapeHtml(entry.description || '')}</p>
-            ${entry.entryType === 'info' && entry.id ? `
-              <div class="mt-2 flex flex-wrap gap-2 text-xs">
-                <button onclick="event.stopPropagation(); editStandaloneCalendarItem(${jsArg(entry.id)})" class="workspace-action-inline">Modifier</button>
-                <button onclick="event.stopPropagation(); archiveStandaloneCalendarItem(${jsArg(entry.id)})" class="workspace-action-inline">Archiver</button>
-                <button onclick="event.stopPropagation(); deleteStandaloneCalendarItem(${jsArg(entry.id)})" class="workspace-action-inline">Supprimer</button>
-              </div>
-            ` : ''}
-          </div>
-        `).join('');
-        return;
-      }
-
-      if (isYear) {
-        const monthEntries = Array.from({ length: 12 }, (_, idx) => ({
-          monthKey: `${selectedYear}-${String(idx + 1).padStart(2, '0')}`,
-          label: new Date(selectedYear, idx, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }),
-          entries: []
-        }));
-        const mapByMonth = new Map(monthEntries.map((bucket) => [bucket.monthKey, bucket]));
-
-        mixed.forEach((entry) => {
-          if (isRangeEntry(entry)) {
-            for (let idx = 0; idx < 12; idx++) {
-              const monthKey = `${selectedYear}-${String(idx + 1).padStart(2, '0')}`;
-              if (doesCalendarRangeOverlapMonth(entry.startDate, entry.endDate, monthKey)) {
-                mapByMonth.get(monthKey)?.entries.push(entry);
-              }
-            }
-            return;
-          }
-          const dueKey = String(entry.date || '').slice(0, 7);
-          mapByMonth.get(dueKey)?.entries.push(entry);
-        });
-
-        monthEntries.forEach((bucket) => {
-          bucket.entries.sort((a, b) => a.sortDate - b.sortDate);
-        });
-
-        const now = new Date();
-        const nowMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const firstMonthWithItems = monthEntries.find((bucket) => bucket.entries.length > 0)?.monthKey || `${selectedYear}-01`;
-        if (!globalCalendarSelectedMonth || !String(globalCalendarSelectedMonth).startsWith(`${selectedYear}-`)) {
-          globalCalendarSelectedMonth = nowMonthKey.startsWith(`${selectedYear}-`) ? nowMonthKey : firstMonthWithItems;
-        }
-
-        yearGrid.innerHTML = monthEntries.map((bucket) => {
-          const sharedCount = bucket.entries.filter(isSharedEntry).length;
-          const privateCount = Math.max(0, bucket.entries.length - sharedCount);
-          const isCurrent = bucket.monthKey === nowMonthKey;
-          const isSelected = bucket.monthKey === globalCalendarSelectedMonth;
-          return `
-            <div class="global-calendar-year-month ${isSelected ? 'global-calendar-year-month-selected' : ''} ${isCurrent ? 'global-calendar-year-month-current' : ''}" data-year-month="${bucket.monthKey}" role="button" tabindex="0" aria-label="Mois ${escapeHtml(bucket.label)}">
-              <div class="flex items-center justify-between gap-2">
-                <p class="font-semibold text-slate-800 capitalize">${escapeHtml(bucket.label)}</p>
-                <span class="text-xs text-slate-500">${bucket.entries.length}</span>
-              </div>
-              <div class="mt-2 space-y-1">
-                ${(bucket.entries || []).slice(0, 3).map((entry) => `<div class="calendar-day-item ${isSharedEntry(entry) ? 'calendar-day-item-shared' : 'calendar-day-item-private'}">${buildCompletedDot(entry)}${escapeHtml(entry.title || '')}</div>`).join('')}
-                ${bucket.entries.length > 3 ? `<div class="calendar-day-more">+${bucket.entries.length - 3}</div>` : ''}
-              </div>
-              <div class="mt-2 flex items-center gap-1 text-[10px]">
-                ${sharedCount > 0 ? `<span class="calendar-mini-chip calendar-mini-chip-shared">Collab ${sharedCount}</span>` : ''}
-                ${privateCount > 0 ? `<span class="calendar-mini-chip calendar-mini-chip-private">Privée ${privateCount}</span>` : ''}
-              </div>
-            </div>
-          `;
-        }).join('');
-
-        yearGrid.querySelectorAll('.global-calendar-year-month').forEach((monthCell) => {
-          const openMonth = () => {
-            const monthKey = String(monthCell.getAttribute('data-year-month') || '');
-            if (!monthKey) return;
-            ensureGlobalCalendarMonthOption(monthInput, Number(monthKey.slice(0, 4)), Number(monthKey.slice(5, 7)) - 1);
-            globalCalendarViewMode = 'grid';
-            globalCalendarSelectedDay = null;
-            globalCalendarSelectedMonth = monthKey;
-            renderGlobalCalendar();
-          };
-          monthCell.addEventListener('click', openMonth);
-          monthCell.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              openMonth();
-            }
-          });
-        });
-
-        const selectedMonthEntries = monthEntries.find((bucket) => bucket.monthKey === globalCalendarSelectedMonth)?.entries || [];
-        if (selectedMonthEntries.length === 0) {
-          yearDetails.innerHTML = buildWorkspaceEmptyState({
-            icon: 'event_busy',
-            title: `Aucun élément en ${new Date(`${globalCalendarSelectedMonth || `${selectedYear}-01`}-01`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}`,
-            text: 'Sélectionnez un autre mois ou ajoutez une information.',
-            compact: true
-          });
-          return;
-        }
-
-        yearDetails.innerHTML = selectedMonthEntries.map(entry => `
-          <div class="calendar-detail-card ${isSharedEntry(entry) ? 'calendar-detail-card-shared' : 'calendar-detail-card-private'} ${getEntryOpenAction(entry) ? 'cursor-pointer' : ''}" ${getEntryOpenAction(entry) ? `onclick="${getEntryOpenAction(entry)}" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${getEntryOpenAction(entry)};}"` : ''}>
-            <div class="flex items-center justify-between gap-2">
-              <p class="font-semibold text-slate-800">${buildCompletedDot(entry)}${escapeHtml(entry.title || 'Élément')}</p>
-              <span class="inline-flex text-[10px] px-2 py-1 rounded-full font-semibold ${isSharedEntry(entry) ? 'calendar-chip-shared' : 'calendar-chip-private'}">${isSharedEntry(entry) ? 'Collaborative' : 'Privée'}</span>
-            </div>
-            <p class="text-xs text-slate-500 mt-1">${escapeHtml(entry.source || 'Hors projet')} - ${escapeHtml(entry.theme || 'Général')}</p>
-            <p class="text-xs text-slate-500 mt-1">${escapeHtml(getEntryDateLabel(entry))}</p>
-            <p class="text-sm text-slate-600 mt-1">${escapeHtml(entry.description || '')}</p>
-          </div>
-        `).join('');
-        return;
-      }
-
-      container.innerHTML = mixed.map(entry => `
-        <div class="calendar-entry-card ${isSharedEntry(entry) ? 'calendar-entry-card-shared' : 'calendar-entry-card-private'} ${getEntryOpenAction(entry) ? 'cursor-pointer' : ''}" ${getEntryOpenAction(entry) ? `onclick="${getEntryOpenAction(entry)}" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${getEntryOpenAction(entry)};}"` : ''}>
-          <div class="flex items-center justify-between gap-2">
-            <h4 class="font-semibold text-slate-800">${buildCompletedDot(entry)}${escapeHtml(entry.title || 'Élément')}</h4>
-            <span class="text-xs text-slate-500">${escapeHtml(getEntryDateLabel(entry))}</span>
-          </div>
-          <p class="text-xs text-slate-500 mt-1">${escapeHtml(entry.source || 'Hors projet')} - ${escapeHtml(entry.theme || 'Général')}</p>
-          <p class="text-sm text-slate-600 mt-1">${escapeHtml(entry.description || '')}</p>
-          <div class="mt-2 flex flex-wrap gap-1">
-            <span class="inline-flex text-[10px] px-2 py-1 rounded-full ${entry.entryType === 'task' ? 'calendar-chip-task' : 'calendar-chip-info'} font-semibold">
-              ${entry.entryType === 'task' ? (entry.isPeriod ? 'Période tâche' : 'Date limite tâche') : 'Info hors projet'}
-            </span>
-            <span class="inline-flex text-[10px] px-2 py-1 rounded-full font-semibold ${isSharedEntry(entry) ? 'calendar-chip-shared' : 'calendar-chip-private'}">${isSharedEntry(entry) ? 'Collaborative' : 'Privée'}</span>
-          </div>
-          ${entry.entryType === 'info' && entry.id ? `
-            <div class="mt-2 flex flex-wrap gap-2 text-xs">
-              <button onclick="event.stopPropagation(); editStandaloneCalendarItem(${jsArg(entry.id)})" class="workspace-action-inline">Modifier</button>
-              <button onclick="event.stopPropagation(); archiveStandaloneCalendarItem(${jsArg(entry.id)})" class="workspace-action-inline">Archiver</button>
-              <button onclick="event.stopPropagation(); deleteStandaloneCalendarItem(${jsArg(entry.id)})" class="workspace-action-inline">Supprimer</button>
-            </div>
-          ` : ''}
-        </div>
-      `).join('');
-      return;
-    }
-
-    function ensureGlobalCalendarMonthOption(monthInput, year, monthIndex) {
-      const value = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
-      if (!monthInput.querySelector(`option[value="${value}"]`)) {
-        const opt = document.createElement('option');
-        opt.value = value;
-        opt.textContent = new Date(year, monthIndex, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-        monthInput.appendChild(opt);
-      }
-      monthInput.value = value;
-    }
-
-    function shiftGlobalCalendarMonth(offset) {
-      const monthInput = document.getElementById('global-calendar-month');
-      if (!monthInput) return;
-      const step = globalCalendarViewMode === 'year' ? 12 : 1;
-      const current = monthInput.value && /^\d{4}-\d{2}$/.test(monthInput.value)
-        ? monthInput.value
-        : toYmd(new Date()).slice(0, 7);
-      const [y, m] = current.split('-');
-      const d = new Date(Number(y), Number(m) - 1 + (Number(offset || 0) * step), 1);
-      ensureGlobalCalendarMonthOption(monthInput, d.getFullYear(), d.getMonth());
-      globalCalendarSelectedDay = null;
-      if (globalCalendarViewMode === 'year') globalCalendarSelectedMonth = null;
-      renderGlobalCalendar();
+      await listsRuntime.render('calendar');
     }
 
     /** Met à jour l'écran affiché après une action sur une tâche, sans changer d'écran. */
@@ -16299,7 +14760,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     }
 
     function renderMessageViews(projectId) {
-      if (isGlobalMessagesViewActive()) void renderGlobalMessages({ keepThreadAnchor: true });
+      if (isGlobalMessagesViewActive()) void renderGlobalMessages();
       else if (isProjectDisplayed(projectId)) renderMessages(currentProjectState.messages);
     }
 
@@ -16312,7 +14773,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         renderMessages(state.messages);
         projectScreenRuntime.render();
       }
-      if (isGlobalMessagesViewActive()) await renderGlobalMessages({ keepThreadAnchor: true });
+      if (isGlobalMessagesViewActive()) await renderGlobalMessages();
     }
 
     async function refreshDocumentViews({ projectId }) {
@@ -16404,479 +14865,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     window.deleteGlobalTask = deleteGlobalTask;
     window.convertTaskToProject = convertTaskToProject;
     window.openGlobalTaskDetails = openGlobalTaskDetails;
-    window.openFeedRelayModal = openFeedRelayModal;
     window.composeTask = composeTask;
     window.openProjectNoteReadModal = openProjectNoteReadModal;
-
-    function normalizeCalendarDetailInlineFieldValue(field, value) {
-      const raw = String(value ?? '').trim();
-      if (field === 'title') return raw;
-      if (field === 'description') return String(value ?? '').trim();
-      if (field === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : '';
-      if (field === 'theme') return raw || 'General';
-      if (field === 'sharingMode') return normalizeSharingMode(raw || 'private', 'private');
-      return raw;
-    }
-
-    /** Changements à enregistrer pour un champ du détail. Une nouvelle date de début garde la durée ; titre et date ne peuvent pas être vidés. */
-    function buildCalendarDetailChanges(field, value, item) {
-      if ((field === 'title' || field === 'date') && !value) return {};
-      if (field === 'description') return { notes: value };
-      if (field !== 'date') return { [field]: value };
-      const start = parseCalendarYmdToDate(getCalendarItemStartDate(item));
-      const end = parseCalendarYmdToDate(getCalendarItemEndDate(item));
-      const days = start && end ? Math.round((end - start) / 86400000) : 0;
-      return { date: value, startDate: value, endDate: addDaysToYmd(value, days) };
-    }
-
-    async function ensureCalendarDetailInlineLock(itemId) {
-      const id = String(itemId || '').trim();
-      if (!id) return false;
-      if (activeCalendarEditLock?.itemId === id && activeCalendarEditLock?.lockId) return true;
-      if (activeCalendarEditLock?.itemId && activeCalendarEditLock.itemId !== id) {
-        await releaseCalendarItemLock(activeCalendarEditLock.itemId, activeCalendarEditLock.lockId || '');
-        activeCalendarEditLock = null;
-      }
-      const lockResult = await acquireCalendarItemLock(id);
-      if (!lockResult.ok) {
-        showToast(buildLockBlockedMessage(lockResult.lock, 'Information calendrier en cours de modification'));
-        return false;
-      }
-      activeCalendarEditLock = { itemId: id, lockId: lockResult.lockId || '' };
-      return true;
-    }
-
-    function refreshCalendarDetailInlineDisplay(field, value) {
-      const normalizedValue = normalizeCalendarDetailInlineFieldValue(field, value);
-      if (field === 'title') {
-        const el = document.getElementById('calendar-info-detail-title');
-        if (el) el.textContent = normalizedValue || currentCalendarInfoDetailItem?.title || 'Information';
-        return;
-      }
-      if (field === 'description') {
-        const el = document.getElementById('calendar-info-detail-description');
-        if (el) el.textContent = normalizedValue || 'Aucune description.';
-        return;
-      }
-      if (field === 'date') {
-        const el = document.getElementById('calendar-info-detail-date');
-        if (el) {
-          const item = currentCalendarInfoDetailItem || {};
-          el.textContent = buildCalendarItemDateLabel({ ...item, ...buildCalendarDetailChanges('date', normalizedValue, item) });
-        }
-        return;
-      }
-      if (field === 'theme') {
-        const el = document.getElementById('calendar-info-detail-theme');
-        if (el) el.textContent = normalizedValue || 'General';
-        const subtitleEl = document.getElementById('calendar-info-detail-subtitle');
-        if (subtitleEl) subtitleEl.textContent = `Hors projet • ${normalizedValue || 'General'}`;
-        return;
-      }
-      if (field === 'sharingMode') {
-        const chip = document.getElementById('calendar-info-detail-sharing-chip');
-        if (chip) {
-          const isShared = normalizeSharingMode(normalizedValue, 'private') === 'shared';
-          chip.className = `inline-flex text-[10px] px-2 py-1 rounded-full font-semibold ${isShared ? 'calendar-chip-shared' : 'calendar-chip-private'} task-detail-inline-editable`;
-          chip.textContent = isShared ? 'Collaborative' : 'Privée';
-          if (currentCalendarInfoDetailCanEdit) {
-            chip.setAttribute('title', 'Cliquer pour modifier');
-            chip.setAttribute('tabindex', '0');
-            chip.setAttribute('role', 'button');
-          } else {
-            chip.removeAttribute('title');
-            chip.removeAttribute('tabindex');
-            chip.removeAttribute('role');
-          }
-        }
-      }
-    }
-
-    function decorateCalendarDetailEditableElement(el, field) {
-      if (!el) return;
-      el.dataset.inlineCalendarField = field;
-      el.classList.toggle('task-detail-inline-editable', !!currentCalendarInfoDetailCanEdit);
-      if (currentCalendarInfoDetailCanEdit) {
-        el.setAttribute('title', 'Cliquer pour modifier');
-        el.setAttribute('tabindex', '0');
-        el.setAttribute('role', 'button');
-      } else {
-        el.removeAttribute('title');
-        el.removeAttribute('tabindex');
-        el.removeAttribute('role');
-      }
-    }
-
-    function initCalendarDetailInlineEditing(canEdit = false) {
-      currentCalendarInfoDetailCanEdit = !!canEdit;
-      decorateCalendarDetailEditableElement(document.getElementById('calendar-info-detail-title'), 'title');
-      decorateCalendarDetailEditableElement(document.getElementById('calendar-info-detail-description'), 'description');
-      decorateCalendarDetailEditableElement(document.getElementById('calendar-info-detail-date'), 'date');
-      decorateCalendarDetailEditableElement(document.getElementById('calendar-info-detail-theme'), 'theme');
-      decorateCalendarDetailEditableElement(document.getElementById('calendar-info-detail-sharing-chip'), 'sharingMode');
-
-      const modal = document.getElementById('modal-calendar-info-details');
-      if (!modal || modal.dataset.inlineCalendarEditorBound === '1') return;
-      modal.dataset.inlineCalendarEditorBound = '1';
-      modal.addEventListener('click', (event) => {
-        const clickTarget = event.target instanceof Element ? event.target : null;
-        const trigger = clickTarget?.closest('[data-inline-calendar-field]');
-        if (!trigger) return;
-        if (trigger.querySelector('.task-detail-inline-editor-wrap')) return;
-        startCalendarDetailInlineEdit(trigger).catch((error) => console.error('calendar inline edit', error));
-      });
-      modal.addEventListener('keydown', (event) => {
-        const target = event.target instanceof Element ? event.target : null;
-        const trigger = target?.closest('[data-inline-calendar-field]');
-        if (!trigger) return;
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        if (shouldIgnoreInlineActivationKeydown(target, trigger)) return;
-        event.preventDefault();
-        startCalendarDetailInlineEdit(trigger).catch((error) => console.error('calendar inline edit', error));
-      });
-    }
-
-    async function persistCalendarDetailInlineField(itemId, field, rawValue, options = {}) {
-      const id = String(itemId || '').trim();
-      if (!id) return null;
-      const normalizedValue = normalizeCalendarDetailInlineFieldValue(field, rawValue);
-      const saveKey = `${id}::${field}`;
-      const signature = `${field}::${normalizedValue}`;
-      if (!options.force && calendarDetailInlineLastSavedValues.get(saveKey) === signature) return normalizedValue;
-      if (!(await ensureCalendarDetailInlineLock(id))) return normalizedValue;
-      const item = (await nexusApi.calendar.list()).find((row) => row.id === id);
-      if (!item) return normalizedValue;
-      const changes = buildCalendarDetailChanges(field, normalizedValue, item);
-      const saved = await nexusApi.calendar.update(id, changes);
-      if (!saved.ok) throw new Error(saved.message);
-      if (currentCalendarInfoDetailId === id) currentCalendarInfoDetailItem = saved.calendarItem;
-      calendarDetailInlineLastSavedValues.set(saveKey, signature);
-      return normalizedValue;
-    }
-
-    async function scheduleCalendarDetailInlineSave(field, rawValue, options = {}) {
-      const id = String(currentCalendarInfoDetailId || '').trim();
-      if (!id) return;
-      const debounceDelay = options.immediate ? 0 : 220;
-      if (calendarDetailInlineDebounceTimers.has(field)) {
-        clearTimeout(calendarDetailInlineDebounceTimers.get(field));
-      }
-      calendarDetailInlineDebounceTimers.set(field, setTimeout(() => {
-        setInlineSaveIndicator('calendar-detail', 'saving');
-        runWithoutGlobalLoading(() => persistCalendarDetailInlineField(id, field, rawValue))
-          .then(() => setInlineSaveIndicator('calendar-detail', 'saved'))
-          .catch((error) => {
-            setInlineSaveIndicator('calendar-detail', 'error');
-            console.error('calendar inline save failed', error);
-          });
-      }, debounceDelay));
-      if (calendarDetailInlineFinalizeTimers.has(field)) {
-        clearTimeout(calendarDetailInlineFinalizeTimers.get(field));
-      }
-      calendarDetailInlineFinalizeTimers.set(field, setTimeout(() => {
-        setInlineSaveIndicator('calendar-detail', 'saving');
-        runWithoutGlobalLoading(() => persistCalendarDetailInlineField(id, field, rawValue, { force: true }))
-          .then(() => setInlineSaveIndicator('calendar-detail', 'saved'))
-          .catch((error) => {
-            setInlineSaveIndicator('calendar-detail', 'error');
-            console.error('calendar inline finalize save failed', error);
-          });
-      }, 900));
-    }
-
-    function buildCalendarDetailInlineEditor(field, value) {
-      if (field === 'description') {
-        const input = document.createElement('textarea');
-        input.rows = 5;
-        input.className = 'task-detail-inline-input task-detail-inline-textarea';
-        input.value = value || '';
-        input.placeholder = 'Saisissez une description';
-        return input;
-      }
-      if (field === 'date') {
-        const input = document.createElement('input');
-        input.type = 'date';
-        input.className = 'task-detail-inline-input';
-        input.value = value || '';
-        return input;
-      }
-      if (field === 'sharingMode') {
-        const select = document.createElement('select');
-        select.className = 'task-detail-inline-input task-detail-inline-select';
-        [['private', 'Privée'], ['shared', 'Collaborative']].forEach(([v, l]) => {
-          const opt = document.createElement('option');
-          opt.value = v;
-          opt.textContent = l;
-          if (v === value) opt.selected = true;
-          select.appendChild(opt);
-        });
-        return select;
-      }
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'task-detail-inline-input';
-      input.value = value || '';
-      return input;
-    }
-
-    async function startCalendarDetailInlineEdit(triggerEl) {
-      if (!currentCalendarInfoDetailCanEdit || !triggerEl) return;
-      const field = String(triggerEl.dataset.inlineCalendarField || '').trim();
-      if (!field || triggerEl.dataset.inlineEditing === '1') return;
-      const id = String(currentCalendarInfoDetailId || '').trim();
-      if (!id) return;
-      const source = currentCalendarInfoDetailItem || await getDecrypted('globalCalendarItems', id, 'id');
-      if (!source) return;
-      const startValue = normalizeCalendarDetailInlineFieldValue(field, field === 'description' ? source.notes : source[field]);
-      const resolvedStartValue = field === 'date'
-        ? normalizeCalendarDetailInlineFieldValue('date', source.startDate || source.date || '')
-        : startValue;
-      triggerEl.dataset.inlineEditing = '1';
-      triggerEl.classList.add('is-inline-editing');
-      triggerEl.innerHTML = '';
-      const wrap = document.createElement('span');
-      wrap.className = 'task-detail-inline-editor-wrap task-detail-inline-block';
-      const editor = buildCalendarDetailInlineEditor(field, resolvedStartValue);
-      wrap.appendChild(editor);
-      triggerEl.appendChild(wrap);
-
-      let done = false;
-      const finish = async (nextRawValue, commit) => {
-        if (done) return;
-        done = true;
-        const nextValue = normalizeCalendarDetailInlineFieldValue(field, nextRawValue);
-        triggerEl.dataset.inlineEditing = '0';
-        triggerEl.classList.remove('is-inline-editing');
-        if (commit) {
-          currentCalendarInfoDetailItem = {
-            ...(currentCalendarInfoDetailItem || {}),
-            ...buildCalendarDetailChanges(field, nextValue, currentCalendarInfoDetailItem || source)
-          };
-          await scheduleCalendarDetailInlineSave(field, nextValue, { immediate: true });
-          refreshCalendarDetailInlineDisplay(field, nextValue);
-          await renderGlobalCalendar();
-        } else {
-          refreshCalendarDetailInlineDisplay(field, field === 'description' ? source.notes : source[field]);
-        }
-      };
-
-      editor.addEventListener('input', async () => {
-        const nextValue = editor.value;
-        currentCalendarInfoDetailItem = {
-          ...(currentCalendarInfoDetailItem || source),
-          ...buildCalendarDetailChanges(field, normalizeCalendarDetailInlineFieldValue(field, nextValue), currentCalendarInfoDetailItem || source)
-        };
-        await scheduleCalendarDetailInlineSave(field, nextValue);
-      });
-      editor.addEventListener('blur', async () => {
-        await finish(editor.value, true);
-      });
-      editor.addEventListener('keydown', async (event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          await finish(field === 'description' ? source.notes : source[field], false);
-          return;
-        }
-        if (event.key === 'Enter' && field !== 'description') {
-          event.preventDefault();
-          editor.blur();
-        }
-      });
-
-      requestAnimationFrame(() => {
-        editor.focus();
-        if (typeof editor.select === 'function' && field !== 'sharingMode') editor.select();
-      });
-    }
-
-    async function openStandaloneCalendarDetails(itemId) {
-      const id = String(itemId || '').trim();
-      if (!id) return;
-      const item = await getDecrypted('globalCalendarItems', id, 'id');
-      if (!item || item.archivedAt) {
-        showToast('Information introuvable');
-        return;
-      }
-
-      currentCalendarInfoDetailId = id;
-      currentCalendarInfoDetailItem = { ...item };
-      const modal = document.getElementById('modal-calendar-info-details');
-      const titleEl = document.getElementById('calendar-info-detail-title');
-      const subtitleEl = document.getElementById('calendar-info-detail-subtitle');
-      const badgesEl = document.getElementById('calendar-info-detail-badges');
-      const descriptionEl = document.getElementById('calendar-info-detail-description');
-      const dateEl = document.getElementById('calendar-info-detail-date');
-      const themeEl = document.getElementById('calendar-info-detail-theme');
-      if (!modal || !titleEl || !subtitleEl || !badgesEl || !descriptionEl || !dateEl || !themeEl) return;
-
-      titleEl.textContent = item.title || 'Information';
-      subtitleEl.textContent = `Hors projet • ${item.theme || 'General'}`;
-      descriptionEl.textContent = item.notes || 'Aucune description.';
-      dateEl.textContent = buildCalendarItemDateLabel(item);
-      themeEl.textContent = item.theme || 'General';
-      badgesEl.innerHTML = `
-        <span id="calendar-info-detail-type-chip" class="inline-flex text-[10px] px-2 py-1 rounded-full calendar-chip-info font-semibold">Info hors projet</span>
-        <span id="calendar-info-detail-sharing-chip" class="inline-flex text-[10px] px-2 py-1 rounded-full font-semibold ${normalizeSharingMode(item.sharingMode, 'private') === 'shared' ? 'calendar-chip-shared' : 'calendar-chip-private'}">${normalizeSharingMode(item.sharingMode, 'private') === 'shared' ? 'Collaborative' : 'Privée'}</span>
-      `;
-      initCalendarDetailInlineEditing(true);
-      refreshCalendarDetailInlineDisplay('title', item.title || '');
-      refreshCalendarDetailInlineDisplay('description', item.notes || '');
-      refreshCalendarDetailInlineDisplay('date', item.startDate || item.date || '');
-      refreshCalendarDetailInlineDisplay('theme', item.theme || 'General');
-      refreshCalendarDetailInlineDisplay('sharingMode', normalizeSharingMode(item.sharingMode, 'private'));
-      modal.classList.remove('hidden');
-    }
-
-    async function closeStandaloneCalendarDetails() {
-      for (const timer of calendarDetailInlineDebounceTimers.values()) clearTimeout(timer);
-      for (const timer of calendarDetailInlineFinalizeTimers.values()) clearTimeout(timer);
-      calendarDetailInlineDebounceTimers.clear();
-      calendarDetailInlineFinalizeTimers.clear();
-      if (activeCalendarEditLock?.itemId && String(activeCalendarEditLock.itemId) === String(currentCalendarInfoDetailId || '')) {
-        await releaseCalendarItemLock(activeCalendarEditLock.itemId, activeCalendarEditLock.lockId || '');
-        activeCalendarEditLock = null;
-      }
-      currentCalendarInfoDetailId = null;
-      currentCalendarInfoDetailItem = null;
-      document.getElementById('modal-calendar-info-details')?.classList.add('hidden');
-    }
-
-    async function editStandaloneCalendarItem(itemId) {
-      const id = String(itemId || '').trim();
-      if (!id) return;
-      if (activeCalendarEditLock?.itemId && activeCalendarEditLock.itemId !== id) {
-        await releaseCalendarItemLock(activeCalendarEditLock.itemId, activeCalendarEditLock.lockId || '');
-        activeCalendarEditLock = null;
-      }
-      const lockResult = await acquireCalendarItemLock(id);
-      if (!lockResult.ok) {
-        showToast(buildLockBlockedMessage(lockResult.lock, 'Information calendrier en cours de modification'));
-        return;
-      }
-      const item = await getDecrypted('globalCalendarItems', id, 'id');
-      if (!item) {
-        await releaseCalendarItemLock(id, lockResult.lockId || '');
-        showToast('Information introuvable');
-        return;
-      }
-      activeCalendarEditLock = { itemId: id, lockId: lockResult.lockId || '' };
-      globalCalendarRuntime?.openGlobalCalendarItemModal?.(getCalendarItemStartDate(item) || '');
-      document.getElementById('global-calendar-item-title').value = item.title || '';
-      document.getElementById('global-calendar-item-date').value = getCalendarItemStartDate(item) || '';
-      document.getElementById('global-calendar-item-end-date').value = getCalendarItemEndDate(item) || getCalendarItemStartDate(item) || '';
-      document.getElementById('global-calendar-item-start-time').value = getCalendarItemStartTime(item) || '';
-      document.getElementById('global-calendar-item-end-time').value = getCalendarItemEndTime(item) || '';
-      document.getElementById('global-calendar-item-theme').value = item.theme || '';
-      document.getElementById('global-calendar-item-notes').value = item.notes || '';
-      document.getElementById('global-calendar-item-mode').value = normalizeSharingMode(item.sharingMode, 'private');
-      editingGlobalCalendarItemId = id;
-      const submitBtn = document.getElementById('btn-global-calendar-add');
-      if (submitBtn) submitBtn.textContent = 'Enregistrer info';
-      globalCalendarRuntime?.setGlobalCalendarItemFormEditing?.(true);
-      document.getElementById('global-calendar-item-title')?.focus();
-    }
-
-    /** Après l'archivage ou la suppression d'une information : ferme son formulaire et propose d'annuler. */
-    function offerCalendarUndo(message, result) {
-      if (editingGlobalCalendarItemId === result.calendarItem.id) {
-        globalCalendarRuntime?.resetStandaloneCalendarForm?.();
-        globalCalendarRuntime?.closeGlobalCalendarItemModal?.();
-      }
-      offerUndo(message, result, renderGlobalCalendar);
-    }
-
-    async function archiveStandaloneCalendarItem(itemId) {
-      const archived = await nexusApi.calendar.archive(String(itemId || '').trim());
-      if (!archived.ok) return;
-      offerCalendarUndo('Information archivée', archived);
-      addNotification('Calendrier', 'Information hors projet archivée', null);
-      await renderGlobalCalendar();
-    }
-
-    async function deleteStandaloneCalendarItem(itemId) {
-      const removed = await nexusApi.calendar.removeLater(String(itemId || '').trim());
-      if (!removed.ok) return;
-      const commit = async () => {
-        if ((await removed.commit()).ok) addNotification('Calendrier', 'Information hors projet supprimée', null);
-      };
-      offerCalendarUndo('Information supprimée', { ...removed, commit });
-    }
-
-    async function addStandaloneCalendarItem() {
-      const title = (document.getElementById('global-calendar-item-title')?.value || '').trim();
-      const startDate = normalizeCalendarYmd(document.getElementById('global-calendar-item-date')?.value || '');
-      const endDateRaw = normalizeCalendarYmd(document.getElementById('global-calendar-item-end-date')?.value || '');
-      const endDate = endDateRaw || startDate;
-      const startTime = normalizeCalendarHm(document.getElementById('global-calendar-item-start-time')?.value || '');
-      const endTime = normalizeCalendarHm(document.getElementById('global-calendar-item-end-time')?.value || '');
-      const theme = (document.getElementById('global-calendar-item-theme')?.value || '').trim() || 'General';
-      const notes = (document.getElementById('global-calendar-item-notes')?.value || '').trim();
-      const sharingMode = document.getElementById('global-calendar-item-mode')?.value || 'private';
-      if (!title || !startDate) {
-        showToast('Titre et date de début requis');
-        return;
-      }
-      if (endDate < startDate) {
-        showToast('La date de fin doit être postérieure ou égale à la date de début');
-        return;
-      }
-      if ((startTime && !endTime) || (!startTime && endTime)) {
-        showToast('Renseignez l’heure de début et l’heure de fin');
-        return;
-      }
-      if (startDate === endDate && startTime && endTime && endTime <= startTime) {
-        showToast('Sur la même journée, l’heure de fin doit être après l’heure de début');
-        return;
-      }
-      const editId = String(editingGlobalCalendarItemId || '').trim();
-      const fields = {
-        title,
-        date: startDate,
-        startDate,
-        endDate,
-        startTime,
-        endTime,
-        theme,
-        notes,
-        sharingMode: normalizeSharingMode(sharingMode, 'private')
-      };
-      const saved = editId ? await nexusApi.calendar.update(editId, fields) : await nexusApi.calendar.create(fields);
-      if (!saved.ok) return;
-
-      globalCalendarRuntime?.resetStandaloneCalendarForm?.();
-      globalCalendarRuntime?.closeGlobalCalendarItemModal?.();
-      if (editId) {
-        await releaseCalendarItemLock(editId, activeCalendarEditLock?.lockId || '');
-      }
-      activeCalendarEditLock = null;
-      showToast(editId ? 'Information calendrier mise à jour' : 'Information calendrier ajoutée');
-      addNotification('Calendrier', editId ? 'Information hors projet mise à jour' : 'Information hors projet ajoutée', null);
-      await renderGlobalCalendar();
-    }
-
-    function setGlobalDocsUploadCollapsed(collapsed) {
-      const body = document.getElementById('docs-upload-body');
-      const toggleBtn = document.getElementById('btn-toggle-docs-upload');
-      const toggleIcon = document.getElementById('docs-upload-toggle-icon');
-      if (!body || !toggleBtn || !toggleIcon) {
-        globalDocsUploadCollapsed = Boolean(collapsed);
-        return;
-      }
-      const shouldCollapse = Boolean(collapsed);
-      globalDocsUploadCollapsed = shouldCollapse;
-      body.classList.toggle('hidden', shouldCollapse);
-      toggleBtn.setAttribute('aria-expanded', shouldCollapse ? 'false' : 'true');
-      toggleBtn.title = shouldCollapse ? 'Développer' : 'Replier';
-      toggleIcon.textContent = shouldCollapse ? 'expand_more' : 'expand_less';
-    }
-
-    function openGlobalDocUploadModal() {
-      globalDocsRuntime?.openGlobalDocUploadModal?.();
-    }
-
-    function closeGlobalDocUploadModal() {
-      globalDocsRuntime?.closeGlobalDocUploadModal?.();
-    }
 
     function openProjectDocUploadModal() {
       const modal = document.getElementById('modal-project-doc-upload');
@@ -16896,133 +14886,41 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       document.body.classList.remove('overflow-hidden');
     }
 
-    /**
-     * Façade orchestrateur vers la preview document du module global-docs.
-     */
+    async function resolveDocumentByRef(refEncoded) {
+      const ref = docPreviewModalUiRuntime.parseDocumentPreviewRef(refEncoded);
+      const resolved = ref && await resolveDocumentPreviewContext(ref);
+      if (!resolved?.doc) showToast('Document introuvable');
+      return resolved?.doc;
+    }
+
     async function openDocumentPreviewByRef(refEncoded = '') {
-      await globalDocsRuntime?.openDocumentPreviewByRef?.(refEncoded);
-    }
-
-    /**
-     * Façade orchestrateur vers le téléchargement document du module global-docs.
-     */
-    async function downloadDocumentByRef(refEncoded = '') {
-      await globalDocsRuntime?.downloadDocumentByRef?.(refEncoded);
-    }
-
-    /**
-     * Rend la rubrique Documents via le runtime module.
-     * Fallback: état vide explicite si le module n'est pas chargé.
-     */
-    async function renderGlobalDocs() {
-      const renderDocs = globalDocsRuntime?.renderGlobalDocs;
-      if (renderDocs) {
-        await renderDocs();
-        return;
-      }
-      const container = document.getElementById('global-docs-container');
-      if (!container) return;
-      container.classList.remove('has-results');
-      container.innerHTML = buildWorkspaceEmptyState({
-        icon: 'error',
-        title: 'Module Documents indisponible',
-        text: 'Le module global-docs n\'est pas chargé.'
+      await runWithLoading(async () => {
+        const doc = await resolveDocumentByRef(refEncoded);
+        if (doc) await openDocumentPreview(encodeURIComponent(doc.data || ''), encodeURIComponent(doc.name || 'document'), encodeURIComponent(doc.type || ''), refEncoded);
       });
     }
 
-    async function populateDocBindingTaskOptions(projectId, selectedTaskIds = []) {
-      const taskSelect = document.getElementById('doc-binding-task');
-      if (!taskSelect) return;
-      const pid = String(projectId || '').trim();
-      if (!pid) {
-        taskSelect.innerHTML = '<option value="">Aucune (hors projet)</option>';
-        taskSelect.size = 1;
-        taskSelect.disabled = true;
-        return;
-      }
-      const state = await getProjectState(pid);
-      const tasks = (state?.tasks || []).filter(task => !task.archivedAt);
-      taskSelect.disabled = false;
-      if (tasks.length === 0) {
-        taskSelect.innerHTML = '<option value="">Aucune tâche active</option>';
-        taskSelect.size = 1;
-        return;
-      }
-      const selectedSet = new Set(
-        (Array.isArray(selectedTaskIds) ? selectedTaskIds : [selectedTaskIds])
-          .map((taskId) => String(taskId || '').trim())
-          .filter(Boolean)
-      );
-      taskSelect.innerHTML = tasks
-        .map(task => `<option value="${escapeHtml(task.taskId)}" ${selectedSet.has(String(task.taskId || '')) ? 'selected' : ''}>${escapeHtml(task.title || 'Tâche')}</option>`)
-        .join('');
-      taskSelect.size = Math.min(10, Math.max(4, tasks.length));
+    async function downloadDocumentByRef(refEncoded = '') {
+      await runWithLoading(async () => {
+        const doc = await resolveDocumentByRef(refEncoded);
+        if (!doc) return;
+        const href = sanitizeDownloadHref(doc.data || '', doc.type || '');
+        if (!href) {
+          showToast('Téléchargement indisponible');
+          return;
+        }
+        const link = document.createElement('a');
+        link.href = href;
+        link.download = doc.name || 'document';
+        link.rel = 'noopener';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      });
     }
 
-    /**
-     * Résout un document pour la modale de rattachement (binding).
-     */
-    async function resolveDocumentForBinding(docId) {
-      return await globalDocsRuntime?.resolveDocumentForBinding?.(docId) || null;
-    }
-
-    function resetDocumentBindingInlineEditingState() {
-      globalDocsRuntime?.resetDocumentBindingInlineEditingState?.();
-    }
-
-    function setDocumentBindingFieldReadMode(fieldKey, enabled = true) {
-      globalDocsRuntime?.setDocumentBindingFieldReadMode?.(fieldKey, enabled);
-    }
-
-    function setDocumentBindingReadModeAll(enabled = true) {
-      globalDocsRuntime?.setDocumentBindingReadModeAll?.(enabled);
-    }
-
-    function initDocumentBindingInlineEditing(canEdit = false) {
-      globalDocsRuntime?.initDocumentBindingInlineEditing?.(canEdit);
-    }
-
-    /**
-     * Ouvre la modale de rattachement document (projet/tâche/visibilité).
-     */
-    async function openDocumentBindingModal(docId) {
-      await globalDocsRuntime?.openDocumentBindingModal?.(docId);
-    }
-
-    function closeDocumentBindingModal() {
-      globalDocsRuntime?.closeDocumentBindingModal?.();
-    }
-
-    /**
-     * Persiste les changements de rattachement document.
-     */
-    async function saveDocumentBindingChanges(options = {}) {
-      await globalDocsRuntime?.saveDocumentBindingChanges?.(options);
-    }
-
-    async function copyDocumentBindingStoragePath() {
-      await globalDocsRuntime?.copyDocumentBindingStoragePath?.();
-    }
-
-    /**
-     * Supprime un document depuis la vue transverse.
-     */
-    async function deleteGlobalDocument(docId) {
-      const deleteDoc = globalDocsRuntime?.deleteGlobalDocument;
-      if (!deleteDoc) {
-        showToast('Module documents indisponible');
-        return;
-      }
-      await deleteDoc(docId);
-    }
-
-    async function addStandaloneDocuments() {
-      const addDocs = globalDocsRuntime?.addStandaloneDocuments;
-      if (!addDocs) {
-        showToast('Module documents indisponible');
-        return;
-      }
-      await addDocs();
+    async function renderGlobalDocs() {
+      await listsRuntime.render('docs');
     }
 
     function loadGlobalMessageReadMap() {
@@ -17102,6 +15000,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
     function refreshGlobalMessageHiddenGroupsForCurrentUser() {
       globalMessageHiddenGroupChannels = loadGlobalMessageHiddenGroupChannels();
+      globalMessageHiddenPeerConversations = loadGlobalMessageHiddenPeerConversations();
       globalMessageClearedConversations = loadClearedConversations();
     }
 
@@ -17143,44 +15042,94 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       }
     }
 
-    function getGlobalConversationLastRead(conversationId) {
-      const key = String(conversationId || '').trim();
-      if (!key) return 0;
-      const value = Number(globalMessageReadMap?.[key] || 0);
-      return Number.isFinite(value) && value > 0 ? value : 0;
+    /** Date jusqu'à laquelle une conversation est lue. Les discussions de projets comptent à partir de leur arrivée dans la messagerie. */
+    function getConversationLastRead(conversationId) {
+      if (!globalMessageReadMap.projects) {
+        globalMessageReadMap.projects = Date.now();
+        saveGlobalMessageReadMap();
+      }
+      const isProject = conversationId.startsWith(window.TaskMDAMessenger.PROJECT_PREFIX);
+      return globalMessageReadMap[conversationId] || (isProject ? globalMessageReadMap.projects : 0);
     }
 
-    function isReceivedGlobalMessage(msg) {
-      const me = String(currentUser?.userId || '');
-      return msg.fromUserId !== me && !msg.deletedAt && Boolean(msg.conversationId) && isGlobalMessageVisibleForUser(msg, me)
-        && !globalMessageHiddenGroupChannels.has(msg.conversationId) && !globalMessageHiddenPeerConversations.has(msg.fromUserId);
+    function setConversationLastRead(conversationId, time) {
+      globalMessageReadMap[conversationId] = time;
+      saveGlobalMessageReadMap();
     }
 
-    function isUnreadGlobalMessage(msg) {
-      return isReceivedGlobalMessage(msg) && Number(msg.createdAt || 0) > getGlobalConversationLastRead(msg.conversationId);
+    /** Conversations masquées : les groupes par leur identifiant, les messages privés par la personne. */
+    const isConversationHidden = ({ id, kind, peerId }) => (kind === 'group' ? globalMessageHiddenGroupChannels.has(id) : kind === 'person' && globalMessageHiddenPeerConversations.has(peerId));
+
+    function setConversationHidden({ id, kind, peerId }, hidden) {
+      const [list, key] = kind === 'group' ? [globalMessageHiddenGroupChannels, id] : [globalMessageHiddenPeerConversations, peerId];
+      if (hidden) list.add(key);
+      else list.delete(key);
+      saveGlobalMessageHiddenGroupChannels();
+      saveGlobalMessageHiddenPeerConversations();
+    }
+
+    /** Affiche à nouveau toutes les conversations masquées ; `restore()` les masque comme avant. */
+    function unhideAllConversations() {
+      const before = [globalMessageHiddenGroupChannels, globalMessageHiddenPeerConversations];
+      const apply = ([groups, people]) => {
+        globalMessageHiddenGroupChannels = groups;
+        globalMessageHiddenPeerConversations = people;
+        saveGlobalMessageHiddenGroupChannels();
+        saveGlobalMessageHiddenPeerConversations();
+      };
+      apply([new Set(), new Set()]);
+      return { count: before[0].size + before[1].size, restore: () => apply(before) };
     }
 
     /** Nombre affiché à côté d'« Échanges » dans le menu. */
-    function updateUnreadCount(messages) {
-      const count = messages.filter(isUnreadGlobalMessage).length;
+    function showUnreadCount(count) {
       const badge = document.getElementById('nav-exchanges-count');
       badge.textContent = count > 99 ? '99+' : String(count);
       badge.title = `${count} message${count > 1 ? 's' : ''} non lu${count > 1 ? 's' : ''}`;
       badge.classList.toggle('hidden', count === 0);
     }
 
-    function markGlobalConversationRead(conversationId, items = []) {
-      const key = String(conversationId || '').trim();
-      if (!key) return false;
-      const maxTs = (items || []).reduce((acc, msg) => {
-        const ts = Number(msg?.createdAt || 0);
-        return ts > acc ? ts : acc;
-      }, 0);
-      if (!maxTs) return false;
-      if (getGlobalConversationLastRead(key) >= maxTs) return false;
-      globalMessageReadMap[key] = maxTs;
-      saveGlobalMessageReadMap();
-      return true;
+    /** Conversation désignée par un autre écran ou une ancienne notification : son identifiant, une personne, un groupe ou tout le monde. */
+    function toConversationId(channel) {
+      const value = String(channel || '');
+      if (!value || isGlobalBroadcastTarget(value)) return getGlobalBroadcastConversationId();
+      if (value.startsWith(GLOBAL_MESSAGE_GROUP_SELECTION_PREFIX)) return value.slice(GLOBAL_MESSAGE_GROUP_SELECTION_PREFIX.length);
+      return value.includes('__') || value.startsWith(window.TaskMDAMessenger.PROJECT_PREFIX) ? value : getDirectConversationId(currentUser.userId, value);
+    }
+
+    /** Destinataires d'un message hors projet, tels que tous les postes les lisent. */
+    function buildMessageRecipientFields({ id, kind, peerId, memberIds }) {
+      const base = { conversationId: id, source: sharedFolderHandle ? 'shared' : 'local' };
+      if (kind === 'team') return { ...base, toUserId: GLOBAL_MESSAGE_BROADCAST_USER_ID, toUserIds: [], toName: GLOBAL_MESSAGE_BROADCAST_LABEL };
+      const toUserIds = normalizeGlobalMessageUserIds([currentUser.userId, ...memberIds]);
+      if (kind === 'group') return { ...base, toUserId: buildGlobalGroupTargetUserId(id), toUserIds, toName: formatGlobalMessageNamedGroupLabel(toUserIds) };
+      return { ...base, toUserId: peerId, toUserIds, toName: resolveKnownUserIdentity(peerId, '').name };
+    }
+
+    /** Nom d'un groupe : celui du référentiel, celui qu'il portait à l'envoi, ou ses membres. */
+    function getGroupConversationName(memberIds, record) {
+      const known = findGlobalGroupNameByMembers(memberIds);
+      if (known) return known;
+      const sent = String(record?.toName || '');
+      const isListOfPeople = !sent || sent === formatGlobalMessageGroupChannelLabel(memberIds.filter((id) => id !== record.fromUserId), true);
+      return (isListOfPeople ? formatGlobalMessageGroupChannelLabel(memberIds) : sent).replace(/^Groupe: /, '');
+    }
+
+    /** Groupes à qui écrire : les siens, ceux des référentiels et ceux des projets lisibles par tous. */
+    async function loadMessageGroups() {
+      await refreshGlobalTaxonomyCache();
+      const projects = new Map((await getAllProjects()).map((project) => [project.projectId, project]));
+      return groupCatalog
+        .filter(({ projectId, memberUserIds = [] }) => !projectId || memberUserIds.includes(currentUser.userId) || normalizeProjectReadAccess(projects.get(projectId)?.readAccess) === 'public')
+        .map(({ groupKey, name, projectId, memberUserIds = [] }) => ({
+          key: groupKey, name, memberIds: memberUserIds,
+          detail: `${memberUserIds.length} personne${memberUserIds.length > 1 ? 's' : ''}${projects.has(projectId) ? `, projet ${projects.get(projectId).name}` : ''}`
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+    }
+
+    async function renderGlobalMessages() {
+      await listsRuntime.render('messages');
     }
 
     function getDirectConversationId(userA, userB) {
@@ -17352,6 +15301,11 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           loaded += 1;
           if (existing) continue;
           const me = String(currentUser?.userId || '');
+          // Une conversation masquée revient au prochain message.
+          globalMessageHiddenGroupChannels.delete(msg.conversationId);
+          if (msg.toUserId === me) globalMessageHiddenPeerConversations.delete(msg.fromUserId);
+          saveGlobalMessageHiddenGroupChannels();
+          saveGlobalMessageHiddenPeerConversations();
           const toUserId = String(msg.toUserId || '');
           const isBroadcast = isGlobalBroadcastTarget(toUserId);
           const isGroup = isGlobalGroupTarget(toUserId) || isGlobalGroupConversationId(String(msg.conversationId || ''));
@@ -17394,49 +15348,9 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return { loaded };
     }
 
-    async function getGlobalMessageContacts(query = '') {
-      const users = await getKnownUsersForGlobalGroups();
-      const me = String(currentUser?.userId || '');
-      const scoped = await nexusApi.messages.list();
-      const lastByUser = new Map();
-      scoped.forEach((msg) => {
-        const other = String(msg.fromUserId || '') === me ? String(msg.toUserId || '') : String(msg.fromUserId || '');
-        if (!other) return;
-        const current = lastByUser.get(other);
-        if (!current || Number(msg.createdAt || 0) > Number(current.createdAt || 0)) {
-          lastByUser.set(other, msg);
-        }
-      });
-      const allContacts = users
-        .filter(u => {
-          const userId = String(u.userId || '');
-          if (!userId || userId === me) return false;
-          // Filtrer les conversations peer masquées
-          if (globalMessageHiddenPeerConversations?.has(userId)) return false;
-          return true;
-        })
-        .sort((a, b) => {
-          const aTs = Number(lastByUser.get(a.userId)?.createdAt || 0);
-          const bTs = Number(lastByUser.get(b.userId)?.createdAt || 0);
-          if (aTs !== bTs) return bTs - aTs;
-          return String(a.name || '').localeCompare(String(b.name || ''), 'fr');
-        });
-      const filteredUsers = allContacts.filter(u => matchesQuery([u.name, u.email], query));
-      return { contacts: filteredUsers, allContacts, messages: scoped };
-    }
-
-    // Rend la messagerie hors projet.
-    // La couche de templates HTML est deleguee a taskmda-social.js
-    // pour limiter la complexite visuelle de ce fichier central.
-    function formatGlobalMessageRecipientLabel(recipientIds = [], contacts = []) {
+    function formatGlobalMessageRecipientLabel(recipientIds = []) {
       const labels = recipientIds
-        .map((id) => {
-          const row = contacts.find(c => String(c.userId || '') === String(id || ''))
-            || knownUsersCache.get(String(id || '').trim())
-            || null;
-          const identity = resolveKnownUserIdentity(id, row?.name || '');
-          return identity.name || fallbackDirectoryName(id);
-        })
+        .map((id) => resolveKnownUserIdentity(id, knownUsersCache.get(String(id || '').trim())?.name || '').name || fallbackDirectoryName(id))
         .filter(Boolean);
       if (labels.length === 0) return '';
       if (labels.length === 1) return labels[0];
@@ -17444,492 +15358,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return `${labels[0]}, ${labels[1]} +${labels.length - 2}`;
     }
 
-    function resetGlobalMessageRenderLimits() {
-      globalMessageContactsRenderLimit = GLOBAL_MESSAGE_CONTACTS_INITIAL_BATCH;
-      globalMessageThreadRenderLimit = GLOBAL_MESSAGE_THREAD_INITIAL_BATCH;
-    }
-
-    function getActiveGlobalMessageConversationId() {
-      const isGroupView = Boolean(globalMessageActiveGroupConversationId);
-      if (isGroupView) return String(globalMessageActiveGroupConversationId || '').trim();
-      const isBroadcastView = globalMessagePeerUserId === GLOBAL_MESSAGE_BROADCAST_TARGET;
-      if (isBroadcastView) return getGlobalBroadcastConversationId();
-      return getDirectConversationId(currentUser?.userId, globalMessagePeerUserId);
-    }
-
-    function getActiveGlobalConversationDisplayLabel() {
-      const isGroupView = Boolean(globalMessageActiveGroupConversationId);
-      if (isGroupView) {
-        const members = parseGroupConversationMemberIds(globalMessageActiveGroupConversationId);
-        return formatGlobalMessageNamedGroupLabel(members);
-      }
-      if (globalMessagePeerUserId === GLOBAL_MESSAGE_BROADCAST_TARGET) {
-        return GLOBAL_MESSAGE_BROADCAST_LABEL;
-      }
-      const peerId = String(globalMessagePeerUserId || '').trim();
-      if (!peerId) return 'Discussion';
-      return knownUsersCache.get(peerId)?.name || fallbackDirectoryName(peerId);
-    }
-
-    let globalMessagesRenderTurn = 0;
-
-    async function renderGlobalMessages(options = {}) {
-      const turn = ++globalMessagesRenderTurn;
-      const keepThreadAnchor = Boolean(options?.keepThreadAnchor);
-      const forceScrollBottom = Boolean(options?.forceScrollBottom);
-      const contactsList = document.getElementById('global-message-contacts-list');
-      const contactSearch = document.getElementById('global-message-contact-search');
-      const thread = document.getElementById('global-message-thread');
-      const empty = document.getElementById('global-message-thread-empty');
-      const input = document.getElementById('global-message-input');
-      const targetLabel = document.getElementById('global-message-target-label');
-      const groupBadge = document.getElementById('global-message-group-badge');
-      const groupChannelSelect = document.getElementById('global-message-group-channel-select');
-      if (!contactsList || !thread || !empty || !input) return;
-      const query = String(contactSearch?.value || '').trim();
-      const { contacts, allContacts, messages } = await getGlobalMessageContacts(query);
-      const me = String(currentUser?.userId || '');
-
-      // Rafraîchir le sélecteur de canaux de groupe
-      await populateGlobalMessageGroupChannelSelect();
-      if (turn !== globalMessagesRenderTurn) return; // un affichage plus récent est en cours
-      if (!globalMessagePeerUserId) {
-        globalMessagePeerUserId = GLOBAL_MESSAGE_BROADCAST_TARGET;
-      }
-      const hasSelectedContact = allContacts.some(c => c.userId === globalMessagePeerUserId);
-      if (globalMessagePeerUserId !== GLOBAL_MESSAGE_BROADCAST_TARGET && !hasSelectedContact) {
-        globalMessagePeerUserId = GLOBAL_MESSAGE_BROADCAST_TARGET;
-      }
-      const validRecipientIds = new Set(allContacts.map(c => String(c.userId || '')));
-      globalMessageRecipientUserIds = new Set(
-        Array.from(globalMessageRecipientUserIds || []).filter((id) => validRecipientIds.has(String(id || '')))
-      );
-
-      const visibleMessages = (messages || []).filter((msg) => isGlobalMessageVisibleForUser(msg, me));
-      const groupChannelMap = new Map();
-      visibleMessages.forEach((msg) => {
-        const conversationId = String(msg.conversationId || '').trim();
-        if (!isGlobalGroupConversationId(conversationId)) return;
-        if (globalMessageHiddenGroupChannels?.has(conversationId)) return;
-        const memberIds = getGlobalMessageRecipientIds(msg);
-        if (!memberIds.includes(me)) return;
-        const previous = groupChannelMap.get(conversationId);
-        const createdAt = Number(msg.createdAt || 0);
-        const label = String(msg.toName || '').trim() || formatGlobalMessageGroupChannelLabel(memberIds);
-        if (!previous || createdAt > Number(previous.lastCreatedAt || 0)) {
-          groupChannelMap.set(conversationId, {
-            conversationId,
-            memberIds,
-            label,
-            lastCreatedAt: createdAt
-          });
-        }
-      });
-      if (globalMessageActiveGroupConversationId && !groupChannelMap.has(globalMessageActiveGroupConversationId)) {
-        globalMessageActiveGroupConversationId = '';
-      }
-
-      const isGroupView = Boolean(globalMessageActiveGroupConversationId);
-      const isBroadcastView = !isGroupView && globalMessagePeerUserId === GLOBAL_MESSAGE_BROADCAST_TARGET;
-      const activeConversationId = getActiveGlobalMessageConversationId();
-
-      const activeItems = visibleMessages
-        .filter((msg) => String(msg.conversationId || '') === activeConversationId)
-        .sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
-      if (globalMessageReplyTarget?.messageId) {
-        const stillExists = activeItems.some((msg) => String(msg?.messageId || '') === String(globalMessageReplyTarget.messageId));
-        if (!stillExists) globalMessageReplyTarget = null;
-      }
-      if (globalReactionPickerMessageId) {
-        const stillExists = activeItems.some((msg) => String(msg?.messageId || '') === String(globalReactionPickerMessageId));
-        if (!stillExists) globalReactionPickerMessageId = '';
-      }
-      updateGlobalReplyComposerUi();
-      if (activeConversationId && activeItems.length > 0) {
-        markGlobalConversationRead(activeConversationId, activeItems);
-      }
-      updateUnreadCount(visibleMessages);
-
-      const unreadByUser = new Map();
-      const unreadByGroup = new Map();
-      let unreadBroadcast = 0;
-      (visibleMessages || []).forEach((msg) => {
-        const fromId = String(msg.fromUserId || '');
-        const toId = String(msg.toUserId || '');
-        const conversationId = String(msg.conversationId || '').trim();
-        if (fromId === me || !conversationId) return;
-        if (!isGlobalMessageVisibleForUser(msg, me)) return;
-        if (!conversationId) return;
-        const lastRead = getGlobalConversationLastRead(conversationId);
-        const createdAt = Number(msg.createdAt || 0);
-        if (!createdAt || createdAt <= lastRead) return;
-        if (isGlobalBroadcastTarget(toId)) {
-          unreadBroadcast += 1;
-          return;
-        }
-        if (isGlobalGroupConversationId(conversationId) || isGlobalGroupTarget(toId)) {
-          unreadByGroup.set(conversationId, Number(unreadByGroup.get(conversationId) || 0) + 1);
-          return;
-        }
-        unreadByUser.set(fromId, Number(unreadByUser.get(fromId) || 0) + 1);
-      });
-
-      const contactItems = [
-        {
-          id: GLOBAL_MESSAGE_BROADCAST_TARGET,
-          isBroadcast: true,
-          clickHandler: 'selectGlobalMessageChannel',
-          isActive: isBroadcastView && !isGroupView,
-          name: 'Canal général',
-          status: 'Tous les agents connus',
-          unreadCount: unreadBroadcast,
-          avatarDataUrl: '',
-          initials: 'ALL',
-          avatarColor: 'linear-gradient(135deg,#1f4b92,#3b82f6)'
-        },
-        ...Array.from(groupChannelMap.values())
-          .sort((a, b) => Number(b.lastCreatedAt || 0) - Number(a.lastCreatedAt || 0))
-          .map((channel) => {
-            const membersWithoutMe = (channel.memberIds || []).filter((id) => id !== me);
-            return {
-              id: `${GLOBAL_MESSAGE_GROUP_SELECTION_PREFIX}${channel.conversationId}`,
-              isBroadcast: false,
-              isGroup: true,
-              groupRemovable: true,
-              conversationId: channel.conversationId,
-              clickHandler: 'selectGlobalMessageChannel',
-              isActive: channel.conversationId === globalMessageActiveGroupConversationId,
-              name: channel.label || formatGlobalMessageGroupChannelLabel(channel.memberIds),
-              status: `${membersWithoutMe.length} agent(s)`,
-              subtitle: formatGlobalMessageRecipientLabel(membersWithoutMe, allContacts),
-              unreadCount: Number(unreadByGroup.get(channel.conversationId) || 0),
-              avatarDataUrl: '',
-              initials: 'GRP',
-              avatarColor: 'linear-gradient(135deg,#0f766e,#22c55e)'
-            };
-          }),
-        ...contacts.map((user) => {
-          const identity = resolveKnownUserIdentity(user.userId, user.name || '');
-          return {
-            id: String(user.userId || ''),
-            isBroadcast: false,
-            clickHandler: 'selectGlobalMessageChannel',
-            isActive: !isGroupView && user.userId === globalMessagePeerUserId,
-            name: identity.name || fallbackDirectoryName(user.userId),
-            status: user.email || 'Agent connu',
-            unreadCount: Number(unreadByUser.get(user.userId) || 0),
-            avatarDataUrl: identity.avatarDataUrl || '',
-            initials: getInitials(identity.name || 'U'),
-            avatarColor: stringToColor(identity.userId || identity.name || '')
-          };
-        })
-      ];
-      const limitedContactItems = contactItems.slice(0, Math.max(1, globalMessageContactsRenderLimit));
-      const hasMoreContacts = contactItems.length > limitedContactItems.length;
-      contactsList.dataset.hasMore = hasMoreContacts ? '1' : '0';
-      contactsList.innerHTML = window.TaskMDASocial?.renderContactsList
-        ? window.TaskMDASocial.renderContactsList({
-            items: limitedContactItems,
-            broadcastTarget: GLOBAL_MESSAGE_BROADCAST_TARGET,
-            multiSelectedIds: globalMessageRecipientUserIds,
-            escapeHtml
-          })
-        : buildWorkspaceEmptyState({
-            icon: 'group_off',
-            title: 'Aucun agent connu',
-            text: 'Ajoutez des agents pour démarrer les conversations.',
-            compact: true
-          });
-      if (hasMoreContacts) {
-        contactsList.insertAdjacentHTML('beforeend', '<p class="text-[11px] text-slate-500 text-center py-1">Faites défiler pour charger plus de canaux…</p>');
-      }
-
-      // Le sélecteur de groupes est déjà rempli par populateGlobalMessageGroupChannelSelect() appelé plus haut
-
-      input.disabled = false;
-      const maxThreadItems = Math.max(1, globalMessageThreadRenderLimit);
-      const hasMoreThreadItems = activeItems.length > maxThreadItems;
-      const items = hasMoreThreadItems ? activeItems.slice(activeItems.length - maxThreadItems) : activeItems;
-      thread.dataset.hasMore = hasMoreThreadItems ? '1' : '0';
-      if (targetLabel) {
-        if (isGroupView) {
-          const activeChannel = groupChannelMap.get(globalMessageActiveGroupConversationId);
-          const members = (activeChannel?.memberIds?.length
-            ? activeChannel.memberIds
-            : parseGroupConversationMemberIds(globalMessageActiveGroupConversationId));
-          const groupLabel = formatGlobalMessageNamedGroupLabel(members, activeChannel?.label || '');
-          targetLabel.textContent = `Destinataire: ${groupLabel}`;
-          setDiscussionInputPlaceholder(input, `Écrire dans ${groupLabel}...`);
-          if (groupBadge) {
-            groupBadge.textContent = groupLabel;
-            groupBadge.classList.remove('hidden');
-          }
-        } else if (globalMessageRecipientUserIds.size > 0) {
-          const selectedIds = Array.from(globalMessageRecipientUserIds);
-          const label = formatGlobalMessageRecipientLabel(selectedIds, allContacts);
-          if (selectedIds.length > 1) {
-            const groupLabel = formatGlobalMessageNamedGroupLabel(selectedIds);
-            targetLabel.textContent = `Destinataire: ${groupLabel}`;
-            setDiscussionInputPlaceholder(input, `Écrire dans ${groupLabel}...`);
-            if (groupBadge) {
-              groupBadge.textContent = groupLabel;
-              groupBadge.classList.remove('hidden');
-            }
-          } else {
-            targetLabel.textContent = `Destinataire: ${label}`;
-            setDiscussionInputPlaceholder(input, `Écrire un message privé à ${label}...`);
-            groupBadge?.classList.add('hidden');
-          }
-        } else if (isBroadcastView) {
-          targetLabel.textContent = 'Destinataire: Canal général (tous les agents connus)';
-          setDiscussionInputPlaceholder(input, 'Écrire un message pour tous les agents connus...');
-          groupBadge?.classList.add('hidden');
-        } else {
-          const targetIdentity = resolveKnownUserIdentity(globalMessagePeerUserId, allContacts.find(c => c.userId === globalMessagePeerUserId)?.name || '');
-          targetLabel.textContent = `Destinataire: ${targetIdentity.name}`;
-          setDiscussionInputPlaceholder(input, `Écrire un message privé à ${targetIdentity.name}...`);
-          groupBadge?.classList.add('hidden');
-        }
-      }
-
-      if (items.length === 0) {
-        empty.classList.remove('hidden');
-        thread.classList.add('hidden');
-        const title = isBroadcastView
-          ? 'Aucun message dans le canal général'
-          : (isGroupView ? 'Aucun message dans ce canal de groupe' : 'Aucun message pour cette discussion');
-        const text = isBroadcastView
-          ? 'Envoyez le premier message à tous les agents connus.'
-          : (isGroupView ? 'Démarrez ce canal avec un premier message.' : 'Lancez la conversation avec ce destinataire.');
-        thread.innerHTML = buildWorkspaceEmptyState({
-          icon: 'chat',
-          title,
-          text,
-          ctaLabel: 'Écrire un message',
-          ctaOnclick: "focusElementById('global-message-input')"
-        });
-        return;
-      }
-
-      empty.classList.add('hidden');
-      thread.classList.remove('hidden');
-
-      const threadItems = items.map((msg) => {
-        const mine = String(msg.fromUserId || '') === String(currentUser?.userId || '');
-        const identity = resolveKnownUserIdentity(msg.fromUserId, msg.fromName || '');
-        const identityName = mine ? (currentUser?.name || identity.name || 'Vous') : (identity.name || fallbackDirectoryName(msg.fromUserId));
-        const timeLabel = formatMessageDateTime(Number(msg.createdAt || Date.now()));
-        const canManage = mine || isSuperAdmin();
-        const isEditing = canManage && editingGlobalMessageId === String(msg.messageId || '');
-        const editorHtml = isEditing
-          ? `
-            <div class="space-y-2">
-              <textarea id="global-message-edit-input-${escapeHtml(String(msg.messageId || ''))}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">${escapeHtml(editingGlobalMessageDraft)}</textarea>
-              <div class="flex items-center gap-2 text-xs">
-                <button onclick="saveEditedGlobalMessage(${jsArg(String(msg.messageId || ''))})" class="workspace-action-inline" data-action-kind="save">Enregistrer</button>
-                <button onclick="cancelEditGlobalMessage()" class="workspace-action-inline" data-action-kind="close">Annuler</button>
-              </div>
-            </div>
-          `
-          : '';
-        const replyBtn = `
-          <button
-            onclick="setGlobalMessageReply(${jsArg(String(msg.messageId || ''))})"
-            class="workspace-action-inline discussion-action-icon-btn"
-            data-action-kind="manage"
-            title="Répondre"
-            aria-label="Répondre"
-          >
-            <span class="material-symbols-outlined" aria-hidden="true">reply</span>
-          </button>
-        `;
-        const reactBtn = `
-          <button
-            onclick="toggleGlobalReactionPicker(${jsArg(String(msg.messageId || ''))})"
-            class="workspace-action-inline discussion-action-icon-btn discussion-react-trigger-btn"
-            data-action-kind="default"
-            title="Réagir"
-            aria-label="Réagir"
-          >
-            <span class="taskmda-action-icon" aria-hidden="true">👍</span>
-            <span class="taskmda-action-label">Réagir</span>
-          </button>
-        `;
-        const pickerOpen = String(globalReactionPickerMessageId || '') === String(msg.messageId || '');
-        const footerActionsHtml = !isEditing
-          ? `
-            <div class="discussion-message-actions flex items-center gap-2 text-xs">
-              ${replyBtn}
-              ${reactBtn}
-              ${canManage ? `<button onclick="startEditGlobalMessage(${jsArg(String(msg.messageId || ''))})" class="workspace-action-inline" data-action-kind="edit">Éditer</button>` : ''}
-              ${canManage ? `<button onclick="deleteGlobalMessage(${jsArg(String(msg.messageId || ''))})" class="workspace-action-inline" data-action-kind="danger">Supprimer</button>` : ''}
-            </div>
-          `
-          : '';
-        return {
-          mine,
-          author: identityName,
-          timeLabel,
-          content: msg.content || '',
-          contentHtml: sanitizeProjectDescriptionHtml(msg.contentHtml || ''),
-          replyContextHtml: renderMessageReplyContext(msg.replyTo),
-          attachmentsHtml: renderMessageAttachments(msg.attachments),
-          reactionsHtml: renderGlobalMessageReactions(msg.messageId, msg.reactions),
-          reactionPickerHtml: renderGlobalReactionPicker(msg.messageId, msg.reactions, pickerOpen),
-          messageRowId: `global-message-item-${String(msg.messageId || '')}`,
-          editedLabel: msg.editedAt ? '(modifié)' : '',
-          editorHtml,
-          footerActionsHtml,
-          avatarDataUrl: (mine ? currentUser?.avatarDataUrl : identity.avatarDataUrl) || '',
-          avatarInitials: getInitials(identityName),
-          avatarColor: stringToColor(msg.fromUserId || identityName || '')
-        };
-      });
-      const prevScrollHeight = thread.scrollHeight;
-      const prevScrollTop = thread.scrollTop;
-      thread.innerHTML = window.TaskMDASocial?.renderThread
-        ? window.TaskMDASocial.renderThread({
-            items: threadItems,
-            escapeHtml,
-            renderMarkdown: (text) => renderSafeMarkdown(text)
-          })
-        : '';
-      if (hasMoreThreadItems) {
-        thread.insertAdjacentHTML('afterbegin', '<p class="text-[11px] text-slate-500 text-center pb-2">Faites défiler vers le haut pour charger les messages précédents…</p>');
-      }
-      if (keepThreadAnchor) {
-        const nextHeight = thread.scrollHeight;
-        thread.scrollTop = Math.max(0, nextHeight - prevScrollHeight + prevScrollTop);
-      } else if (forceScrollBottom || !hasMoreThreadItems) {
-        thread.scrollTop = thread.scrollHeight;
-      }
-    }
-
-    async function selectGlobalMessageChannel(channelId) {
-      const next = String(channelId || '').trim();
-      resetGlobalMessageRenderLimits();
-      if (!next || next === GLOBAL_MESSAGE_BROADCAST_TARGET) {
-        globalMessageActiveGroupConversationId = '';
-        globalMessagePeerUserId = GLOBAL_MESSAGE_BROADCAST_TARGET;
-      } else if (next.startsWith(GLOBAL_MESSAGE_GROUP_SELECTION_PREFIX)) {
-        const conversationId = next.slice(GLOBAL_MESSAGE_GROUP_SELECTION_PREFIX.length);
-        if (conversationId) {
-          globalMessageHiddenGroupChannels.delete(conversationId);
-          saveGlobalMessageHiddenGroupChannels();
-        }
-        globalMessageActiveGroupConversationId = conversationId;
-        globalMessagePeerUserId = GLOBAL_MESSAGE_BROADCAST_TARGET;
-      } else {
-        globalMessageActiveGroupConversationId = '';
-        globalMessagePeerUserId = next;
-      }
-      globalMessageRecipientUserIds = new Set();
-      await renderGlobalMessages();
-    }
-
-    function selectGlobalMessagePeer(userId) {
-      selectGlobalMessageChannel(userId);
-    }
-
-    async function toggleGlobalMessageRecipient(userId) {
-      const id = String(userId || '').trim();
-      if (!id || id === GLOBAL_MESSAGE_BROADCAST_TARGET) return;
-      if (globalMessageRecipientUserIds.has(id)) {
-        globalMessageRecipientUserIds.delete(id);
-      } else {
-        globalMessageRecipientUserIds.add(id);
-      }
-      await renderGlobalMessages();
-    }
-
-    async function selectAllGlobalMessageRecipients() {
-      const users = await getKnownUsersForGlobalGroups();
-      const me = String(currentUser?.userId || '');
-      globalMessageRecipientUserIds = new Set(
-        (users || [])
-          .map(u => String(u?.userId || '').trim())
-          .filter(id => id && id !== me)
-      );
-      await renderGlobalMessages();
-    }
-
-    async function clearGlobalMessageRecipients() {
-      globalMessageRecipientUserIds = new Set();
-      await renderGlobalMessages();
-    }
-
-    async function handleGlobalMessageContactsScroll(event) {
-      const el = event?.currentTarget;
-      if (!(el instanceof HTMLElement)) return;
-      if (el.dataset.hasMore !== '1') return;
-      const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 56;
-      if (!nearBottom) return;
-      globalMessageContactsRenderLimit += GLOBAL_MESSAGE_CONTACTS_BATCH_SIZE;
-      await renderGlobalMessages();
-    }
-
-    async function handleGlobalMessageThreadScroll(event) {
-      const el = event?.currentTarget;
-      if (!(el instanceof HTMLElement)) return;
-      if (el.dataset.hasMore !== '1') return;
-      if (el.scrollTop > 28) return;
-      globalMessageThreadRenderLimit += GLOBAL_MESSAGE_THREAD_BATCH_SIZE;
-      await renderGlobalMessages({ keepThreadAnchor: true });
-    }
-
-    async function openGlobalMessageGroupChannelFromCatalog(groupKey) {
-      const key = String(groupKey || '').trim();
-      if (!key) return;
-      resetGlobalMessageRenderLimits();
-      await refreshGlobalTaxonomyCache();
-      const me = String(currentUser?.userId || '').trim();
-      const group = (groupCatalog || []).find((item) => String(item.groupKey || '').trim() === key);
-      if (!group) return;
-      const memberIds = normalizeGlobalMessageUserIds([
-        me,
-        ...((group.memberUserIds || []).map((id) => String(id || '').trim()))
-      ]);
-      if (memberIds.length < 2) {
-        showToast('Ce groupe ne contient aucun autre agent.');
-        return;
-      }
-      const conversationId = getGroupConversationId(memberIds);
-      if (!conversationId) return;
-      globalMessageHiddenGroupChannels.delete(conversationId);
-      saveGlobalMessageHiddenGroupChannels();
-      globalMessageActiveGroupConversationId = conversationId;
-      globalMessagePeerUserId = GLOBAL_MESSAGE_BROADCAST_TARGET;
-      globalMessageRecipientUserIds = new Set(memberIds.filter((id) => id !== me));
-      await renderGlobalMessages();
-    }
-
-    async function hideGlobalMessageGroupChannel(conversationId) {
-      const id = String(conversationId || '').trim();
-      if (!id || !isGlobalGroupConversationId(id)) return;
-      globalMessageHiddenGroupChannels.add(id);
-      saveGlobalMessageHiddenGroupChannels();
-      if (globalMessageActiveGroupConversationId === id) {
-        globalMessageActiveGroupConversationId = '';
-        globalMessagePeerUserId = GLOBAL_MESSAGE_BROADCAST_TARGET;
-      }
-      globalMessageRecipientUserIds = new Set();
-      await renderGlobalMessages();
-      showToast('Canal de groupe masqué pour votre session locale.');
-    }
-
-    async function hideGlobalMessagePeerConversation(userId) {
-      const id = String(userId || '').trim();
-      if (!id || id === GLOBAL_MESSAGE_BROADCAST_TARGET) return;
-      globalMessageHiddenPeerConversations.add(id);
-      saveGlobalMessageHiddenPeerConversations();
-      if (globalMessagePeerUserId === id) {
-        globalMessageActiveGroupConversationId = '';
-        globalMessagePeerUserId = GLOBAL_MESSAGE_BROADCAST_TARGET;
-      }
-      globalMessageRecipientUserIds = new Set();
-      await renderGlobalMessages();
-      showToast('Conversation masquée pour votre session locale.');
-    }
 
     function normalizeMentionHandle(value) {
       const raw = String(value || '').toLowerCase();
@@ -17986,26 +15414,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return ids;
     }
 
-    async function updateGlobalFeedMentionCounter() {
-      const counter = document.getElementById('global-feed-mention-counter');
-      const input = document.getElementById('global-feed-input');
-      if (!counter) return;
-      const quill = projectDescriptionQuillEditors.get('global-feed-editor');
-      let catalog = globalFeedMentionCatalogCache;
-      if (!catalog) {
-        catalog = await buildGlobalMentionCatalog();
-        globalFeedMentionCatalogCache = catalog;
-      }
-      const textToScan = quill ? (quill.getText() || '') : String(input?.value || '');
-      const mentionsCount = extractMentionedUserIdsFromText(textToScan, catalog).size;
-      const label = mentionsCount > 1 ? `${mentionsCount} mentions détectées` : `${mentionsCount} mention détectée`;
-      counter.textContent = label;
-      counter.classList.toggle('is-active', mentionsCount > 0);
-      counter.setAttribute('title', mentionsCount > 0
-        ? `${mentionsCount} agent(s) sera/seront notifié(s) à la publication`
-        : 'Ajoutez des @mentions pour notifier des agents');
-    }
-
     function renderGlobalFeedContentHtml(content, catalog) {
       const raw = String(content || '');
       const sanitizedHtml = sanitizeProjectDescriptionHtml(raw, { allowRichTextInlineStyles: true });
@@ -18059,72 +15467,79 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return host.innerHTML;
     }
 
-    async function ensureKnownGlobalPostIdsLoaded() {
-      if (knownGlobalPostIds.size > 0) return;
-      const rows = await getAllDecrypted('globalPosts', 'postId');
-      (rows || []).forEach((row) => {
-        if (row?.postId) knownGlobalPostIds.add(String(row.postId));
-      });
+    const getPostVersion = (post) => Math.max(Number(post?.updatedAt || 0), Number(post?.deletedAt || 0), Number(post?.createdAt || 0));
+
+    /** Range une information reçue si elle est plus récente que celle de ce poste ; `null` sinon. */
+    async function receiveGlobalPost(post) {
+      const postId = String(post.postId || '').trim();
+      if (!postId) return null;
+      const existing = await getDecrypted('globalPosts', postId, 'postId');
+      if (existing && (existing.authorUserId !== post.authorUserId || getPostVersion(existing) >= getPostVersion(post))) return null;
+      const isRemoved = Boolean(Number(post.deletedAt || 0));
+      const asList = (value) => (Array.isArray(value) && !isRemoved ? value : []);
+      const received = {
+        postId,
+        authorUserId: String(post.authorUserId || ''),
+        authorName: String(post.authorName || ''),
+        title: isRemoved ? '' : String(post.title || ''),
+        content: isRemoved ? '' : String(post.content || ''),
+        mentions: asList(post.mentions).map((id) => String(id || '').trim()).filter(Boolean),
+        refs: asList(post.refs),
+        linkedDocIds: asList(post.linkedDocIds).map(String),
+        files: asList(post.files).map(({ id, name, type, size, storagePath }) => ({
+          id: String(id || ''), name: String(name || 'Document'), type: String(type || ''), size: Number(size) || 0, storagePath: String(storagePath || '')
+        })),
+        createdAt: Number(post.createdAt || Date.now()),
+        updatedAt: getPostVersion(post),
+        editedAt: Number(post.editedAt || 0) || null,
+        deletedAt: Number(post.deletedAt || 0) || null,
+        source: 'shared',
+        isAuto: Boolean(post.isAuto),
+        autoKind: String(post.autoKind || '').trim(),
+        sourceEventId: String(post.sourceEventId || '').trim(),
+        audienceUnits: normalizeFeedAudienceUnits(post.audienceUnits),
+        relay: isRemoved ? null : normalizeFeedRelay(post.relay)
+      };
+      await putEncrypted('globalPosts', received, 'postId');
+      return { received, existing };
+    }
+
+    /** Prévient d'une mention, ou d'une information destinée à l'une de ses unités ; une correction ne prévient que si elle ajoute l'une ou l'autre. */
+    async function notifyReceivedPost({ received, existing }, audienceContext) {
+      const me = String(currentUser?.userId || '');
+      if (!me || received.deletedAt || received.authorUserId === me) return;
+      const details = {
+        targetView: 'feed',
+        targetType: 'global-post',
+        targetId: received.postId,
+        actorUserId: received.authorUserId,
+        actorName: received.authorName,
+        linkLabel: 'Ouvrir l’information'
+      };
+      if (received.mentions.includes(me)) {
+        if (existing?.mentions?.includes(me)) return;
+        addNotification('Mention', `${received.authorName || fallbackDirectoryName(received.authorUserId)} vous a mentionné`, null, {
+          ...details, dedupeKey: `global-post-mention:${received.postId}:${me}`
+        });
+      } else if (isGlobalPostForMyUnitsInContext(received, audienceContext) && !(existing && isGlobalPostForMyUnitsInContext(existing, audienceContext))) {
+        const units = received.audienceUnits.map((unit) => unit.label).filter(Boolean).join(', ');
+        addNotification('Information', `${received.relay ? 'Information transmise' : 'Nouvelle information'} pour ${units || 'votre unité'}`, null, {
+          ...details, dedupeKey: `global-post-audience:${received.postId}:${me}`
+        });
+      }
     }
 
     async function syncGlobalFeedFromSharedFolder() {
       if (!sharedFolderHandle) return { loaded: 0 };
-      await ensureKnownGlobalPostIdsLoaded();
       let loaded = 0;
       let audienceContext = null;
       try {
         for await (const post of teamExchange.readNew('feed')) {
-          const postId = String(post.postId || '').trim();
-          if (!postId || knownGlobalPostIds.has(postId)) continue;
-          const audienceUnits = normalizeFeedAudienceUnits(post.audienceUnits);
-          const storedPost = {
-            postId,
-            authorUserId: String(post.authorUserId || ''),
-            authorName: String(post.authorName || ''),
-            title: String(post.title || ''),
-            content: String(post.content || ''),
-            mentions: Array.isArray(post.mentions) ? post.mentions.map((id) => String(id || '').trim()).filter(Boolean) : [],
-            refs: Array.isArray(post.refs) ? post.refs : [],
-            createdAt: Number(post.createdAt || Date.now()),
-            source: 'shared',
-            isAuto: Boolean(post.isAuto),
-            autoKind: String(post.autoKind || '').trim(),
-            sourceEventId: String(post.sourceEventId || '').trim(),
-            audienceUnits,
-            relay: normalizeFeedRelay(post.relay)
-          };
-          await putEncrypted('globalPosts', storedPost, 'postId');
-          invalidateGlobalFeedReadModel();
-          knownGlobalPostIds.add(postId);
+          const change = await receiveGlobalPost(post);
+          if (!change) continue;
           loaded += 1;
-
-          const me = String(currentUser?.userId || '');
-          const isMentioned = Array.isArray(post.mentions) && post.mentions.map((id) => String(id || '')).includes(me);
-          if (me && isMentioned && String(post.authorUserId || '') !== me) {
-            addNotification('Mention', `${post.authorName || fallbackDirectoryName(post.authorUserId)} vous a mentionne`, null, {
-              targetView: 'feed',
-              targetType: 'global-post',
-              targetId: postId,
-              actorUserId: post.authorUserId || '',
-              actorName: post.authorName || '',
-              dedupeKey: `global-post-mention:${postId}:${me}`,
-              linkLabel: "Ouvrir le post"
-            });
-          } else if (me && audienceUnits.length && String(post.authorUserId || '') !== me) {
-            audienceContext = audienceContext || await buildFeedAudienceContext();
-            if (isGlobalPostForMyUnitsInContext(storedPost, audienceContext)) {
-              const unitsLabel = audienceUnits.map((unit) => unit.label).filter(Boolean).join(', ');
-              addNotification('Information', `${storedPost.relay ? 'Information transmise' : 'Nouvelle information'} pour ${unitsLabel || 'votre unité'}`, null, {
-                targetView: 'feed',
-                targetType: 'global-post',
-                targetId: postId,
-                actorUserId: post.authorUserId || '',
-                actorName: post.authorName || '',
-                dedupeKey: `global-post-audience:${postId}:${me}`,
-                linkLabel: "Ouvrir le post"
-              });
-            }
-          }
+          audienceContext = audienceContext || await buildFeedAudienceContext();
+          await notifyReceivedPost(change, audienceContext);
         }
       } catch (error) {
         if (error?.name !== 'NotFoundError') {
@@ -18143,13 +15558,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     // Filtre d'affichage uniquement : les fichiers du dossier partagé restent lisibles.
     // ============================================================================
     const FEED_UNIT_TYPE_LABELS = Object.freeze({ community: 'Communauté', service: 'Service', group: 'Groupe' });
-    const FEED_AUDIENCE_PICKERS = Object.freeze({
-      composer: { selectId: 'global-feed-audience-select', chipsId: 'global-feed-audience-chips', emptyLabel: 'Tout le monde (information publique)' },
-      relay: { selectId: 'feed-relay-audience-select', chipsId: 'feed-relay-audience-chips', emptyLabel: 'Aucune unité choisie' }
-    });
     let feedAudienceContextCache = null;
-    const feedAudienceDrafts = { composer: [], relay: [] };
-    let feedRelayPostId = '';
+
 
     function listFeedUnitIds(values) {
       const out = [];
@@ -18401,12 +15811,11 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return (Array.isArray(posts) ? posts : []).filter((post) => isGlobalPostVisibleInContext(post, ctx));
     }
 
-    async function canViewGlobalPost(post) {
-      return isGlobalPostVisibleInContext(post, await buildFeedAudienceContext());
-    }
+    const isNotePost = (post) => /^(global|project)-note:/.test(post.sourceEventId || '');
 
-    function isGlobalPostForMyUnits(post) {
-      return !!feedAudienceContextCache && isGlobalPostForMyUnitsInContext(post, feedAudienceContextCache);
+    /** Une activité automatique, ou une note montrée dans le fil, ne se modifie pas ici. */
+    function canManageGlobalPost(post) {
+      return !post.isAuto && !isNotePost(post) && (getCurrentUserIdAliases().has(post.authorUserId) || isSuperAdmin());
     }
 
     function normalizeFeedAudienceUnits(raw) {
@@ -18429,144 +15838,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         byName: String(raw.byName || '').trim().slice(0, 120),
         comment: String(raw.comment || '').trim().slice(0, 1000)
       };
-    }
-
-    function formatFeedAudienceUnitLabel(unit) {
-      return `${FEED_UNIT_TYPE_LABELS[unit?.type] || 'Unité'} · ${String(unit?.label || '').trim() || 'Sans nom'}`;
-    }
-
-    function buildFeedAudienceHtml(post) {
-      const audience = normalizeFeedAudienceUnits(post?.audienceUnits);
-      const relay = normalizeFeedRelay(post?.relay);
-      if (!audience.length && !relay) return '';
-      const chipsHtml = audience.length
-        ? `<div class="feed-audience-chips"><span class="feed-audience-label">Pour :</span>${audience.map((unit) => `<span class="feed-audience-chip feed-audience-chip-${unit.type}">${escapeHtml(formatFeedAudienceUnitLabel(unit))}</span>`).join('')}</div>`
-        : '';
-      const relayHtml = relay
-        ? `<div class="feed-relay-trace">
-            <span class="material-symbols-outlined" aria-hidden="true">forward</span>
-            <div>
-              <p>Transmis par <strong>${escapeHtml(relay.byName || 'un utilisateur')}</strong> — information d'origine : ${escapeHtml(relay.originAuthorName || 'auteur inconnu')}${relay.originCreatedAt ? `, le ${escapeHtml(new Date(relay.originCreatedAt).toLocaleDateString('fr-FR'))}` : ''}</p>
-              ${relay.comment ? `<p class="feed-relay-comment">« ${escapeHtml(relay.comment)} »</p>` : ''}
-            </div>
-          </div>`
-        : '';
-      return `<div class="feed-audience" onclick="event.stopPropagation();">${chipsHtml}${relayHtml}</div>`;
-    }
-
-    function refreshFeedAudiencePicker(pickerKey) {
-      const picker = FEED_AUDIENCE_PICKERS[pickerKey];
-      const select = document.getElementById(picker?.selectId || '');
-      const chips = document.getElementById(picker?.chipsId || '');
-      if (!picker || !select || !chips) return;
-      const draft = feedAudienceDrafts[pickerKey];
-      const selected = new Set(draft.map((unit) => unit.key));
-      const units = feedAudienceContextCache?.directory?.units || [];
-      const optgroups = Object.entries(FEED_UNIT_TYPE_LABELS).map(([type, label]) => {
-        const options = units.filter((unit) => unit.type === type && !selected.has(unit.key))
-          .sort((a, b) => a.label.localeCompare(b.label, 'fr'))
-          .map((unit) => `<option value="${escapeHtml(unit.key)}">${escapeHtml(unit.label)}</option>`).join('');
-        return options ? `<optgroup label="${escapeHtml(label)}s">${options}</optgroup>` : '';
-      }).join('');
-      select.innerHTML = `<option value="">${units.length ? 'Ajouter une unité destinataire…' : 'Aucune unité : renseignez Workflow › Structure'}</option>${optgroups}`;
-      select.disabled = !units.length;
-      chips.innerHTML = draft.length
-        ? draft.map((unit) => `<span class="feed-audience-chip feed-audience-chip-${unit.type}">${escapeHtml(formatFeedAudienceUnitLabel(unit))}<button type="button" data-feed-audience-picker="${pickerKey}" data-feed-audience-remove="${escapeHtml(unit.key)}" aria-label="Retirer ${escapeHtml(unit.label)}">×</button></span>`).join('')
-        : `<span class="feed-audience-empty">${escapeHtml(picker.emptyLabel)}</span>`;
-    }
-
-    function setFeedAudienceDraft(pickerKey, units) {
-      feedAudienceDrafts[pickerKey] = normalizeFeedAudienceUnits(units);
-      refreshFeedAudiencePicker(pickerKey);
-    }
-
-    async function openFeedRelayModal(postId) {
-      const post = await getDecrypted('globalPosts', String(postId || ''), 'postId');
-      if (!post || post.deletedAt || !(await canViewGlobalPost(post))) {
-        showToast('Post introuvable');
-        return;
-      }
-      feedRelayPostId = String(post.postId);
-      document.getElementById('feed-relay-source').textContent = String(post.title || '').trim()
-        || String(getProjectDescriptionPlainText(post.content || '') || '').trim().slice(0, 140)
-        || 'Information';
-      document.getElementById('feed-relay-comment').value = '';
-      setFeedAudienceDraft('relay', []);
-      document.getElementById('modal-feed-relay')?.classList.remove('hidden');
-    }
-
-    function closeFeedRelayModal() {
-      feedRelayPostId = '';
-      document.getElementById('modal-feed-relay')?.classList.add('hidden');
-    }
-
-    /**
-     * Transmission : nouvelle publication (les modifications ne sont pas resynchronisées entre postes),
-     * même contenu, nouvelles unités destinataires, trace de l'origine. Les mentions ne sont pas renotifiées.
-     */
-    async function sendFeedRelay() {
-      const original = feedRelayPostId ? await getDecrypted('globalPosts', feedRelayPostId, 'postId') : null;
-      if (!original || original.deletedAt || !(await canViewGlobalPost(original))) {
-        showToast('Post introuvable');
-        return;
-      }
-      const audienceUnits = feedAudienceDrafts.relay.slice();
-      if (!audienceUnits.length) {
-        showToast('Choisissez au moins une unité destinataire');
-        return;
-      }
-      const me = String(currentUser?.userId || '');
-      const authorName = String(currentUser?.name || fallbackDirectoryName(me));
-      const originRelay = normalizeFeedRelay(original.relay);
-      const post = {
-        postId: uuidv4(),
-        authorUserId: me,
-        authorName,
-        title: String(original.title || '').trim(),
-        content: String(original.content || ''),
-        linkedDocIds: Array.isArray(original.linkedDocIds) ? original.linkedDocIds.slice() : [],
-        mentions: [],
-        refs: Array.isArray(original.refs) ? original.refs.slice() : [],
-        summary: '',
-        createdAt: Date.now(),
-        source: sharedFolderHandle ? 'shared' : 'local',
-        audienceUnits,
-        relay: {
-          originPostId: originRelay?.originPostId || String(original.postId),
-          originAuthorName: originRelay?.originAuthorName || String(original.authorName || fallbackDirectoryName(original.authorUserId || '')),
-          originCreatedAt: originRelay?.originCreatedAt || Number(original.createdAt || 0) || null,
-          byName: authorName,
-          comment: String(document.getElementById('feed-relay-comment')?.value || '').trim().slice(0, 1000)
-        }
-      };
-      post.summary = computeGlobalFeedPostAutoSummary(post);
-      await putEncrypted('globalPosts', post, 'postId');
-      invalidateGlobalFeedReadModel();
-      knownGlobalPostIds.add(post.postId);
-      await shareGlobalFeedPost(post);
-      closeFeedRelayModal();
-      showToast(`Information transmise à ${audienceUnits.length} unité${audienceUnits.length > 1 ? 's' : ''}`);
-      await renderGlobalFeed();
-    }
-
-    function bindFeedAudienceDom() {
-      Object.entries(FEED_AUDIENCE_PICKERS).forEach(([pickerKey, picker]) => {
-        document.getElementById(picker.selectId)?.addEventListener('change', (event) => {
-          const key = String(event.target.value || '');
-          const unit = feedAudienceContextCache?.directory?.byKey?.get(key);
-          if (unit) setFeedAudienceDraft(pickerKey, [...feedAudienceDrafts[pickerKey], unit]);
-          event.target.value = '';
-        });
-        document.getElementById(picker.chipsId)?.addEventListener('click', (event) => {
-          const btn = event.target instanceof Element ? event.target.closest('[data-feed-audience-remove]') : null;
-          if (!btn) return;
-          const key = String(btn.getAttribute('data-feed-audience-remove') || '');
-          setFeedAudienceDraft(pickerKey, feedAudienceDrafts[pickerKey].filter((unit) => unit.key !== key));
-        });
-      });
-      document.getElementById('btn-feed-relay-cancel')?.addEventListener('click', closeFeedRelayModal);
-      document.getElementById('btn-feed-relay-send')?.addEventListener('click', () => { void sendFeedRelay(); });
-      registerSafeBackdropClose('modal-feed-relay', closeFeedRelayModal);
     }
 
     function resolveWorkflowStoreByEntityType(entityType) {
@@ -18700,166 +15971,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return { loaded };
     }
 
-    async function populateGlobalFeedComposerContext() {
-      const mentionSelect = document.getElementById('global-feed-mention-select');
-      const projectSelect = document.getElementById('global-feed-project-ref');
-      const taskSelect = document.getElementById('global-feed-task-ref');
-      const calendarSelect = document.getElementById('global-feed-calendar-ref');
-      if (!mentionSelect || !projectSelect || !taskSelect || !calendarSelect) return null;
-
-      const mentionCatalog = await buildGlobalMentionCatalog();
-      globalFeedMentionCatalogCache = mentionCatalog;
-      const mentionOptions = mentionCatalog.users
-        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'))
-        .map((u) => `<option value="${escapeHtml(u.userId)}">${escapeHtml(`${u.name} (@${u.handle})`)}</option>`)
-        .join('');
-      mentionSelect.innerHTML = `<option value="">Choisir un agent à mentionner...</option>${mentionOptions}`;
-
-      const projects = await getAllProjects();
-      projectSelect.innerHTML = `<option value="">Référence projet (optionnel)</option>${(projects || [])
-        .filter((p) => p && p.projectId)
-        .map((p) => `<option value="${escapeHtml(p.projectId)}">${escapeHtml(p.name || 'Projet')}</option>`).join('')}`;
-
-      const allTasks = await getGlobalTasksList();
-      taskSelect.innerHTML = `<option value="">Référence tâche (optionnel)</option>${(allTasks || [])
-        .filter((t) => !t.archivedAt)
-        .map((t) => `<option value="${escapeHtml(buildGlobalTaskRef(t))}">${escapeHtml(`${t.title || 'Tâche'} • ${t.sourceProjectName || 'Hors projet'}`)}</option>`).join('')}`;
-
-      const infos = await nexusApi.calendar.list();
-      calendarSelect.innerHTML = `<option value="">Référence info calendrier (optionnel)</option>${(infos || [])
-        .filter((i) => !i.archivedAt)
-        .map((i) => `<option value="${escapeHtml(i.id)}">${escapeHtml(`${i.title || 'Info'} • ${buildCalendarItemDateLabel(i)}`)}</option>`).join('')}`;
-
-      await buildFeedAudienceContext();
-      refreshFeedAudiencePicker('composer');
-      await updateGlobalFeedMentionCounter();
-      return mentionCatalog;
-    }
-
-    let editingGlobalFeedPostId = null;
-    let globalFeedLinkedDocIdsDraft = new Set();
-    let globalFeedDraftCreatedDocIds = new Set();
-
-    function setGlobalFeedComposerCollapsed(collapsed, options = {}) {
-      const panel = document.querySelector('.feed-composer-panel');
-      const body = document.getElementById('global-feed-composer-body');
-      const toggleBtn = document.getElementById('btn-toggle-global-feed-composer');
-      const headTrigger = document.getElementById('global-feed-composer-head-trigger');
-      const toggleIcon = document.getElementById('global-feed-composer-toggle-icon');
-      const toggleLabel = document.getElementById('global-feed-composer-toggle-label');
-      if (!panel || !body || !toggleBtn) return;
-      const shouldCollapse = Boolean(collapsed);
-      globalFeedComposerCollapsed = shouldCollapse;
-      panel.classList.toggle('is-collapsed', shouldCollapse);
-      toggleBtn.setAttribute('aria-expanded', shouldCollapse ? 'false' : 'true');
-      if (headTrigger) headTrigger.setAttribute('aria-expanded', shouldCollapse ? 'false' : 'true');
-      if (toggleIcon) toggleIcon.textContent = shouldCollapse ? 'edit_square' : 'expand_less';
-      if (toggleLabel) toggleLabel.textContent = shouldCollapse ? 'Rédiger' : 'Replier';
-      toggleBtn.title = shouldCollapse ? 'Rédiger un post' : 'Replier le formulaire';
-      if (shouldCollapse && panel.classList.contains('composer-fullscreen') && options.keepFullscreen !== true) {
-        toggleGlobalFeedComposerFullscreen();
-      }
-      if (!shouldCollapse && options.focusEditor === true) {
-        const quill = projectDescriptionQuillEditors.get('global-feed-editor');
-        if (quill) {
-          quill.focus();
-          const len = Math.max(0, quill.getLength() - 1);
-          quill.setSelection(len, 0, 'user');
-        } else {
-          document.getElementById('global-feed-input')?.focus();
-        }
-      }
-    }
-
-    function openGlobalFeedComposerForNewPost(options = {}) {
-      const shouldFocus = options.focusEditor !== false;
-      setGlobalFeedComposerCollapsed(false, { focusEditor: shouldFocus });
-    }
-
-    function toggleGlobalFeedComposerFullscreen() {
-      const panel = document.querySelector('.feed-composer-panel');
-      const icon = document.getElementById('global-feed-fullscreen-icon');
-      if (!panel || !icon) return;
-      
-      const isFullscreen = panel.classList.toggle('composer-fullscreen');
-      document.body.classList.toggle('overflow-hidden', isFullscreen);
-      
-      if (isFullscreen) {
-        icon.textContent = 'close_fullscreen';
-        icon.parentElement.title = "Réduire";
-      } else {
-        icon.textContent = 'open_in_full';
-        icon.parentElement.title = "Plein écran";
-      }
-    }
-
-    function getGlobalFeedLinkedDocIdsDraft() {
-      return Array.from(globalFeedLinkedDocIdsDraft || [])
-        .map((id) => String(id || '').trim())
-        .filter(Boolean);
-    }
-
-    function refreshGlobalFeedAttachmentsBadge() {
-      const badge = document.getElementById('global-feed-attachments-badge');
-      if (!badge) return;
-      const count = getGlobalFeedLinkedDocIdsDraft().length;
-      if (count <= 0) {
-        badge.classList.add('hidden');
-        badge.innerHTML = '';
-        return;
-      }
-      const label = count > 1 ? `${count} documents joints` : '1 document joint';
-      badge.classList.remove('hidden');
-      badge.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">attach_file</span><span>${escapeHtml(label)}</span>`;
-    }
-
-    function setGlobalFeedLinkedDocIdsDraft(ids = []) {
-      globalFeedLinkedDocIdsDraft = new Set(
-        (Array.isArray(ids) ? ids : [])
-          .map((id) => String(id || '').trim())
-          .filter(Boolean)
-      );
-      refreshGlobalFeedAttachmentsBadge();
-      return getGlobalFeedLinkedDocIdsDraft();
-    }
-
-    function addGlobalFeedLinkedDocIdsDraft(ids = []) {
-      const next = new Set(getGlobalFeedLinkedDocIdsDraft());
-      (Array.isArray(ids) ? ids : []).forEach((id) => {
-        const normalized = String(id || '').trim();
-        if (normalized) next.add(normalized);
-      });
-      return setGlobalFeedLinkedDocIdsDraft(Array.from(next));
-    }
-
-    function resetGlobalFeedLinkedDocIdsDraft() {
-      globalFeedLinkedDocIdsDraft = new Set();
-      refreshGlobalFeedAttachmentsBadge();
-      return [];
-    }
-
-    function addGlobalFeedDraftCreatedDocIds(ids = []) {
-      const next = new Set(
-        Array.from(globalFeedDraftCreatedDocIds || [])
-          .map((id) => String(id || '').trim())
-          .filter(Boolean)
-      );
-      (Array.isArray(ids) ? ids : []).forEach((id) => {
-        const normalized = String(id || '').trim();
-        if (normalized) next.add(normalized);
-      });
-      globalFeedDraftCreatedDocIds = next;
-      return Array.from(globalFeedDraftCreatedDocIds);
-    }
-
-    function consumeGlobalFeedDraftCreatedDocIds() {
-      const ids = Array.from(globalFeedDraftCreatedDocIds || [])
-        .map((id) => String(id || '').trim())
-        .filter(Boolean);
-      globalFeedDraftCreatedDocIds = new Set();
-      return ids;
-    }
-
     /** Enregistre des documents hors projet et renvoie leurs identifiants ; en cas d'échec, aucun n'est gardé. */
     async function createStandaloneDocuments(files, shared) {
       const ids = [];
@@ -18894,146 +16005,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         }
         await nexusApi.documents.remove(docId);
       }
-    }
-
-    async function cancelEditGlobalFeedPost() {
-      editingGlobalFeedPostId = null;
-      const draftCreatedDocIds = consumeGlobalFeedDraftCreatedDocIds();
-      await cleanupGlobalDocsByIds(draftCreatedDocIds);
-      resetGlobalFeedLinkedDocIdsDraft();
-      setFeedAudienceDraft('composer', []);
-      document.getElementById('global-feed-composer-title').textContent = "Nouveau post d'information";
-      document.getElementById('global-feed-post-btn-label').textContent = "Publier";
-      document.getElementById('global-feed-post-btn-icon').textContent = "send";
-      const cancelBtn = document.getElementById('btn-global-feed-cancel');
-      if (cancelBtn) cancelBtn.classList.add('hidden');
-      
-      const panel = document.querySelector('.feed-composer-panel');
-      if (panel && panel.classList.contains('composer-fullscreen')) {
-        toggleGlobalFeedComposerFullscreen();
-      }
-
-      const quill = projectDescriptionQuillEditors.get('global-feed-editor');
-      if (quill) quill.root.innerHTML = '';
-      
-      const input = document.getElementById('global-feed-input');
-      const titleInput = document.getElementById('global-feed-title');
-      const projectSelect = document.getElementById('global-feed-project-ref');
-      const taskSelect = document.getElementById('global-feed-task-ref');
-      const calendarSelect = document.getElementById('global-feed-calendar-ref');
-      const mentionSelect = document.getElementById('global-feed-mention-select');
-      
-      if (input) input.value = '';
-      if (titleInput) titleInput.value = '';
-      if (projectSelect) projectSelect.value = '';
-      if (taskSelect) taskSelect.value = '';
-      if (calendarSelect) calendarSelect.value = '';
-      if (mentionSelect) mentionSelect.value = '';
-      
-      updateGlobalFeedMentionCounter();
-      setGlobalFeedComposerCollapsed(true);
-    }
-
-    async function startEditGlobalFeedPost(postId) {
-      const existing = await getDecrypted('globalPosts', postId, 'postId');
-      if (!existing || existing.deletedAt || existing.isAuto) return;
-      if (String(existing.authorUserId || '') !== String(currentUser?.userId || '') && !isSuperAdmin()) {
-        showToast('Action non autorisée');
-        return;
-      }
-      editingGlobalFeedPostId = postId;
-      setGlobalFeedComposerCollapsed(false);
-      document.getElementById('global-feed-composer-title').textContent = "Édition du post";
-      document.getElementById('global-feed-post-btn-label').textContent = "Mettre à jour";
-      document.getElementById('global-feed-post-btn-icon').textContent = "save";
-      const cancelBtn = document.getElementById('btn-global-feed-cancel');
-      if (cancelBtn) cancelBtn.classList.remove('hidden');
-
-      const quill = projectDescriptionQuillEditors.get('global-feed-editor');
-      const input = document.getElementById('global-feed-input');
-      const titleInput = document.getElementById('global-feed-title');
-      if (quill) {
-        quill.clipboard.dangerouslyPasteHTML(existing.content || '');
-      } else if (input) {
-        input.value = existing.content || '';
-      }
-      if (titleInput) titleInput.value = String(existing.title || '').trim();
-      
-      const projectSelect = document.getElementById('global-feed-project-ref');
-      const taskSelect = document.getElementById('global-feed-task-ref');
-      const calendarSelect = document.getElementById('global-feed-calendar-ref');
-      
-      if (projectSelect) projectSelect.value = '';
-      if (taskSelect) taskSelect.value = '';
-      if (calendarSelect) calendarSelect.value = '';
-      
-      if (Array.isArray(existing.refs)) {
-        existing.refs.forEach(ref => {
-          if (ref.type === 'project' && projectSelect) projectSelect.value = ref.id;
-          if (ref.type === 'task' && taskSelect) taskSelect.value = ref.id;
-          if (ref.type === 'calendar-info' && calendarSelect) calendarSelect.value = ref.id;
-        });
-      }
-      const linkedFromContent = extractLinkedGlobalDocIdsFromHtml(String(existing.content || ''));
-      const linkedStored = Array.isArray(existing.linkedDocIds) ? existing.linkedDocIds : [];
-      setGlobalFeedLinkedDocIdsDraft([...linkedStored, ...linkedFromContent]);
-      setFeedAudienceDraft('composer', existing.audienceUnits);
-      updateGlobalFeedMentionCounter();
-      document.querySelector('.feed-composer-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-
-    async function deleteGlobalFeedPost(postId) {
-      if (!await window.TaskMDAUI.askDelete('Supprimer ce post ?')) return;
-      const existing = await getDecrypted('globalPosts', postId, 'postId');
-      if (!existing || existing.deletedAt) return;
-      if (String(existing.authorUserId || '') !== String(currentUser?.userId || '') && !isSuperAdmin()) {
-        showToast('Action non autorisée');
-        return;
-      }
-      existing.deletedAt = Date.now();
-      await putEncrypted('globalPosts', existing, 'postId');
-      invalidateGlobalFeedReadModel();
-      await shareGlobalFeedPost(existing);
-      if (editingGlobalFeedPostId === postId) {
-        cancelEditGlobalFeedPost();
-      }
-      showToast('Post supprimé');
-      if (isGlobalFeedViewActive()) {
-        const patched = await tryPatchGlobalFeedPostDeleteIncremental(postId);
-        if (!patched) {
-          await renderGlobalFeed();
-        }
-      }
-    }
-
-    async function tryPatchGlobalFeedPostDeleteIncremental(postId = '') {
-      if (document.getElementById('global-feed-pagination')) return false;
-      const pid = String(postId || '').trim();
-      if (!pid) return false;
-      if (!isGlobalFeedViewActive()) return false;
-      const list = document.getElementById('global-feed-list');
-      if (!list) return false;
-      const card = document.getElementById(`global-feed-post-${pid}`);
-      if (!card) return false;
-
-      const prepareScope = globalFeedRuntime?.prepareGlobalFeedRenderScope;
-      if (typeof prepareScope !== 'function') return false;
-      const scope = await getGlobalFeedRenderScopeCached(prepareScope);
-      const posts = Array.isArray(scope?.posts) ? scope.posts : [];
-      const mentionCatalog = scope?.mentionCatalog || globalFeedMentionCatalogCache;
-
-      card.remove();
-      if (globalFeedFocusPostId === pid) {
-        globalFeedFocusPostId = '';
-      }
-
-      if (posts.length === 0 || !list.querySelector('.feed-item')) {
-        await renderGlobalFeed();
-        return true;
-      }
-
-      globalFeedRuntime?.renderGlobalFeedSummary?.(posts, mentionCatalog);
-      return true;
     }
 
     function getFeedDigestFileExtension(fileName) {
@@ -19640,10 +16611,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return await editorInteropRuntime?.requestDigestImportForEditor?.(editorId, fallbackInputId, options) || false;
     }
 
-    function buildInlineAttachedDocumentHtml(doc = {}) {
-      return globalDocRefUtilsRuntime?.buildInlineAttachedDocumentHtml?.(doc) || '';
-    }
-
     function extractLinkedGlobalDocIdsFromHtml(html = '') {
       return globalDocRefUtilsRuntime?.extractLinkedGlobalDocIdsFromHtml?.(html) || [];
     }
@@ -19676,177 +16643,38 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       }
     }
 
-    async function attachDocumentsToRichEditorFromInput(inputId, options = {}) {
-      const sourceInput = document.getElementById(String(inputId || '').trim());
-      const selectedFiles = Array.from(sourceInput?.files || []);
-      if (!selectedFiles.length) return false;
-
-      const theme = String(options?.theme || '').trim() || 'General';
-      const rubric = String(options?.rubric || '').trim() || 'global-editor-attachment';
-      const sharingMode = normalizeSharingMode(options?.sharingMode || (sharedFolderHandle ? 'shared' : 'private'), 'private');
-      const docs = await readDocumentFilesFromInput(String(inputId || ''), {
-        projectId: 'global',
-        scope: 'global',
-        rubric,
-        theme
-      });
-      if (!Array.isArray(docs) || docs.length === 0) return false;
-
-      const createdDocIds = await createStandaloneDocuments(docs, { theme, sharingMode });
-
-      if (sourceInput) sourceInput.value = '';
-      const targetEditorId = String(options?.editorId || '').trim();
-      if (targetEditorId === 'global-feed-editor') {
-        addGlobalFeedLinkedDocIdsDraft(createdDocIds);
-        addGlobalFeedDraftCreatedDocIds(createdDocIds);
-        await updateGlobalFeedMentionCounter();
-      } else {
-        const insertedBlocks = [];
-        for (const docId of createdDocIds) {
-          const row = await nexusApi.documents.get(docId);
-          if (!row) continue;
-          insertedBlocks.push(buildInlineAttachedDocumentHtml(row));
-        }
-        const inserted = appendDigestBlocksToEditorById(
-          targetEditorId,
-          String(options?.fallbackInputId || ''),
-          insertedBlocks
-        );
-        if (!inserted) {
-          await cleanupGlobalDocsByIds(createdDocIds);
-          return false;
-        }
-      }
-      await renderGlobalDocs();
-      showToast(`${docs.length} document(s) intégré(s)`);
-      return {
-        inserted: true,
-        createdDocIds
-      };
+    function renderGlobalFeed() {
+      return listsRuntime.render('feed');
     }
 
-    async function importDocumentsIntoGlobalFeedEditor() {
-      return await attachDocumentsToRichEditorFromInput('global-feed-attach-doc-files', {
-        editorId: 'global-feed-editor',
-        fallbackInputId: 'global-feed-input',
-        rubric: 'global-feed-attachment',
-        theme: 'Fil-info',
-        sharingMode: sharedFolderHandle ? 'shared' : 'private'
-      });
-    }
-
-    async function importDocumentsIntoGlobalNoteEditor() {
-      return false;
-    }
-
-    async function renderGlobalFeed() {
-      const list = document.getElementById('global-feed-list');
-      const paginationContainer = document.getElementById('global-feed-pagination');
-      if (!list) return;
-      if (editingGlobalFeedPostId) {
-        setGlobalFeedComposerCollapsed(false);
-      } else {
-        setGlobalFeedComposerCollapsed(globalFeedComposerCollapsed);
-      }
-      const prepareScope = globalFeedRuntime?.prepareGlobalFeedRenderScope;
-      const buildCards = globalFeedRuntime?.buildGlobalFeedCardsHtml;
-      if (!prepareScope || !buildCards) {
-        if (paginationContainer) paginationContainer.innerHTML = '';
-        list.innerHTML = buildWorkspaceEmptyState({
-          icon: 'warning',
-          title: 'Module Fil d\'info indisponible',
-          text: 'Le rendu du fil d\'info n\'a pas pu être initialisé.',
-          ctaLabel: '',
-          ctaOnclick: ''
-        });
-        return;
-      }
-
-      const scope = await getGlobalFeedRenderScopeCached(prepareScope);
-      const mentionCatalog = scope?.mentionCatalog || globalFeedMentionCatalogCache;
-      const posts = Array.isArray(scope?.posts) ? scope.posts : [];
-      const allDocs = Array.isArray(scope?.allDocs) ? scope.allDocs : [];
-
-      if (posts.length === 0) {
-        globalFeedPage = 1;
-        if (paginationContainer) paginationContainer.innerHTML = '';
-        list.innerHTML = buildWorkspaceEmptyState({
-          icon: 'campaign',
-          title: 'Aucun élément pour ces critères',
-          text: 'Publiez une première information ou élargissez les filtres du fil.',
-          ctaLabel: 'Rédiger un post',
-          ctaOnclick: "openGlobalFeedComposerForNewPost()"
-        });
-        return;
-      }
-
-      const pageSize = Math.max(1, Number(paginationConfig.globalFeedPerPage) || 10);
-      let targetPage = globalFeedPage;
-      if (globalFeedFocusPostId) {
-        const focusedIndex = posts.findIndex((post) => String(post?.postId || '').trim() === String(globalFeedFocusPostId || '').trim());
-        if (focusedIndex >= 0) {
-          targetPage = Math.floor(focusedIndex / pageSize) + 1;
-        }
-      }
-      const pagination = paginateItems(posts, targetPage, pageSize);
-      globalFeedPage = pagination.currentPage;
-      list.innerHTML = await buildCards(pagination.pageItems, allDocs, mentionCatalog);
-      renderPagination('global-feed-pagination', pagination, 'setGlobalFeedPage', 'éléments du fil');
-      if (globalFeedFocusPostId) {
-        const target = document.getElementById(`global-feed-post-${globalFeedFocusPostId}`);
-        if (target) {
-          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }
-    }
-
-    function insertMentionTokenInGlobalFeed() {
-      const input = document.getElementById('global-feed-input');
-      const select = document.getElementById('global-feed-mention-select');
-      const quill = projectDescriptionQuillEditors.get('global-feed-editor');
-      if (!select) return;
-      const selectedUserId = String(select.value || '').trim();
-      if (!selectedUserId) return;
-      const name = knownUsersCache.get(selectedUserId)?.name || fallbackDirectoryName(selectedUserId);
-      const token = `@[${name}] `;
-      if (quill) {
-        const sel = quill.getSelection(true) || { index: quill.getLength(), length: 0 };
-        quill.insertText(sel.index, token, 'user');
-        quill.setSelection(sel.index + token.length, 0, 'user');
-      } else if (input) {
-        insertTextAtCursor(input, token);
-        input.focus();
-      }
-      updateGlobalFeedMentionCounter();
-    }
-
+    /** Ouvre le projet, la tâche, la note ou l'événement lié à une information. */
     async function openGlobalFeedReference(type, refId) {
-      return await globalFeedRuntime?.openGlobalFeedReference?.(type, refId);
+      const id = decodeURIComponent(refId);
+      if (type === 'project') await showProjectDetail(id, { resetScroll: true });
+      else if (type === 'task') {
+        await showGlobalWorkspace('tasks');
+        await openGlobalTaskDetails(id);
+      } else if (type === 'project-note') {
+        const [projectId, noteId] = id.split(':');
+        projectNotesFocusNoteId = noteId;
+        await showProjectDetail(projectId, { resetScroll: true });
+        setProjectView('notes');
+        await openProjectNoteReadModal(noteId);
+      } else if (type === 'global-note') {
+        await showGlobalWorkspace('notes');
+        await itemsRuntime.openNote(id);
+      } else if (type === 'calendar-info') {
+        await showGlobalWorkspace('calendar');
+        await itemsRuntime.openEvent(id);
+      }
     }
-    async function openGlobalFeedPost(postId) {
-      return await globalFeedRuntime?.openGlobalFeedPost?.(postId);
+
+    function openGlobalFeedPost(postId) {
+      return feedRuntime.openPost(postId);
     }
-    async function openGlobalFeedPostReadModal(postId = '') {
-      await globalFeedRuntime?.openGlobalFeedPostReadModal?.(postId);
-    }
-    async function openGlobalHubAggregatedNoteRead(noteRef) {
-      await globalNotesRuntime?.openGlobalHubAggregatedNoteRead?.(noteRef);
-    }
-    window.openGlobalFeedReference = openGlobalFeedReference;
-    window.openGlobalFeedPost = openGlobalFeedPost;
-    window.setGlobalFeedPage = setGlobalFeedPage;
-    window.toggleGlobalFeedComposerFullscreen = toggleGlobalFeedComposerFullscreen;
-    window.startEditGlobalFeedPost = startEditGlobalFeedPost;
-    window.cancelEditGlobalFeedPost = cancelEditGlobalFeedPost;
-    window.deleteGlobalFeedPost = deleteGlobalFeedPost;
-    window.openGlobalFeedPostReadModal = openGlobalFeedPostReadModal;
-    window.openGlobalNoteReadModal = openGlobalNoteReadModal;
     window.openProjectReadModal = openProjectReadModal;
     window.closeProjectReadModal = closeProjectReadModal;
-    window.openGlobalHubAggregatedNoteRead = openGlobalHubAggregatedNoteRead;
-    window.deleteGlobalNoteLinkedDocument = deleteGlobalNoteLinkedDocument;
-    window.closeGlobalReadModal = closeGlobalReadModal;
-    window.openGlobalFeedComposerForNewPost = openGlobalFeedComposerForNewPost;
+    window.openGlobalNote = (noteId) => itemsRuntime.openNote(noteId);
     window.TaskMDARequestDigestForEditor = requestDigestImportForEditor;
 
     /** Seul son auteur, ou le super administrateur, modifie ou supprime un message hors projet. */
@@ -19854,274 +16682,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return String(msg.fromUserId || '') === String(currentUser?.userId || '') || isSuperAdmin();
     }
 
-    async function sendGlobalMessage() {
-      const input = document.getElementById('global-message-input');
-      const filesInput = document.getElementById('global-message-files');
-      const filesList = document.getElementById('global-message-files-list');
-      const selectedTarget = String(globalMessagePeerUserId || '').trim();
-      const isBroadcast = !selectedTarget || selectedTarget === GLOBAL_MESSAGE_BROADCAST_TARGET;
-      if (!input) return;
-      const rawContent = getDiscussionInputPlainText(input);
-      const content = applyProfanityFilterToText(rawContent);
-      const contentHtml = getDiscussionInputHtml(input);
-      const replyTo = getGlobalReplyPayload();
-      let attachments = [];
-      try {
-        attachments = await runWithLoading(async () => readMessageFiles('global-message-files'));
-      } catch (error) {
-        showToast(`❌ ${error.message}`);
-        return;
-      }
-      if (!content && !contentHtml && attachments.length === 0) return;
-      const senderUserId = String(currentUser?.userId || '');
-      const selectedRecipients = Array.from(globalMessageRecipientUserIds || [])
-        .map(id => String(id || '').trim())
-        .filter(id => id && id !== senderUserId && id !== GLOBAL_MESSAGE_BROADCAST_TARGET);
-      const sendTargets = [];
-      if (globalMessageActiveGroupConversationId) {
-        const fromConversation = parseGroupConversationMemberIds(globalMessageActiveGroupConversationId);
-        const groupMemberIds = normalizeGlobalMessageUserIds([
-          senderUserId,
-          ...fromConversation
-        ]);
-        sendTargets.push({
-          mode: 'group',
-          toUserId: buildGlobalGroupTargetUserId(globalMessageActiveGroupConversationId),
-          toUserIds: groupMemberIds,
-          toName: formatGlobalMessageNamedGroupLabel(groupMemberIds),
-          conversationId: globalMessageActiveGroupConversationId
-        });
-      } else if (selectedRecipients.length > 1) {
-        const groupMemberIds = normalizeGlobalMessageUserIds([senderUserId, ...selectedRecipients]);
-        const conversationId = getGroupConversationId(groupMemberIds);
-        if (!conversationId) return;
-        globalMessageActiveGroupConversationId = conversationId;
-        globalMessagePeerUserId = GLOBAL_MESSAGE_BROADCAST_TARGET;
-        sendTargets.push({
-          mode: 'group',
-          toUserId: buildGlobalGroupTargetUserId(conversationId),
-          toUserIds: groupMemberIds,
-          toName: formatGlobalMessageNamedGroupLabel(groupMemberIds),
-          conversationId
-        });
-      } else if (selectedRecipients.length === 1) {
-        const id = selectedRecipients[0];
-        globalMessageActiveGroupConversationId = '';
-        globalMessagePeerUserId = id;
-        sendTargets.push({
-          mode: 'direct',
-          toUserId: id,
-          toUserIds: normalizeGlobalMessageUserIds([senderUserId, id]),
-          toName: knownUsersCache.get(id)?.name || fallbackDirectoryName(id),
-          conversationId: getDirectConversationId(currentUser?.userId, id)
-        });
-      } else {
-        sendTargets.push({
-          mode: isBroadcast ? 'broadcast' : 'direct',
-          toUserId: isBroadcast ? GLOBAL_MESSAGE_BROADCAST_USER_ID : selectedTarget,
-          toUserIds: isBroadcast
-            ? []
-            : normalizeGlobalMessageUserIds([senderUserId, selectedTarget]),
-          toName: isBroadcast
-            ? GLOBAL_MESSAGE_BROADCAST_LABEL
-            : (knownUsersCache.get(selectedTarget)?.name || fallbackDirectoryName(selectedTarget)),
-          conversationId: isBroadcast
-            ? getGlobalBroadcastConversationId()
-            : getDirectConversationId(currentUser?.userId, selectedTarget)
-        });
-      }
-
-      for (const target of sendTargets) {
-        const sent = await nexusApi.messages.send({
-          conversationId: target.conversationId,
-          toUserId: target.toUserId,
-          toUserIds: target.toUserIds,
-          toName: target.toName,
-          content,
-          contentHtml,
-          attachments,
-          replyTo,
-          source: sharedFolderHandle ? 'shared' : 'local'
-        });
-        if (!sent.ok) return;
-      }
-      clearDiscussionInput(input);
-      toggleGlobalEmojiPicker(false);
-      toggleGlobalMessageFilesPanel(false);
-      if (filesInput) filesInput.value = '';
-      if (filesList) filesList.textContent = 'Aucun fichier sélectionné';
-      clearGlobalMessageReply();
-      if (selectedRecipients.length > 0) {
-        globalMessageRecipientUserIds = new Set();
-      }
-      await renderGlobalMessages({ forceScrollBottom: true });
-    }
-
-    function cancelEditGlobalMessage() {
-      editingGlobalMessageId = null;
-      editingGlobalMessageDraft = '';
-      renderGlobalMessages({ keepThreadAnchor: true });
-    }
-
-    async function startEditGlobalMessage(messageId) {
-      const id = String(messageId || '').trim();
-      if (!id) return;
-      const msg = await getDecrypted('globalMessages', id, 'messageId');
-      if (!msg || msg.deletedAt) return;
-      if (!canManageGlobalMessage(msg)) {
-        showToast('Action non autorisée');
-        return;
-      }
-      editingGlobalMessageId = id;
-      editingGlobalMessageDraft = String(msg.content || '');
-      await renderGlobalMessages({ keepThreadAnchor: true });
-      requestAnimationFrame(() => {
-        const input = document.getElementById(`global-message-edit-input-${id}`);
-        if (input) {
-          input.focus();
-          input.setSelectionRange(input.value.length, input.value.length);
-        }
-      });
-    }
-
-    async function saveEditedGlobalMessage(messageId) {
-      const id = String(messageId || '').trim();
-      if (!id || editingGlobalMessageId !== id) return;
-      const content = applyProfanityFilterToText(document.getElementById(`global-message-edit-input-${id}`).value.trim());
-      const saved = await nexusApi.messages.update({ messageId: id }, content);
-      if (!saved.ok) return;
-      editingGlobalMessageId = null;
-      editingGlobalMessageDraft = '';
-      offerUndo('Message modifié', saved, refreshMessageViews);
-      await refreshMessageViews(saved);
-    }
-
-    async function deleteGlobalMessage(messageId) {
-      const id = String(messageId || '').trim();
-      const removed = await nexusApi.messages.removeLater({ messageId: id });
-      if (!removed.ok) return;
-      if (editingGlobalMessageId === id) {
-        editingGlobalMessageId = null;
-        editingGlobalMessageDraft = '';
-      }
-      if (String(globalMessageReplyTarget?.messageId || '') === id) clearGlobalMessageReply();
-      offerUndo('Message supprimé', removed, refreshMessageViews);
-    }
-
-    async function setGlobalMessageReply(messageId) {
-      const id = String(messageId || '').trim();
-      if (!id) return;
-      const msg = await getDecrypted('globalMessages', id, 'messageId');
-      if (!msg || msg.deletedAt) return;
-      globalMessageReplyTarget = {
-        messageId: id,
-        authorName: String(msg.fromName || fallbackDirectoryName(msg.fromUserId)),
-        excerpt: getMessagePlainSnippet(msg)
-      };
-      updateGlobalReplyComposerUi();
-      document.getElementById('global-message-input')?.focus();
-      ensureMessageRowActionsVisible('global-message-thread', `global-message-item-${id}`);
-    }
-
-    function clearGlobalMessageReply() {
-      globalMessageReplyTarget = null;
-      updateGlobalReplyComposerUi();
-    }
-
-    async function toggleGlobalReactionPicker(messageId) {
-      const id = String(messageId || '').trim();
-      if (!id) return;
-      globalReactionPickerMessageId = (globalReactionPickerMessageId === id) ? '' : id;
-      await renderGlobalMessages({ keepThreadAnchor: true });
-      if (globalReactionPickerMessageId) {
-        ensureMessageRowActionsVisible('global-message-thread', `global-message-item-${id}`);
-      }
-    }
-
-    async function toggleGlobalMessageReaction(messageId, emoji) {
-      const reacted = await nexusApi.messages.react({ messageId }, emoji);
-      if (!reacted.ok) return;
-      globalReactionPickerMessageId = '';
-      await refreshMessageViews(reacted);
-    }
-
-    async function deleteGlobalConversation() {
-      const conversationId = String(getActiveGlobalMessageConversationId() || '').trim();
-      if (!conversationId) return;
-      const messages = (await nexusApi.messages.list()).filter((msg) => msg.conversationId === conversationId);
-      if (messages.length === 0) {
-        showToast('Cette conversation est déjà vide.');
-        return;
-      }
-      pendingGlobalConversationDelete = {
-        conversationId,
-        count: messages.length,
-        label: getActiveGlobalConversationDisplayLabel()
-      };
-      const removable = messages.filter(canManageGlobalMessage).length;
-      const ownInput = document.getElementById('global-conversation-delete-own');
-      ownInput.checked = false;
-      ownInput.closest('label').classList.toggle('hidden', !removable);
-      document.getElementById('global-conversation-delete-own-label').textContent = isSuperAdmin()
-        ? 'Les supprimer aussi pour tous les agents'
-        : `Supprimer aussi, pour tous, les messages que j'ai écrits (${removable})`;
-      const modal = document.getElementById('modal-global-conversation-delete');
-      const labelEl = document.getElementById('global-conversation-delete-label');
-      const countEl = document.getElementById('global-conversation-delete-count');
-      if (labelEl) labelEl.textContent = pendingGlobalConversationDelete.label || 'Discussion';
-      if (countEl) {
-        const c = Number(pendingGlobalConversationDelete.count || 0);
-        countEl.textContent = `${c} message${c > 1 ? 's' : ''}`;
-      }
-      modal?.classList.remove('hidden');
-    }
-
-    function closeGlobalConversationDeleteModal() {
-      pendingGlobalConversationDelete = null;
-      document.getElementById('modal-global-conversation-delete')?.classList.add('hidden');
-    }
-
-    async function confirmDeleteGlobalConversation() {
-      const conversationId = pendingGlobalConversationDelete?.conversationId;
-      const removesOwn = document.getElementById('global-conversation-delete-own').checked;
-      closeGlobalConversationDeleteModal();
-      if (!conversationId) return;
-      const messages = (await nexusApi.messages.list()).filter((msg) => msg.conversationId === conversationId);
-      const own = removesOwn ? messages.filter(canManageGlobalMessage) : [];
-      const previous = globalMessageClearedConversations[conversationId] || 0;
-      const refresh = () => refreshMessageViews({});
-      editingGlobalMessageId = null;
-      editingGlobalMessageDraft = '';
-      clearGlobalMessageReply();
-      saveClearedConversation(conversationId, Math.max(previous, ...messages.map((msg) => Number(msg.createdAt || 0))));
-      offerUndo('Conversation vidée pour vous', {
-        undo: async () => {
-          saveClearedConversation(conversationId, previous);
-          return { ok: true };
-        },
-        commit: own.length ? async () => {
-          for (const msg of own) await nexusApi.messages.remove(msg);
-        } : null
-      }, refresh);
-      await refresh();
-    }
-
-    window.selectGlobalMessagePeer = selectGlobalMessagePeer;
-    window.selectGlobalMessageChannel = selectGlobalMessageChannel;
-    window.toggleGlobalMessageRecipient = toggleGlobalMessageRecipient;
-    window.hideGlobalMessageGroupChannel = hideGlobalMessageGroupChannel;
-    window.hideGlobalMessagePeerConversation = hideGlobalMessagePeerConversation;
-    window.selectAllGlobalMessageRecipients = selectAllGlobalMessageRecipients;
-    window.clearGlobalMessageRecipients = clearGlobalMessageRecipients;
-    window.startEditGlobalMessage = startEditGlobalMessage;
-    window.saveEditedGlobalMessage = saveEditedGlobalMessage;
-    window.cancelEditGlobalMessage = cancelEditGlobalMessage;
-    window.deleteGlobalMessage = deleteGlobalMessage;
-    window.setGlobalMessageReply = setGlobalMessageReply;
-    window.clearGlobalMessageReply = clearGlobalMessageReply;
-    window.toggleGlobalReactionPicker = toggleGlobalReactionPicker;
-    window.toggleGlobalMessageReaction = toggleGlobalMessageReaction;
-    window.deleteGlobalConversation = deleteGlobalConversation;
 
     const RGPD_DETECTION_KEYWORDS = [
       'client', 'candidat', 'salari', 'collaborateur', 'contact', 'email', 'telephone',
@@ -20394,63 +16954,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       }
     }
 
-    function toggleCollapsibleContent(btn) {
-      if (!btn) return;
-      const wrapper = btn.closest('.collapsible-wrapper');
-      if (!wrapper) return;
-      const content = wrapper.querySelector('.collapsible-content');
-      const label = btn.querySelector('.label');
-      const icon = btn.querySelector('.material-symbols-outlined');
-      if (!content) return;
-
-      const isCollapsed = content.classList.contains('is-collapsed');
-      const feedList = wrapper.closest('#global-feed-list');
-      if (isCollapsed && feedList) {
-        const otherToggles = feedList.querySelectorAll('.collapsible-toggle');
-        otherToggles.forEach((otherBtn) => {
-          if (!otherBtn || otherBtn === btn) return;
-          const otherWrapper = otherBtn.closest('.collapsible-wrapper');
-          const otherContent = otherWrapper?.querySelector('.collapsible-content');
-          if (!otherContent || otherContent.classList.contains('is-collapsed')) return;
-          otherContent.classList.add('is-collapsed');
-          const otherLabel = otherBtn.querySelector('.label');
-          if (otherLabel) otherLabel.textContent = 'Afficher le contenu';
-          const otherIcon = otherBtn.querySelector('.material-symbols-outlined');
-          if (otherIcon) otherIcon.textContent = 'expand_more';
-        });
-      }
-      content.classList.toggle('is-collapsed', !isCollapsed);
-
-      if (label) {
-        if (wrapper.closest('.global-note-card')) {
-          label.textContent = isCollapsed ? 'Masquer le descriptif' : 'Afficher le descriptif';
-        } else {
-          label.textContent = isCollapsed ? 'Masquer le contenu' : 'Afficher le contenu';
-        }
-      }
-      if (icon) icon.textContent = isCollapsed ? 'expand_less' : 'expand_more';
-    }
-
-    function expandGlobalFeedPostCard(postId) {
-      const pid = String(postId || '').trim();
-      if (!pid) return;
-      requestAnimationFrame(() => {
-        const article = document.getElementById(`global-feed-post-${pid}`);
-        if (!article) return;
-        const wrapper = article.querySelector('.collapsible-wrapper');
-        const content = wrapper?.querySelector('.collapsible-content');
-        const toggleBtn = wrapper?.querySelector('.collapsible-toggle');
-        if (!content || !toggleBtn) return;
-        if (content.classList.contains('is-collapsed')) {
-          toggleCollapsibleContent(toggleBtn);
-        }
-        article.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        article.focus?.();
-      });
-    }
-
     window.toggleRgpdImpactCard = toggleRgpdImpactCard;
-    window.toggleCollapsibleContent = toggleCollapsibleContent;
 
     async function renderProjectRgpdImpactCard(project) {
       const container = document.getElementById('project-rgpd-impact');
@@ -21324,17 +17828,10 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           setActiveWorkflowSidebarGroup(getActiveWorkflowGroupFromDom());
         }
       }
-      if (view === 'calendar') {
-        const renderCalendar = globalCalendarRuntime?.renderGlobalCalendar;
-        await (renderCalendar ? renderCalendar() : renderGlobalCalendar());
-      }
+      if (view === 'calendar') await renderGlobalCalendar();
       if (view === 'docs') await renderGlobalDocs();
-      if (view === 'notes') {
-        const renderNotes = globalNotesRuntime?.renderGlobalNotes;
-        await (renderNotes ? renderNotes() : renderGlobalNotes());
-      }
+      if (view === 'notes') await renderGlobalNotes();
       if (view === 'messages') {
-        resetGlobalMessageRenderLimits();
         await renderGlobalMessages();
       }
       if (view === 'feed') await renderGlobalFeed();
@@ -22918,7 +19415,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     async function openGlobalDocumentEditor(docId) {
       const id = String(docId || '').trim();
       if (!id) return;
-      const doc = await resolveDocumentForBinding(id);
+      const doc = (await getGlobalDocumentsList()).find((item) => item.id === id);
       if (!doc) {
         showToast('Document introuvable');
         return;
@@ -22967,7 +19464,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     }
 
     window.openProjectDocumentEditor = openProjectDocumentEditor;
-    window.openGlobalDocumentEditor = openGlobalDocumentEditor;
     window.openProjectDocUploadModal = openProjectDocUploadModal;
     window.deleteProjectNoteLinkedDocument = deleteProjectNoteLinkedDocument;
     window.openDocumentPreviewByRef = openDocumentPreviewByRef;
@@ -23153,7 +19649,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           ${entries.map(([emoji, userIds]) => {
             const count = Array.isArray(userIds) ? userIds.length : 0;
             const mine = Array.isArray(userIds) && userIds.includes(currentUserId);
-            const userNames = resolveReactionUserNames(userIds, 'project');
+            const userNames = resolveReactionUserNames(userIds);
             const usersFull = userNames.join(', ');
             return `
               <button
@@ -23172,56 +19668,25 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       `;
     }
 
-    function renderGlobalMessageReactions(messageId, reactions) {
-      const normalized = normalizeMessageReactions(reactions);
-      const entries = Object.entries(normalized);
-      if (entries.length === 0) return '';
-      const currentUserId = String(currentUser?.userId || '').trim();
-      return `
-        <div class="discussion-reactions">
-          ${entries.map(([emoji, userIds]) => {
-            const count = Array.isArray(userIds) ? userIds.length : 0;
-            const mine = Array.isArray(userIds) && userIds.includes(currentUserId);
-            const userNames = resolveReactionUserNames(userIds, 'global');
-            const usersFull = userNames.join(', ');
-            return `
-              <button
-                type="button"
-                class="discussion-reaction-chip ${mine ? 'is-mine' : ''}"
-                onclick="toggleGlobalMessageReaction(${jsArg(String(messageId || ''))}, ${jsArg(emoji)})"
-                title="${count} reaction(s)"
-                aria-label="${escapeHtml(`${emoji} ${count} reaction(s) - ${usersFull || 'aucun nom disponible'}`)}"
-              >
-                <span class="discussion-reaction-emoji" title="${escapeHtml(usersFull || `${count} reaction(s)`)}">${escapeHtml(emoji)}</span>
-                <span class="discussion-reaction-count">${count}</span>
-              </button>
-            `;
-          }).join('')}
-        </div>
-      `;
-    }
-
-    function resolveReactionUserName(userId, scope = 'project') {
+    function resolveReactionUserName(userId) {
       const id = String(userId || '').trim();
       if (!id) return '';
       if (id === String(currentUser?.userId || '').trim()) {
         return String(currentUser?.name || fallbackDirectoryName(id));
       }
-      if (scope === 'project') {
-        const member = (currentProjectState?.members || []).find((row) => String(row?.userId || '').trim() === id);
-        if (member?.displayName) return String(member.displayName);
-        const fromMessages = (currentProjectState?.messages || []).find((row) => String(row?.author || '').trim() === id && String(row?.authorName || '').trim());
-        if (fromMessages?.authorName) return String(fromMessages.authorName);
-      }
+      const member = (currentProjectState?.members || []).find((row) => String(row?.userId || '').trim() === id);
+      if (member?.displayName) return String(member.displayName);
+      const fromMessages = (currentProjectState?.messages || []).find((row) => String(row?.author || '').trim() === id && String(row?.authorName || '').trim());
+      if (fromMessages?.authorName) return String(fromMessages.authorName);
       const known = knownUsersCache.get(id);
       if (known?.name) return String(known.name);
       return fallbackDirectoryName(id);
     }
 
-    function resolveReactionUserNames(userIds, scope = 'project') {
+    function resolveReactionUserNames(userIds) {
       return Array.from(new Set(
         (Array.isArray(userIds) ? userIds : [])
-          .map((id) => resolveReactionUserName(id, scope))
+          .map((id) => resolveReactionUserName(id))
           .map((name) => String(name || '').trim())
           .filter(Boolean)
       ));
@@ -23234,18 +19699,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         <div class="discussion-reaction-picker ${isOpen ? 'is-open' : ''}">
           ${MESSAGE_REACTION_EMOJIS.map((emoji) => `
             <button type="button" class="discussion-reaction-pick-btn ${selectedEmoji === emoji ? 'is-selected' : ''}" onclick="toggleProjectMessageReaction(${jsArg(id)}, ${jsArg(emoji)})" title="Réagir ${escapeHtml(emoji)}">${escapeHtml(emoji)}</button>
-          `).join('')}
-        </div>
-      `;
-    }
-
-    function renderGlobalReactionPicker(messageId, reactions, isOpen = false) {
-      const id = escapeHtml(String(messageId || ''));
-      const selectedEmoji = getUserReactionEmoji(reactions, currentUser?.userId);
-      return `
-        <div class="discussion-reaction-picker ${isOpen ? 'is-open' : ''}">
-          ${MESSAGE_REACTION_EMOJIS.map((emoji) => `
-            <button type="button" class="discussion-reaction-pick-btn ${selectedEmoji === emoji ? 'is-selected' : ''}" onclick="toggleGlobalMessageReaction(${jsArg(id)}, ${jsArg(emoji)})" title="Réagir ${escapeHtml(emoji)}">${escapeHtml(emoji)}</button>
           `).join('')}
         </div>
       `;
@@ -23266,36 +19719,12 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       wrap.classList.remove('hidden');
     }
 
-    function updateGlobalReplyComposerUi() {
-      const wrap = document.getElementById('global-message-reply-context');
-      const text = document.getElementById('global-message-reply-context-text');
-      if (!wrap || !text) return;
-      if (!globalMessageReplyTarget) {
-        wrap.classList.add('hidden');
-        text.textContent = '';
-        return;
-      }
-      const author = String(globalMessageReplyTarget.authorName || 'Message').trim() || 'Message';
-      const excerpt = String(globalMessageReplyTarget.excerpt || '').trim() || '(message)';
-      text.textContent = `${author} · ${excerpt}`;
-      wrap.classList.remove('hidden');
-    }
-
     function getProjectReplyPayload() {
       if (!projectMessageReplyTarget?.messageId) return null;
       return {
         messageId: String(projectMessageReplyTarget.messageId),
         authorName: String(projectMessageReplyTarget.authorName || '').trim(),
         excerpt: String(projectMessageReplyTarget.excerpt || '').trim()
-      };
-    }
-
-    function getGlobalReplyPayload() {
-      if (!globalMessageReplyTarget?.messageId) return null;
-      return {
-        messageId: String(globalMessageReplyTarget.messageId),
-        authorName: String(globalMessageReplyTarget.authorName || '').trim(),
-        excerpt: String(globalMessageReplyTarget.excerpt || '').trim()
       };
     }
 
@@ -23789,11 +20218,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           { domain: 'communications', moduleName: 'TaskMDACommsUI', methodName: 'bind', required: true },
           { domain: 'admin', moduleName: 'TaskMDAAdminUI', methodName: 'bind', required: true },
           { domain: 'workflow', moduleName: 'TaskMDAWorkflow', methodName: 'createModule', required: true },
-          { domain: 'global-notes', moduleName: 'TaskMDAGlobalNotes', methodName: 'createModule', required: false },
-          { domain: 'global-calendar', moduleName: 'TaskMDAGlobalCalendar', methodName: 'createModule', required: false },
-          { domain: 'global-docs', moduleName: 'TaskMDAGlobalDocs', methodName: 'createModule', required: false },
-          { domain: 'global-feed', moduleName: 'TaskMDAGlobalFeed', methodName: 'createModule', required: false },
-          { domain: 'global-messages', moduleName: 'TaskMDAGlobalMessages', methodName: 'createModule', required: false },
           { domain: 'via-annuaire-ui', moduleName: 'TaskMDAViaAnnuaireUI', methodName: 'createModule', required: false },
           { domain: 'cartography', moduleName: 'TaskMDACartography', methodName: 'createModule', required: false },
           { domain: 'settings', moduleName: 'TaskMDASettings', methodName: 'createModule', required: true },
@@ -23833,14 +20257,14 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       canReadNote: (note) => normalizeGlobalNoteVisibility(note.visibility) === 'transverse' || canManageGlobalNote(note),
       canCreateNote: canCreateProjectNote,
       canManageNote: (note, state) => (state ? canManageProjectNote(note, state) : canManageGlobalNote(note)),
-      getAuthor: () => ({ createdBy: String(currentUser?.userId || ''), createdByName: String(currentUser?.name || '') }),
-      writeNote: (note) => putEncrypted('globalNotes', note, 'noteId'),
-      deleteNote: (noteId) => deleteFromStore('globalNotes', noteId),
+      getAuthor: getItemAuthor,
+      writeNote: (note) => sharedItems.save('note', note),
+      deleteNote: (noteId) => sharedItems.remove('note', noteId),
       onNoteSaved: syncNoteLinks,
       canCreateDocument: canSendProjectMessage,
-      canManageDocument: canManageProjectDocument,
-      writeDocument: (doc) => putEncrypted('globalDocs', doc, 'id'),
-      deleteDocument: (id) => deleteFromStore('globalDocs', id),
+      canManageDocument: (doc, state) => (state ? canManageProjectDocument(doc, state) : canManageStandaloneItem(doc)),
+      writeDocument: (doc) => sharedItems.save('document', doc),
+      deleteDocument: (id) => sharedItems.remove('document', id),
       relocateDocument: relocateDocumentFile,
       readHiddenDocuments,
       writeHiddenDocuments,
@@ -23855,9 +20279,13 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         knownGlobalMessageIds.add(message.messageId);
       },
       shareMessage: shareGlobalMessage,
-      checkCalendarLock: async (id, label) => (await ensureCalendarItemUnlockedForAction(id, label)).ok,
-      writeCalendarItem: (item) => putEncrypted('globalCalendarItems', item, 'id'),
-      deleteCalendarItem: (id) => deleteFromStore('globalCalendarItems', id),
+      filterReadablePosts: filterVisibleGlobalPosts,
+      canManagePost: canManageGlobalPost,
+      writePost: (post) => putEncrypted('globalPosts', post, 'postId'),
+      sharePost: shareGlobalFeedPost,
+      canManageCalendarItem: canManageStandaloneItem,
+      writeCalendarItem: (item) => sharedItems.save('event', item),
+      deleteCalendarItem: (id) => sharedItems.remove('event', id),
       canEditProject: canEditProjectMeta,
       canRestoreProject,
       canManageMember: canManageProjectMember,
@@ -23872,7 +20300,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     });
     window.NexusAPI = Object.freeze({
       projects: nexusApi.projects, members: nexusApi.members, tasks: nexusApi.tasks, notes: nexusApi.notes, documents: nexusApi.documents,
-      messages: nexusApi.messages, calendar: nexusApi.calendar, subscribe: nexusApi.subscribe
+      messages: nexusApi.messages, posts: nexusApi.posts, calendar: nexusApi.calendar, subscribe: nexusApi.subscribe
     });
     nexusApi.subscribe(({ origin, kind, projectId }) => {
       if (origin === 'tab') refreshAfterOtherTabChange();
@@ -23883,6 +20311,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       else if (kind === 'document') renderDocumentViews(projectId);
       else if (kind === 'note') renderNoteViews(projectId);
       else if (kind === 'message') renderMessageViews(projectId);
+      else if (kind === 'post') void (isGlobalFeedViewActive() && renderGlobalFeed());
       else if (kind === 'calendarItem') renderCalendarView();
       else if (isGlobalTasksViewActive()) void renderGlobalTasks();
       else if (isProjectDisplayed(projectId) && currentProjectState?.project) renderProjectTaskViews(currentProjectState);
@@ -23891,8 +20320,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     shellUiRuntime = window.TaskMDAShellUI?.createModule
       ? window.TaskMDAShellUI.createModule({
           updateTopbarHeightVar,
-          getGlobalDocsUploadCollapsed: () => globalDocsUploadCollapsed,
-          setGlobalDocsUploadCollapsed,
           create: creations,
           showDashboard,
           showGlobalWorkspace,
@@ -23920,16 +20347,11 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
                 await renderGlobalTasks();
               }
               if (globalWorkspaceView === 'workflow') await renderWorkflowWorkspace();
-              if (globalWorkspaceView === 'calendar') {
-                const renderCalendar = globalCalendarRuntime?.renderGlobalCalendar;
-                await (renderCalendar ? renderCalendar() : renderGlobalCalendar());
-              }
+              if (globalWorkspaceView === 'calendar') await renderGlobalCalendar();
               if (globalWorkspaceView === 'docs') await renderGlobalDocs();
-              if (globalWorkspaceView === 'notes') {
-                const renderNotes = globalNotesRuntime?.renderGlobalNotes;
-                await (renderNotes ? renderNotes() : renderGlobalNotes());
-              }
+              if (globalWorkspaceView === 'notes') await renderGlobalNotes();
               if (globalWorkspaceView === 'messages') await renderGlobalMessages();
+              if (globalWorkspaceView === 'feed') await renderGlobalFeed();
               if (globalWorkspaceView === 'rgpd') await renderRgpdWorkspace();
               if (globalWorkspaceView === 'settings') await renderGlobalSettings();
               return;
@@ -24067,7 +20489,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       previewDocument: openDocumentPreviewByRef,
       downloadDocument: downloadDocumentByRef,
       editDocument: openProjectDocumentEditor,
-      manageDocument: openDocumentBindingModal,
+      manageDocument: (id) => itemsRuntime.openDocument(id),
       removeDocument: deleteProjectDocument,
       removeAttachment,
       onLibraryRendered: () => void documentTrash.updateButton('btn-project-docs-trash', currentProjectId)
@@ -24108,7 +20530,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         return {
           tasks,
           stateByProjectId,
-          appointments: items.filter((item) => !item.archivedAt).map((item) => ({ id: item.itemId, title: item.title || 'Rendez-vous', start: getCalendarItemStartDate(item), end: getCalendarItemEndDate(item) }))
+          appointments: items.filter((item) => !item.archivedAt).map((item) => ({ id: item.id, title: item.title || 'Rendez-vous', start: getCalendarItemStartDate(item), end: getCalendarItemEndDate(item) }))
         };
       },
       listProjectThemes: (state) => uniqueThemeNames([...(state.themes || []), ...state.tasks.flatMap((task) => extractThemeTokens(task.theme || ''))]),
@@ -24153,7 +20575,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       canDeleteTask: canDeleteTaskInProject,
       composeTask,
       openTask: openGlobalTaskDetails,
-      openAppointment: openStandaloneCalendarDetails,
+      openAppointment: (id) => itemsRuntime.openEvent(id),
       setTaskStatus: setGlobalTaskStatus,
       updateTask: updateGlobalTask,
       archiveTask: archiveGlobalTask,
@@ -24165,8 +20587,330 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       onTasksRendered: flushTaskCompletionFxQueue,
       exportTasks: taskExport.open,
       importTasks: () => document.getElementById('global-import-tasks-file').click(),
-      manageThemes: showGlobalThemeManagementModal
+      manageThemes: showGlobalThemeManagementModal,
+      countUnsent: sharedItems.countUnsent,
+      settleUnsent: sharedItems.settleUnsent
     });
+    /** Ce qui empêche ou expose un partage avec l'équipe, à dire dans la fiche. */
+    function getSharingIssue() {
+      if (getSharedFolderName() === null) return 'Aucun dossier partagé n’est relié : vos collègues le recevront quand il le sera.';
+      return teamExchange.getState() === 'none' ? 'Aucun mot de passe d’équipe n’est choisi : toute personne ayant accès au dossier partagé pourra le lire.' : '';
+    }
+
+    const exportTools = {
+      escapeHtml,
+      notify: showToast,
+      toPlainText: getProjectDescriptionPlainText,
+      toFileName: sanitizeFilenameSegment,
+      getDateTag: formatExportDateTag,
+      download: downloadBlobFile,
+      buildZip: (files) => new Blob([buildZipStoreArchive(files)], { type: 'application/zip' }),
+      buildDocx
+    };
+    const noteExport = window.TaskMDANoteExport.createModule({
+      ...exportTools,
+      readHtml: (note) => sanitizeRichTextHtmlPreserve(note.contentHtml || plainTextToRichHtml(note.content || '')),
+      getAuthorName: (note) => resolveKnownUserIdentity(note.createdBy, note.createdByName).name
+    });
+
+    itemsRuntime = window.TaskMDAItems.createModule({
+      api: nexusApi,
+      escapeHtml,
+      normalizeSearch,
+      notify: showToast,
+      toYmd,
+      parseYmd: parseYmdLocalToDate,
+      toPlainText: getProjectDescriptionPlainText,
+      toHtml: plainTextToRichHtml,
+      sanitizeHtml: sanitizeRichTextHtmlPreserve,
+      formatFileSize,
+      extractThemes: extractThemeTokens,
+      loadThemes: loadProjectSheetChoices,
+      isMe: (userId) => getCurrentUserIdAliases().has(userId),
+      getUserName: (userId, fallbackName) => resolveKnownUserIdentity(userId, fallbackName).name,
+      canManage: canManageStandaloneItem,
+      offerUndo,
+      setMenuCompact: (compact) => (compact ? applySidebarCollapsedState(true, false) : initSidebarCollapsedState()),
+      closeOtherSheets: () => Promise.all([taskSheetRuntime.close(), projectSheetRuntime.close(), feedRuntime.sheet.close()]),
+      getSharingIssue,
+      getProjectState,
+      listProjectStates: getAllProjectStates,
+      openProject: (projectId) => showProjectDetail(projectId, { resetScroll: true }),
+      canEditProject: canEditProjectMeta,
+
+      refreshCalendar: async () => {
+        renderCalendarView();
+        await refreshHome();
+      },
+      getStartDate: getCalendarItemStartDate,
+      getEndDate: getCalendarItemEndDate,
+      listTasks: listCurrentTasks,
+      getTaskPeriod: getTaskCalendarPeriod,
+      getTaskDueKey: taskDueDateKey,
+      isTaskMine: isCurrentUserAssignedToTask,
+      isTaskPersonal: (task, state) => normalizeSharingMode(task.sharingMode, state ? 'shared' : 'private') === 'private',
+      isTaskDone: (task) => normalizeTaskStatusValue(task.status) === 'termine',
+      isTaskLate: (task) => getTaskDueStatus(task).isOverdue,
+      canEditTask: (task, state) => Boolean(task) && (!state || canEditTaskInProject(task, state)),
+      buildTaskRef: buildGlobalTaskRef,
+      openTask: openGlobalTaskDetails,
+
+      refreshDocuments: refreshDocumentViews,
+      trash: documentTrash,
+      listDocuments: getGlobalDocumentsList,
+      listProjectDocuments: getProjectDocumentsForState,
+      canCreateDocument: canSendProjectMessage,
+      canManageProjectDocument,
+      isDocumentEditable,
+      editDocument: openGlobalDocumentEditor,
+      deleteDocument,
+      addFilesToProject,
+      createStandaloneDocuments,
+      eraseStandaloneDocuments: cleanupGlobalDocsByIds,
+      storeFiles: (files, place) => runWithLoading(() => docStorageBindingRuntime.storeDocumentFiles(files, place)),
+      pickLinkedFiles: pickLinkedDocuments,
+      resolveDocument: (doc) => resolveDocumentPreviewContext(docPreviewModalUiRuntime.parseDocumentPreviewRef(encodeDocumentPreviewRef(doc))),
+      renderPreview: (element, doc) => docPreviewModalUiRuntime.renderPreviewContent(element, { data: doc?.data, type: doc?.type, name: doc?.name }),
+      downloadDocument: (doc) => downloadDocumentByRef(encodeDocumentPreviewRef(doc)),
+      readBytes: decodeDataUrlToBytes,
+      downloadZip: (files, name) => downloadBlobFile(new Blob([buildZipStoreArchive(files)], { type: 'application/zip' }), `${name}_${formatExportDateTag()}.zip`, 'application/zip'),
+      describeStorage: formatDocumentStoragePathForDisplay,
+      copyText: copyTextToClipboard,
+
+      refreshNotes: refreshNoteViews,
+      prepareNotes: migrateLegacyInlineGlobalNoteAttachmentsOnce,
+      canManageNote: canManageGlobalNote,
+      canManageProjectNote,
+      exportNotes: noteExport.open,
+      async importIntoNote() {
+        const digestView = await pickGlobalFeedDigestImportMode();
+        await requestDigestImportForEditor(NOTE_EDITOR, 'global-note-content', { digestView });
+      },
+      appendToDescription: (projectId, taskId, passage) => (taskId
+        ? appendProjectNoteSelectionToTaskDescription(taskId, passage, { projectId }) : appendProjectNoteSelectionToProjectDescription(passage, { projectId })),
+      noteEditor: {
+        write: (html) => setProjectDescriptionEditorContent(NOTE_EDITOR, 'global-note-content', html),
+        read: () => getProjectDescriptionHtmlForStorage(NOTE_EDITOR, 'global-note-content'),
+        // L'éditeur enrichi signale aussi ce que le clavier n'écrit pas : mise en forme, contenu importé.
+        watch(onChange) {
+          const quill = projectDescriptionQuillEditors.get(NOTE_EDITOR);
+          if (quill && !watchesNoteEditor) quill.on('text-change', onChange);
+          watchesNoteEditor = Boolean(quill);
+        },
+        focus: () => (projectDescriptionQuillEditors.get(NOTE_EDITOR) || document.getElementById(NOTE_EDITOR)).focus()
+      },
+
+      calendarOptions: {
+        escapeHtml,
+        toYmd,
+        parseYmd: parseYmdLocalToDate,
+        extractThemes: extractThemeTokens,
+        getView: () => globalCalendarViewMode,
+        setView: async (view) => {
+          globalCalendarViewMode = view;
+          await renderGlobalCalendar();
+        },
+        isViewAllowed: (view) => isTabEnabled('globalCalendar', view)
+      },
+      libraryOptions: {
+        escapeHtml,
+        formatFileSize,
+        getView: (key) => (key === 'notes' ? globalNotesViewMode : globalDocsViewMode),
+        setView: async (key, view) => {
+          if (key === 'notes') globalNotesViewMode = view;
+          else globalDocsViewMode = view;
+          await listsRuntime.render(key);
+        },
+        isViewAllowed: (key, view) => key !== 'notes' || isTabEnabled('globalNotes', view)
+      }
+    });
+    const FEED_EDITOR = 'global-feed-editor';
+    const getFeedQuill = () => projectDescriptionQuillEditors.get(FEED_EDITOR);
+    let watchesFeedEditor = false;
+    const feedExport = window.TaskMDANoteExport.createModule({
+      ...exportTools,
+      labels: { file: 'information', title: 'Information', ask: 'Exporter l’information', done: 'Information exportée', empty: 'Cette information est vide.' },
+      readHtml: ({ html }) => html,
+      getAuthorName: ({ author }) => author
+    });
+    const listByLabel = (pairs) => pairs.sort((a, b) => a[1].localeCompare(b[1], 'fr'));
+
+    feedRuntime = window.TaskMDAFeed.createModule({
+      api: nexusApi.posts,
+      subscribe: nexusApi.subscribe,
+      escapeHtml,
+      normalizeSearch,
+      toYmd,
+      notify: showToast,
+      offerUndo,
+      toPlainText: getProjectDescriptionPlainText,
+      toHtml: plainTextToRichHtml,
+      unitTypes: FEED_UNIT_TYPE_LABELS,
+      loadAudience: buildFeedAudienceContext,
+      loadMentions: buildGlobalMentionCatalog,
+      listDocuments: getGlobalDocumentsList,
+      readFileIds: extractLinkedGlobalDocIdsFromHtml,
+      stripFileBlocks: stripInlineAttachedDocumentBlocksFromHtml,
+      renderContent: renderGlobalFeedContentHtml,
+      getUserName: (userId, fallbackName) => resolveKnownUserIdentity(userId, fallbackName).name,
+      getMyName: () => currentUser.name,
+      getUserId: () => currentUser.userId,
+      isMe: (userId) => getCurrentUserIdAliases().has(userId),
+      canManage: canManageGlobalPost,
+      renderPeople: renderParticipantsStack,
+      openReference: openGlobalFeedReference,
+      openFile: ({ doc, storagePath, name, type }) => (doc
+        ? openDocumentPreviewByRef(encodeDocumentPreviewRef(doc)) : openStoredAttachmentFromPath(storagePath, name, type)),
+      async exportPost({ note, title, html, author, at }) {
+        const source = note?.type === 'global-note' ? await nexusApi.notes.get(note.id) : null;
+        await feedExport.open([{ title, html, author, updatedAt: at, theme: source?.theme || '', tags: source?.tags || [] }]);
+      },
+      showFeed: () => showGlobalWorkspace('feed'),
+      getView: () => globalFeedViewMode,
+      setView: async (view) => {
+        globalFeedViewMode = view;
+        await renderGlobalFeed();
+      },
+      isViewAllowed: (view) => isTabEnabled('globalFeed', view),
+
+      closeOthers: () => Promise.all([taskSheetRuntime.close(), projectSheetRuntime.close(), itemsRuntime.sheet.close()]),
+      setMenuCompact: (compact) => (compact ? applySidebarCollapsedState(true, false) : initSidebarCollapsedState()),
+      getSharingIssue,
+      readDraft: async () => (await getDecrypted('appSettings', `feed-draft:${currentUser.userId}`, 'key'))?.draft || null,
+      saveDraft: (draft) => putEncrypted('appSettings', { key: `feed-draft:${currentUser.userId}`, draft }, 'key'),
+      storeFiles: (files) => runWithLoading(() => docStorageBindingRuntime.storeDocumentFiles(files, { scope: 'global', projectId: 'global', rubric: 'global-feed-attachment', theme: 'Fil-info' })),
+      async createDocuments(files) {
+        const ids = await createStandaloneDocuments(files, { theme: 'Fil-info', sharingMode: 'private' });
+        return Promise.all(ids.map((id) => nexusApi.documents.get(id)));
+      },
+      eraseDocuments: cleanupGlobalDocsByIds,
+      /** Les fichiers suivent le partage de l'information ; ceux d'une note gardent le sien. */
+      async shareDocuments(ids, isShared) {
+        for (const id of ids) {
+          const doc = await nexusApi.documents.get(id);
+          if (doc && (isShared || !doc.linkedNoteIds?.length)) await nexusApi.documents.update(id, { sharingMode: isShared ? 'shared' : 'private' }, { silent: true });
+        }
+      },
+      findMentions: async (html) => [...extractMentionedUserIdsFromText(html, await buildGlobalMentionCatalog())],
+      summarize: (content) => computeGlobalFeedPostAutoSummary({ content }),
+      async loadPeople() {
+        const { users } = await buildGlobalMentionCatalog();
+        return users.filter(({ userId }) => !getCurrentUserIdAliases().has(userId)).map(({ name }) => name).sort((a, b) => a.localeCompare(b, 'fr'));
+      },
+      async loadLinkChoices() {
+        const [projects, tasks, events] = await Promise.all([getAllProjects(), getGlobalTasksList(), nexusApi.calendar.list()]);
+        return {
+          project: listByLabel(projects.map(({ projectId, name }) => [projectId, name || 'Projet'])),
+          task: listByLabel(tasks.filter((task) => !task.archivedAt).map((task) => [buildGlobalTaskRef(task), `${task.title || 'Tâche'} • ${task.sourceProjectName || 'Hors projet'}`])),
+          'calendar-info': listByLabel(events.filter((item) => !item.archivedAt).map((item) => [item.id, `${item.title || 'Événement'} • ${buildCalendarItemDateLabel(item)}`]))
+        };
+      },
+      async importIntoEditor() {
+        const digestView = await pickGlobalFeedDigestImportMode();
+        await requestDigestImportForEditor(FEED_EDITOR, 'global-feed-input', { digestView });
+      },
+      editor: {
+        write: (html) => setProjectDescriptionEditorContent(FEED_EDITOR, 'global-feed-input', html),
+        read: () => getProjectDescriptionHtmlForStorage(FEED_EDITOR, 'global-feed-input'),
+        watch(onChange) {
+          const quill = getFeedQuill();
+          if (quill && !watchesFeedEditor) quill.on('text-change', onChange);
+          watchesFeedEditor = Boolean(quill);
+        },
+        focus: () => (getFeedQuill() || document.getElementById(FEED_EDITOR)).focus(),
+        readBeforeCaret() {
+          const quill = getFeedQuill();
+          if (quill) {
+            const range = quill.getSelection();
+            return range ? quill.getText(Math.max(0, range.index - 40), Math.min(40, range.index)) : '';
+          }
+          const { anchorNode, anchorOffset } = window.getSelection();
+          return document.getElementById(FEED_EDITOR).contains(anchorNode) ? String(anchorNode.nodeValue || '').slice(0, anchorOffset) : '';
+        },
+        /** Remplace les caractères déjà tapés de la mention, s'il y en a. */
+        insertMention(text, typedLength) {
+          const quill = getFeedQuill();
+          if (quill) {
+            const { index } = quill.getSelection(true) || { index: quill.getLength() - 1 };
+            quill.deleteText(index - typedLength, typedLength, 'user');
+            quill.insertText(index - typedLength, text, 'user');
+            quill.setSelection(index - typedLength + text.length, 0, 'user');
+            return;
+          }
+          document.getElementById(FEED_EDITOR).focus();
+          for (let left = typedLength; left; left -= 1) window.getSelection().modify('extend', 'backward', 'character');
+          document.execCommand('insertText', false, text);
+        }
+      }
+    });
+
+    messengerRuntime = window.TaskMDAMessenger.createModule({
+      api: nexusApi.messages,
+      applyPending: nexusApi.applyPendingMessages,
+      escapeHtml,
+      normalizeSearch,
+      matchesQuery,
+      toYmd,
+      notify: showToast,
+      offerUndo,
+      refresh: refreshMessageViews,
+      showMessages: () => showGlobalWorkspace('messages'),
+      showUnread: showUnreadCount,
+
+      teamId: getGlobalBroadcastConversationId(),
+      toConversationId,
+      isGroup: isGlobalGroupConversationId,
+      parseGroup: parseGroupConversationMemberIds,
+      getDirectId: (userId) => getDirectConversationId(currentUser.userId, userId),
+      getGroupId: (userIds) => getGroupConversationId([currentUser.userId, ...userIds]),
+      getPeerId: (conversationId) => conversationId.split('__').find((userId) => userId !== currentUser.userId),
+      getRecipients: getGlobalMessageRecipientIds,
+      getRecipientFields: buildMessageRecipientFields,
+      getGroupName: getGroupConversationName,
+
+      getUserId: () => currentUser.userId,
+      isMe: (userId) => userId === currentUser.userId,
+      isAdmin: isSuperAdmin,
+      getUserName: (userId, fallbackName) => resolveKnownUserIdentity(userId, fallbackName).name,
+      loadPeople: getKnownUsersForGlobalGroups,
+      loadGroups: loadMessageGroups,
+      loadProjects: async () => [...(await nexusApi.tasks.list()).stateByProjectId.values()].filter(({ project }) => !getProjectArchiveDate(project)),
+      openProject: async (projectId) => {
+        await showProjectDetail(projectId);
+        setProjectView('chat');
+      },
+      canManage: (record, state) => (state ? canEditProjectMessage(record, state) : canManageGlobalMessage(record)),
+      canSendToProject: canSendProjectMessage,
+
+      getLastRead: getConversationLastRead,
+      setLastRead: setConversationLastRead,
+      isHidden: isConversationHidden,
+      setHidden: setConversationHidden,
+      unhideAll: unhideAllConversations,
+      getCleared: (conversationId) => globalMessageClearedConversations[conversationId] || 0,
+      setCleared: saveClearedConversation,
+      readDrafts: async () => (await getDecrypted('appSettings', `message-drafts:${currentUser.userId}`, 'key'))?.drafts || {},
+      saveDrafts: (drafts) => putEncrypted('appSettings', { key: `message-drafts:${currentUser.userId}`, drafts }, 'key'),
+
+      toPlainText: stripMentionMarkupForDashboard,
+      getExcerpt: getMessagePlainSnippet,
+      renderText: ({ content, contentHtml }) => sanitizeProjectDescriptionHtml(contentHtml || '') || renderSafeMarkdown(content || ''),
+      filterText: applyProfanityFilterToText,
+      renderPeople: renderParticipantsStack,
+      renderFiles: renderMessageAttachments,
+      storeFiles: (files, projectId) => runWithLoading(() => readMessageFiles(files, projectId)),
+      openImage: openMessageImagePreview,
+      normalizeReactions: normalizeMessageReactions,
+      reactionEmojis: MESSAGE_REACTION_EMOJIS,
+      emojis: extendedEmojiPalette,
+      copyText: async (text) => showToast(await copyTextToClipboard(text) ? 'Texte copié' : 'Copie impossible'),
+      async composeTask(prefill, projectId) {
+        const state = projectId ? await getProjectState(projectId) : null;
+        composeTask(prefill, canCreateTaskInProject(state) ? projectId : null);
+      }
+    });
+    listsRuntime.addSections(itemsRuntime.createSections);
+    listsRuntime.addSections((tools) => [messengerRuntime.createSection(tools), feedRuntime.createSection(tools)]);
     listsRuntime.bindDom();
 
     let watchesTaskEditor = false;
@@ -24277,7 +21021,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       refreshViews: (projectId) => refreshProjectViews({ projectId }),
       load: loadProjectForSheet,
       loadChoices: loadProjectSheetChoices,
-      closeOthers: () => taskSheetRuntime.close(),
+      closeOthers: () => Promise.all([taskSheetRuntime.close(), itemsRuntime.sheet.close(), feedRuntime.sheet.close()]),
       setMenuCompact: (compact) => (compact ? applySidebarCollapsedState(true, false) : initSidebarCollapsedState()),
       hasFolder: () => getSharedFolderName() !== null,
       canStoreFiles: () => {
@@ -24340,15 +21084,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       showCreated: showCreatedProject
     });
 
-    tabOverflowUiRuntime = window.TaskMDATabOverflowUI?.createModule
-      ? window.TaskMDATabOverflowUI.createModule({
-          refreshManagedTabOverflow,
-          closeAllTabOverflowMenus,
-          setActiveWorkflowSidebarGroup,
-          getActiveWorkflowGroupFromDom
-        })
-      : null;
-
     docThemePickersUiRuntime = window.TaskMDADocThemePickersUI?.createModule
       ? window.TaskMDADocThemePickersUI.createModule({
           syncThemePickerSelectionFromInput,
@@ -24359,155 +21094,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     function setGlobalSearchQueryState(value) {
       globalSearchQuery = String(value || '').trim();
     }
-    const setGlobalNotesPageState = (value) => {
-      globalNotesPage = Math.max(1, Number(value) || 1);
-    };
-    const setGlobalNotesFocusNoteIdState = (value) => {
-      globalNotesFocusNoteId = String(value || '').trim();
-    };
-    const setProjectNotesFocusNoteIdState = (value) => {
-      projectNotesFocusNoteId = String(value || '').trim();
-    };
-    const setGlobalReadModalNoteIdState = (value) => {
-      globalReadModalNoteId = String(value || '').trim();
-    };
-    const setGlobalFeedFilterModeState = (value) => {
-      globalFeedFilterMode = String(value || '').trim() || 'all';
-    };
-    const setGlobalFeedPageState = (value) => {
-      globalFeedPage = Math.max(1, Number(value) || 1);
-    };
-    const setGlobalFeedFocusPostIdState = (value) => {
-      globalFeedFocusPostId = String(value || '').trim();
-    };
-    const setGlobalFeedMentionCatalogCacheState = (value) => {
-      globalFeedMentionCatalogCache = value || null;
-    };
-    const setGlobalFeedSortModeState = (value) => {
-      globalFeedSortMode = String(value || '').trim() === 'asc' ? 'asc' : 'desc';
-    };
-    const setGlobalNotesSearchQueryState = (value) => {
-      globalNotesSearchQuery = String(value || '');
-    };
-    const setGlobalNotesScopeFilterState = (value) => {
-      globalNotesScopeFilter = String(value || 'all');
-    };
-    const setGlobalNotesOriginFilterState = (value) => {
-      globalNotesOriginFilter = String(value || 'all');
-    };
-    const setGlobalNotesSortModeState = (value) => {
-      globalNotesSortMode = String(value || 'recent');
-    };
-    const setGlobalNotesTabModeState = (value) => {
-      globalNotesTabMode = String(value || 'all');
-    };
-    const setGlobalNotesBulkSelectionModeState = (value) => {
-      globalNotesBulkSelectionMode = !!value;
-    };
-    const addGlobalNotesSelectedNoteState = (noteId) => {
-      const normalizedId = String(noteId || '').trim();
-      if (normalizedId) selectedGlobalNoteIdsForBulkDelete.add(normalizedId);
-    };
-    const removeGlobalNotesSelectedNoteState = (noteId) => {
-      const normalizedId = String(noteId || '').trim();
-      if (normalizedId) selectedGlobalNoteIdsForBulkDelete.delete(normalizedId);
-    };
-    const clearGlobalNotesSelectedNotesState = () => {
-      selectedGlobalNoteIdsForBulkDelete.clear();
-    };
-    const setGlobalNotesThemeFilterState = (value) => {
-      globalNotesThemeFilter = String(value || 'all').trim() || 'all';
-    };
-
-    globalNotesFiltersUiRuntime = window.TaskMDAGlobalNotesFiltersUI?.createModule
-      ? window.TaskMDAGlobalNotesFiltersUI.createModule({
-          setGlobalNotesThemeFilter: setGlobalNotesThemeFilterState,
-          getGlobalNotesThemeFilter: () => globalNotesThemeFilter,
-          setGlobalNotesPage: setGlobalNotesPageState,
-          renderGlobalNotes,
-          normalizeCatalogKey,
-          escapeHtml
-        })
-      : null;
-
-    globalReadActionsUiRuntime = window.TaskMDAGlobalReadActionsUI?.createModule
-      ? window.TaskMDAGlobalReadActionsUI.createModule({
-          closeGlobalReadModal,
-          openGlobalNoteEditor,
-          deleteGlobalNote,
-          exportGlobalNote,
-          exportGlobalNoteAsPdf,
-          exportGlobalNoteAsDocx
-        })
-      : null;
-
-    globalNotesReadModalContentRuntime = window.TaskMDAGlobalNotesReadModalContent?.createModule
-      ? window.TaskMDAGlobalNotesReadModalContent.createModule({
-          state: {
-            getGlobalReadModalLastFocusedElement: () => globalReadModalLastFocusedElement,
-            setGlobalReadModalLastFocusedElement: (value) => {
-              globalReadModalLastFocusedElement = value instanceof HTMLElement ? value : null;
-            },
-            setGlobalReadModalNoteId: setGlobalReadModalNoteIdState
-          },
-          actions: {
-            migrateLegacyInlineGlobalNoteAttachmentsOnce,
-            getGlobalNoteById: (id) => nexusApi.notes.get(id),
-            getAllGlobalDocs: getStandaloneDocuments,
-            resolveKnownUserIdentity,
-            canManageGlobalNote,
-            extractLinkedGlobalDocIdsFromHtml,
-            encodeDocumentPreviewRef,
-            openDocumentPreviewByRef,
-            downloadDocumentByRef,
-            deleteGlobalNoteLinkedDocument,
-            resetGlobalReadInlineEditState,
-            cancelGlobalReadInlineEdit
-          },
-          helpers: {
-            showToast,
-            fallbackDirectoryName,
-            normalizeGlobalNoteVisibility,
-            plainTextToRichHtml,
-            sanitizeRichTextHtmlPreserve,
-            stripInlineAttachedDocumentBlocksFromHtml,
-            escapeHtml
-          }
-        })
-      : null;
-
-    globalNotesReadInlineEditRuntime = window.TaskMDAGlobalNotesReadInlineEdit?.createModule
-      ? window.TaskMDAGlobalNotesReadInlineEdit.createModule({
-          state: {
-            getInlineEditActive: () => !!globalReadInlineEditActive,
-            setInlineEditActive: (value) => { globalReadInlineEditActive = !!value; },
-            getInlineEditSaving: () => !!globalReadInlineEditSaving,
-            setInlineEditSaving: (value) => { globalReadInlineEditSaving = !!value; },
-            getInlineOriginalTitle: () => String(globalReadInlineOriginalTitle || ''),
-            setInlineOriginalTitle: (value) => { globalReadInlineOriginalTitle = String(value || ''); },
-            getInlineOriginalContentHtml: () => String(globalReadInlineOriginalContentHtml || ''),
-            setInlineOriginalContentHtml: (value) => { globalReadInlineOriginalContentHtml = String(value || ''); },
-            getInlineQuill: () => globalReadInlineQuill,
-            setInlineQuill: (value) => { globalReadInlineQuill = value || null; },
-            getGlobalReadModalNoteId: () => String(globalReadModalNoteId || '')
-          },
-          actions: {
-            getGlobalNoteById: (id) => nexusApi.notes.get(id),
-            canManageGlobalNote,
-            notes: nexusApi.notes,
-            refreshNoteViews,
-            setGlobalNotesFocusNoteId: setGlobalNotesFocusNoteIdState,
-            openGlobalNoteReadModal
-          },
-          helpers: {
-            showToast,
-            sanitizeProjectDescriptionHtml,
-            getProjectDescriptionPlainText,
-            plainTextToRichHtml
-          }
-        })
-      : null;
-
     projectNotesActionsUiRuntime = window.TaskMDAProjectNotesActionsUI?.createModule
       ? window.TaskMDAProjectNotesActionsUI.createModule({
           openProjectNoteEditor,
@@ -24830,17 +21416,13 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           closeTaskConvertModal,
           convertTaskToProject,
           resolveGlobalTaskFromRef,
-          shareGlobalFeedPost,
-          addKnownGlobalPostId: (postId) => knownGlobalPostIds.add(postId),
+          postsApi: nexusApi.posts,
           isLinkedToSharedFolder: () => getSharedFolderName() !== null
         })
       : null;
 
     globalDocRefUtilsRuntime = window.TaskMDAGlobalDocRefUtils?.createModule
-      ? window.TaskMDAGlobalDocRefUtils.createModule({
-          escapeHtml,
-          encodeDocumentPreviewRef
-        })
+      ? window.TaskMDAGlobalDocRefUtils.createModule()
       : null;
 
     feedDigestUiRuntime = window.TaskMDAFeedDigestUI?.createModule
@@ -24914,7 +21496,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           extractFeedDigestFromFile,
           buildDigestContentHtml,
           showToast,
-          updateGlobalFeedMentionCounter,
           scheduleProjectNoteDraftSave
         })
       : null;
@@ -24927,8 +21508,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           showToast,
           escapeHtml,
           insertHtmlAtCursor,
-          getSharedFolderHandle: () => sharedFolderHandle,
-          getCurrentProjectId: () => currentProjectId
+          getSharedFolderHandle: () => sharedFolderHandle
         })
       : null;
 
@@ -24936,16 +21516,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       ? window.TaskMDADiscussionInputUI.createModule({
           plainTextToRichHtml,
           sanitizeProjectDescriptionHtml
-        })
-      : null;
-
-    globalGroupChannelUiRuntime = window.TaskMDAGlobalGroupChannelUI?.createModule
-      ? window.TaskMDAGlobalGroupChannelUI.createModule({
-          getCurrentUserId: () => currentUser?.userId,
-          getAllProjects,
-          normalizeProjectReadAccess,
-          getGlobalGroupCatalog: () => groupCatalog,
-          escapeHtml
         })
       : null;
 
@@ -24957,17 +21527,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           downloadDocumentByRef: (ref) => {
             void downloadDocumentByRef(ref);
           }
-        })
-      : null;
-
-    globalReadInlineUiRuntime = window.TaskMDAGlobalReadInlineUI?.createModule
-      ? window.TaskMDAGlobalReadInlineUI.createModule({
-          saveGlobalReadInlineEdit,
-          cancelGlobalReadInlineEdit,
-          closeGlobalReadModal,
-          beginGlobalReadInlineEdit,
-          isElementInsideGlobalReadInlineEdit,
-          isGlobalReadInlineEditActive: () => !!globalReadInlineEditActive
         })
       : null;
 
@@ -25059,391 +21618,15 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         })
       : null;
 
-    const globalNotesRuntime = window.TaskMDAGlobalNotes?.createModule
-      ? window.TaskMDAGlobalNotes.createModule({
-          state: {
-            setSearchQuery: setGlobalNotesSearchQueryState,
-            getSearchQuery: () => globalNotesSearchQuery,
-            setScopeFilter: setGlobalNotesScopeFilterState,
-            getScopeFilter: () => globalNotesScopeFilter,
-            setOriginFilter: setGlobalNotesOriginFilterState,
-            getOriginFilter: () => globalNotesOriginFilter,
-            setSortMode: setGlobalNotesSortModeState,
-            getSortMode: () => globalNotesSortMode,
-            setTabMode: setGlobalNotesTabModeState,
-            getTabMode: () => globalNotesTabMode,
-            getThemeFilter: () => globalNotesThemeFilter,
-            setPage: setGlobalNotesPageState,
-            getPage: () => globalNotesPage,
-            getCurrentUserId: () => String(currentUser?.userId || '').trim(),
-            getFocusNoteId: () => globalNotesFocusNoteId,
-            setFocusNoteId: setGlobalNotesFocusNoteIdState,
-            getCurrentProjectState: () => currentProjectState,
-            setProjectNotesFocusNoteId: setProjectNotesFocusNoteIdState,
-            getBulkSelectionMode: () => globalNotesBulkSelectionMode,
-            setBulkSelectionMode: setGlobalNotesBulkSelectionModeState,
-            getSelectedCount: () => selectedGlobalNoteIdsForBulkDelete.size,
-            getSelectedNoteIds: () => Array.from(selectedGlobalNoteIdsForBulkDelete),
-            isNoteSelected: (noteId) => selectedGlobalNoteIdsForBulkDelete.has(String(noteId || '').trim()),
-            addSelectedNote: addGlobalNotesSelectedNoteState,
-            removeSelectedNote: removeGlobalNotesSelectedNoteState,
-            clearSelectedNotes: clearGlobalNotesSelectedNotesState
-          },
-          actions: {
-            renderGlobalNotes,
-            ensureGlobalNotesVerticalThemeLayout,
-            renderGlobalNotesThemeTabs,
-            showProjectDetail,
-            setProjectView,
-            renderProjectNotes,
-            openProjectNoteReadModal,
-            getProjectNotesForState,
-            openGlobalNoteReadModal,
-            isAppAdmin,
-            getGlobalNoteThemeLabels,
-            paginateItems,
-            renderPagination,
-            getGlobalNotesPerPage: () => paginationConfig.globalNotesPerPage,
-            resolveKnownUserIdentity,
-            openDocumentPreviewByRef,
-            downloadDocumentByRef,
-            openGlobalNoteEditor,
-            runWithLoading,
-            saveGlobalNoteFromEditor,
-            deleteGlobalNote,
-            closeGlobalNoteEditor,
-            pickGlobalFeedDigestImportMode,
-            requestDigestImportForEditor,
-            importDocumentsIntoGlobalNoteEditor,
-            exportGlobalNote,
-            encodeDocumentPreviewRef,
-            canManageGlobalNote,
-            getAllGlobalNotes: getStandaloneNotes,
-            getAllGlobalDocs: getStandaloneDocuments,
-            getAllProjects,
-            getProjectState,
-            getProjectNotesForState,
-            getGlobalNoteById: (noteId) => nexusApi.notes.get(noteId),
-            notes: nexusApi.notes,
-            refreshNoteViews,
-            isGlobalFeedView: () => isGlobalFeedViewActive(),
-            renderGlobalFeed
-          },
-          helpers: {
-            showToast,
-            escapeHtml,
-            sanitizeFilenameSegment,
-            formatExportDateTag,
-            sanitizeRichTextHtmlPreserve,
-            stripInlineAttachedDocumentBlocksFromHtml,
-            normalizeGlobalNoteVisibility,
-            normalizeSearch,
-            normalizeCatalogKey,
-            plainTextToRichHtml,
-            getProjectDescriptionPlainText,
-            downloadBlobFile,
-            fallbackDirectoryName,
-            convertHtmlToWordML,
-            generateContentTypesXml,
-            generateRootRelsXml,
-            generateDocumentXml,
-            generateStylesXml,
-            generateDocumentRelsXml,
-            base64ToUint8Array,
-            buildZipStoreArchive
-          }
-        })
-      : null;
-
-    function setGlobalCalendarSelectedDayState(value) {
-      globalCalendarSelectedDay = value;
-    }
-    function setGlobalCalendarSelectedMonthState(value) {
-      globalCalendarSelectedMonth = value;
-    }
-    function setGlobalCalendarViewModeState(value) {
-      globalCalendarViewMode = value;
-    }
-    function setGlobalCalendarControlsExpandedState(value) {
-      globalCalendarControlsExpanded = !!value;
-    }
-    function setGlobalCalendarEditingItemIdState(value) {
-      editingGlobalCalendarItemId = value || null;
-    }
-
-    const globalCalendarRuntime = window.TaskMDAGlobalCalendar?.createModule
-      ? window.TaskMDAGlobalCalendar.createModule({
-          state: {
-            setSelectedDay: setGlobalCalendarSelectedDayState,
-            getSelectedDay: () => globalCalendarSelectedDay,
-            setSelectedMonth: setGlobalCalendarSelectedMonthState,
-            setViewMode: setGlobalCalendarViewModeState,
-            getControlsExpanded: () => globalCalendarControlsExpanded,
-            setControlsExpanded: setGlobalCalendarControlsExpandedState,
-            getPinnedThemes: () => globalCalendarPinnedThemes,
-            setPinnedThemes: (next) => { globalCalendarPinnedThemes = Array.isArray(next) ? [...next] : []; },
-            getPinnedThemeChecks: () => globalCalendarPinnedThemeChecks,
-            setPinnedThemeChecks: (next) => { globalCalendarPinnedThemeChecks = Array.isArray(next) ? [...next] : []; },
-            getEditingItemId: () => editingGlobalCalendarItemId,
-            setEditingItemId: setGlobalCalendarEditingItemIdState
-          },
-          actions: {
-            renderGlobalCalendar,
-            shiftGlobalCalendarMonth,
-            ensureGlobalCalendarMonthOption,
-            addStandaloneCalendarItem,
-            editStandaloneCalendarItem,
-            archiveStandaloneCalendarItem,
-            deleteStandaloneCalendarItem,
-            openStandaloneCalendarDetails,
-            closeStandaloneCalendarDetails,
-            toYmd,
-            releaseActiveCalendarEditLock: () => {
-              if (activeCalendarEditLock?.itemId) {
-                releaseCalendarItemLock(activeCalendarEditLock.itemId, activeCalendarEditLock.lockId || '');
-                activeCalendarEditLock = null;
-              }
-            }
-          },
-          helpers: {
-            normalizeCalendarThemeName,
-            normalizeCalendarThemeKey,
-            escapeHtml
-          }
-        })
-      : null;
-
-    function setDocBindingInlineSavingState(value) {
-      docBindingInlineSaving = !!value;
-    }
-    function setCurrentDocBindingContextState(value) {
-      currentDocBindingContext = value || null;
-    }
-    function setCurrentDocBindingCanEditState(value) {
-      currentDocBindingCanEdit = !!value;
-    }
-
-    const globalDocsRuntime = window.TaskMDAGlobalDocs?.createModule
-      ? window.TaskMDAGlobalDocs.createModule({
-          state: {
-            getDocBindingInlineDebounceTimers: () => docBindingInlineDebounceTimers,
-            getDocBindingInlineFinalizeTimers: () => docBindingInlineFinalizeTimers,
-            getDocBindingInlineSaving: () => docBindingInlineSaving,
-            setDocBindingInlineSaving: setDocBindingInlineSavingState,
-            getCurrentDocBindingContext: () => currentDocBindingContext,
-            setCurrentDocBindingContext: setCurrentDocBindingContextState,
-            getCurrentDocBindingCanEdit: () => currentDocBindingCanEdit,
-            setCurrentDocBindingCanEdit: setCurrentDocBindingCanEditState
-          },
-          actions: {
-            runWithLoading,
-            renderGlobalDocs,
-            addStandaloneDocuments,
-            deleteGlobalDocument,
-            getGlobalDocumentsList,
-            encodeDocumentPreviewRef,
-            parseDocumentPreviewRef: (refEncoded) => docPreviewModalUiRuntime?.parseDocumentPreviewRef
-              ? docPreviewModalUiRuntime.parseDocumentPreviewRef(refEncoded)
-              : null,
-            resolveDocumentPreviewContext,
-            openDocumentPreview,
-            sanitizeDownloadHref,
-            getProjectState,
-            getAllProjectStates,
-            canEditProjectMeta,
-            tasksApi: nexusApi.tasks,
-            documentsApi: nexusApi.documents,
-            canManageProjectDocument,
-            deleteDocument,
-            updateDocumentTrashButton: () => documentTrash.updateButton('btn-global-docs-trash'),
-            createStandaloneDocuments,
-            offerUndo,
-            refreshDocumentViews,
-            canChangeTaskStatus,
-            canEditTaskInProject,
-            addNotification,
-            readDocumentFilesFromInput,
-            pickLinkedDocuments,
-            refreshGlobalDocumentThemePicker,
-            populateDocBindingTaskOptions,
-            runWithoutGlobalLoading,
-            setInlineSaveIndicator,
-            syncThemePickerSelectionFromInput,
-            syncThemePickerInputFromSelection
-          },
-          helpers: {
-            showToast,
-            escapeHtml,
-            matchesQuery,
-            buildWorkspaceEmptyState,
-            normalizeSharingMode,
-            sharingModeLabel,
-            sharingModeBadge,
-            formatFileSize,
-            getDocumentCategory,
-            isDocumentPreviewable,
-            isDocumentEditable,
-            fillThemePicker,
-            formatDocumentStoragePathForDisplay,
-            getGlobalSearchQuery: () => globalSearchQuery,
-            getGlobalThemeCatalog: () => globalThemeCatalog,
-            copyTextToClipboard,
-            shouldIgnoreInlineActivationKeydown
-          }
-        })
-      : null;
-
-    const globalFeedRuntime = window.TaskMDAGlobalFeed?.createModule
-      ? window.TaskMDAGlobalFeed.createModule({
-          state: {
-            getGlobalFeedDigestViewMode: () => globalFeedDigestViewMode,
-            getEditingGlobalFeedPostId: () => editingGlobalFeedPostId,
-            getSharedFolderHandle: () => sharedFolderHandle,
-            getCurrentUser: () => currentUser,
-            getCurrentUserId: () => currentUser?.userId || '',
-            getGlobalFeedMentionCatalogCache: () => globalFeedMentionCatalogCache,
-            setGlobalFeedMentionCatalogCache: setGlobalFeedMentionCatalogCacheState,
-            getGlobalFeedFilterMode: () => globalFeedFilterMode,
-            setGlobalFeedFilterMode: setGlobalFeedFilterModeState,
-            getGlobalFeedPage: () => globalFeedPage,
-            setGlobalFeedPage: setGlobalFeedPageState,
-            getGlobalFeedSortMode: () => globalFeedSortMode,
-            getGlobalFeedFocusPostId: () => globalFeedFocusPostId,
-            setGlobalFeedFocusPostId: setGlobalFeedFocusPostIdState,
-            getGlobalFeedLinkedDocIdsDraft
-          },
-          actions: {
-            isSuperAdmin,
-            renderGlobalFeed,
-            pickGlobalFeedDigestImportMode,
-            insertMentionTokenInGlobalFeed,
-            setGlobalFeedComposerCollapsed,
-            openGlobalFeedComposerForNewPost,
-            updateGlobalFeedMentionCounter,
-            openGlobalFeedPost,
-            importDocumentsIntoGlobalFeedEditor,
-            refreshManagedTabOverflow,
-            normalizeGlobalFeedDigestView,
-            extractFeedDigestFromFile,
-            buildDigestContentHtml,
-            cancelEditGlobalFeedPost,
-            appendDigestBlocksToRichEditor,
-            getGlobalFeedQuillEditor: () => projectDescriptionQuillEditors.get('global-feed-editor'),
-            applyProfanityFilterToHtml,
-            buildGlobalMentionCatalog,
-            extractMentionedUserIdsFromText,
-            getGlobalPostById: (postId) => getDecrypted('globalPosts', postId, 'postId'),
-            getGlobalNoteById: (noteId) => nexusApi.notes.get(noteId),
-            putGlobalPost: async (post) => {
-              const saved = await putEncrypted('globalPosts', post, 'postId');
-              invalidateGlobalFeedReadModel();
-              return saved;
-            },
-            addKnownGlobalPostId: (postId) => knownGlobalPostIds.add(postId),
-            getDashboardNewsTypeMeta,
-            computeGlobalFeedPostAutoSummary,
-            shareGlobalFeedPost,
-            fallbackDirectoryName,
-            resolveKnownUserIdentity,
-            safeAvatarInlineStyle,
-            stringToColor,
-            getInitials,
-            renderGlobalFeedContentHtml,
-            getAllGlobalPosts: () => getAllDecrypted('globalPosts', 'postId'),
-            getAllGlobalDocs: getStandaloneDocuments,
-            populateGlobalFeedComposerContext,
-            extractLinkedGlobalDocIdsFromHtml,
-            stripInlineAttachedDocumentBlocksFromHtml,
-            addGlobalFeedLinkedDocIdsDraft,
-            resetGlobalFeedLinkedDocIdsDraft,
-            encodeDocumentPreviewRef,
-            getProjectState,
-            showProjectDetail,
-            showGlobalWorkspace,
-            openGlobalTaskDetails,
-            setProjectView,
-            openProjectNoteReadModal,
-            openDocumentPreviewByRef,
-            downloadDocumentByRef,
-            renderGlobalNotes,
-            openGlobalNoteReadModal,
-            openStandaloneCalendarDetails,
-            setGlobalNotesFocusNoteId: setGlobalNotesFocusNoteIdState,
-            setProjectNotesFocusNoteId: setProjectNotesFocusNoteIdState,
-            expandGlobalFeedPostCard,
-            isTabEnabled,
-            getDefaultTab,
-            filterVisibleGlobalPosts,
-            canViewGlobalPost,
-            isGlobalPostForMyUnits,
-            buildFeedAudienceHtml,
-            getGlobalFeedAudienceDraft: () => feedAudienceDrafts.composer.slice(),
-            resetGlobalFeedAudienceDraft: () => setFeedAudienceDraft('composer', [])
-          },
-          helpers: {
-            showToast,
-            uuidv4,
-            matchesQuery,
-            escapeHtml,
-            sanitizeFilenameSegment,
-            formatExportDateTag,
-            sanitizeRichTextHtmlPreserve,
-            getProjectDescriptionPlainText,
-            downloadBlobFile,
-            convertHtmlToWordML,
-            generateContentTypesXml,
-            generateRootRelsXml,
-            generateDocumentXml,
-            generateStylesXml,
-            generateDocumentRelsXml,
-            base64ToUint8Array,
-            buildZipStoreArchive
-          }
-        })
-      : null;
-
-    const globalMessagesRuntime = window.TaskMDAGlobalMessages?.createModule
-      ? window.TaskMDAGlobalMessages.createModule({
-          actions: {
-            renderGlobalMessages,
-            sendGlobalMessage,
-            deleteGlobalConversation,
-            selectAllGlobalMessageRecipients,
-            clearGlobalMessageRecipients,
-            openGlobalMessageGroupChannelFromCatalog,
-            handleGlobalMessageContactsScroll,
-            handleGlobalMessageThreadScroll,
-            toggleGlobalEmojiPicker,
-            toggleGlobalMessageFilesPanel,
-            insertTextAtCursor,
-            insertImageFilesIntoDiscussionInput,
-            showToast,
-            openMessageImagePreview,
-            clearGlobalMessageReply,
-            isGlobalEmojiPickerOpen: () => !!globalEmojiPickerOpen,
-            isGlobalMessageFilesPanelOpen: () => !!globalMessageFilesPanelOpen
-          }
-        })
-      : null;
-
     function setProjectReactionPickerMessageIdState(value) {
       projectReactionPickerMessageId = String(value || '');
     }
-    function setGlobalReactionPickerMessageIdState(value) {
-      globalReactionPickerMessageId = String(value || '');
-    }
-
     const messageReactionsOutsideRuntime = window.TaskMDAMessageReactionsOutsideUI?.createModule
       ? window.TaskMDAMessageReactionsOutsideUI.createModule({
           getProjectReactionPickerMessageId: () => projectReactionPickerMessageId,
           setProjectReactionPickerMessageId: setProjectReactionPickerMessageIdState,
           getCurrentProjectState: () => currentProjectState,
-          renderMessages,
-          getGlobalReactionPickerMessageId: () => globalReactionPickerMessageId,
-          setGlobalReactionPickerMessageId: setGlobalReactionPickerMessageIdState,
-          renderGlobalMessages: (options) => {
-            void renderGlobalMessages(options);
-          }
+          renderMessages
         })
       : null;
 
@@ -25704,8 +21887,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         history: showIdentityRefreshHistory,
         saveRoles: saveProjectRoles,
         writeTo: async (userId) => {
-          await showGlobalWorkspace('messages');
-          await selectGlobalMessageChannel(userId);
+          await messengerRuntime.open(userId);
         },
         folder: handleSelectFolder,
         unlink: handleContinueWithoutFolder,
@@ -25723,7 +21905,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         convertGroups: async (groupKeys) => {
           const count = await convertLocalGroupsToWorkflow(groupKeys);
           if (!count) return;
-          await refreshGroupSelectorsAfterCatalogChange();
           showToast(count > 1 ? `${count} groupes repris dans Organisation` : 'Groupe repris dans Organisation');
         },
         openGroups: async () => {
@@ -25737,46 +21918,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         }
       }
     });
-
-    function exposeRuntimeActionsToWindow(runtime, actionNames = []) {
-      if (!runtime || !Array.isArray(actionNames) || !actionNames.length) return;
-      actionNames.forEach((name) => {
-        if (typeof runtime[name] !== 'function') return;
-        window[name] = (...args) => runtime[name](...args);
-      });
-    }
-
-    exposeRuntimeActionsToWindow(globalNotesRuntime, [
-      'openGlobalNoteEditor',
-      'deleteGlobalNote',
-      'toggleGlobalNoteFeedPublish',
-      'toggleGlobalNoteFavorite',
-      'exportGlobalNote',
-      'exportGlobalNoteAsPdf',
-      'exportGlobalNoteAsDocx',
-      'toggleGlobalNoteExportMenu',
-      'closeGlobalNoteExportMenu',
-      'toggleGlobalNoteBulkSelection',
-      'setGlobalNotesPage'
-    ]);
-    exposeRuntimeActionsToWindow(globalFeedRuntime, [
-      'toggleGlobalFeedExportMenu',
-      'closeGlobalFeedExportMenu',
-      'exportGlobalFeedPost',
-      'exportGlobalFeedPostAsPdf',
-      'exportGlobalFeedPostAsDocx'
-    ]);
-    exposeRuntimeActionsToWindow(globalCalendarRuntime, [
-      'openGlobalCalendarItemModal',
-      'editStandaloneCalendarItem',
-      'archiveStandaloneCalendarItem',
-      'deleteStandaloneCalendarItem',
-      'openStandaloneCalendarDetails'
-    ]);
-    exposeRuntimeActionsToWindow(globalDocsRuntime, [
-      'deleteGlobalDocument',
-      'openDocumentBindingModal'
-    ]);
 
     async function initApp() {
       initDashboardStatsCollapse();
@@ -25965,39 +22106,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     if (window.TaskMDACommsUI?.bind) {
       window.TaskMDACommsUI.bind({
         showGlobalWorkspace,
-        closeMobileSidebar,
-        publishGlobalFeedPost: async () => await globalFeedRuntime?.publishGlobalFeedPost?.(),
-        publishGlobalFeedDigestFromFiles: async (fileList, options = {}) =>
-          await globalFeedRuntime?.publishGlobalFeedDigestFromFiles?.(fileList, options),
-        pickGlobalFeedDigestImportMode,
-        insertMentionTokenInGlobalFeed,
-        setGlobalFeedComposerCollapsed,
-        openGlobalFeedComposerForNewPost,
-        renderGlobalFeed,
-        updateGlobalFeedMentionCounter,
-        setGlobalFeedPage: (value) => {
-          setGlobalFeedPageState(value);
-        },
-        setFeedSortMode: (value) => {
-          setGlobalFeedSortModeState(value);
-        },
-        setFeedFilterMode: (value) => {
-          setGlobalFeedFilterModeState(value);
-        },
-        renderGlobalDocs,
-        addStandaloneDocuments,
-        renderGlobalMessages,
-        initialGlobalMessageContactsRenderLimit: GLOBAL_MESSAGE_CONTACTS_INITIAL_BATCH,
-        setGlobalMessageContactsRenderLimit: (value) => {
-          globalMessageContactsRenderLimit = value;
-        },
-        handleGlobalMessageContactsScroll,
-        handleGlobalMessageThreadScroll,
-        selectAllGlobalMessageRecipients,
-        clearGlobalMessageRecipients,
-        openGlobalMessageGroupChannelFromCatalog,
-        sendGlobalMessage,
-        deleteGlobalConversation
+        closeMobileSidebar
       });
     }
     if (window.TaskMDAAdminUI?.bind) {
@@ -26036,15 +22145,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     document.getElementById('btn-mark-project-done')?.addEventListener('click', () => toggleProjectDone(currentProjectId));
     document.getElementById('btn-pin-project')?.addEventListener('click', () => toggleHomePinnedProject(currentProjectId));
     document.getElementById('btn-delete-project')?.addEventListener('click', () => deleteCurrentProject());
-    document.getElementById('btn-toggle-docs-upload')?.addEventListener('click', () => {
-      setGlobalDocsUploadCollapsed(!globalDocsUploadCollapsed);
-    });
-    document.getElementById('btn-open-global-doc-upload-modal')?.addEventListener('click', () => {
-      openGlobalDocUploadModal();
-    });
-    document.getElementById('btn-close-global-doc-upload-modal')?.addEventListener('click', () => {
-      closeGlobalDocUploadModal();
-    });
     document.getElementById('btn-open-project-doc-upload-modal')?.addEventListener('click', () => {
       openProjectDocUploadModal();
     });
@@ -26053,9 +22153,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     });
     document.getElementById('btn-project-note-link')?.addEventListener('click', async () => {
       await linkProjectNoteDocuments();
-    });
-    document.getElementById('btn-global-note-link')?.addEventListener('click', async () => {
-      await linkGlobalNoteDocuments();
     });
     document.addEventListener('click', (event) => {
       const link = event.target instanceof Element ? event.target.closest('a[href^="#task-attachment:"]') : null;
@@ -26071,13 +22168,12 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     projectScreenRuntime.bindDom();
     taskSheetRuntime.bindDom();
     projectSheetRuntime.bindDom();
+    itemsRuntime.sheet.bindDom();
     shellUiRuntime?.bindShellNavigation?.();
     bindSiOverviewDom();
-    bindFeedAudienceDom();
+    feedRuntime.sheet.bindDom();
     shellNotificationsRuntime?.bindDom?.();
     headerSearchRuntime?.bindDom?.();
-    globalCalendarRuntime?.bindDom();
-    globalDocsRuntime?.bindDom();
     docEditorUiRuntime?.bindDom?.();
     settingsRuntime.bindDom();
     projectMembersDomainRuntime?.bindDom?.();
@@ -26086,10 +22182,10 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     });
     document.getElementById('btn-email-project-status')?.addEventListener('click', () => sendProjectStatusEmail(false));
     document.getElementById('btn-email-project-complete')?.addEventListener('click', () => sendProjectStatusEmail(true));
-    tabOverflowUiRuntime?.bindDom?.();
+    document.getElementById('workflow-view-tabs-list')?.addEventListener('click', () => {
+      setTimeout(() => setActiveWorkflowSidebarGroup(getActiveWorkflowGroupFromDom()), 0);
+    });
     docThemePickersUiRuntime?.bindDom?.();
-    globalNotesFiltersUiRuntime?.bindDom?.();
-    globalReadActionsUiRuntime?.bindDom?.();
     projectNotesActionsUiRuntime?.bindDom?.();
     projectReadActionsUiRuntime?.bindDom?.();
     projectNoteEditorActionsUiRuntime?.bindDom?.();
@@ -26100,7 +22196,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     projectChatFiltersUiRuntime?.bindDom?.();
     fileInputsUiRuntime?.bindDom?.();
     projectDocsControlsUiRuntime?.bindDom?.();
-    globalReadInlineUiRuntime?.bindDom?.();
     docRefActionsRuntime?.bindDom?.();
 
     function buildUniqueWorkflowAgentHandle(baseLabel, existingAgents = [], currentAgentId = '') {
@@ -26646,7 +22741,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     home.bindDom();
     document.getElementById('btn-add-task').addEventListener('click', () => composeTask({}, currentProjectId));
 
-    document.getElementById('btn-global-docs-trash').addEventListener('click', () => documentTrash.open());
     document.getElementById('btn-project-docs-trash').addEventListener('click', () => documentTrash.open(currentProjectId));
 
     document.getElementById('global-import-tasks-file')?.addEventListener('change', async (e) => {
@@ -27028,42 +23122,12 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     document.getElementById('btn-task-convert-confirm')?.addEventListener('click', async () => {
       await taskLifecycleDomainRuntime?.confirmTaskConvertFromModal?.();
     });
-    document.getElementById('btn-close-global-conversation-delete')?.addEventListener('click', () => {
-      closeGlobalConversationDeleteModal();
-    });
-    document.getElementById('btn-global-conversation-delete-cancel')?.addEventListener('click', () => {
-      closeGlobalConversationDeleteModal();
-    });
-    document.getElementById('btn-global-conversation-delete-confirm')?.addEventListener('click', async () => {
-      await confirmDeleteGlobalConversation();
-    });
     document.getElementById('task-convert-project-name')?.addEventListener('keydown', async (e) => {
       taskLifecycleDomainRuntime?.handleTaskConvertNameKeydown?.(e);
     });
-    document.getElementById('btn-close-calendar-info-details')?.addEventListener('click', async () => {
-      await closeStandaloneCalendarDetails();
-    });
-    document.getElementById('btn-calendar-info-detail-edit')?.addEventListener('click', async () => {
-      if (!currentCalendarInfoDetailId) return;
-      const targetId = currentCalendarInfoDetailId;
-      await closeStandaloneCalendarDetails();
-      await editStandaloneCalendarItem(targetId);
-    });
-    document.getElementById('btn-calendar-info-detail-archive')?.addEventListener('click', async () => {
-      if (!currentCalendarInfoDetailId) return;
-      const targetId = currentCalendarInfoDetailId;
-      await closeStandaloneCalendarDetails();
-      await archiveStandaloneCalendarItem(targetId);
-    });
-    document.getElementById('btn-calendar-info-detail-delete')?.addEventListener('click', async () => {
-      if (!currentCalendarInfoDetailId) return;
-      const targetId = currentCalendarInfoDetailId;
-      await closeStandaloneCalendarDetails();
-      await deleteStandaloneCalendarItem(targetId);
-    });
 
     document.getElementById('message-input').addEventListener('keydown', async (e) => {
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
         await sendMessage();
       }
@@ -27143,22 +23207,15 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         if (!document.querySelector('[id^="modal-"]:not(.hidden)')) {
           taskSheetRuntime.escape();
           projectSheetRuntime.escape();
-        }
-        if (activeCalendarEditLock?.itemId) {
-          await releaseCalendarItemLock(activeCalendarEditLock.itemId, activeCalendarEditLock.lockId || '');
-          activeCalendarEditLock = null;
+          void itemsRuntime.sheet.close();
+          feedRuntime.sheet.escape();
         }
         await closeDocumentPreview();
-        closeDocumentBindingModal();
         closeDocumentEditorModal();
         closeProjectReadModal();
         closeProjectNoteEditor();
         closeTaskConvertModal();
-        closeGlobalConversationDeleteModal();
-        globalNotesRuntime?.closeGlobalNotesBulkExportModal?.();
         document.getElementById('modal-app-help')?.classList.add('hidden');
-        globalCalendarRuntime?.resetStandaloneCalendarForm?.();
-        globalCalendarRuntime?.closeGlobalCalendarItemModal?.();
         toggleNotificationsPanel(false);
         toggleEmojiPicker(false);
         shellUiRuntime?.closeMobileSidebar?.();
@@ -27174,16 +23231,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     ensureActionButtonsObserver();
     ensureModalFieldIconsObserver();
     ensureModalCloseButtonsObserver();
-    globalNotesRuntime?.bindDom();
-    globalFeedRuntime?.bindDom();
-    globalMessagesRuntime?.bindDom();
     messageReactionsOutsideRuntime?.bindDom();
     globalEmailRuntime?.bindDom();
-    // Fonction pour remplir le select de sélection de groupe en messagerie
-    async function populateGlobalMessageGroupChannelSelect() {
-      await globalGroupChannelUiRuntime?.populateGlobalMessageGroupChannelSelect?.();
-    }
-
 
     document.addEventListener('click', (event) => {
       const btn = event?.target instanceof Element
@@ -27207,13 +23256,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       fileInputsUiRuntime?.updateProjectNoteAttachmentFilesSummary?.();
     }
 
-    function updateGlobalNoteAttachmentFilesSummary() {
-      fileInputsUiRuntime?.updateGlobalNoteAttachmentFilesSummary?.();
-    }
-
 
     updateProjectReplyComposerUi();
-    updateGlobalReplyComposerUi();
     initProjectDescriptionEditors();
     initProjectArchives();
 
@@ -27255,8 +23299,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       downloadDataUrl(data, file.name, file.type);
     }
 
-    async function readMessageFiles(inputId = 'message-files') {
-      return await attachmentsUiRuntime?.readMessageFiles?.(inputId) || [];
+    async function readMessageFiles(files = [...document.getElementById('message-files').files], projectId = currentProjectId) {
+      return attachmentsUiRuntime.readMessageFiles(files, projectId);
     }
 
     function renameFileExtension(name, extensionWithDot) {
@@ -27342,7 +23386,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     }
     let pendingLinkedProjectDocs = [];
     let pendingLinkedProjectNoteDocs = [];
-    let pendingLinkedGlobalNoteDocs = [];
       refreshLinkedPendingSummaries();
 
     function mergeLinkedDocumentsWithUploads(uploaded, pendingLinked) {
@@ -27380,11 +23423,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       if (projectNoteSummary) {
         const count = pendingLinkedProjectNoteDocs.length;
         projectNoteSummary.textContent = withLinkedPendingLabel(projectNoteSummary.textContent, count);
-      }
-      const globalNoteSummary = document.getElementById('global-note-attachments-summary');
-      if (globalNoteSummary) {
-        const count = pendingLinkedGlobalNoteDocs.length;
-        globalNoteSummary.textContent = withLinkedPendingLabel(globalNoteSummary.textContent, count);
       }
     }
 
@@ -27466,14 +23504,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       const linkedDocs = await pickLinkedDocuments({ scope: 'project', projectId: currentProjectId || 'global', rubric: 'project-note-attachment' });
       if (!Array.isArray(linkedDocs) || linkedDocs.length === 0) return;
       pendingLinkedProjectNoteDocs = pendingLinkedProjectNoteDocs.concat(linkedDocs);
-      refreshLinkedPendingSummaries();
-      showToast(`${linkedDocs.length} fichier(s) lié(s) ajouté(s) à la note`);
-    }
-
-    async function linkGlobalNoteDocuments() {
-      const linkedDocs = await pickLinkedDocuments({ scope: 'global', projectId: 'global', rubric: 'global-note-attachment' });
-      if (!Array.isArray(linkedDocs) || linkedDocs.length === 0) return;
-      pendingLinkedGlobalNoteDocs = pendingLinkedGlobalNoteDocs.concat(linkedDocs);
       refreshLinkedPendingSummaries();
       showToast(`${linkedDocs.length} fichier(s) lié(s) ajouté(s) à la note`);
     }
@@ -27802,62 +23832,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       if (!panel) return;
       const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : !projectMessageFilesPanelOpen;
       projectMessageFilesPanelOpen = nextOpen;
-      panel.classList.toggle('hidden', !nextOpen);
-      if (toggle) {
-        toggle.classList.toggle('bg-primary', nextOpen);
-        toggle.classList.toggle('text-white', nextOpen);
-        toggle.classList.toggle('bg-slate-100', !nextOpen);
-        toggle.classList.toggle('text-slate-700', !nextOpen);
-      }
-      if (nextOpen) {
-        const discussionMain = panel.closest('.discussion-main');
-        if (discussionMain) {
-          setTimeout(() => {
-            discussionMain.scrollTop = discussionMain.scrollHeight;
-          }, 50);
-        }
-      }
-    }
-
-    function renderGlobalEmojiPicker() {
-      const panel = document.getElementById('global-emoji-picker-panel');
-      if (!panel || panel.dataset.ready === '1') return;
-      panel.innerHTML = extendedEmojiPalette
-        .map((emoji) => `<button type="button" class="emoji-picker-btn" data-emoji="${emoji}" aria-label="Insérer ${emoji}">${emoji}</button>`)
-        .join('');
-      panel.dataset.ready = '1';
-    }
-
-    function toggleGlobalEmojiPicker(forceOpen) {
-      const panel = document.getElementById('global-emoji-picker-panel');
-      const toggle = document.getElementById('btn-global-toggle-emoji-picker');
-      if (!panel) return;
-      const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : !globalEmojiPickerOpen;
-      globalEmojiPickerOpen = nextOpen;
-      panel.classList.toggle('hidden', !nextOpen);
-      if (toggle) {
-        toggle.classList.toggle('bg-primary', nextOpen);
-        toggle.classList.toggle('text-white', nextOpen);
-        toggle.classList.toggle('bg-slate-100', !nextOpen);
-        toggle.classList.toggle('text-slate-700', !nextOpen);
-      }
-      if (nextOpen) {
-        renderGlobalEmojiPicker();
-        const discussionMain = panel.closest('.discussion-main');
-        if (discussionMain) {
-          setTimeout(() => {
-            discussionMain.scrollTop = discussionMain.scrollHeight;
-          }, 50);
-        }
-      }
-    }
-
-    function toggleGlobalMessageFilesPanel(forceOpen) {
-      const panel = document.getElementById('global-message-files-panel');
-      const toggle = document.getElementById('btn-global-toggle-message-files');
-      if (!panel) return;
-      const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : !globalMessageFilesPanelOpen;
-      globalMessageFilesPanelOpen = nextOpen;
       panel.classList.toggle('hidden', !nextOpen);
       if (toggle) {
         toggle.classList.toggle('bg-primary', nextOpen);

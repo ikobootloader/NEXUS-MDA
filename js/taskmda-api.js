@@ -1,6 +1,6 @@
 /**
  * NexusAPI : point d'accès unique aux données pour les rubriques de l'application.
- * Domaines disponibles : `projects` et leurs `members`, ainsi que `tasks`, `notes`, `documents` et `messages`, de projet et hors projet, et `calendar`.
+ * Domaines disponibles : `projects` et leurs `members`, ainsi que `tasks`, `notes`, `documents` et `messages`, de projet et hors projet, `calendar`, et `posts` (le Fil d'info).
  *
  * Une tâche se désigne par sa référence (`buildGlobalTaskRef`) ou par `{ projectId, taskId }` / `{ id }`,
  * une note par `{ projectId, noteId }`, un document par `{ projectId, docId }` ou, hors projet, par leur identifiant.
@@ -18,13 +18,14 @@
 
   const CHANNEL_NAME = 'nexus-mda-data';
   const TASK_STORES = ['localState', 'globalTasks'];
-  const CACHED_STORES = [...TASK_STORES, 'globalNotes', 'globalDocs', 'globalMessages', 'globalCalendarItems'];
+  const CACHED_STORES = [...TASK_STORES, 'globalNotes', 'globalDocs', 'globalMessages', 'globalCalendarItems', 'globalPosts'];
   const PROTECTED_FIELDS = ['id', 'taskId', 'createdAt', 'createdBy'];
   // Champs ouverts aux responsables de la tâche, même s'ils ne peuvent pas la modifier entièrement.
   const CONTRIBUTOR_FIELDS = new Set(['subtasks', 'attachments']);
   const NOTE_PROTECTED_FIELDS = ['noteId', 'createdAt', 'createdBy', 'createdByName'];
   // Classement personnel d'une note : sans effet sur le Fil d'info.
   const NOTE_SORT_FIELDS = new Set(['favoriteAt', 'pinnedAt']);
+  const isPersonal = (changes) => Object.keys(changes).every((field) => NOTE_SORT_FIELDS.has(field));
   const DOCUMENT_PROTECTED_FIELDS = ['id', 'docId', 'createdAt', 'createdBy', 'removedAt', 'removedBy', 'removedByName', 'removalReason'];
   // Rubriques où un fichier du dossier partagé peut être cité.
   const FILE_STORES = ['localState', 'globalTasks', 'globalDocs', 'globalNotes', 'globalPosts', 'globalMessages'];
@@ -38,6 +39,8 @@
   const NOTE_REFUSALS = { 'not-found': 'Note introuvable', invalid: 'Ajoutez un titre ou un contenu' };
   const DOCUMENT_REFUSALS = { 'not-found': 'Document introuvable', invalid: 'Le nom du document est requis' };
   const MESSAGE_REFUSALS = { 'not-found': 'Message introuvable', invalid: 'Le message ne peut pas être vide' };
+  const POST_REFUSALS = { 'not-found': 'Information introuvable', invalid: 'Écrivez un texte ou joignez un fichier' };
+  const POST_PROTECTED_FIELDS = ['postId', 'createdAt', 'authorUserId', 'authorName', 'deletedAt'];
   const CALENDAR_REFUSALS = { 'not-found': 'Information introuvable', invalid: 'Titre et date de début requis, fin non antérieure au début' };
   const MEMBER_REFUSALS = { 'not-found': 'Membre introuvable', invalid: 'Rôle inconnu' };
   const PROJECT_REFUSALS = { 'not-found': 'Projet introuvable', invalid: 'Le nom du projet est requis' };
@@ -90,7 +93,7 @@
 
     /**
      * `listener({ origin, storeName })` après une écriture (origin : local | tab), ou
-     * `listener({ origin: 'pending', kind: 'task' | 'note' | 'document' | 'project' | 'member' | 'message' | 'calendarItem', projectId })` quand une modification en attente apparaît ou est retirée.
+     * `listener({ origin: 'pending', kind: 'task' | 'note' | 'document' | 'project' | 'member' | 'message' | 'calendarItem' | 'post', projectId })` quand une modification en attente apparaît ou est retirée.
      * Renvoie la fonction de désabonnement.
      */
     function subscribe(listener) {
@@ -132,7 +135,7 @@
 
     /**
      * Affichage immédiat, enregistrement, puis retour arrière en cas d'échec.
-     * - `kind` : nom de l'enregistrement dans les résultats (`task`, `note`, `document`, `project`, `member`, `message`, `calendarItem`) ;
+     * - `kind` : nom de l'enregistrement dans les résultats (`task`, `note`, `document`, `project`, `member`, `message`, `calendarItem`, `post`) ;
      * - `keyOf(projectId, record)` : clé unique ;
      * - `recheck(found, options)` : relit l'enregistrement et revérifie les droits avant une annulation ;
      * - `persist(found, changes, options)` et `remove(found, options)` : écriture réelle.
@@ -412,7 +415,7 @@
     const noteWriter = createWriter({
       kind: 'note',
       keyOf: (projectId, note) => (projectId ? `${projectId}/${note.noteId}` : note.noteId),
-      recheck: (before, options) => checkNote(before, options),
+      recheck: (before, options) => checkNote(before, options, true),
       persist: persistNote,
       remove: removeNote
     });
@@ -449,10 +452,11 @@
       return note ? noteWriter.applyPending(projectId, [note])[0] || null : null;
     }
 
-    async function checkNote(target, options) {
+    /** `personal` : classement personnel d'une note hors projet, ouvert à toute personne qui peut la lire. */
+    async function checkNote(target, options, personal = false) {
       const found = await findNote(target);
       if (!found.note) return refuse('not-found', options, NOTE_REFUSALS['not-found']);
-      if (!opts.canManageNote(found.note, found.state)) return forbid(found.state, options);
+      if (!(personal && !found.projectId) && !opts.canManageNote(found.note, found.state)) return forbid(found.state, options);
       return { ok: true, ...found };
     }
 
@@ -475,14 +479,14 @@
         await opts.writeNote({ ...found.note, ...changes, updatedAt });
       }
       const saved = { ...found, note: { ...found.note, ...changes, updatedAt } };
-      if (Object.keys(changes).some((field) => !NOTE_SORT_FIELDS.has(field))) await syncNoteLinks(saved, changes);
+      if (!isPersonal(changes)) await syncNoteLinks(saved, changes);
       return saved;
     }
 
     async function updateNote(target, rawChanges, options = {}) {
       const changes = { ...rawChanges };
       NOTE_PROTECTED_FIELDS.forEach((field) => delete changes[field]);
-      const found = await checkNote(target, options);
+      const found = await checkNote(target, options, isPersonal(changes));
       if (!found.ok) return found;
       if (isEmptyNote({ ...found.note, ...changes }) && !isEmptyNote(found.note)) return refuse('invalid', options, NOTE_REFUSALS.invalid);
       return noteWriter.write(found, changes, options);
@@ -582,11 +586,10 @@
       return document ? documentWriter.applyPending(projectId, [document])[0] || null : null;
     }
 
-    /** Un document hors projet n'existe que sur ce poste : il n'a pas d'autre responsable que son utilisateur. */
     async function checkDocument(target, options) {
       const found = await findDocument(target);
       if (!found.document) return refuse('not-found', options, DOCUMENT_REFUSALS['not-found']);
-      if (found.projectId && !options.system && !opts.canManageDocument(found.document, found.state)) return forbid(found.state, options);
+      if (!options.system && !opts.canManageDocument(found.document, found.state)) return forbid(found.state, options);
       return { ok: true, ...found };
     }
 
@@ -633,7 +636,7 @@
         }
         const { docId, uploadedAt, ...content } = data;
         const now = Date.now();
-        const document = { ...content, id: opts.uuid(), createdAt: now, updatedAt: now };
+        const document = { ...content, ...opts.getAuthor(), id: opts.uuid(), createdAt: now, updatedAt: now };
         await opts.writeDocument(document);
         return { ok: true, projectId, document };
       } catch (error) {
@@ -880,6 +883,84 @@
       return found.ok ? messageWriter.removeLater(found, options) : found;
     }
 
+    // -------------------------------------------------------------- Fil d'info
+
+    const postWriter = createWriter({
+      kind: 'post',
+      keyOf: (projectId, post) => post.postId,
+      recheck: (before, options) => checkPost(before.post.postId, options),
+      persist: persistPost,
+      remove: (found, options) => removePost(found.post.postId, options)
+    });
+    const isEmptyPost = ({ title, content, linkedDocIds }) => isBlank(title) && !linkedDocIds?.length
+      && isBlank(String(content || '').replace(/<(?!img|video|iframe)[^>]*>|&nbsp;/gi, ''));
+
+    /** Informations que la personne peut lire : toute l'équipe, ou une unité dont elle fait partie. Lecture seule. */
+    async function listPosts() {
+      const waiting = new Map(postWriter.pending);
+      const posts = postWriter.applyPending(null, await readStore('globalPosts'), waiting);
+      return opts.filterReadablePosts(posts.filter((post) => !post.deletedAt));
+    }
+
+    async function getPost(postId) {
+      return (await listPosts()).find((post) => post.postId === postId) || null;
+    }
+
+    async function checkPost(postId, options) {
+      const post = (await readStore('globalPosts')).find((item) => item.postId === postId && !item.deletedAt);
+      if (!post) return refuse('not-found', options, POST_REFUSALS['not-found']);
+      return options.system || opts.canManagePost(post) ? { ok: true, post } : refuse('forbidden', options);
+    }
+
+    async function savePost(post, { share = true } = {}) {
+      await opts.writePost(post);
+      if (share) opts.sharePost(post);
+    }
+
+    async function persistPost(found, changes) {
+      const post = { ...found.post, ...changes, updatedAt: Date.now() };
+      await savePost(post);
+      return { ...found, post };
+    }
+
+    /** Publie une information. `undo()` la retire de tous les postes. */
+    async function createPost(data, options = {}) {
+      if (isEmptyPost(data)) return refuse('invalid', options, POST_REFUSALS.invalid);
+      const { createdBy, createdByName } = opts.getAuthor();
+      const now = Date.now();
+      const post = { mentions: [], refs: [], audienceUnits: [], ...data, postId: opts.uuid(), authorUserId: createdBy, authorName: createdByName, createdAt: now, updatedAt: now };
+      try {
+        await savePost(post);
+      } catch (error) {
+        console.error('[NexusAPI] publication impossible', error);
+        return refuse('failed', options, "Enregistrement impossible, l'information n'est pas publiée");
+      }
+      return { ok: true, post, undo: () => removePost(post.postId, options) };
+    }
+
+    async function updatePost(postId, rawChanges, options = {}) {
+      const changes = { ...rawChanges, editedAt: Date.now() };
+      POST_PROTECTED_FIELDS.forEach((field) => delete changes[field]);
+      const found = await checkPost(postId, options);
+      if (!found.ok) return found;
+      if (isEmptyPost({ ...found.post, ...changes })) return refuse('invalid', options, POST_REFUSALS.invalid);
+      return postWriter.write(found, changes, options);
+    }
+
+    /** Une information supprimée garde sa trace, sans son contenu, pour disparaître aussi des autres postes. */
+    async function removePost(postId, options = {}) {
+      const found = await checkPost(postId, options);
+      if (!found.ok) return found;
+      const now = Date.now();
+      await savePost({ ...found.post, title: '', content: '', mentions: [], refs: [], linkedDocIds: [], files: [], relay: null, deletedAt: now, updatedAt: now });
+      return found;
+    }
+
+    async function removePostLater(postId, options = {}) {
+      const found = await checkPost(postId, options);
+      return found.ok ? postWriter.removeLater(found, options) : found;
+    }
+
     // ---------------------------------------- Informations de calendrier hors projet
 
     const calendarWriter = createWriter({
@@ -899,9 +980,7 @@
     async function checkCalendarItem(id, options) {
       const calendarItem = (await readStore('globalCalendarItems')).find((item) => item.id === id);
       if (!calendarItem) return refuse('not-found', options, CALENDAR_REFUSALS['not-found']);
-      if (!await opts.checkCalendarLock(id, options.label || 'Modification')) {
-        return refuse('locked', options, 'Information en cours de modification par une autre personne');
-      }
+      if (!opts.canManageCalendarItem(calendarItem)) return refuse('forbidden', options);
       return { ok: true, calendarItem };
     }
 
@@ -920,7 +999,7 @@
       if (!isValidCalendarItem(data)) return refuse('invalid', options, CALENDAR_REFUSALS.invalid);
       const now = Date.now();
       try {
-        return await persistCalendarItem({ ok: true, calendarItem: { ...data, id: opts.uuid(), createdAt: now, archivedAt: null } }, {});
+        return await persistCalendarItem({ ok: true, calendarItem: { ...data, ...opts.getAuthor(), id: opts.uuid(), createdAt: now, archivedAt: null } }, {});
       } catch (error) {
         console.error('[NexusAPI] création impossible', error);
         return refuse('failed', options, "Enregistrement impossible, l'information n'est pas ajoutée");
@@ -1198,7 +1277,7 @@
       applyPendingMessages: (projectId, messages) => messageWriter.applyPending(projectId, messages),
       clearCache: () => {
         cache.clear();
-        [taskWriter, noteWriter, documentWriter, projectWriter, memberWriter, messageWriter, calendarWriter].forEach((writer) => writer.pending.clear());
+        [taskWriter, noteWriter, documentWriter, projectWriter, memberWriter, messageWriter, calendarWriter, postWriter].forEach((writer) => writer.pending.clear());
       },
       projects: Object.freeze({
         list: listProjects, get: getProject, create: createProject, update: updateProject,
@@ -1220,9 +1299,15 @@
       messages: Object.freeze({
         list: listMessages, send: sendMessage, update: updateMessage, react: reactToMessage, remove: removeMessage, removeLater: removeMessageLater
       }),
+      posts: Object.freeze({
+        list: listPosts, get: getPost, create: createPost, update: updatePost, remove: removePost, removeLater: removePostLater,
+        // Annonce automatique, ou note montrée dans le fil : identifiant et auteur sont fixés par l'appelant.
+        saveRecord: savePost
+      }),
       calendar: Object.freeze({
         list: listCalendarItems, create: createCalendarItem, update: updateCalendarItem,
         archive: (id, options) => updateCalendarItem(id, { archivedAt: Date.now() }, { label: 'Archivage', ...options }),
+        restore: (id, options) => updateCalendarItem(id, { archivedAt: null }, { label: 'Restauration', ...options }),
         remove: removeCalendarItem, removeLater: removeCalendarItemLater
       }),
       notes: Object.freeze({

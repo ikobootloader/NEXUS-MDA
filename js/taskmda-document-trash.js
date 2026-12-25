@@ -21,15 +21,16 @@
 
     let removalDialog = null;
 
-    /** Renvoie `{ forAll, reason }`, ou `null` si la personne renonce. */
-    function askChoice(name) {
+    /** Renvoie `{ forAll, reason }`, ou `null` si la personne renonce. `note` précise ce que le choix ne concerne pas. */
+    function askChoice(title, note = '') {
       removalDialog ||= global.TaskMDAUI.createDialog('document-removal', (event) => {
         const reason = event.target.closest('[data-reason]');
         if (reason) removalDialog.querySelector('#document-removal-reason').value = reason.dataset.reason;
       });
       removalDialog.innerHTML = `
         <form method="dialog">
-          <h3 id="document-removal-title" class="section-title text-xl font-extrabold">Retirer « ${escapeHtml(name)} »</h3>
+          <h3 id="document-removal-title" class="section-title text-xl font-extrabold">${escapeHtml(title)}</h3>
+          ${note && `<p class="question-text">${escapeHtml(note)}</p>`}
           <fieldset>
             <legend class="sr-only">Pour qui ?</legend>
             <label class="task-export-option"><input type="radio" name="scope" value="me" checked>
@@ -58,6 +59,42 @@
       });
     }
 
+    /** Retire de sa vue, ou pour tous à l'appel de `commit()`. */
+    async function apply(doc, target, { forAll, reason }, options = {}) {
+      if (!forAll) return getApi().hide(target, options);
+      const removed = await getApi().trash(target, reason, options);
+      if (!removed.ok) return removed;
+      return {
+        ...removed,
+        async commit() {
+          const done = await removed.commit();
+          if (!done.ok) return;
+          onTrashed(doc, target.projectId);
+          await refresh(target);
+        }
+      };
+    }
+
+    /**
+     * Une seule question pour plusieurs documents de projet ; aucune si rien n'est à choisir.
+     * `others` : documents hors projet du même lot, supprimés dans tous les cas.
+     */
+    async function askMany(targets, others) {
+      const found = await Promise.all(targets.map(async (target) => [await getApi().get(target), await getProjectState(target.projectId)]));
+      const hasChoice = found.some(([doc, state]) => doc && state?.project.sharingMode === 'shared' && canManage(doc, state));
+      if (!hasChoice) return { forAll: false, reason: '' };
+      const note = others ? `${others > 1 ? `Les ${others} documents` : 'Le document'} hors projet ${others > 1 ? 'seront supprimés' : 'sera supprimé'}.` : '';
+      return askChoice(targets.length > 1 ? `Retirer ${targets.length} documents de projet` : `Retirer « ${found[0][0].name} »`, note);
+    }
+
+    /** Un document du lot, selon la réponse donnée. Dans un projet privé, il n'y a personne d'autre : il va à la corbeille. */
+    async function removeOne(target, choice) {
+      const [doc, state] = await Promise.all([getApi().get(target), getProjectState(target.projectId)]);
+      if (!doc || !state) return { ok: false };
+      const isAlone = state.project.sharingMode !== 'shared' && canManage(doc, state);
+      return apply(doc, target, isAlone ? { ...choice, forAll: true } : choice, { silent: true });
+    }
+
     /**
      * `options.system` : retrait pour tous déjà autorisé par l'appelant. `onUndone` : écran supplémentaire à remettre à jour.
      * Sans choix à faire (projet privé, ou document d'un collègue), l'action est immédiate. Dans tous les cas, elle est annulable.
@@ -70,17 +107,12 @@
       }
       let choice = { forAll: false };
       if (options.system || canManage(doc, state)) {
-        choice = state.project.sharingMode === 'shared' ? await askChoice(doc.name) : { forAll: true };
+        choice = state.project.sharingMode === 'shared' ? await askChoice(`Retirer « ${doc.name} »`) : { forAll: true };
       }
       if (!choice) return false;
-      const removed = choice.forAll ? await getApi().trash(target, choice.reason, options) : await getApi().hide(target);
+      const removed = await apply(doc, target, choice, options);
       if (!removed.ok) return false;
-      const commit = async () => {
-        if (!(await removed.commit()).ok) return;
-        onTrashed(doc, target.projectId);
-        await refresh(target);
-      };
-      offerUndo(choice.forAll ? 'Document mis à la corbeille' : 'Document retiré de votre vue', { ...removed, commit: choice.forAll ? commit : null }, async (undone) => {
+      offerUndo(choice.forAll ? 'Document mis à la corbeille' : 'Document retiré de votre vue', removed, async (undone) => {
         await refresh(undone);
         await onUndone();
       });
@@ -172,7 +204,13 @@
       element.textContent = `Documents retirés (${count})`;
     }
 
-    return { remove, open, updateButton };
+    /** Nombre de documents retirés, tous projets confondus. */
+    async function count() {
+      const { removed, hidden } = await loadSetAside(null);
+      return removed.length + hidden.length;
+    }
+
+    return { remove, askMany, removeOne, open, count, updateButton };
   }
 
   global.TaskMDADocumentTrash = { createModule };

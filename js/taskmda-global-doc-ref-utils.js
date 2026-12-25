@@ -1,32 +1,7 @@
 (function initTaskMDAGlobalDocRefUtilsModule(global) {
   'use strict';
 
-  function createModule(options = {}) {
-    const escapeHtml = options.escapeHtml || ((value) => String(value || ''));
-    const encodeDocumentPreviewRef = options.encodeDocumentPreviewRef || (() => '');
-
-    function buildInlineAttachedDocumentHtml(doc = {}) {
-      const docId = String(doc?.id || '').trim();
-      if (!docId) return '';
-      const ref = encodeDocumentPreviewRef({
-        sourceType: 'standalone',
-        id: docId,
-        sourceProjectName: 'Hors projet'
-      });
-      const label = escapeHtml(String(doc?.name || 'Document').trim() || 'Document');
-      const safeRef = escapeHtml(ref);
-      const safeDocId = escapeHtml(docId);
-      return `
-        <p data-doc-id="${safeDocId}">
-          <span class="inline-flex items-center gap-2 flex-wrap">
-            <span>📎 ${label}</span>
-            <a href="#" data-open-doc-ref="${safeRef}" data-doc-id="${safeDocId}" class="workspace-action-inline" data-action-kind="preview" data-action-label="Aperçu">Aperçu</a>
-            <a href="#" data-download-doc-ref="${safeRef}" data-doc-id="${safeDocId}" class="workspace-action-inline" data-action-kind="export" data-action-label="Télécharger">Télécharger</a>
-          </span>
-        </p>
-      `;
-    }
-
+  function createModule() {
     function extractLinkedGlobalDocIdsFromHtml(html = '') {
       const source = String(html || '').trim();
       if (!source) return [];
@@ -59,7 +34,6 @@
     }
 
     return {
-      buildInlineAttachedDocumentHtml,
       extractLinkedGlobalDocIdsFromHtml,
       stripInlineAttachedDocumentBlocksFromHtml
     };

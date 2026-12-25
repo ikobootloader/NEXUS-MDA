@@ -60,11 +60,11 @@
 
   // Rendu ciblé : le HTML d'origine de chaque élément est mémorisé, car le DOM affiché est ensuite
   // décoré (icônes, infobulles) et ne peut plus être comparé au nouveau HTML.
-  const CARD_SELECTOR = '[data-task-entity-id]';
+  const CARD_SELECTOR = '[data-task-entity-id], .library-item, .feed-post';
   const sources = new WeakMap();
   const holdsCards = (node) => !node.matches(CARD_SELECTOR) && !!node.querySelector(CARD_SELECTOR);
   const sourceOf = (node) => (holdsCards(node) ? node.cloneNode(false) : node).outerHTML;
-  const keyOf = (node, index) => node.dataset.taskEntityId || node.id || `#${index}`;
+  const keyOf = (node, index) => node.dataset.taskEntityId || node.id || node.dataset.item || `#${index}`;
 
   function remember(node) {
     sources.set(node, sourceOf(node));
@@ -89,7 +89,7 @@
     });
   }
 
-  /** Équivaut à `container.innerHTML = html`, en conservant les cartes de tâche inchangées. */
+  /** Équivaut à `container.innerHTML = html`, en conservant les cartes inchangées (tâches, documents, notes). */
   function patchHtml(container, html) {
     const template = document.createElement('template');
     template.innerHTML = html;

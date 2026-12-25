@@ -995,14 +995,6 @@
       summary.textContent = formatFilesSummary(files, 'Aucun fichier sélectionné');
     }
 
-    function updateGlobalNoteAttachmentFilesSummary() {
-      const input = document.getElementById('global-note-attach-doc-files');
-      const summary = document.getElementById('global-note-attachments-summary');
-      if (!summary) return;
-      const files = Array.from(input?.files || []);
-      summary.textContent = formatFilesSummary(files, 'Aucun fichier sélectionné');
-    }
-
     function initFileDropInputs() {
       const inputs = Array.from(document.querySelectorAll('.js-file-drop-input'));
       inputs.forEach((input) => {
@@ -1081,7 +1073,6 @@
 
       document.getElementById('project-doc-files')?.addEventListener('change', updateProjectDocFilesSummary);
       document.getElementById('project-note-attachments')?.addEventListener('change', updateProjectNoteAttachmentFilesSummary);
-      document.getElementById('global-note-attach-doc-files')?.addEventListener('change', updateGlobalNoteAttachmentFilesSummary);
 
       initFileDropInputs();
     }
@@ -1089,8 +1080,7 @@
     return {
       bindDom,
       updateProjectDocFilesSummary,
-      updateProjectNoteAttachmentFilesSummary,
-      updateGlobalNoteAttachmentFilesSummary
+      updateProjectNoteAttachmentFilesSummary
     };
   }
 
@@ -1211,11 +1201,10 @@
       };
     }
 
-    async function readMessageFiles(inputId) {
-      const targetInputId = String(inputId || 'message-files') || 'message-files';
-      const input = document.getElementById(targetInputId);
-      const files = Array.from(input?.files || []);
-      if (files.length > 0 && !canUseSharedFilesystemStorage()) {
+    /** Dépose les fichiers dans le dossier partagé ; sans lui, une image part dans le message, réduite. */
+    async function readMessageFiles(files, projectId) {
+      const isStored = canUseSharedFilesystemStorage();
+      if (!isStored && files.some(({ type }) => !/^image\//i.test(type))) {
         throw new Error('Versement indisponible: liez un dossier partagé.');
       }
 
@@ -1223,10 +1212,14 @@
       const rejected = [];
       for (const file of files) {
         try {
+          if (!isStored) {
+            attachments.push(await optimizeMessageAttachment(file, await opts.fileToDataUrl(file)));
+            continue;
+          }
           const fsMeta = await storeAttachmentFile(file, {
             rubric: 'message-attachment',
             scope: 'project',
-            projectId: String(opts.getCurrentProjectId?.() || 'global').trim() || 'global',
+            projectId: projectId || 'global',
             theme: 'Messages'
           });
           attachments.push({

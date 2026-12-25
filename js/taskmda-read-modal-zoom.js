@@ -10,7 +10,6 @@
  *
  * Modales supportées :
  * - modal-project-note-read (notes de projet)
- * - modal-global-read (notes globales / fil d'info)
  * - modal-doc-preview (prévisualisation de documents)
  *
  * @module TaskMDAReadModalZoom
@@ -53,7 +52,6 @@
       contentSelectors: [
         '#project-read-content',       // Fiche projet (lecture)
         '#project-note-read-content',  // Notes de projet
-        '#global-read-content',        // Notes globales / fil d'info
         '#doc-preview-content'         // Prévisualisation de documents
       ]
     },

@@ -92,9 +92,6 @@
         return false;
       }
 
-      if (safeEditorId === 'global-feed-editor') {
-        await opts.updateGlobalFeedMentionCounter?.();
-      }
       if (safeEditorId === 'project-note-content-editor') {
         opts.scheduleProjectNoteDraftSave?.();
       }

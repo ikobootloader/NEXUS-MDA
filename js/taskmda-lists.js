@@ -1,4 +1,7 @@
-/** Rubriques Projets et Tâches : même résumé, même barre d'outils, modification dans la liste, choix multiple et archives. */
+/**
+ * Rubriques en liste (Projets, Tâches, Calendrier, Documents, Notes, Messagerie, Fil d'info) : même résumé, même barre d'outils, modification dans la liste,
+ * choix multiple et archives. Projets et Tâches sont décrits ici ; les autres rubriques s'ajoutent par `addSections`.
+ */
 (function (global) {
   'use strict';
 
@@ -26,11 +29,11 @@
     const { escapeHtml, toYmd } = opts;
     let calendarMonth = startOfDay(new Date());
     let calendarByYear = false;
-    let dragged = null;
+    let dragged = null; // { section, item, day }
     let menuButton = null;
     let menuActions = [];
 
-    // --- Ce qui distingue les deux rubriques. Tout le reste est commun. -----------------------------------------------
+    // --- Ce qui distingue les rubriques. Tout le reste est commun. ------------------------------------------------------
 
     const endOf = ({ project }) => opts.getProjectDeadline(project).end ?? NaN;
     const dueOf = (task) => opts.getTaskEffectiveDueTimestamp(task);
@@ -43,7 +46,28 @@
     const refOf = (task) => opts.buildTaskRef(task);
     const listThemes = (items, read) => [...new Set(items.flatMap(read))].sort(byName).map((theme) => [theme, theme]);
 
-    const newState = () => ({ quick: new Set(), choices: {}, limits: new Map(), chosen: null, archivesOpen: false, items: [], archived: [], turn: 0 });
+    /** État d'une rubrique, et ce qu'elle fait tant qu'elle ne précise rien d'autre. */
+    const newState = () => ({
+      quick: new Set(), choices: {}, limits: new Map(), chosen: null, archivesOpen: false, items: [], archived: [], turn: 0, unsent: 0,
+      suffix: '',
+      sorts: {},
+      actions: {},
+      keepsMenu: true, // le menu de la page reste disponible quand la rubrique est vide
+      isDone: () => false,
+      isLate: () => false,
+      isFirst: () => false,
+      isArchived: () => false,
+      isAllowed: () => true,
+      canChoose: () => true,
+      showsDone: () => false,
+      showsSort: () => true,
+      drawsEmpty: () => false, // la présentation s'affiche même sans élément
+      renderEnd: () => '',
+      onLoaded() {},
+      onRendered() {},
+      onFiltered() {},
+      bind() {}
+    });
 
     const projects = {
       ...newState(),
@@ -58,8 +82,9 @@
       nameOf: (item) => item.project.name || 'Projet',
       isDone: (item) => isDone(item.project),
       isLate: (item) => !isDone(item.project) && endOf(item) < startOfDay(new Date()).getTime(),
-      canChoose: () => true,
-      isAllowed: () => true,
+      isFirst: (item) => projects.idOf(item) === projects.pinnedId,
+      keepsMenu: false,
+      emptyButton: 'Nouveau projet',
       texts: ({ project, state }) => [
         project.name, opts.toPlainText(project.description), project.internalReference, project.status, project.priority,
         ...opts.listProjectThemes(state), ...state.members.map((member) => opts.getUserName(member.userId, member.displayName))
@@ -97,8 +122,13 @@
       canRestore: ({ state }) => opts.canRestoreProject(state),
       describeArchive: ({ project, state }) => `${opts.getArchiveLabel(project)}, ${describeProgress(state).toLowerCase()}`,
       restore: (item) => opts.restoreProject(projects.idOf(item)),
+      canDelete: ({ state }) => opts.canDeleteProject(state),
+      remove: (item) => opts.deleteProject(projects.idOf(item)),
+      render: renderProjectList,
+      itemActions: projectActions,
+      choiceFields: () => [['status', 'Changer le statut', PROJECT_STATUSES, (item, status) => opts.projectsApi.update(projects.idOf(item), { status }, { silent: true })]],
+      askChoiceRemoval: (count) => global.TaskMDAUI.askDelete(`Supprimer ${count > 1 ? `ces ${count} projets` : 'ce projet'} ?\nLeurs tâches et leurs documents seront supprimés aussi, pour tous les membres.`),
       api: {
-        status: (item, status) => opts.projectsApi.update(projects.idOf(item), { status }, { silent: true }),
         archive: (item) => opts.projectsApi.archive(projects.idOf(item), { silent: true }),
         remove: (item) => opts.projectsApi.removeLater(projects.idOf(item), { silent: true })
       },
@@ -112,6 +142,10 @@
     const tasks = {
       ...newState(),
       states: new Map(),
+      sortKey: SORT_KEY,
+      groupKey: GROUP_KEY,
+      quickEntry: true,
+      opensOnClick: true,
       key: 'tasks', root: 'global-tasks-section', content: 'global-tasks-container', word: 'tâche', suffix: 'e', title: 'Tâches', create: 'Nouvelle tâche', search: 'Rechercher une tâche',
       views: [['kanban', 'view_kanban', 'Tableau'], ['list', 'view_list', 'Liste'], ['cards', 'grid_view', 'Cartes'], ['calendar', 'calendar_month', 'Calendrier']],
       viewId: (view) => `global-tasks-view-${view}`,
@@ -119,6 +153,7 @@
       setView: opts.setTasksView,
       sort: localStorage.getItem(SORT_KEY) === 'chrono' ? 'chrono' : 'focus',
       groups: { list: 'due', kanban: 'status', ...JSON.parse(localStorage.getItem(GROUP_KEY) || '{}') },
+      groupModes: () => Object.entries(GROUPS).map(([key, [label]]) => [key, label]),
       statuses: STATUSES,
       idOf: (task) => task.taskId || task.id,
       nameOf: (task) => task.title || 'Tâche',
@@ -134,7 +169,7 @@
         ['mine', 'Mes tâches', (task) => opts.isMine(task, stateOf(task))],
         ['late', 'En retard', isTaskLate],
         ['urgent', 'Urgentes', (task) => task.urgency === 'high'],
-        ...(showsDone(tasks.getView()) ? [] : [['done', 'Terminées', isDone]])
+        ...(tasks.showsDone() ? [] : [['done', 'Terminées', isDone]])
       ],
       filters: () => [
         ['project', 'Projet', [['none', 'Hors projet'], ...listProjects(tasks.items)], (task, value) => (task.sourceProjectId || 'none') === value],
@@ -166,8 +201,21 @@
       canRestore: canEditTask,
       describeArchive: (task) => `Archivée le ${new Date(task.archivedAt).toLocaleDateString('fr-FR')}, ${task.sourceProjectName}`,
       restore: (task) => opts.restoreTask(refOf(task)),
+      canDelete: canDeleteTask,
+      remove: (task) => opts.deleteTask(refOf(task)),
+      showsDone: () => ['kanban', 'calendar'].includes(tasks.getView()),
+      showsSort: () => tasks.getView() !== 'calendar',
+      drawsEmpty: () => tasks.getView() === 'calendar',
+      render: (items) => TASK_VIEWS[tasks.getView()](items),
+      itemActions: taskActions,
+      choiceFields: () => [['status', 'Changer le statut', STATUSES, (task, status) => opts.tasksApi.setStatus(refOf(task), status, { silent: true })]],
+      onRendered: opts.onTasksRendered,
+      dropTargets: '[data-col], [data-day]',
+      drop(task, day, { dataset }) {
+        if (dataset.day) void moveTask(task, day, dataset.day);
+        else void tasks.setStatus(task, dataset.col);
+      },
       api: {
-        status: (task, status) => opts.tasksApi.setStatus(refOf(task), status, { silent: true }),
         archive: (task) => opts.tasksApi.archive(refOf(task), { silent: true }),
         remove: (task) => opts.tasksApi.removeLater(refOf(task), { silent: true })
       },
@@ -183,8 +231,7 @@
       ]
     };
 
-    const sections = { projects, tasks };
-    const showsDone = (view) => view === 'kanban' || view === 'calendar';
+    const sections = [projects, tasks];
     const part = (section, name) => byId(section.root).querySelector(`[data-part="${name}"]`);
 
     const listProjects = (items) => [...new Map(items.filter((task) => task.sourceProjectId).map((task) => [task.sourceProjectId, task.sourceProjectName || 'Projet']))].sort((a, b) => byName(a[1], b[1]));
@@ -250,6 +297,13 @@
       const { html, more } = renderLimited(tasks, ...args);
       return html + more;
     };
+
+    /** Semaines entières d'un mois ; `renderDay(date)` dessine un jour. */
+    function renderMonth(year, month, renderDay) {
+      const lead = (new Date(year, month, 1).getDay() + 6) % 7;
+      const cells = Math.ceil((lead + new Date(year, month + 1, 0).getDate()) / 7) * 7;
+      return `<div class="project-month">${WEEKDAYS.map((day) => `<div class="project-weekday">${day}</div>`).join('')}${Array.from({ length: cells }, (_, index) => renderDay(new Date(year, month, index - lead + 1))).join('')}</div>`;
+    }
 
     // --- Projets ------------------------------------------------------------------------------------------------------
 
@@ -392,10 +446,7 @@
         }).join('');
         return `<section class="panel home-block">${head}<div class="project-year">${months}</div></section>`;
       }
-      const lead = (new Date(year, month, 1).getDay() + 6) % 7;
-      const cells = Math.ceil((lead + new Date(year, month + 1, 0).getDate()) / 7) * 7;
-      const days = Array.from({ length: cells }, (_, index) => {
-        const date = new Date(year, month, index - lead + 1);
+      const days = renderMonth(year, month, (date) => {
         const key = toYmd(date);
         const appointments = during(tasks.appointments || [], key, key).map(({ id, title }) => `<button type="button" class="project-due is-appointment" data-act="appointment" data-id="${escapeHtml(id)}" data-action-utility="excluded" title="Rendez-vous : ${escapeHtml(title)}">${escapeHtml(title)}</button>`);
         const chips = during(spans, key, key).map(({ task }) => {
@@ -407,9 +458,9 @@
         const isOpen = tasks.limits.has(`day:${key}`);
         const more = all.length > 4 && !isOpen ? `<button type="button" class="project-day-more" data-act="more" data-key="day:${key}" data-size="1" data-action-utility="excluded">+ ${all.length - 3}</button>` : '';
         return `<div class="project-day${date.getMonth() === month ? '' : ' is-outside'}${key === today ? ' is-today' : ''}" data-day="${key}"><span class="project-day-number">${date.getDate()}</span>${(more ? all.slice(0, 3) : all).join('')}${more}</div>`;
-      }).join('');
+      });
       const undated = items.filter((task) => !isDone(task) && !spans.some((span) => span.task === task));
-      return `<section class="panel home-block">${head}<div class="project-month">${WEEKDAYS.map((day) => `<div class="project-weekday">${day}</div>`).join('')}${days}</div></section>
+      return `<section class="panel home-block">${head}${days}</section>
         ${undated.length ? `<section class="panel home-block" id="tasks-undated"><div class="home-block-head"><h2>Sans échéance</h2></div>${limited(undated, 'undated', PAGE_SIZE, (task) => renderTask(task, { isDraggable: true }))}</section>` : ''}`;
     }
 
@@ -426,21 +477,24 @@
     // --- Filtres et affichage -----------------------------------------------------------------------------------------
 
     const readSearch = (section) => part(section, 'search').value.trim();
-    const activeChoices = (section) => section.filters().filter(([key]) => section.choices[key]);
+    const activeChoices = (section) => section.filters().filter(([key]) => section.choices[key]?.length);
+
+    /** Recherche de la rubrique, et celle de toute l'application. */
+    const readQuery = (section) => `${opts.getGlobalQuery()} ${readSearch(section)}`.trim();
 
     /** Éléments retenus par la recherche et les filtres ; les terminés sont masqués, sauf demande. */
     function filterItems(section, items) {
-      const query = `${opts.getGlobalQuery()} ${readSearch(section)}`.trim();
+      const query = readQuery(section);
       const quickFilters = section.quickFilters().filter(([key]) => section.quick.has(key));
       const choices = activeChoices(section);
       const kept = items.filter((item) => opts.matchesQuery(section.texts(item), query)
         && quickFilters.every(([, , test]) => test(item))
         && choices.every(([key, , , test]) => test(item, section.choices[key])));
-      const withDone = section.quick.has('done') || section.choices.status === 'termine' || (section === tasks && showsDone(section.getView()));
+      const withDone = section.quick.has('done') || section.choices.status === 'termine' || section.showsDone();
       const shown = withDone ? kept : kept.filter((item) => !section.isDone(item));
-      const compare = section.sorts[section.sort][1];
-      const pinned = (item) => Number(section === projects && section.idOf(item) === projects.pinnedId);
-      return { shown: shown.sort((a, b) => pinned(b) - pinned(a) || compare(a, b)), hiddenDone: kept.length - shown.length };
+      const compare = section.sorts[section.sort]?.[1] || section.compare;
+      const first = (item) => Number(section.isFirst(item));
+      return { shown: shown.sort((a, b) => first(b) - first(a) || compare(a, b)), hiddenDone: kept.length - shown.length };
     }
 
     function clearFilters(section) {
@@ -448,30 +502,41 @@
       section.choices = {};
       section.limits.clear();
       part(section, 'search').value = '';
+      section.onFiltered();
+    }
+
+    /** Filtre à liste, ou à cases à cocher quand plusieurs valeurs peuvent être retenues (`isMultiple`). */
+    function renderFilter(section, [key, label, list, , isMultiple]) {
+      const choice = section.choices[key];
+      if (!isMultiple) return `<label class="project-field">${label}<select class="project-input" data-filter="${key}"><option value="">Indifférent</option>${optionsHtml(list, choice)}</select></label>`;
+      const boxes = list.map(([value, name]) => `<label><input type="checkbox" class="project-check" data-filter="${key}" value="${escapeHtml(value)}"${choice?.includes(value) ? ' checked' : ''}>${escapeHtml(name)}</label>`).join('');
+      return `<fieldset class="project-field list-filter-boxes"><legend>${label}</legend>${boxes}</fieldset>`;
     }
 
     const renderFilters = (section) => {
-      byId(`${section.key}-filters`).innerHTML = `${section.filters().map(([key, label, list]) => `<label class="project-field">${label}<select class="project-input" data-filter="${key}"><option value="">Indifférent</option>${optionsHtml(list, section.choices[key])}</select></label>`).join('')}
+      byId(`${section.key}-filters`).innerHTML = `${section.filters().map((filter) => renderFilter(section, filter)).join('')}
         <div class="project-tools list-filters-end"><button type="button" class="btn-primary project-main-btn" popovertarget="${section.key}-filters" popovertargetaction="hide" data-action-utility="excluded">Voir les résultats</button>${textButton('Effacer', 'data-act="clear"')}</div>`;
     };
 
     function renderTools(section, hasItems) {
       const view = section.getView();
       const late = section.items.filter(section.isLate).length;
-      part(section, 'summary').innerHTML = hasItems ? `<span>${section.summarize(section.items)}</span>${late ? `<button type="button" class="list-late" data-act="quick" data-key="late" data-focus="late" data-action-utility="excluded">${late} en retard</button>` : ''}` : '';
+      part(section, 'summary').innerHTML = hasItems ? `<span>${section.summarize(section.items)}</span>${late ? `<button type="button" class="list-late" data-act="late" data-focus="late" data-action-utility="excluded">${late} en retard</button>` : ''}` : '';
       part(section, 'tools').classList.toggle('hidden', !hasItems);
-      part(section, 'page-menu').classList.toggle('hidden', !hasItems && section === projects);
+      part(section, 'page-menu').classList.toggle('hidden', !hasItems && !section.keepsMenu);
       part(section, 'quick').innerHTML = section.quickFilters().map(([key, label]) => `<button type="button" class="project-chip" data-act="quick" data-key="${key}" data-focus="quick:${key}" aria-pressed="${section.quick.has(key)}" data-action-utility="excluded">${label}</button>`).join('');
       const count = activeChoices(section).length;
       const button = part(section, 'filter-button');
+      button.classList.toggle('hidden', !section.filters().length);
       button.classList.toggle('is-active', count > 0);
       button.lastElementChild.textContent = count ? `Filtrer (${count})` : 'Filtrer';
       part(section, 'clear').classList.toggle('hidden', !(count || section.quick.size || readSearch(section)));
       part(section, 'views').innerHTML = section.views.filter(([key]) => section.isAllowed(key)).map(([key, name, label]) => `<button type="button" id="${section.viewId(key)}" data-act="view" data-view="${key}" data-focus="view:${key}" aria-pressed="${key === view}" data-action-utility="excluded">${icon(name)}${label}</button>`).join('');
+      part(section, 'views').parentElement.classList.toggle('hidden', !section.views.length);
       const group = section.groups?.[view];
       part(section, 'group').parentElement.classList.toggle('hidden', !group);
-      if (group) part(section, 'group').innerHTML = optionsHtml(Object.entries(GROUPS).map(([key, [label]]) => [key, label]), group);
-      part(section, 'sort').parentElement.classList.toggle('hidden', view === 'calendar');
+      if (group) part(section, 'group').innerHTML = optionsHtml(section.groupModes(), group);
+      part(section, 'sort').parentElement.classList.toggle('hidden', !section.showsSort());
       part(section, 'sort').innerHTML = optionsHtml(Object.entries(section.sorts).map(([key, [label]]) => [key, label]), section.sort);
     }
 
@@ -480,11 +545,10 @@
       const isShown = archived.length > 0 && section.isAllowed('archives');
       const { html, more } = renderLimited(section, isShown && archivesOpen ? archived : [], 'archives', PAGE_SIZE, (item) => {
         const name = escapeHtml(section.nameOf(item));
-        const canDelete = section === tasks ? canDeleteTask(item) : opts.canDeleteProject(item.state);
         return `<li class="project-file" data-item="${escapeHtml(section.idOf(item))}">${icon('archive', 'project-file-icon')}
           <div class="project-task-main"><button type="button" class="project-task-title" data-act="open" data-action-utility="excluded">${name}</button><span class="project-task-details">${escapeHtml(section.describeArchive(item))}</span></div>
           ${section.canRestore(item) ? textButton('Restaurer', `data-act="restore" aria-label="Restaurer ${name}"`) : ''}
-          ${canDelete ? `<button type="button" class="project-icon-btn" data-act="delete" data-action-utility="excluded" aria-label="Supprimer : ${name}" title="Supprimer">${icon('delete')}</button>` : ''}</li>`;
+          ${section.canDelete(item) ? `<button type="button" class="project-icon-btn" data-act="delete" data-action-utility="excluded" aria-label="Supprimer : ${name}" title="Supprimer">${icon('delete')}</button>` : ''}</li>`;
       });
       const label = `${archived.length} ${word}${archived.length > 1 ? 's' : ''} archivé${suffix}${archived.length > 1 ? 's' : ''}`;
       return `${isShown ? textButton(`${archivesOpen ? 'Masquer' : 'Voir'} ${label}`, `data-act="archives" data-focus="archives" aria-expanded="${archivesOpen}"`) : ''}
@@ -499,8 +563,8 @@
       const label = count ? `${countOf(count, section.word)} choisi${section.suffix}${count > 1 ? 's' : ''}` : `Cochez des ${section.word}s`;
       const button = (act, text, className = '') => `<button type="button" class="home-link ${className}" data-act="${act}" data-focus="${act}" data-action-utility="excluded" ${count ? '' : 'disabled'}>${text}</button>`;
       bar.innerHTML = `<strong role="status">${label}</strong>${textButton('Tout choisir', 'data-act="choose-all" data-focus="choose-all"')}
-        <select class="project-input" data-choice-status data-focus="choice-status" aria-label="Changer le statut" ${count ? '' : 'disabled'}><option value="">Changer le statut</option>${optionsHtml(section.statuses)}</select>
-        ${button('choice-archive', 'Archiver')}${button('choice-delete', 'Supprimer', 'is-danger')}
+        ${section.choiceFields().map(([key, name, list]) => `<select class="project-input" data-choice="${key}" data-focus="choice-${key}" aria-label="${name}" ${count ? '' : 'disabled'}><option value="">${name}</option>${optionsHtml(list)}</select>`).join('')}
+        ${section.exportChosen ? button('choice-export', section.exportLabel) : ''}${section.api.archive ? button('choice-archive', 'Archiver') : ''}${button('choice-delete', 'Supprimer', 'is-danger')}
         <button type="button" class="project-icon-btn" data-act="choice-end" data-action-utility="excluded" aria-label="Terminer la sélection" title="Terminer la sélection">${icon('close')}</button>`;
     }
 
@@ -511,36 +575,49 @@
       const hasItems = section.items.length + section.archived.length > 0;
       renderTools(section, hasItems);
       const { shown, hiddenDone } = filterItems(section, section.items);
-      const isCalendar = section.getView() === 'calendar';
-      let html = '';
-      if (!hasItems && !isCalendar) {
-        html = `<section class="panel home-block list-empty"><h2>${section.emptyTitle}</h2><p>${section.emptyText}</p>${section === projects ? '<button type="button" class="btn-primary project-main-btn" data-act="new" data-action-utility="excluded">Nouveau projet</button>' : ''}</section>`;
-      } else if (shown.length || isCalendar) {
-        html = section === projects ? renderProjectList(shown) : TASK_VIEWS[section.getView()](shown);
+      const drawsEmpty = section.drawsEmpty();
+      let html = renderUnsent(section);
+      if (!hasItems && !drawsEmpty) {
+        html += `<section class="panel home-block list-empty"><h2>${section.emptyTitle}</h2><p>${section.emptyText}</p>${section.emptyButton ? `<button type="button" class="btn-primary project-main-btn" data-act="new" ${popupTarget(section)} data-action-utility="excluded">${section.emptyButton}</button>` : ''}</section>`;
+      } else if (shown.length || drawsEmpty) {
+        html += section.render(shown);
       } else {
         const isFiltered = activeChoices(section).length || section.quick.size || readSearch(section) || opts.getGlobalQuery();
-        html = `<section class="panel home-block project-empty">${isFiltered ? `Aucun${section.suffix} ${section.word} ne correspond.${textButton('Effacer les filtres', 'data-act="clear"')}` : `Aucun${section.suffix} ${section.word} en cours.`}</section>`;
+        html += `<section class="panel home-block project-empty">${isFiltered ? `Aucun${section.suffix} ${section.word} ne correspond.${textButton('Effacer les filtres', 'data-act="clear"')}` : `Aucun${section.suffix} ${section.word} en cours.`}</section>`;
       }
       global.TaskMDAUI.patchHtml(byId(section.content), html);
       const doneLabel = `Voir ${hiddenDone} ${section.word}${hiddenDone > 1 ? 's' : ''} terminé${section.suffix}${hiddenDone > 1 ? 's' : ''}`;
-      part(section, 'end').innerHTML = `${hiddenDone ? textButton(doneLabel, 'data-act="quick" data-key="done"') : ''}${renderArchives(section)}`;
+      part(section, 'end').innerHTML = `${hiddenDone ? textButton(doneLabel, 'data-act="quick" data-key="done"') : ''}${renderArchives(section)}${section.renderEnd()}`;
       renderChoice(section);
       if (focused && !root.contains(document.activeElement)) root.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
-      if (section === tasks) opts.onTasksRendered();
+      section.onRendered();
     }
+
+    /** Éléments marqués « Toute l'équipe » sans avoir jamais quitté ce poste : la personne décide. */
+    function renderUnsent(section) {
+      const { unsent, word, suffix } = section;
+      if (!unsent) return '';
+      return `<section class="panel home-block list-unsent"><p><strong>${countOf(unsent, word)} pour « Toute l’équipe » ${unsent > 1 ? `n’ont jamais été envoyé${suffix}s` : `n’a jamais été envoyé${suffix}`}.</strong> Vos collègues ne ${unsent > 1 ? 'les' : `l${suffix ? 'a' : 'e'}`} voient pas encore.</p>
+        ${textButton('Partager', 'data-act="unsent-share"')}${textButton('Garder pour moi', 'data-act="unsent-keep"')}</section>`;
+    }
+
+    /** « Nouveau » ouvre un menu quand il y a plusieurs façons d'ajouter. */
+    const popupTarget = (section) => (section.createActions ? `popovertarget="${section.key}-menu"` : '');
 
     /** Relit les données puis redessine ; un affichage plus récent remplace celui-ci. */
     async function render(section) {
       section.turn += 1;
       const { turn } = section;
-      const items = await section.load();
+      const [items, unsent] = await Promise.all([section.load(), section.sharedKind ? opts.countUnsent(section.sharedKind) : 0]);
       if (turn !== section.turn) return;
+      section.unsent = unsent;
       section.items = items.filter((item) => !section.isArchived(item));
       section.archived = items.filter(section.isArchived);
       if (section.chosen) {
         const known = new Set(section.items.map(section.idOf));
         section.chosen.forEach((id) => { if (!known.has(id)) section.chosen.delete(id); });
       }
+      section.onLoaded();
       draw(section);
     }
 
@@ -638,7 +715,7 @@
 
     /** Même action sur chaque élément choisi, annulable d'un seul geste ; ce qui est refusé est signalé et reste choisi. */
     async function runOnChosen(section, action, describe) {
-      const chosen = section.items.filter((item) => section.chosen.has(section.idOf(item)));
+      const chosen = listChosen(section);
       const results = [];
       let refused = 0;
       for (const item of chosen) {
@@ -663,10 +740,16 @@
       await section.refresh();
     }
 
+    const listChosen = (section) => section.items.filter((item) => section.chosen.has(section.idOf(item)));
+
     async function deleteChosen(section) {
-      const count = section.chosen.size;
-      if (section === projects && !await global.TaskMDAUI.askDelete(`Supprimer ${count > 1 ? `ces ${count} projets` : 'ce projet'} ?\nLeurs tâches et leurs documents seront supprimés aussi, pour tous les membres.`)) return;
-      await runOnChosen(section, section.api.remove, 'supprimé');
+      const answer = section.askChoiceRemoval ? await section.askChoiceRemoval(section.chosen.size, listChosen(section)) : true;
+      if (answer) await runOnChosen(section, (item) => section.api.remove(item, answer), section.removedWord || 'supprimé');
+    }
+
+    async function settleUnsent(section, share) {
+      await opts.settleUnsent(section.sharedKind, share);
+      await render(section);
     }
 
     function openArchives(section) {
@@ -681,8 +764,8 @@
 
     function pageActions(section) {
       return [
-        ['check_box', `Choisir plusieurs ${section.word}s`, () => startChoice(section)],
-        ...(section.isAllowed('archives') ? [['archive', `${section.title} archivé${section.suffix}s`, () => openArchives(section)]] : []),
+        ...(section.choiceFields && section.items.length ? [['check_box', `Choisir plusieurs ${section.word}s`, () => startChoice(section)]] : []),
+        ...(section.describeArchive && section.isAllowed('archives') ? [['archive', `${section.title} archivé${section.suffix}s`, () => openArchives(section)]] : []),
         ...section.pageActions()
       ];
     }
@@ -693,25 +776,34 @@
     };
 
     function toggleQuick(section, key) {
+      const opposite = section.quickFilters().find(([name]) => name === key)[3];
       if (!section.quick.delete(key)) section.quick.add(key);
+      section.quick.delete(opposite);
       section.limits.clear();
     }
 
     /** Clics de la barre d'outils et du contenu ; `true` : la rubrique est à redessiner. */
     const ACTIONS = {
-      new: (section) => { section.startNew(); },
+      new: (section, button) => {
+        if (section.createActions) fillMenu(section, button, section.createActions());
+        else section.startNew();
+      },
       'page-menu': (section, button) => fillMenu(section, button, pageActions(section)),
-      'item-menu': (section, button) => fillMenu(section, button, (section === projects ? projectActions : taskActions)(findItem(section, button))),
+      'item-menu': (section, button) => fillMenu(section, button, section.itemActions(findItem(section, button))),
       'due-menu': (section, button) => fillMenu(section, button, dueActions(findItem(section, button))),
       open: (section, button) => { void section.open(findItem(section, button)); },
       pin: (section, button) => { void opts.pinProject(button.closest('[data-item]').dataset.item); },
       restore: (section, button) => { void section.restore(findItem(section, button)); },
-      delete: (section, button) => {
-        const item = findItem(section, button);
-        void (section === projects ? opts.deleteProject(projects.idOf(item)) : opts.deleteTask(refOf(item)));
-      },
+      delete: (section, button) => { void section.remove(findItem(section, button)); },
       filters: (section) => renderFilters(section),
       quick: (section, { dataset }) => { toggleQuick(section, dataset.key); return true; },
+      late: (section) => {
+        toggleQuick(section, 'late');
+        section.onLate?.();
+        return true;
+      },
+      'unsent-share': (section) => { void settleUnsent(section, true); },
+      'unsent-keep': (section) => { void settleUnsent(section, false); },
       clear: (section) => { clearFilters(section); renderFilters(section); return true; },
       more: (section, { dataset }) => { section.limits.set(dataset.key, Number(dataset.size)); return true; },
       sort: (section, { dataset }) => { section.sort = dataset.sort; return true; },
@@ -736,6 +828,7 @@
       },
       'choice-archive': (section) => { void runOnChosen(section, section.api.archive, 'archivé'); },
       'choice-delete': (section) => { void deleteChosen(section); },
+      'choice-export': (section) => { void section.exportChosen(listChosen(section)); },
       'choice-end': (section) => endChoice(section)
     };
 
@@ -751,28 +844,34 @@
       const isControl = target.closest('input, select, label, a, summary, [popovertarget]');
       if (section.chosen && inContent && !isControl && target.closest('[data-item]')) toggleChosen(section, findItem(section, target));
       else if (button) {
-        if (ACTIONS[button.dataset.act](section, button)) draw(section);
-      } else if (section === tasks && inContent && !isControl && target.closest('[data-item]')) void section.open(findItem(section, target));
+        if ((section.actions[button.dataset.act] || ACTIONS[button.dataset.act])(section, button)) draw(section);
+      } else if (section.opensOnClick && inContent && !isControl && target.closest('[data-item]')) void section.open(findItem(section, target));
     }
 
     async function onChange(section, { target }) {
       const { dataset } = target;
       if (dataset.filter) {
-        section.choices[dataset.filter] = target.value;
+        const { filter } = dataset;
+        section.choices[filter] = target.type === 'checkbox' ? [...target.closest('fieldset').querySelectorAll(':checked')].map(({ value }) => value) : target.value;
         section.limits.clear();
+        section.onFiltered();
         draw(section);
       } else if (dataset.part === 'sort') {
         section.sort = target.value;
-        if (section === tasks) localStorage.setItem(SORT_KEY, target.value);
+        if (section.sortKey) localStorage.setItem(section.sortKey, target.value);
         draw(section);
       } else if (dataset.part === 'group') {
         section.groups[section.getView()] = target.value;
         section.limits.clear();
-        localStorage.setItem(GROUP_KEY, JSON.stringify(section.groups));
+        localStorage.setItem(section.groupKey, JSON.stringify(section.groups));
         draw(section);
-      } else if ('choiceStatus' in dataset) {
-        const status = target.value;
-        await runOnChosen(section, (item) => section.api.status(item, status), 'modifié');
+      } else if (dataset.choice) {
+        const { value } = target;
+        const [, , , change] = section.choiceFields().find(([key]) => key === dataset.choice);
+        await runOnChosen(section, (item) => change(item, value), 'modifié');
+      } else if ('theme' in dataset) {
+        const item = findItem(section, target);
+        if (!await section.setTheme(item, target.value)) target.value = section.themeOf(item);
       } else if ('choose' in dataset) toggleChosen(section, findItem(section, target));
       else if ('status' in dataset || 'done' in dataset) {
         const item = findItem(section, target);
@@ -784,15 +883,17 @@
       }
     }
 
-    function bindDragAndDrop(container) {
-      const targetOf = (event) => dragged && event.target.closest('[data-col], [data-day]');
+    function bindDragAndDrop(section) {
+      const container = byId(section.content);
+      const targetOf = (event) => dragged?.section === section && event.target.closest(section.dropTargets);
       const mark = (target) => container.querySelectorAll('.is-target').forEach((node) => { if (node !== target) node.classList.remove('is-target'); });
       container.addEventListener('dragstart', (event) => {
         const node = event.target.closest?.('[draggable="true"]');
         if (!node) return;
-        dragged = { task: findItem(tasks, node), day: node.closest('[data-day]')?.dataset.day || '' };
+        const item = findItem(section, node);
+        dragged = { section, item, day: node.closest('[data-day]')?.dataset.day || '' };
         event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain', tasks.nameOf(dragged.task));
+        event.dataTransfer.setData('text/plain', section.nameOf(item));
       });
       container.addEventListener('dragover', (event) => {
         const target = targetOf(event);
@@ -807,20 +908,19 @@
         mark(null);
         if (!target) return;
         event.preventDefault();
-        const { task, day } = dragged;
+        const { item, day } = dragged;
         dragged = null;
-        if (target.dataset.day) void moveTask(task, day, target.dataset.day);
-        else void tasks.setStatus(task, target.dataset.col);
+        section.drop(item, day, target);
       });
     }
 
     const buildShell = (section) => `
       <header class="project-header">
         <div class="list-heading"><h2 class="section-title">${section.title}</h2><p class="list-summary" data-part="summary"></p></div>
-        <button type="button" class="btn-primary project-main-btn" data-act="new" data-action-utility="excluded">${section.create}</button>
+        <button type="button" class="btn-primary project-main-btn" data-act="new" data-focus="new" ${popupTarget(section)} data-action-utility="excluded">${section.create}</button>
         <button type="button" class="project-icon-btn" data-part="page-menu" data-act="page-menu" popovertarget="${section.key}-menu" data-action-utility="excluded" aria-label="Autres actions" title="Autres actions">${icon('more_horiz')}</button>
       </header>
-      ${section === tasks ? '<div data-quick-entry="global"></div>' : ''}
+      ${section.quickEntry ? '<div data-quick-entry="global"></div>' : ''}
       <div class="project-stack list-tools" data-part="tools">
         <div class="project-tools">
           <input type="search" class="project-input is-search" data-part="search" placeholder="${section.search}" aria-label="${section.search}">
@@ -842,29 +942,37 @@
       <div id="${section.key}-menu" class="popup-menu list-menu" popover></div>
       <div id="${section.key}-filters" class="popup-menu list-filters" popover></div>`;
 
-    function bindDom() {
-      Object.values(sections).forEach((section) => {
-        const root = byId(section.root);
-        root.insertAdjacentHTML('afterbegin', buildShell(section));
-        root.addEventListener('click', (event) => onClick(section, event));
-        root.addEventListener('change', (event) => void onChange(section, event));
-        part(section, 'search').addEventListener('input', () => { section.limits.clear(); draw(section); });
-        root.addEventListener('keydown', (event) => {
-          if (event.key !== 'Escape' || !section.chosen || root.querySelector(':popover-open')) return;
-          event.stopPropagation();
-          endChoice(section);
-        });
+    function bindSection(section) {
+      const root = byId(section.root);
+      root.insertAdjacentHTML('afterbegin', buildShell(section));
+      root.addEventListener('click', (event) => onClick(section, event));
+      root.addEventListener('change', (event) => void onChange(section, event));
+      part(section, 'search').addEventListener('input', () => { section.limits.clear(); draw(section); });
+      root.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !section.chosen || root.querySelector(':popover-open')) return;
+        event.stopPropagation();
+        endChoice(section);
       });
-      bindDragAndDrop(byId(tasks.content));
+      if (section.dropTargets) bindDragAndDrop(section);
+      section.bind(root);
+    }
+
+    /** `describe(tools)` renvoie les rubriques à ajouter : ce qui les distingue, avec les morceaux communs pour les dessiner. */
+    function addSections(describe) {
+      const added = describe({
+        textButton, optionsHtml, menuButtonHtml, chooseHtml, chosenClass, renderLimited, renderMonth, listThemes, moveTask, byName, readQuery, fillMenu, draw, render
+      });
+      added.forEach((section) => sections.push(Object.assign(section, { ...newState(), ...section })));
+      return added;
     }
 
     return {
-      bindDom,
-      renderProjects: () => render(projects),
-      renderTasks: () => render(tasks),
+      bindDom: () => sections.forEach(bindSection),
+      addSections,
+      render: (key) => render(sections.find((section) => section.key === key)),
       /** Tâches que la rubrique affiche, pour l'export. */
       listShownTasks: () => filterItems(tasks, tasks.items).shown,
-      endChoices: () => Object.values(sections).forEach(endChoice)
+      endChoices: () => sections.forEach(endChoice)
     };
   }
 

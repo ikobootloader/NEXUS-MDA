@@ -136,11 +136,10 @@
       global.requestAnimationFrame(() => opts.updateTopbarHeightVar?.());
       global.addEventListener('resize', () => {
         opts.updateTopbarHeightVar?.();
-        // Le menu reste réduit tant qu'une fiche de tâche occupe la droite de l'écran.
-        const sheetOpen = !document.getElementById('task-sheet').classList.contains('hidden');
+        // Le menu reste réduit tant qu'une fiche occupe la droite de l'écran.
+        const sheetOpen = Boolean(document.querySelector('.task-sheet:not(.hidden)'));
         applySidebarCollapsedState(sheetOpen || localStorage.getItem(SIDEBAR_COMPACT_STORAGE_KEY) === '1', false);
       });
-      opts.setGlobalDocsUploadCollapsed?.(opts.getGlobalDocsUploadCollapsed?.());
       opts.setProjectDocsUploadCollapsed?.(opts.getProjectDocsUploadCollapsed?.());
 
       document.getElementById('create-menu').addEventListener('click', ({ target }) => {
@@ -491,49 +490,6 @@
   };
 }(window));
 
-/* --- taskmda-tab-overflow-ui.js --- */
-(function initTaskMdaTabOverflowUiModule(global) {
-  // Module role: UI/domain boundary for TaskMdaTabOverflowUiModule.
-  'use strict';
-
-  function createModule(options) {
-    // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
-    const opts = options || {};
-    let bound = false;
-
-    function bindDom() {
-      // DOM bindings are attached once; module remains idempotent across repeated init calls.
-      if (bound) return;
-      bound = true;
-
-      document.getElementById('workflow-view-tabs-list')?.addEventListener('click', (e) => {
-        if (e?.target?.closest?.('.tab-overflow-wrap')) return;
-        setTimeout(() => opts.refreshManagedTabOverflow?.(), 0);
-        setTimeout(() => {
-          opts.setActiveWorkflowSidebarGroup?.(opts.getActiveWorkflowGroupFromDom?.());
-        }, 0);
-      });
-
-      global.addEventListener('resize', () => {
-        opts.refreshManagedTabOverflow?.();
-      });
-
-      document.addEventListener('click', (e) => {
-        if (e.target?.closest?.('.tab-overflow-wrap')) return;
-        opts.closeAllTabOverflowMenus?.();
-      });
-    }
-
-    return {
-      bindDom
-    };
-  }
-
-  global.TaskMDATabOverflowUI = {
-    createModule
-  };
-}(window));
-
 /* --- taskmda-doc-theme-pickers-ui.js --- */
 (function initTaskMdaDocThemePickersUiModule(global) {
   // Module role: UI/domain boundary for TaskMdaDocThemePickersUiModule.
@@ -554,18 +510,6 @@
       });
       document.getElementById('project-doc-theme-known')?.addEventListener('change', () => {
         opts.syncThemePickerInputFromSelection?.('project-doc-theme-known', 'project-doc-theme');
-      });
-      document.getElementById('global-doc-upload-theme')?.addEventListener('input', () => {
-        opts.syncThemePickerSelectionFromInput?.('global-doc-upload-theme-known', 'global-doc-upload-theme');
-      });
-      document.getElementById('global-doc-upload-theme-known')?.addEventListener('change', () => {
-        opts.syncThemePickerInputFromSelection?.('global-doc-upload-theme-known', 'global-doc-upload-theme');
-      });
-      document.getElementById('global-note-theme')?.addEventListener('input', () => {
-        opts.syncThemePickerSelectionFromInput?.('global-note-theme-known', 'global-note-theme');
-      });
-      document.getElementById('global-note-theme-known')?.addEventListener('change', () => {
-        opts.syncThemePickerInputFromSelection?.('global-note-theme-known', 'global-note-theme');
       });
     }
 

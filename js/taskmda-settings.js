@@ -169,7 +169,7 @@
         const isProtected = team === 'ready';
         const linked = !!folder.name;
         const teamTexts = {
-          ready: ['Messages, fil d’info, Workflow et fichiers hors projet sont chiffrés dans le dossier.', 'Protégé', 'Changer'],
+          ready: ['Messages, fil d’info, Workflow, et événements, notes et documents partagés sont chiffrés dans le dossier.', 'Protégé', 'Changer'],
           locked: ['Demandez-le à votre administrateur. D’ici là, vos messages restent en attente sur ce poste.', 'À saisir', 'Saisir'],
           none: ['Sans lui, les messages et le fil d’info restent lisibles dans le dossier.', 'À choisir', 'Choisir']
         }[team];

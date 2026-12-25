@@ -113,9 +113,7 @@
         autoKind: 'task-created',
         sourceEventId: `standalone:${task.id}`
       };
-      await opts.putEncrypted('globalPosts', post, 'postId');
-      opts.addKnownGlobalPostId(post.postId);
-      if (announce) await opts.shareGlobalFeedPost(post);
+      await opts.postsApi.saveRecord(post, { share: announce });
       if (opts.getWorkspaceMode() === 'global' && opts.getGlobalWorkspaceView() === 'feed') await opts.renderGlobalFeed();
     }
 

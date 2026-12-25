@@ -83,7 +83,7 @@
         ? [root]
         : Array.from(root.querySelectorAll(modalSelectors));
       modalNodes.forEach((modal) => {
-        const labels = modal.querySelectorAll('label, .workflow-form-label, .global-calendar-item-modal-label');
+        const labels = modal.querySelectorAll('label, .workflow-form-label');
         labels.forEach((label) => {
           if (!(label instanceof HTMLElement)) return;
           if (label.dataset.modalIconDecorated === '1') return;
