@@ -202,8 +202,7 @@
       });
       document.getElementById('nav-workflow')?.addEventListener('click', async (e) => {
         e.preventDefault();
-        const preferredGroup = localStorage.getItem('taskmda_sidebar_workflow_group') || 'structure';
-        await opts.openWorkflowSidebarGroup?.(preferredGroup);
+        await opts.openWorkflowSidebarGroup?.(localStorage.getItem('taskmda_sidebar_workflow_group'));
       });
     }
 

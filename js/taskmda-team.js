@@ -3582,20 +3582,23 @@
       workflow: {
         label: 'Workflow',
         tabs: {
-          map: { label: 'Carte', buttonId: 'workflow-view-map' },
-          organization: { label: 'Organisation', buttonId: 'workflow-view-organization' },
           organigram: { label: 'Organigramme', buttonId: 'workflow-view-organigram' },
+          organization: { label: 'Arbre', buttonId: 'workflow-view-organization' },
           agents: { label: 'Agents', buttonId: 'workflow-view-agents' },
+          map: { label: 'Liens', buttonId: 'workflow-view-map' },
           processes: { label: 'Processus', buttonId: 'workflow-view-processes' },
           templates: { label: 'Modèles', buttonId: 'workflow-view-templates' },
-          tasks: { label: 'Tâches', buttonId: 'workflow-view-tasks' },
-          kanban: { label: 'Kanban', buttonId: 'workflow-view-kanban' },
-          timeline: { label: 'Timeline', buttonId: 'workflow-view-timeline' },
+          tasks: { label: 'Tâches en liste', buttonId: 'workflow-view-tasks' },
+          kanban: { label: 'Tâches en tableau', buttonId: 'workflow-view-kanban' },
+          timeline: { label: 'Tâches en calendrier', buttonId: 'workflow-view-timeline' },
           procedures: { label: 'Procédures', buttonId: 'workflow-view-procedures' },
-          software: { label: 'Logiciels métiers', buttonId: 'workflow-view-software' },
+          software: { label: 'Logiciels', buttonId: 'workflow-view-software' },
+          jobTitles: { label: 'Postes', buttonId: 'workflow-view-jobTitles' },
+          roles: { label: 'Rôles', buttonId: 'workflow-view-roles' },
           contingency: { label: 'Contingence', buttonId: 'workflow-view-contingency' },
-          analytics: { label: 'Analyse', buttonId: 'workflow-view-analytics' },
-          governance: { label: 'Gouvernance', buttonId: 'workflow-view-governance' },
+          governance: { label: 'À traiter', buttonId: 'workflow-view-governance' },
+          analytics: { label: 'Chiffres', buttonId: 'workflow-view-analytics' },
+          permissions: { label: 'Habilitations', buttonId: 'workflow-view-permissions' },
           journal: { label: 'Journal', buttonId: 'workflow-view-journal' }
         }
       },
@@ -3624,7 +3627,7 @@
         globalTasks: { defaultTab: 'kanban', tabs: { kanban: true, list: true, cards: true, calendar: true, archives: true } },
         globalNotes: { defaultTab: 'cards', tabs: { cards: true, list: true } },
         project: { defaultTab: 'kanban', tabs: { overview: true, cards: true, list: true, kanban: true, gantt: true, timeline: true, notes: true, chat: true, docs: true, activity: true, archives: true } },
-        workflow: { defaultTab: 'organigram', tabs: { map: true, organization: true, organigram: true, agents: true, processes: true, templates: true, tasks: true, kanban: true, timeline: true, procedures: true, software: true, contingency: true, analytics: true, governance: true, journal: true } },
+        workflow: { defaultTab: 'organigram', tabs: { map: true, organization: true, organigram: true, agents: true, processes: true, templates: true, tasks: true, kanban: true, timeline: true, procedures: true, software: true, jobTitles: true, roles: true, contingency: true, analytics: true, governance: true, permissions: true, journal: true } },
         globalCalendar: { defaultTab: 'grid', tabs: { grid: true, week: true, year: true, list: true } },
         globalFeed: { defaultTab: 'all', tabs: { all: true, manual: true, auto: true } }
       },
@@ -3986,19 +3989,7 @@
 
       if (workspaceMode === 'project') setProjectView(activeProjectView);
 
-      const workflowButtons = VIEW_SECTION_META.workflow.tabs;
-      const activeWorkflowBtn = Object.values(workflowButtons)
-        .map((meta) => document.getElementById(meta.buttonId))
-        .find((btn) => btn && btn.classList.contains('is-active'));
-      if (activeWorkflowBtn && activeWorkflowBtn.classList.contains('hidden')) {
-        const workflowDefault = getDefaultTab('workflow');
-        const workflowDefaultBtnId = VIEW_SECTION_META.workflow.tabs?.[workflowDefault]?.buttonId;
-        const fallbackBtn = document.getElementById(workflowDefaultBtnId)
-          || Object.values(VIEW_SECTION_META.workflow.tabs)
-            .map((meta) => document.getElementById(meta.buttonId))
-            .find((btn) => btn && !btn.classList.contains('hidden'));
-        fallbackBtn?.click();
-      }
+      workflowRuntime?.screen.draw();
 
       if (isGlobalTasksViewActive()) {
         renderGlobalTasks().catch(() => null);
@@ -5630,7 +5621,7 @@
           icon: 'apps',
           title: 'Aucun logiciel suivi',
           text: siCanEdit
-            ? 'Ajoutez une première version, ou déclarez vos logiciels dans Workflow > Logiciels métiers.'
+            ? 'Ajoutez une première version, ou déclarez vos logiciels dans Workflow › Référentiels.'
             : 'Les logiciels et leurs versions sont renseignés par les administrateurs et managers Workflow.',
           ctaLabel: siCanEdit ? 'Ajouter une version' : '',
           ctaOnclick: siCanEdit ? "document.getElementById('btn-si-add-version')?.click()" : ''
@@ -6048,7 +6039,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       });
     }
 
-    // Logiciels : la fiche Workflow › Logiciels métiers est le référentiel. Fiches et versions sont rapprochées
+    // Logiciels : la fiche Workflow › Référentiels › Logiciels est le référentiel. Fiches et versions sont rapprochées
     // par nom normalisé (casse, accents, espaces de bord ignorés), même règle qu'État du SI et le Workflow.
     function softwareNameKey(name) {
       return normalizeSearch(name).trim();
@@ -6410,11 +6401,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return shellUiRuntime.setActiveWorkflowSidebarGroup(rawGroup);
     }
 
-    function getActiveWorkflowGroupFromDom() {
-      const active = document.querySelector('#global-workflow-section .workflow-group-tab.is-active[data-wf-group]');
-      return active?.getAttribute('data-wf-group') || 'structure';
-    }
-
     async function rerenderCurrentContext() {
       if (currentProjectId && currentProjectState) {
         projectScreenRuntime.render();
@@ -6478,7 +6464,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       setGlobalSearchQueryState('');
       shellUiRuntime?.closeMobileSidebar?.();
       if (item.action === 'navigate') {
-        if (item.link.dataset.wfGroup) await openWorkflowSidebarGroup(item.link.dataset.wfGroup);
+        if (item.workflowPart) await openWorkflowSidebarGroup(item.workflowPart);
         else item.link.click();
         return;
       }
@@ -6488,10 +6474,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       }
       if (item.action === 'workspace') {
         await showGlobalWorkspace(item.view);
-        if (item.view === 'workflow' && item.workflowTab) {
-          const workflowTabButton = document.getElementById(`workflow-view-${item.workflowTab}`);
-          workflowTabButton?.click();
-        }
+        if (item.workflowTab) workflowRuntime.screen.show(item.workflowTab);
         return;
       }
       if (item.action === 'open-project') {
@@ -6564,7 +6547,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         results.push(item);
       };
       getNavigationLinks()
-        .filter((link) => matchesQuery([link.title, link.link.id.slice(4)], q))
+        .filter((link) => matchesQuery([link.title, link.workflowPart || link.link.id.slice(4)], q))
         .forEach(push);
 
       const projectStates = nexusApi.applyPendingProjects(filterVisibleProjectStates(await read('localState', 'projectId')));
@@ -6750,7 +6733,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           workflowTab: 'software',
           icon: 'inventory_2',
           title: `${item.softwareName || 'Logiciel'} ${item.version || ''}`.trim(),
-          meta: 'Workflow > Logiciels métiers',
+          meta: 'Workflow › Logiciels',
           badge: 'Workflow'
         })),
         ...getProjectRoleCatalog().filter((item) => matchesQuery([item?.label, item?.baseRole], q)).map((item) => ({
@@ -8459,7 +8442,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     const projectInlineDebounceTimers = new Map();
     const projectInlineFinalizeTimers = new Map();
     const projectInlineLastSavedValues = new Map();
-    let workflowRgpdBridgeObserver = null;
     const chatEmojiPalette = [
       '\u{1F600}', '\u{1F604}', '\u{1F642}', '\u{1F609}', '\u{1F60A}', '\u{1F60D}', '\u{1F60E}', '\u{1F91D}',
       '\u{1F44D}', '\u{1F44F}', '\u{1F64C}', '\u{1F64F}', '\u{1F4A1}', '\u{2705}', '\u{26A0}\u{FE0F}', '\u{1F680}',
@@ -9574,13 +9556,11 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       }
     }
 
-    /** Rubriques du menu, y compris détachées, tant qu'elles restent activées. */
+    /** Rubriques du menu, y compris détachées, et parties de Workflow, tant qu'elles restent activées. */
     function getNavigationLinks() {
       const hubTabs = Object.entries(VIEW_SECTION_META.globalHub.tabs);
-      return [...document.querySelectorAll('#sidebar a.nav-link:not([data-nav-group]), .section-tab, .workflow-group-tab')].flatMap((link) => {
-        const inWorkflow = link.classList.contains('workflow-group-tab');
-        const buttonId = inWorkflow ? 'nav-workflow' : link.id;
-        const tab = hubTabs.find(([, meta]) => meta.buttonId === buttonId);
+      const links = [...document.querySelectorAll('#sidebar a.nav-link:not([data-nav-group]), .section-tab')].flatMap((link) => {
+        const tab = hubTabs.find(([, meta]) => meta.buttonId === link.id);
         if (tab && !isTabEnabled('globalHub', tab[0])) return [];
         return [{
           key: `nav:${link.id}`,
@@ -9588,10 +9568,12 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           link,
           icon: link.querySelector('.material-symbols-outlined').textContent.trim(),
           title: (link.querySelector('.nav-link-label') || link.lastChild).textContent.trim(),
-          meta: inWorkflow ? 'Workflow' : '',
+          meta: '',
           badge: 'Rubrique'
         }];
       });
+      const parts = isTabEnabled('globalHub', 'workflow') ? Object.entries(window.TaskMDAWorkflowScreen.PARTS).filter(([, [, , views]]) => views.some((view) => isTabEnabled('workflow', view))) : [];
+      return [...links, ...parts.map(([part, [title, icon]]) => ({ key: `nav:workflow-${part}`, action: 'navigate', workflowPart: part, icon, title, meta: 'Workflow', badge: 'Rubrique' }))];
     }
 
     let paletteSession = null;
@@ -9648,7 +9630,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         command('download', 'Exporter des tâches', taskExport.open),
         command('account_tree', 'Organigramme', async () => {
           await showGlobalWorkspace('workflow');
-          document.getElementById('workflow-view-organigram')?.click();
+          workflowRuntime.screen.show('organigram');
         })
       ];
     }
@@ -12449,6 +12431,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       void projectSheetRuntime.close();
       void itemsRuntime.sheet.close();
       void feedRuntime.sheet.close();
+      void workflowRuntime?.sheet.close();
       await taskSheetRuntime.open(taskRef);
     }
 
@@ -13308,6 +13291,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       void projectSheetRuntime.close();
       void itemsRuntime.sheet.close();
       void feedRuntime.sheet.close();
+      void workflowRuntime?.sheet.close();
       void taskSheetRuntime.compose(prefill, projectId);
     }
 
@@ -14526,6 +14510,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       void projectSheetRuntime.close();
       void itemsRuntime.sheet.close();
       void feedRuntime.sheet.close();
+      void workflowRuntime?.sheet.close();
     }
 
     /** Affiche l'accueil, la liste des projets, un projet ou une rubrique ; un choix multiple ne survit pas au changement. */
@@ -15649,7 +15634,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return directory.units.map((unit) => ({
         groupKey: unit.key,
         name: `${FEED_UNIT_TYPE_LABELS[unit.type]} · ${unit.label}`,
-        description: 'Workflow › Structure',
+        description: 'Workflow › Organisation',
         memberUserIds: Array.from(membersByKey.get(unit.key) || []),
         source: 'workflow'
       }));
@@ -16968,67 +16953,12 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       container.innerHTML = renderRgpdContextCardHtml(ref, activity);
     }
 
-    function mapWorkflowContextToRgpdRef(type, id, label) {
-      const safeType = String(type || '').trim();
-      const safeId = String(id || '').trim();
-      if (!safeType || !safeId) return null;
-      if (safeType === 'task') {
-        return { entityType: 'workflowTask', entityId: safeId, label: `Workflow tâche: ${label || safeId}` };
-      }
-      if (safeType === 'software') {
-        return { entityType: 'workflowSoftware', entityId: safeId, label: `Logiciel métier: ${label || safeId}` };
-      }
-      if (safeType === 'process') {
-        return { entityType: 'workflowProcess', entityId: safeId, label: `Workflow processus: ${label || safeId}` };
-      }
-      if (safeType === 'procedure') {
-        return { entityType: 'workflowProcedure', entityId: safeId, label: `Workflow procédure: ${label || safeId}` };
-      }
-      return { entityType: `workflow-${safeType}`, entityId: safeId, label: `Workflow ${safeType}: ${label || safeId}` };
-    }
-
-    async function renderWorkflowRgpdImpactCard() {
-      const host = document.getElementById('workflow-detail-body');
-      if (!host) return;
-      const contextType = String(host.getAttribute('data-wf-context-type') || '').trim();
-      const contextId = String(host.getAttribute('data-wf-context-id') || '').trim();
-      const contextLabel = String(host.getAttribute('data-wf-context-label') || '').trim();
-      const ref = mapWorkflowContextToRgpdRef(contextType, contextId, contextLabel);
-      let card = host.querySelector('[data-rgpd-workflow-impact="1"]');
-      if (!ref) {
-        if (card) card.remove();
-        return;
-      }
-      const activity = await getPrimaryRgpdActivityBySourceRef(ref);
-      const html = renderRgpdContextCardHtml(ref, activity);
-      if (!card) {
-        card = document.createElement('div');
-        card.setAttribute('data-rgpd-workflow-impact', '1');
-        host.insertAdjacentElement('afterbegin', card);
-      }
-      card.innerHTML = html;
-    }
-
-    function setupWorkflowRgpdBridgeObserver() {
-      if (workflowRgpdBridgeObserver) return;
-      const host = document.getElementById('workflow-detail-body');
-      if (!host || typeof MutationObserver === 'undefined') return;
-      workflowRgpdBridgeObserver = new MutationObserver(() => {
-        renderWorkflowRgpdImpactCard().catch((error) => {
-          console.error('workflow rgpd bridge render failed', error);
-        });
-      });
-      workflowRgpdBridgeObserver.observe(host, { childList: true, subtree: false, attributes: true, attributeFilter: ['data-wf-context-type', 'data-wf-context-id', 'data-wf-context-label'] });
-    }
-
     async function refreshContextualRgpdCards() {
       void taskSheetRuntime.refreshRgpd();
       if (workspaceMode === 'project' && currentProjectState?.project) {
         await renderProjectRgpdImpactCard(currentProjectState.project);
       }
-      if (globalWorkspaceView === 'workflow') {
-        await renderWorkflowRgpdImpactCard();
-      }
+      void workflowRuntime?.sheet.refreshRgpd();
     }
 
     async function logRgpdAudit(action, activityId, details = {}) {
@@ -17658,89 +17588,106 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       });
     }
 
-    // Tâche Workflow (activité de processus, sans échéance) → tâche datée correspondante (tâche hors projet),
-    // reliée automatiquement à sa création (« Taches globales liees »).
+    // Tâche Workflow → tâche hors projet correspondante, reliée automatiquement à sa création (« Tâches de projets »).
     async function openDatedTaskForWorkflowTask(workflowTask) {
       const workflowTaskId = String(workflowTask?.id || '').trim();
       if (!workflowTaskId) return;
       const linkedSoftwareIds = listFeedUnitIds(workflowTask.linkedSoftwareIds);
       const softwareName = ((await getAllDecrypted('workflowSoftware', 'id')) || [])
         .find((row) => linkedSoftwareIds.includes(String(row?.id || '')))?.name || '';
-      composeTask({ title: String(workflowTask.title || '').trim(), softwareName, workflowTaskId });
+      composeTask({ title: String(workflowTask.title || '').trim(), softwareName, dueDate: workflowTask.dueDate || '', workflowTaskId });
     }
 
     async function linkWorkflowTask(task, workflowTaskId) {
-      const workflowTask = await getDecrypted('workflowTasks', workflowTaskId, 'id');
-      if (!workflowTask) return;
-      const linkedIds = listFeedUnitIds(workflowTask.linkedGlobalTaskIds);
-      if (linkedIds.includes(task.id)) return;
-      await putWorkflowRowAndShare('workflowTasks', { ...workflowTask, linkedGlobalTaskIds: linkedIds.concat(task.id), updatedAt: Date.now() }, 'id');
-      if (workspaceMode === 'global' && globalWorkspaceView === 'workflow') await renderWorkflowWorkspace();
+      await nexusApi.workflow.load();
+      const workflowTask = nexusApi.workflow.get('workflowTasks', workflowTaskId);
+      const linkedIds = listFeedUnitIds(workflowTask?.linkedGlobalTaskIds);
+      if (!workflowTask || linkedIds.includes(task.id)) return;
+      await nexusApi.workflow.run((tx) => tx.put('workflowTasks', { ...workflowTask, linkedGlobalTaskIds: [...linkedIds, task.id] }), { system: true });
     }
 
     async function renderWorkflowWorkspace() {
-      if (!window.TaskMDAWorkflow?.createModule) {
-        showToast('Module Workflow indisponible');
-        return;
-      }
       await backfillWorkflowSoftwareFromVersions();
       await shareExistingSoftwareVersionsOnce();
-      if (!workflowRuntime) {
-        workflowRuntime = window.TaskMDAWorkflow.createModule({
-          api: {
-            getAll: async (storeName, idField) => getAllDecrypted(storeName, idField),
-            getOne: async (storeName, key, idField) => getDecrypted(storeName, key, idField),
-            put: async (storeName, row, idField) => putWorkflowRowAndShare(storeName, row, idField),
-            remove: async (storeName, key) => removeWorkflowRowAndShare(storeName, key),
-            uuid: () => uuidv4(),
-            now: () => Date.now(),
-            currentUserId: () => currentUser?.userId || null,
-            currentUserName: () => currentUser?.name || '',
-            showToast: (message) => showToast(message),
-            sanitizeRichHtml: (html) => sanitizeRichTextHtmlPreserve(html),
-            openDatedTaskForWorkflowTask: (task) => openDatedTaskForWorkflowTask(task),
-            canEditWorkflow: () => isAppAdmin(currentUser?.userId),
-            isResourceLocked: (type, id) => {
-              // On utilise un projet virtuel 'glob-wf' pour les verrous workflow
-              // On tente de recuperer le verrou depuis le cache local des verrous applicatifs si disponible
-              // Note: getProjectResourceLock peut prendre null si on a un gestionnaire de verrous transverse
-              const lock = getProjectResourceLock(null, type, id, { scope: 'glob-wf' });
-              if (!lock) return false;
-              return String(lock.ownerUserId || '') !== String(currentUser?.userId || '');
-            },
-            acquireResourceLock: async (type, id, options = {}) => {
-              // On utilise un projet virtuel 'glob-wf' pour les verrous workflow
-              return acquireProjectResourceLock('glob-wf', type, id, options);
-            },
-            releaseResourceLock: async (type, id, lockId) => {
-              return releaseProjectResourceLock('glob-wf', type, id, lockId);
-            },
-            getWorkflowActionButtonsMode: () => getWorkflowActionButtonsMode(),
-            getSoftwareVersionCatalog: async () => {
-              await refreshGlobalTaxonomyCache();
-              return Array.isArray(globalSoftwareVersionCatalog) ? globalSoftwareVersionCatalog.slice() : [];
-            },
-            upsertSoftwareVersionEntry: async (payload = {}) => (
-              upsertSoftwareVersionCatalogEntry(payload, { renderGlobalSettings: false })
-            ),
-            deleteSoftwareVersionEntry: async (softwareId) => (
-              removeSoftwareVersionCatalogEntry(softwareId, { renderGlobalSettings: false })
-            ),
-            openSoftwareVersionRegistry: async () => {
-              await showGlobalWorkspace('workflow');
-              document.getElementById('workflow-view-software')?.click();
+      workflowRuntime ||= createWorkflowRuntime();
+      await workflowRuntime.screen.render();
+      workflowRuntime.sheet.refresh();
+    }
+
+    function createWorkflowRuntime() {
+      const editorId = 'workflow-procedure-editor';
+      const getQuill = () => projectDescriptionQuillEditors.get(editorId);
+      let isWatched = false;
+      let sheet = null;
+      const flow = window.TaskMDAWorkflow.createModule({
+        data: nexusApi.workflow,
+        uuid: uuidv4,
+        getUserId: () => currentUser?.userId || null,
+        getUserName: () => currentUser?.name || '',
+        isAdmin: () => isAppAdmin(),
+        isUnlocked: () => !!window.TaskMDACrypto?.isUnlocked?.(),
+        notify: showToast,
+        async loadPeople() {
+          const [users, directoryUsers] = await Promise.all([getAllDecrypted('users', 'userId'), getAllDecrypted('directoryUsers', 'userId')]);
+          return { users, directoryUsers };
+        }
+      });
+      const screen = window.TaskMDAWorkflowScreen.createModule(flow, {
+        notify: showToast,
+        matchesQuery,
+        getGlobalQuery: () => globalSearchQuery,
+        renderPeople: renderParticipantsStack,
+        isViewAllowed: (view) => isTabEnabled('workflow', view),
+        getDefaultView: () => getDefaultTab('workflow'),
+        onPartShown: setActiveWorkflowSidebarGroup,
+        files: window.TaskMDAWorkflowExports.createModule(flow, { notify: showToast }),
+        openDatedTask: openDatedTaskForWorkflowTask,
+        open: (kind, id) => sheet.open(kind, id),
+        compose: (kind, values) => sheet.compose(kind, values),
+        closeSheet: () => sheet.close()
+      });
+      sheet = window.TaskMDAWorkflowSheet.createModule(flow, {
+        screen,
+        uuid: uuidv4,
+        notify: showToast,
+        sanitizeHtml: sanitizeRichTextHtmlPreserve,
+        findRgpdActivity: getPrimaryRgpdActivityBySourceRef,
+        setMenuCompact: (compact) => (compact ? applySidebarCollapsedState(true, false) : initSidebarCollapsedState()),
+        closeOthers: () => Promise.all([taskSheetRuntime.close(), projectSheetRuntime.close(), itemsRuntime.sheet.close(), feedRuntime.sheet.close()]),
+        editor: {
+          write: (html) => setProjectDescriptionEditorContent(editorId, 'workflow-procedure-text', html),
+          read: () => getProjectDescriptionHtmlForStorage(editorId, 'workflow-procedure-text'),
+          getElement: () => getQuill()?.root || document.getElementById(editorId),
+          watch(onChange) {
+            if (!isWatched) getQuill()?.on('text-change', onChange);
+            isWatched = Boolean(getQuill());
+          },
+          insertText(text) {
+            const quill = getQuill();
+            if (quill) quill.insertText(quill.getSelection(true)?.index ?? quill.getLength(), text, 'user');
+            else {
+              document.getElementById(editorId).focus();
+              document.execCommand('insertText', false, text);
             }
           }
-        });
-      }
-      await workflowRuntime.render();
+        }
+      });
+      sheet.bindDom();
+      return {
+        screen,
+        sheet,
+        refresh() {
+          screen.draw();
+          sheet.refresh();
+        }
+      };
     }
 
     function setGlobalHubView(view) {
       globalWorkspaceView = view;
       const mapping = {
         tasks: ['Tâches', ''],
-        workflow: ['Workflow', 'Organisation métier: carte, agents, tâches, procédures et logiciels.'],
+        workflow: ['Workflow', ''],
         calendar: ['Vue Calendrier (Tous projets)', 'Dates limites consolidées avec recherche thématique/titre.'],
         docs: ['Vue Documents (Tous projets)', 'Référentiel documentaire projet + thématique hors projet.'],
         notes: ['Notes transverses', 'Notes privées et notes transverses, avec publication optionnelle dans le fil d\'information.'],
@@ -17769,18 +17716,12 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     }
 
     async function openWorkflowSidebarGroup(rawGroup, options = {}) {
-      const group = setActiveWorkflowSidebarGroup(rawGroup);
       await showGlobalWorkspace('workflow');
-      const groupBtn = document.getElementById(`workflow-group-${group}`);
-      if (groupBtn && !groupBtn.classList.contains('is-active')) {
-        groupBtn.click();
-      }
+      if (rawGroup) workflowRuntime.screen.showPart(rawGroup);
       if (options.closeSidebar !== false) {
         shellUiRuntime?.closeMobileSidebar?.();
       }
     }
-
-    let isWorkflowOpened = false; // l'onglet d'ouverture ne vaut que pour la première fois
 
     async function showGlobalWorkspace(view) {
       view = String(view || '').trim() || 'tasks';
@@ -17818,16 +17759,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
                         : 'settings');
 
       if (view === 'tasks') await renderGlobalTasks();
-      if (view === 'workflow') {
-        await renderWorkflowWorkspace();
-        setActiveWorkflowSidebarGroup(getActiveWorkflowGroupFromDom());
-        if (!isWorkflowOpened) {
-          isWorkflowOpened = true;
-          const { buttonId } = VIEW_SECTION_META.workflow.tabs[getDefaultTab('workflow')];
-          if (buttonId !== 'workflow-view-organigram') document.getElementById(buttonId).click();
-          setActiveWorkflowSidebarGroup(getActiveWorkflowGroupFromDom());
-        }
-      }
+      if (view === 'workflow') await renderWorkflowWorkspace();
       if (view === 'calendar') await renderGlobalCalendar();
       if (view === 'docs') await renderGlobalDocs();
       if (view === 'notes') await renderGlobalNotes();
@@ -20283,6 +20215,12 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       canManagePost: canManageGlobalPost,
       writePost: (post) => putEncrypted('globalPosts', post, 'postId'),
       sharePost: shareGlobalFeedPost,
+      readWorkflow: (storeName, keyField) => getAllDecrypted(storeName, keyField),
+      readWorkflowRow: (storeName, id, keyField) => getDecrypted(storeName, id, keyField),
+      writeWorkflow: putWorkflowRowAndShare,
+      deleteWorkflow: removeWorkflowRowAndShare,
+      canEditWorkflow: (agents) => isAppAdmin() || window.TaskMDAWorkflow.isWorkflowManagerForIdentity(agents, currentUser?.userId, currentUser?.name),
+      canAgentEditWorkflow: window.TaskMDAWorkflow.canAgentEditWorkflow,
       canManageCalendarItem: canManageStandaloneItem,
       writeCalendarItem: (item) => sharedItems.save('event', item),
       deleteCalendarItem: (id) => sharedItems.remove('event', id),
@@ -20300,12 +20238,13 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     });
     window.NexusAPI = Object.freeze({
       projects: nexusApi.projects, members: nexusApi.members, tasks: nexusApi.tasks, notes: nexusApi.notes, documents: nexusApi.documents,
-      messages: nexusApi.messages, posts: nexusApi.posts, calendar: nexusApi.calendar, subscribe: nexusApi.subscribe
+      messages: nexusApi.messages, posts: nexusApi.posts, calendar: nexusApi.calendar, workflow: nexusApi.workflow, subscribe: nexusApi.subscribe
     });
     nexusApi.subscribe(({ origin, kind, projectId }) => {
       if (origin === 'tab') refreshAfterOtherTabChange();
       if (origin !== 'pending') return scheduleHomeRefresh();
-      if (isHomeVisible()) void refreshHome();
+      if (kind === 'workflow') workflowRuntime?.refresh();
+      else if (isHomeVisible()) void refreshHome();
       else if (kind === 'project') void (isProjectsListViewActive() && renderProjects());
       else if (kind === 'member') renderMemberViews(projectId);
       else if (kind === 'document') renderDocumentViews(projectId);
@@ -20631,7 +20570,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       canManage: canManageStandaloneItem,
       offerUndo,
       setMenuCompact: (compact) => (compact ? applySidebarCollapsedState(true, false) : initSidebarCollapsedState()),
-      closeOtherSheets: () => Promise.all([taskSheetRuntime.close(), projectSheetRuntime.close(), feedRuntime.sheet.close()]),
+      closeOtherSheets: () => Promise.all([taskSheetRuntime.close(), projectSheetRuntime.close(), feedRuntime.sheet.close(), workflowRuntime?.sheet.close()]),
       getSharingIssue,
       getProjectState,
       listProjectStates: getAllProjectStates,
@@ -20773,7 +20712,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       },
       isViewAllowed: (view) => isTabEnabled('globalFeed', view),
 
-      closeOthers: () => Promise.all([taskSheetRuntime.close(), projectSheetRuntime.close(), itemsRuntime.sheet.close()]),
+      closeOthers: () => Promise.all([taskSheetRuntime.close(), projectSheetRuntime.close(), itemsRuntime.sheet.close(), workflowRuntime?.sheet.close()]),
       setMenuCompact: (compact) => (compact ? applySidebarCollapsedState(true, false) : initSidebarCollapsedState()),
       getSharingIssue,
       readDraft: async () => (await getDecrypted('appSettings', `feed-draft:${currentUser.userId}`, 'key'))?.draft || null,
@@ -21021,7 +20960,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       refreshViews: (projectId) => refreshProjectViews({ projectId }),
       load: loadProjectForSheet,
       loadChoices: loadProjectSheetChoices,
-      closeOthers: () => Promise.all([taskSheetRuntime.close(), itemsRuntime.sheet.close(), feedRuntime.sheet.close()]),
+      closeOthers: () => Promise.all([taskSheetRuntime.close(), itemsRuntime.sheet.close(), feedRuntime.sheet.close(), workflowRuntime?.sheet.close()]),
       setMenuCompact: (compact) => (compact ? applySidebarCollapsedState(true, false) : initSidebarCollapsedState()),
       hasFolder: () => getSharedFolderName() !== null,
       canStoreFiles: () => {
@@ -21909,7 +21848,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         },
         openGroups: async () => {
           await showGlobalWorkspace('workflow');
-          document.getElementById('workflow-view-organization').click();
+          workflowRuntime.screen.show('organization');
         },
         saveMenu: async (sections) => {
           if (!await saveTeamSetting('team:menu', normalizeViewOptions({ sections }).sections)) return false;
@@ -22131,7 +22070,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
         saveSelectedRgpdActivity,
         deleteSelectedRgpdActivity,
         showToast,
-        setupWorkflowRgpdBridgeObserver,
         ensureRgpdActivityForSourceRef,
         promptAndLinkRgpdActivity,
         refreshContextualRgpdCards,
@@ -22182,9 +22120,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     });
     document.getElementById('btn-email-project-status')?.addEventListener('click', () => sendProjectStatusEmail(false));
     document.getElementById('btn-email-project-complete')?.addEventListener('click', () => sendProjectStatusEmail(true));
-    document.getElementById('workflow-view-tabs-list')?.addEventListener('click', () => {
-      setTimeout(() => setActiveWorkflowSidebarGroup(getActiveWorkflowGroupFromDom()), 0);
-    });
     docThemePickersUiRuntime?.bindDom?.();
     projectNotesActionsUiRuntime?.bindDom?.();
     projectReadActionsUiRuntime?.bindDom?.();
@@ -23209,6 +23144,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
           projectSheetRuntime.escape();
           void itemsRuntime.sheet.close();
           feedRuntime.sheet.escape();
+          void workflowRuntime?.sheet.close();
         }
         await closeDocumentPreview();
         closeDocumentEditorModal();

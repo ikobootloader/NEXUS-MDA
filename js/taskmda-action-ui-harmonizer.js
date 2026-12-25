@@ -67,10 +67,6 @@
       if (text.includes('nouvelle tache') || text.includes('ajouter') || text.includes('creer')) return 'create';
       if (button?.classList?.contains('task-action-btn-danger') || button?.classList?.contains('card-quick-btn-danger')) return 'danger';
       if (button?.classList?.contains('task-action-btn-warn')) return 'archive';
-      if (button?.classList?.contains('workflow-card-action-btn')) {
-        if (button.classList.contains('is-danger')) return 'danger';
-        if (button.classList.contains('is-primary')) return 'open';
-      }
       return 'default';
     }
 
@@ -292,9 +288,8 @@
     function isEligibleIconTooltipElement(el) {
       if (!(el instanceof HTMLElement)) return false;
       if (el.closest('.sidebar')) return false;
-      if (el.closest('.workflow-quick-add-menu')) return false;
       return el.matches(
-        'button.task-action-btn, button.card-quick-btn, button.workflow-card-action-btn, button.workflow-btn-light, button.workflow-btn-danger, button.workflow-btn-link-root, button.workspace-action-inline, a.workspace-action-inline, button[data-action-kind], button[data-action-label], a[data-action-kind], a[data-action-label], button.taskmda-modal-close-btn, button.rgpd-open-btn, button[data-rgpd-context-action], button[id^="rgpd-"][id$="-btn"], button#rgpd-filters-reset'
+        'button.task-action-btn, button.card-quick-btn, button.workspace-action-inline, a.workspace-action-inline, button[data-action-kind], button[data-action-label], a[data-action-kind], a[data-action-label], button.taskmda-modal-close-btn, button.rgpd-open-btn, button[data-rgpd-context-action], button[id^="rgpd-"][id$="-btn"], button#rgpd-filters-reset'
       );
     }
 
@@ -438,8 +433,7 @@
       const createButtonCatalog = [
         ['btn-create-user-group', 'Créer groupe utilisateurs'],
         ['btn-add-project-documents', 'Ajouter document(s)'],
-        ['rgpd-new-btn', 'Nouvelle activité'],
-        ['workflow-quick-add-toggle', 'Ajouter']
+        ['rgpd-new-btn', 'Nouvelle activité']
       ];
       createButtonCatalog.forEach(([id, fallbackLabel]) => {
         const button = document.getElementById(id);
@@ -499,15 +493,6 @@
         button.removeAttribute('data-ui-tooltip');
         delete button.dataset.actionUiDecorated;
       });
-
-      root.querySelectorAll('.workflow-quick-add-menu .workflow-quick-add-item').forEach((button) => {
-        if (!(button instanceof HTMLElement)) return;
-        button.dataset.actionUtility = 'excluded';
-        button.removeAttribute('data-action-kind');
-        button.removeAttribute('data-action-label');
-        button.removeAttribute('data-ui-tooltip');
-        delete button.dataset.actionUiDecorated;
-      });
     }
 
     function applyActionButtonsDisplayMode(root = document) {
@@ -518,30 +503,12 @@
       const selectors = [
         'button.task-action-btn',
         'button.card-quick-btn',
-        'button.workflow-card-action-btn',
-        'button.workflow-btn-light',
-        'button.workflow-btn-danger',
-        'button.workflow-btn-link-root',
-        'button#workflow-quick-add-toggle',
-        'button#workflow-filters-toggle',
         'button.workspace-action-inline',
         'a.workspace-action-inline',
         'button[data-action-kind]',
         'button[data-action-label]',
         'a[data-action-kind]',
         'a[data-action-label]',
-        'button[id^="btn-workflow-"]',
-        'button[data-wf-card-action]',
-        'button[data-wf-flow-action]',
-        'button[data-wf-flow-bulk-action]',
-        'button[data-wf-designer-action]',
-        'button[data-wf-designer-add-type]',
-        'button[data-wf-governance-action]',
-        'button[data-wf-governance-export]',
-        'button[data-wf-analytics-action]',
-        'button[data-wf-history-diff-toggle]',
-        'button[data-wf-history-restore]',
-        'button[data-wf-history-restore-fields]',
         'button.taskmda-modal-close-btn',
         'button.rgpd-open-btn',
         'button[data-rgpd-context-action]',
@@ -549,7 +516,6 @@
         'button#rgpd-filters-reset'
       ].join(', ');
       root.querySelectorAll(selectors).forEach((button) => {
-        if (button instanceof HTMLElement && button.closest('.workflow-quick-add-menu')) return;
         if (button instanceof HTMLElement && button.dataset.actionUtility === 'excluded') return;
         ensureActionButtonDecor(button);
         button.removeAttribute('title');

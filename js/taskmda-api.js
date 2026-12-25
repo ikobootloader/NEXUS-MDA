@@ -1,6 +1,6 @@
 /**
  * NexusAPI : point d'accès unique aux données pour les rubriques de l'application.
- * Domaines disponibles : `projects` et leurs `members`, ainsi que `tasks`, `notes`, `documents` et `messages`, de projet et hors projet, `calendar`, et `posts` (le Fil d'info).
+ * Domaines disponibles : `projects` et leurs `members`, ainsi que `tasks`, `notes`, `documents` et `messages`, de projet et hors projet, `calendar`, `posts` (le Fil d'info) et `workflow`.
  *
  * Une tâche se désigne par sa référence (`buildGlobalTaskRef`) ou par `{ projectId, taskId }` / `{ id }`,
  * une note par `{ projectId, noteId }`, un document par `{ projectId, docId }` ou, hors projet, par leur identifiant.
@@ -19,6 +19,16 @@
   const CHANNEL_NAME = 'nexus-mda-data';
   const TASK_STORES = ['localState', 'globalTasks'];
   const CACHED_STORES = [...TASK_STORES, 'globalNotes', 'globalDocs', 'globalMessages', 'globalCalendarItems', 'globalPosts'];
+  // Magasins du Workflow, avec leur clé. Les versions de logiciels sont aussi celles de l'État du SI ; des quatre derniers magasins, seuls les renvois vers Workflow sont écrits ici.
+  const WORKFLOW_STORES = {
+    ...Object.fromEntries(['Communities', 'Services', 'Groups', 'Agents', 'Roles', 'JobTitles', 'Processes', 'ProcessSteps', 'Flows', 'ProcessTemplates', 'Tasks', 'Procedures', 'Software',
+      'PermissionProfiles', 'PermissionAssignments', 'PermissionRequests', 'PermissionReviews', 'PermissionAudit',
+      'ContingencyPlans', 'ContingencyActions', 'ContingencyActivations', 'ContingencyExercises', 'ContingencyReviews', 'ContingencyAudit',
+      'Metrics', 'Audit', 'History'].map((name) => [`workflow${name}`, 'id'])),
+    softwareVersions: 'softwareId',
+    globalTasks: 'id', globalDocs: 'id', globalThemes: 'themeKey', globalGroups: 'groupKey'
+  };
+  const WORKFLOW_LOGS = ['workflowAudit', 'workflowHistory', 'workflowPermissionAudit', 'workflowContingencyAudit'];
   const PROTECTED_FIELDS = ['id', 'taskId', 'createdAt', 'createdBy'];
   // Champs ouverts aux responsables de la tâche, même s'ils ne peuvent pas la modifier entièrement.
   const CONTRIBUTOR_FIELDS = new Set(['subtasks', 'attachments']);
@@ -93,7 +103,7 @@
 
     /**
      * `listener({ origin, storeName })` après une écriture (origin : local | tab), ou
-     * `listener({ origin: 'pending', kind: 'task' | 'note' | 'document' | 'project' | 'member' | 'message' | 'calendarItem' | 'post', projectId })` quand une modification en attente apparaît ou est retirée.
+     * `listener({ origin: 'pending', kind: 'task' | 'note' | 'document' | 'project' | 'member' | 'message' | 'calendarItem' | 'post' | 'workflow', projectId })` quand une modification en attente apparaît ou est retirée.
      * Renvoie la fonction de désabonnement.
      */
     function subscribe(listener) {
@@ -1266,6 +1276,114 @@
       return found.ok ? memberWriter.removeLater(found, options) : found;
     }
 
+    // ------------------------------------------------------------------ Workflow
+
+    // Fiches lues, écritures en cours comprises : magasin -> liste. L'écran les lit directement.
+    const workflowRows = new Map(Object.keys(WORKFLOW_STORES).map((storeName) => [storeName, []]));
+    let workflowWrites = Promise.resolve();
+    let workflowTurn = 0;
+
+    const keyOfRow = (storeName, row) => String(row[WORKFLOW_STORES[storeName]]);
+    const findWorkflowRow = (storeName, id) => workflowRows.get(storeName).find((row) => keyOfRow(storeName, row) === String(id)) || null;
+
+    /** Remplace, ajoute ou retire (`row` nul) une fiche de la vue, sans modifier la liste que l'écran tient peut-être. */
+    function showWorkflowRow(storeName, id, row) {
+      const rows = workflowRows.get(storeName);
+      const isSame = (item) => keyOfRow(storeName, item) === id;
+      workflowRows.set(storeName, !row ? rows.filter((item) => !isSame(item)) : rows.some(isSame) ? rows.map((item) => (isSame(item) ? row : item)) : [...rows, row]);
+    }
+
+    /** Relit tout. Une écriture commencée entre-temps fait recommencer : un ancien état ne doit pas revenir. */
+    async function loadWorkflow() {
+      const names = Object.keys(WORKFLOW_STORES);
+      let turn;
+      do {
+        await workflowWrites;
+        turn = workflowTurn;
+        const lists = opts.isUnlocked() ? await Promise.all(names.map((storeName) => opts.readWorkflow(storeName, WORKFLOW_STORES[storeName]))) : names.map(() => []);
+        if (turn === workflowTurn) names.forEach((storeName, index) => workflowRows.set(storeName, lists[index]));
+      } while (turn !== workflowTurn);
+    }
+
+    const canEditWorkflow = () => opts.canEditWorkflow(workflowRows.get('workflowAgents'));
+
+    /**
+     * Change une ou plusieurs fiches d'un seul geste. `work(tx)` est synchrone : `tx.get(magasin, id)`, `tx.put(magasin, fiche)`, `tx.remove(magasin, id)`.
+     * La vue change aussitôt ; les écritures suivent, dans l'ordre. En cas d'échec, tout le geste est annulé.
+     */
+    function runWorkflow(work, options = {}) {
+      if (!options.system && !canEditWorkflow()) return Promise.resolve(refuse('forbidden', options, 'Lecture seule : l’administrateur et les gestionnaires Workflow peuvent modifier'));
+      const steps = new Map(); // `magasin:id` -> { storeName, id, before, row }
+      const note = (storeName, id, row) => {
+        const key = `${storeName}:${id}`;
+        if (!steps.has(key)) steps.set(key, { storeName, id, before: findWorkflowRow(storeName, id) });
+        steps.get(key).row = row;
+        showWorkflowRow(storeName, id, row);
+      };
+      work({
+        get: findWorkflowRow,
+        put(storeName, row) {
+          const id = keyOfRow(storeName, row);
+          const current = findWorkflowRow(storeName, id);
+          const next = { ...row, updatedAt: Math.max(Date.now(), Number(current?.updatedAt || 0) + 1) };
+          // Un intitulé modifié, ou une ancienne version rétablie, ne donne ni ne retire le droit de modifier.
+          if (storeName === 'workflowAgents' && typeof row.canEditWorkflow !== 'boolean') next.canEditWorkflow = !!current && opts.canAgentEditWorkflow(current);
+          note(storeName, id, next);
+          return next;
+        },
+        remove: (storeName, id) => note(storeName, String(id), null)
+      });
+      const list = [...steps.values()].filter(({ before, row }) => before || row);
+      if (!list.length) return Promise.resolve({ ok: true, undo: null });
+      workflowTurn += 1;
+      const saving = workflowWrites.then(() => saveWorkflowSteps(list));
+      workflowWrites = saving.catch(() => null);
+      emit({ origin: 'pending', kind: 'workflow' });
+      return saving.then(() => ({ ok: true, undo: () => undoWorkflow(list) }), async (error) => {
+        console.error('[NexusAPI] Workflow', error);
+        await loadWorkflow();
+        emit({ origin: 'pending', kind: 'workflow' });
+        return refuse('failed', options, `Enregistrement impossible : ${error?.message || 'erreur inconnue'}`);
+      });
+    }
+
+    async function writeWorkflowStep({ storeName, id }, row) {
+      if (row) return opts.writeWorkflow(storeName, row, WORKFLOW_STORES[storeName]);
+      await opts.deleteWorkflow(storeName, id);
+      return null;
+    }
+
+    async function saveWorkflowSteps(steps) {
+      const written = [];
+      try {
+        for (const step of steps) {
+          step.saved = await writeWorkflowStep(step, step.row);
+          written.push(step);
+          // La fiche enregistrée garde aussi les changements de collègues, sauf si un autre geste l'a déjà remplacée.
+          if (step.saved && findWorkflowRow(step.storeName, step.id) === step.row) showWorkflowRow(step.storeName, step.id, step.saved);
+        }
+      } catch (error) {
+        for (const step of written.reverse()) await writeWorkflowStep(step, step.before && { ...step.before, updatedAt: Date.now() }).catch(() => null);
+        throw error;
+      }
+    }
+
+    /** Remet les fiches d'avant, si personne ne les a changées depuis. Les journaux restent, avec une ligne en plus. */
+    async function undoWorkflow(steps) {
+      const changed = steps.filter(({ storeName }) => !WORKFLOW_LOGS.includes(storeName));
+      await workflowWrites;
+      for (const { storeName, id, saved } of changed) {
+        const stored = await opts.readWorkflowRow(storeName, id, WORKFLOW_STORES[storeName]);
+        if ((stored?.updatedAt ?? null) !== (saved?.updatedAt ?? null)) return refuse('failed', {}, 'Annulation impossible : élément modifié entre-temps');
+      }
+      const { undo, ...result } = await runWorkflow((tx) => {
+        changed.forEach(({ storeName, id, before }) => (before ? tx.put(storeName, before) : tx.remove(storeName, id)));
+        const cause = steps.find(({ storeName }) => storeName === 'workflowAudit')?.row;
+        if (cause) tx.put('workflowAudit', { ...cause, id: `wf-audit-${opts.uuid()}`, action: 'undo', payload: { action: cause.action }, byUserId: opts.getUserId(), createdAt: Date.now() });
+      }, { system: true });
+      return result;
+    }
+
     return {
       storeChanged,
       subscribe,
@@ -1277,6 +1395,7 @@
       applyPendingMessages: (projectId, messages) => messageWriter.applyPending(projectId, messages),
       clearCache: () => {
         cache.clear();
+        workflowRows.forEach((rows, storeName) => workflowRows.set(storeName, []));
         [taskWriter, noteWriter, documentWriter, projectWriter, memberWriter, messageWriter, calendarWriter, postWriter].forEach((writer) => writer.pending.clear());
       },
       projects: Object.freeze({
@@ -1314,6 +1433,9 @@
         list: listNotes, get: getNote, create: createNote, update: updateNote, archive: archiveNote,
         restore: (target, options) => updateNote(target, { archivedAt: null }, options),
         remove: removeNote, removeLater: removeNoteLater
+      }),
+      workflow: Object.freeze({
+        load: loadWorkflow, list: (storeName) => workflowRows.get(storeName), get: findWorkflowRow, run: runWorkflow, canEdit: canEditWorkflow
       }),
       tasks: Object.freeze({ list, create, update, setStatus, archive, restore, remove, removeLater, saveStandaloneRecord })
     };

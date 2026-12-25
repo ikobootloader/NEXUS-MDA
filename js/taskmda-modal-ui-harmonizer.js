@@ -78,12 +78,12 @@
 
     function decorateModalFieldLabels(root = document) {
       if (!root?.querySelectorAll) return;
-      const modalSelectors = '[id^="modal-"], #workflow-modal, #workflow-detail-modal, #workflow-modal-body';
+      const modalSelectors = '[id^="modal-"]';
       const modalNodes = root.matches?.(modalSelectors)
         ? [root]
         : Array.from(root.querySelectorAll(modalSelectors));
       modalNodes.forEach((modal) => {
-        const labels = modal.querySelectorAll('label, .workflow-form-label');
+        const labels = modal.querySelectorAll('label');
         labels.forEach((label) => {
           if (!(label instanceof HTMLElement)) return;
           if (label.dataset.modalIconDecorated === '1') return;
@@ -162,7 +162,7 @@
 
     function normalizeModalCloseButtons(root = document) {
       if (!root?.querySelectorAll) return;
-      const modalSelector = '[id^="modal-"], #workflow-detail-modal';
+      const modalSelector = '[id^="modal-"]';
       const modals = root.matches?.(modalSelector) ? [root] : Array.from(root.querySelectorAll(modalSelector));
       modals.forEach((modal) => {
         if (!(modal instanceof HTMLElement)) return;

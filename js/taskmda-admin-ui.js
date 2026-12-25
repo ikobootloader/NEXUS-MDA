@@ -30,7 +30,6 @@
       bindGlobalNavWithOptions(opts, buttonId, view);
     }
 
-    bindGlobalNav('nav-workflow', 'workflow');
     bindGlobalNav('nav-rgpd', 'rgpd');
     bindGlobalNav('nav-si', 'si');
     bindGlobalNav('nav-cartography', 'cartography');
@@ -128,7 +127,6 @@
       opts.showToast?.('Fiche RGPD supprimée');
     });
 
-    opts.setupWorkflowRgpdBridgeObserver?.();
     document.addEventListener('click', async (event) => {
       const actionBtn = event?.target instanceof HTMLElement
         ? event.target.closest('[data-rgpd-context-action]')

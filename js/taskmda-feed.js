@@ -121,7 +121,7 @@
     async function relay(item) {
       const { directory } = await opts.loadAudience();
       if (!directory.units.length) {
-        opts.notify('Aucune unité : renseignez d’abord Workflow, Structure');
+        opts.notify('Aucune unité : renseignez d’abord Workflow, Organisation');
         return;
       }
       const units = [...directory.units].sort((a, b) => a.label.localeCompare(b.label, 'fr'));

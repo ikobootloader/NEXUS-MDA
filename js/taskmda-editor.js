@@ -418,7 +418,7 @@
         'global-feed-editor': 'global-feed-input',
         'project-note-content-editor': 'project-note-content',
         'global-note-content-editor': 'global-note-content',
-        'wf-procedure-editor': ''
+        'workflow-procedure-editor': 'workflow-procedure-text'
       };
       return map[String(editorId || '').trim()] || '';
     }
@@ -658,7 +658,7 @@
 
     function initProjectDescriptionEditors() {
       ensureProjectEditorDigestButtons();
-      ['project-description-editor', 'task-description-editor', 'global-feed-editor', 'project-note-content-editor', 'global-note-content-editor'].forEach((editorId) => {
+      ['project-description-editor', 'task-description-editor', 'global-feed-editor', 'project-note-content-editor', 'global-note-content-editor', 'workflow-procedure-editor'].forEach((editorId) => {
         const quill = ensureProjectDescriptionQuillEditor(editorId);
         const fallbackToolbar = document.querySelector(`.project-editor-toolbar-fallback [data-editor-target="${editorId}"]`)?.closest('.project-editor-toolbar-fallback');
         if (fallbackToolbar) {
@@ -684,7 +684,8 @@
         { editorId: 'task-description-editor', inputId: 'task-description-image-input' },
         { editorId: 'global-feed-editor', inputId: 'global-feed-image-input' },
         { editorId: 'project-note-content-editor', inputId: 'project-note-content-image-input' },
-        { editorId: 'global-note-content-editor', inputId: 'global-note-content-image-input' }
+        { editorId: 'global-note-content-editor', inputId: 'global-note-content-image-input' },
+        { editorId: 'workflow-procedure-editor', inputId: 'workflow-procedure-image-input' }
       ];
       imageBindings.forEach(({ editorId, inputId }) => {
         const editor = document.getElementById(editorId);

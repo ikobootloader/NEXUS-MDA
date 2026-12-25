@@ -286,7 +286,7 @@
       const { isTargeted, units } = current.draft;
       const choice = (value, symbol, label) => `<button type="button" id="feed-sheet-audience-${value}" data-act="audience" data-value="${value}" data-action-utility="excluded" aria-pressed="${isTargeted === (value === 'units')}">${icon(symbol)}${label}</button>`;
       const free = choices.units.filter(({ key }) => !units.some((unit) => unit.key === key)).map((unit) => [unit.key, opts.describeUnit(unit)]).sort((a, b) => a[1].localeCompare(b[1], 'fr'));
-      const empty = choices.units.length ? 'Ajouter un service, une communauté, un groupe' : 'Aucune unité : renseignez Workflow, Structure';
+      const empty = choices.units.length ? 'Ajouter un service, une communauté, un groupe' : 'Aucune unité : renseignez Workflow, Organisation';
       const issue = opts.getSharingIssue();
       return `<div class="task-sheet-info"><div class="task-sheet-label"><span>Pour qui ?</span></div>
         <div class="project-segment" role="group" aria-label="Pour qui ?">${choice('team', 'groups', 'Toute l’équipe')}${choice('units', 'group', 'Certaines unités')}</div>
