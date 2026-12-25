@@ -54,7 +54,7 @@
     };
   </script>
   <link rel="stylesheet" href="css/taskmda-palette.css?v=20261223-01">
-  <link rel="stylesheet" href="css/taskmda-team.css?v=20261225-02">
+  <link rel="stylesheet" href="css/taskmda-team.css?v=20261225-05">
   <link rel="stylesheet" href="css/taskmda-workflow.css?v=20261223-02">
   <script src="js/taskmda-crypto.js?v=20261224-02"></script>
 </head>
@@ -139,11 +139,13 @@
           <li>Projets : statut modifiable dans la liste, filtres rapides, archivage pour soi ou pour tous, une seule fiche pour créer et modifier.</li>
           <li>Tâches : tableau, liste, cartes et calendrier ; regroupement par échéance, projet, personne ou statut ; action sur plusieurs tâches à la fois ; conversion en projet.</li>
           <li>Tâches récurrentes (hebdo/mensuelle/annuelle) avec intervalle et fin configurable.</li>
-          <li>Documents: dépôt, association aux tâches, recherche, filtrage, suppression et éditeur intégré.</li>
-          <li>Calendrier transverse (projets + hors projet) avec informations éditables.</li>
-          <li>Messagerie projet et hors projet, notifications, mentions et recherche globale.</li>
-          <li>Messagerie hors projet: panneau "Agents connus" réductible (toggle) et barre de saisie modernisée (emoji + envoi).</li>
-          <li>Fil d'information transverse (posts manuels + activités automatiques + digestion documentaire), avec bloc "Nouveau post d'information" replié par défaut.</li>
+          <li>Documents : dépôt n'importe où sur la page, liste ou cartes, tri, filtres et groupes, une seule fiche avec aperçu, action sur plusieurs documents à la fois.</li>
+          <li>Notes : enregistrées pendant la frappe, étiquettes, favoris, export en page web, PDF, Word ou texte.</li>
+          <li>Calendrier : mois, semaine, année ou liste, avec événements et échéances ; un événement se glisse vers un autre jour.</li>
+          <li>Événements, notes et documents hors projet : pour vous seul, ou pour toute l'équipe par le dossier partagé.</li>
+          <li>Messagerie : personnes, groupes, toute l'équipe et discussions de projets au même endroit ; Entrée envoie, Maj + Entrée va à la ligne ; recherche dans tous les messages, brouillons, tâche créée depuis un message.</li>
+          <li>Notifications, mentions et recherche globale.</li>
+          <li>Fil d'info : publications de l'équipe et activité automatique regroupée ; une fiche pour lire, écrire et modifier ; brouillon gardé sur le poste ; contenu d'un fichier ou d'un e-mail repris dans le texte ; destinataires par unité.</li>
           <li>Workflow complet: Carte, Organisation, Organigramme, Agents, Processus, Modèles de processus, Tâches, Kanban, Timeline, KPI, Procédures, Logiciels, Analyse, Gouvernance, Journal.</li>
           <li>Carte métier enrichie: zoom/pan, auto-layout, mini-carte interactive, export PNG et export PDF.</li>
           <li>Concepteur de processus: bibliothèque de blocs d'étapes, ajout rapide, duplication, réordonnancement et reliage automatique des flux.</li>
@@ -457,375 +459,13 @@
             </div>
           </div>
 
-          <div id="global-calendar-section" class="panel p-3 hidden">
-            <div class="calendar-toolbar-card mb-4">
-              <div class="calendar-toolbar-top mb-3">
-                <div class="inline-flex items-center gap-2 text-xs">
-                  <button id="global-calendar-view-grid" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold"><span class="material-symbols-outlined tab-icon">event</span> Vue calendrier</button>
-                  <button id="global-calendar-view-year" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold"><span class="material-symbols-outlined tab-icon">calendar_month</span> Vue annuelle</button>
-                  <button id="global-calendar-view-list" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold"><span class="material-symbols-outlined tab-icon">view_list</span> Vue liste</button>
-                </div>
-                <div class="calendar-month-nav">
-                  <div class="calendar-quick-actions">
-                    <button
-                      id="global-calendar-today"
-                      type="button"
-                      class="calendar-nav-icon-btn task-action-btn task-action-btn-subtle"
-                      data-action-kind="default"
-                      data-action-label="Aujourd'hui"
-                      aria-label="Aujourd'hui"
-                    >
-                      <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">today</span>
-                    </button>
-                    <button
-                      id="global-calendar-reset"
-                      type="button"
-                      class="calendar-nav-icon-btn task-action-btn task-action-btn-subtle"
-                      data-action-kind="default"
-                      data-action-label="Réinitialiser"
-                      aria-label="Réinitialiser"
-                    >
-                      <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">restart_alt</span>
-                    </button>
-                  </div>
-                  <button id="global-calendar-prev-month" class="px-2 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700" aria-label="Mois précédent">
-                    <span class="material-symbols-outlined text-[18px]">chevron_left</span>
-                  </button>
-                  <span id="global-calendar-month-label" class="calendar-month-label">-</span>
-                  <button id="global-calendar-next-month" class="px-2 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700" aria-label="Mois suivant">
-                    <span class="material-symbols-outlined text-[18px]">chevron_right</span>
-                  </button>
-                </div>
-                <span id="global-calendar-period-hint" class="text-xs text-slate-500 font-semibold"></span>
-                <button
-                  id="global-calendar-toggle-controls"
-                  type="button"
-                  class="calendar-toggle-controls-btn"
-                  aria-expanded="true"
-                  aria-controls="global-calendar-controls-panel"
-                  title="Masquer les filtres et outils"
-                >
-                  <span id="global-calendar-toggle-controls-icon" class="material-symbols-outlined" aria-hidden="true">expand_less</span>
-                  <span id="global-calendar-toggle-controls-label">Masquer les filtres</span>
-                </button>
-              </div>
-              <div id="global-calendar-controls-panel" class="calendar-controls-panel">
-                <div class="calendar-toolbar-main grid grid-cols-1 md:grid-cols-2 gap-2">
-                  <input id="global-calendar-search" type="text" placeholder="Recherche par thématique/titre/projet" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <select id="global-calendar-month" class="px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
-                </div>
-                <div class="calendar-toolbar-bottom mt-3">
-                  <div class="calendar-legend">
-                    <span class="calendar-legend-chip calendar-legend-chip-shared">Collaborative</span>
-                    <span class="calendar-legend-chip calendar-legend-chip-private">Privée</span>
-                    <span class="calendar-legend-chip calendar-legend-chip-info">Info hors projet</span>
-                    <span class="calendar-legend-chip calendar-legend-chip-task">Date limite tâche</span>
-                  </div>
-                  <div id="global-calendar-item-form">
-                    <button id="btn-open-global-calendar-item-modal" type="button" class="calendar-create-trigger taskmda-create-cta" data-action-kind="create" data-action-label="Ajouter info hors projet" aria-label="Ajouter une info hors projet">
-                      <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
-                      <span class="taskmda-action-label">Ajouter info hors projet</span>
-                    </button>
-                  </div>
-                </div>
-                <div class="calendar-theme-pin-toolbar mt-3">
-                  <div class="calendar-theme-pin-title">Thématiques épinglées <span id="global-calendar-theme-pin-counter" class="calendar-theme-pin-counter"></span></div>
-                  <div class="calendar-theme-pin-controls">
-                    <select id="global-calendar-theme-pin-select" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <option value="">Choisir une thématique à épingler...</option>
-                    </select>
-                    <button id="btn-global-calendar-pin-theme" type="button" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold inline-flex items-center gap-2" data-action-kind="manage" data-action-label="Épingler la thématique" aria-label="Épingler la thématique">
-                      <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">push_pin</span>
-                      <span class="taskmda-action-label">Épingler</span>
-                    </button>
-                    <div class="calendar-theme-actions-menu-wrap">
-                      <button id="btn-global-calendar-theme-actions-toggle" type="button" class="calendar-theme-actions-toggle-btn" title="Actions des thématiques" aria-label="Actions des thématiques">
-                        <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
-                      </button>
-                      <div id="global-calendar-theme-actions-menu" class="calendar-theme-actions-menu hidden">
-                        <button type="button" data-calendar-theme-action="check-all">Tout cocher</button>
-                        <button type="button" data-calendar-theme-action="uncheck-all">Tout décocher</button>
-                        <button type="button" data-calendar-theme-action="unpin-all">Tout désépingler</button>
-                      </div>
-                    </div>
-                  </div>
-                  <div id="global-calendar-theme-pins" class="calendar-theme-pin-list mt-2"></div>
-                </div>
-              </div>
-            </div>
-            <div id="global-calendar-list-wrap" class="calendar-surface">
-              <div id="global-calendar-container" class="space-y-3"></div>
-            </div>
-            <div id="global-calendar-grid-wrap" class="calendar-surface hidden">
-              <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div id="global-calendar-grid" class="grid grid-cols-7 gap-1 text-xs"></div>
-              </div>
-              <div id="global-calendar-day-details" class="mt-3 space-y-2"></div>
-            </div>
-            <div id="global-calendar-year-wrap" class="calendar-surface hidden">
-              <div id="global-calendar-year-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2"></div>
-              <div id="global-calendar-year-details" class="mt-3 space-y-2"></div>
-            </div>
-          </div>
+          <section id="global-calendar-section" class="project-screen list-screen hidden" aria-label="Calendrier"></section>
 
-          <div id="global-messages-section" class="panel p-3 hidden">
-            <div class="discussion-layout">
-              <section class="discussion-main">
-                <div id="global-message-thread-empty" class="workspace-empty-state workspace-empty-state-compact">
-                  Sélectionnez un agent ou laissez “Canal général” pour écrire à tous.
-                </div>
-                <div id="global-message-thread" class="discussion-messages hidden"></div>
-                <div class="discussion-composer mt-3">
-                  <div class="discussion-composer-strip">
-                    <div class="discussion-composer-strip-target">
-                      <p id="global-message-target-label" class="text-sm text-slate-600">Destinataire: Canal général (tous les agents connus)</p>
-                      <span id="global-message-group-badge" class="discussion-channel-badge hidden" aria-live="polite"></span>
-                    </div>
-                    <button id="btn-global-delete-conversation" type="button" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer la conversation</button>
-                  </div>
-                    <div id="global-message-reply-context" class="discussion-reply-composer hidden">
-                      <div class="discussion-reply-composer-text">
-                        <p class="discussion-reply-composer-label">Réponse à</p>
-                        <p id="global-message-reply-context-text" class="discussion-reply-composer-value"></p>
-                      </div>
-                      <button id="btn-clear-global-message-reply" type="button" class="discussion-reply-composer-close" aria-label="Annuler la réponse" title="Annuler la réponse">
-                        <span class="material-symbols-outlined" aria-hidden="true">close</span>
-                      </button>
-                    </div>
-                    <div class="discussion-composer-input-row">
-                    <div id="global-message-input" class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary discussion-rich-input" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Taper un message..."></div>
-                      <div class="discussion-composer-actions">
-                        <button id="btn-global-toggle-emoji-picker" class="task-action-btn task-action-btn-subtle" data-action-kind="default" title="Émojis">
-                          <span class="material-symbols-outlined">sentiment_satisfied</span>
-                          <span class="taskmda-action-label">Émojis</span>
-                        </button>
-                        <button id="btn-global-toggle-message-files" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="default" aria-label="Ajouter des fichiers" title="Fichiers">
-                          <span class="material-symbols-outlined">add</span>
-                        </button>
-                        <button id="btn-global-send-message" class="btn-primary discussion-send-btn text-white font-semibold rounded-lg" data-action-kind="submit" data-action-label="Envoyer" data-ui-tooltip="Envoyer" aria-label="Envoyer le message hors projet" title="Envoyer">
-                          <span class="material-symbols-outlined taskmda-action-icon">send</span>
-                        </button>
-                      </div>
-                    </div>
-                    <div id="global-emoji-picker-panel" class="hidden emoji-picker-panel" aria-label="Sélecteur d'émojis"></div>
-                    <div id="global-message-files-panel" class="discussion-files-panel hidden">
-                      <div class="discussion-files-dropzone">
-                        <input id="global-message-files" type="file" multiple class="js-file-drop-input w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-sm" data-drop-host=".discussion-files-dropzone" data-drop-label="Deposez des fichiers pour ce message">
-                      </div>
-                      <div id="global-message-files-list" class="text-xs text-slate-500 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">Aucun fichier sélectionné</div>
-                    </div>
-                  </div>
-                </section>
-              <aside class="discussion-side">
-                <div class="discussion-side-head">
-                  <h4 class="discussion-side-title">Agents connus</h4>
-                  <button id="btn-toggle-global-message-sidebar" type="button" class="discussion-side-toggle-btn" aria-expanded="true" aria-controls="global-message-discovery-body" title="Réduire la découverte des groupes">
-                    <span id="global-message-sidebar-toggle-icon" class="material-symbols-outlined">chevron_right</span>
-                  </button>
-                </div>
-                <div id="global-message-discovery-body" class="discussion-side-body">
-                  <input id="global-message-contact-search" type="text" placeholder="Rechercher un agent..." class="px-3 py-2 border border-slate-300 rounded-lg text-sm mb-2">
-                  <div class="discussion-recipient-actions mb-2">
-                    <button id="btn-global-message-select-all" type="button" class="discussion-recipient-btn workspace-action-inline" data-action-kind="manage">
-                      <span class="material-symbols-outlined text-base">done_all</span>
-                      <span>Tout sélectionner</span>
-                    </button>
-                    <button id="btn-global-message-clear-selection" type="button" class="discussion-recipient-btn workspace-action-inline" data-action-kind="manage">
-                      <span class="material-symbols-outlined text-base">clear_all</span>
-                      <span>Tout désélectionner</span>
-                    </button>
-                  </div>
-                  <div class="discussion-recipient-actions mb-2">
-                    <select id="global-message-group-channel-select" class="px-3 py-2 border border-slate-300 rounded-lg text-sm flex-1">
-                      <option value="">Canal de groupe (groupes existants)</option>
-                    </select>
-                    <button id="btn-global-message-open-group-channel" type="button" class="discussion-recipient-btn workspace-action-inline" data-action-kind="open">Ouvrir</button>
-                  </div>
-                  <div id="global-message-contacts-list" class="discussion-members-list">
-                    <div class="workspace-empty-state workspace-empty-state-compact">
-                      <span class="workspace-empty-icon material-symbols-outlined" aria-hidden="true">group_off</span>
-                      <p class="workspace-empty-title">Aucun agent connu</p>
-                    </div>
-                  </div>
-                </div>
-              </aside>
-            </div>
-          </div>
+          <section id="global-messages-section" class="project-screen list-screen hidden" aria-label="Messagerie"></section>
 
-          <div id="global-feed-section" class="panel p-3 hidden">
-            <div class="feed-layout">
-              <aside class="feed-composer-panel rounded-xl border border-slate-200 bg-slate-50 p-4 is-collapsed">
-                <div id="global-feed-composer-head-trigger" class="feed-composer-head" role="button" tabindex="0" aria-expanded="false" aria-controls="global-feed-composer-body">
-                  <h4 id="global-feed-composer-title" class="font-bold text-slate-800">Nouveau post d'information</h4>
-                  <button id="btn-toggle-global-feed-composer" type="button" class="feed-composer-toggle-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold inline-flex items-center gap-1.5" aria-expanded="false" aria-controls="global-feed-composer-body">
-                    <span id="global-feed-composer-toggle-icon" class="material-symbols-outlined text-[18px]">edit_square</span>
-                    <span id="global-feed-composer-toggle-label">Rédiger</span>
-                  </button>
-                </div>
-                <div id="global-feed-composer-body" class="feed-composer-body">
-                  <input id="global-feed-title" type="text" placeholder="Titre du post (optionnel)" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm mt-2 mb-2">
-                  <div class="flex items-center gap-2 mt-2 mb-2">
-                    <span id="global-feed-mention-counter" class="feed-mention-counter" aria-live="polite">0 mention détectée</span>
-                    <button type="button" onclick="toggleGlobalFeedComposerFullscreen()" class="p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition" title="Plein écran">
-                      <span id="global-feed-fullscreen-icon" class="material-symbols-outlined text-[18px]">open_in_full</span>
-                    </button>
-                  </div>
-                  <div class="flex justify-start mt-1 mb-3">
-                    <button id="btn-global-feed-digest" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold flex items-center gap-2" type="button">
-                      <span class="material-symbols-outlined text-[18px]">description</span>
-                      <span>Digérer document</span>
-                    </button>
-                    <button id="btn-global-feed-attach-doc" class="ml-2 px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold flex items-center gap-2" type="button">
-                      <span class="material-symbols-outlined text-[18px]">attach_file</span>
-                      <span>Joindre document</span>
-                    </button>
-                  </div>
-                  <div id="global-feed-attachments-badge" class="hidden global-feed-attachments-badge" aria-live="polite"></div>
-                  <div class="project-editor-wrap border border-slate-300 rounded-xl bg-white overflow-hidden">
-                    <div class="project-editor-toolbar project-editor-toolbar-fallback">
-                      <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
-                      <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
-                      <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-feed-editor" data-editor-action="h1" title="Titre 1">H1</button>
-                      <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-feed-editor" data-editor-action="h2" title="Titre 2">H2</button>
-                      <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-feed-editor" data-editor-action="h3" title="Titre 3">H3</button>
-                      <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
-                      <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="ol" title="Liste numérotée"><span class="material-symbols-outlined">format_list_numbered</span></button>
-                      <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="emoji" title="Emoji"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
-                      <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-file-input="global-feed-image-input" data-editor-action="image" title="Insérer image"><span class="material-symbols-outlined">image</span></button>
-                      <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="video" title="Insérer vidéo"><span class="material-symbols-outlined">smart_display</span></button>
-                      <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="align-left" title="Aligner à gauche"><span class="material-symbols-outlined">format_align_left</span></button>
-                      <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="align-center" title="Centrer"><span class="material-symbols-outlined">format_align_center</span></button>
-                      <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="align-right" title="Aligner à droite"><span class="material-symbols-outlined">format_align_right</span></button>
-                    </div>
-                    <div id="global-feed-editor" class="global-feed-editor project-description-editor" contenteditable="true" aria-label="Éditeur feed" style="min-height: 120px;"></div>
-                    <textarea id="global-feed-input" rows="5" class="hidden"></textarea>
-                    <input id="global-feed-image-input" type="file" accept="image/*" multiple class="hidden">
-                  </div>
-                  <div class="grid grid-cols-1 gap-2 mt-3">
-                    <div class="feed-mention-row flex items-center gap-2">
-                      <select id="global-feed-mention-select" class="px-3 py-2 border border-slate-300 rounded-lg text-sm flex-1"></select>
-                      <button id="btn-global-feed-insert-mention" class="feed-mention-insert-btn px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Insérer @mention</button>
-                    </div>
-                    <p class="text-xs text-slate-500">Les agents mentionnés reçoivent une notification automatique.</p>
-                    <div class="feed-audience-picker">
-                      <label for="global-feed-audience-select" class="block text-xs font-semibold text-slate-600 mb-1">Destinataires</label>
-                      <select id="global-feed-audience-select" class="px-3 py-2 border border-slate-300 rounded-lg text-sm w-full"></select>
-                      <div id="global-feed-audience-chips" class="feed-audience-chips mt-2"></div>
-                      <p class="text-[11px] text-slate-500 mt-1">Sans destinataire, l'information est visible par tous. Avec des unités, seuls leurs membres (unités incluses comprises), les personnes mentionnées et le super-admin la voient dans l'application.</p>
-                    </div>
-                    <select id="global-feed-project-ref" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <option value="">Référence projet (optionnel)</option>
-                    </select>
-                    <select id="global-feed-task-ref" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <option value="">Référence tâche (optionnel)</option>
-                    </select>
-                    <select id="global-feed-calendar-ref" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <option value="">Référence info calendrier (optionnel)</option>
-                    </select>
-                  </div>
-                  <div class="flex justify-end gap-2 mt-3">
-                    <button id="btn-global-feed-cancel" class="px-4 py-2 rounded-lg bg-slate-200 text-slate-700 text-sm font-semibold hidden" onclick="cancelEditGlobalFeedPost()">Annuler</button>
-                    <button id="btn-global-feed-post" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold flex items-center gap-2">
-                      <span id="global-feed-post-btn-icon" class="material-symbols-outlined text-[18px]">send</span>
-                      <span id="global-feed-post-btn-label">Publier</span>
-                    </button>
-                  </div>
-                  <input id="global-feed-digest-files" type="file" class="hidden" accept=".eml,.msg,.txt,.md,.html,.htm,.pdf,.doc,.docx,.odt,.rtf" multiple>
-                  <input id="global-feed-attach-doc-files" type="file" class="hidden" multiple>
-                </div>
-              </aside>
-              <section class="feed-stream">
-                <div class="feed-toolbar rounded-xl border border-slate-200 bg-slate-50 p-3 mb-3">
-                  <div class="feed-toolbar-top">
-                    <input id="global-feed-search" type="text" placeholder="Rechercher dans le fil..." class="px-3 py-2 border border-slate-300 rounded-lg text-sm w-full">
-                    <select id="global-feed-sort" class="taskmda-sort-select px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <option value="desc">Plus récents</option>
-                      <option value="asc">Plus anciens</option>
-                    </select>
-                  </div>
-                  <div id="global-feed-filter-tabs" class="feed-filter-buttons" role="tablist" aria-label="Filtres du fil">
-                    <button id="global-feed-filter-all" class="feed-filter-btn view-tab-active" type="button">Tout</button>
-                    <button id="global-feed-filter-auto" class="feed-filter-btn" type="button">Activité auto</button>
-                    <button id="global-feed-filter-manual" class="feed-filter-btn" type="button">Posts manuels</button>
-                    <button id="global-feed-filter-mentions" class="feed-filter-btn" type="button">Mes mentions</button>
-                    <button id="global-feed-filter-project-refs" class="feed-filter-btn" type="button">Références projet</button>
-                    <button id="global-feed-filter-task-refs" class="feed-filter-btn" type="button">Références tâches</button>
-                    <button id="global-feed-filter-units" class="feed-filter-btn" type="button" title="Informations adressées à vos unités (Workflow › Structure)">Mes unités</button>
-                  </div>
-                  <div id="global-feed-summary" class="feed-summary"></div>
-                </div>
-                <div id="global-feed-list" class="feed-list space-y-3">
-                  <p class="text-slate-500 text-center py-8">Aucun post pour le moment.</p>
-                </div>
-                <div id="global-feed-pagination" class="mt-4 flex items-center justify-between gap-3 text-xs text-slate-500"></div>
-              </section>
-            </div>
-          </div>
+          <section id="global-feed-section" class="project-screen list-screen hidden" aria-label="Fil d’info"></section>
 
-          <div id="global-notes-section" class="panel p-3 hidden">
-            <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 mb-3">
-              <div class="grid grid-cols-1 xl:grid-cols-[1fr_auto_auto_auto_auto_auto] gap-2 items-center">
-                <input id="global-notes-search" type="text" placeholder="Rechercher une note (titre, contenu, tags, thématique)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                <select id="global-notes-scope-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <option value="all">Toutes les portées</option>
-                  <option value="private">Privées</option>
-                  <option value="transverse">Transverses</option>
-                </select>
-                <select id="global-notes-origin-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <option value="all">Toutes provenances</option>
-                  <option value="global">Globales</option>
-                  <option value="project">Projet</option>
-                </select>
-                <select id="global-notes-sort" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <option value="recent">Plus récentes</option>
-                  <option value="oldest">Plus anciennes</option>
-                  <option value="favorites">Favoris d'abord</option>
-                  <option value="alpha">Titre A-Z</option>
-                </select>
-                <button id="btn-global-note-new" type="button" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold inline-flex items-center justify-center gap-2 taskmda-create-cta" data-action-kind="create" data-action-label="Nouvelle note">
-                  <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
-                  <span class="taskmda-action-label">Nouvelle note</span>
-                </button>
-                <div class="flex items-center justify-end gap-2">
-                  <button id="btn-global-notes-bulk-toggle" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="manage" data-action-label="Sélection multiple" aria-label="Activer la sélection multiple des notes">
-                    <span class="material-symbols-outlined taskmda-action-icon">select_all</span>
-                    <span class="taskmda-action-label">Sélection multiple</span>
-                  </button>
-                  <button id="btn-global-notes-bulk-select-all" type="button" class="task-action-btn task-action-btn-subtle hidden" data-action-kind="manage" data-action-label="Tout sélectionner" data-ui-tooltip="Tout sélectionner" aria-label="Tout sélectionner les notes visibles">
-                    <span class="material-symbols-outlined taskmda-action-icon">done_all</span>
-                    <span class="taskmda-action-label">Tout sélectionner</span>
-                  </button>
-                  <button id="btn-global-notes-bulk-delete" type="button" class="task-action-btn task-action-btn-danger hidden" data-action-kind="danger" data-action-label="Supprimer sélection" aria-label="Supprimer les notes sélectionnées">
-                    <span class="material-symbols-outlined taskmda-action-icon">delete</span>
-                    <span class="taskmda-action-label">Supprimer sélection</span>
-                  </button>
-                  <button id="btn-global-notes-bulk-export" type="button" class="task-action-btn task-action-btn-subtle hidden" data-action-kind="export" data-action-label="Exporter sélection ZIP" aria-label="Exporter les notes sélectionnées en ZIP">
-                    <span class="material-symbols-outlined taskmda-action-icon">folder_zip</span>
-                    <span class="taskmda-action-label">Export ZIP</span>
-                  </button>
-                </div>
-              </div>
-              <div class="mt-2 flex flex-wrap items-center gap-2">
-                <button id="global-notes-tab-all" type="button" class="feed-filter-btn view-tab-active">Toutes</button>
-                <button id="global-notes-tab-mine" type="button" class="feed-filter-btn">Mes notes</button>
-                <button id="global-notes-tab-favorites" type="button" class="feed-filter-btn">Favoris</button>
-                <button id="global-notes-tab-private" type="button" class="feed-filter-btn">Privées</button>
-                <button id="global-notes-tab-transverse" type="button" class="feed-filter-btn">Transverses</button>
-                <button id="global-notes-tab-published" type="button" class="feed-filter-btn">Publiées dans le fil</button>
-                <div id="global-notes-count" class="ml-auto px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-600">0 note</div>
-              </div>
-              <div id="global-notes-theme-tabs" class="project-notes-theme-tabs mt-3"></div>
-              <p class="mt-2 text-xs text-slate-500">Astuce: utilisez "Nouvelle note" pour ouvrir l'éditeur confortable en modale.</p>
-            </div>
-            <div id="global-notes-list" class="space-y-3">
-              <div class="workspace-empty-state">
-                <span class="workspace-empty-icon material-symbols-outlined" aria-hidden="true">sticky_note_2</span>
-                <p class="workspace-empty-title">Aucune note</p>
-                <p class="workspace-empty-text">Créez des notes privées ou transverses, puis publiez-les au besoin dans le fil d'information.</p>
-              </div>
-            </div>
-            <div id="global-notes-pagination" class="mt-4 flex items-center justify-between gap-3 text-xs text-slate-500"></div>
-          </div>
+          <section id="global-notes-section" class="project-screen list-screen hidden" aria-label="Notes"></section>
 
           <div id="global-si-section" class="panel p-3 hidden">
             <div class="si-toolbar">
@@ -1036,72 +676,7 @@
             </div>
           </div>
 
-            <div id="global-docs-section" class="panel p-3 hidden">
-              <!-- Section Rechercher des documents -->
-              <div class="docs-search-card rounded-xl border border-slate-200 bg-slate-50 p-4 mb-4">
-                <div class="flex items-center gap-3 mb-3">
-                  <div class="docs-icon-circle">
-                    <span class="material-symbols-outlined text-white">search</span>
-                  </div>
-                  <h3 class="text-lg font-bold text-slate-800">Rechercher des documents</h3>
-                  <button id="btn-global-docs-trash" type="button" class="document-removal-btn hidden" data-action-utility="excluded"></button>
-                </div>
-                <div class="docs-search-controls grid grid-cols-1 md:grid-cols-[minmax(220px,1fr)_minmax(280px,1fr)_auto_auto] gap-3 mb-3">
-                  <input id="global-doc-theme-filter" type="text" placeholder="Filtre thématique" class="px-3 py-2 border border-slate-300 rounded-lg text-sm min-w-0">
-                  <input id="global-doc-search" type="text" placeholder="Recherche document/projet/thématique" class="px-3 py-2 border border-slate-300 rounded-lg text-sm min-w-0">
-                  <button id="global-doc-reset" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold whitespace-nowrap">Réinitialiser</button>
-                  <button id="btn-open-global-doc-upload-modal" type="button" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap justify-center taskmda-create-cta" data-action-kind="create" data-action-label="Ajouter un document">
-                    <span class="material-symbols-outlined text-[18px]">add_circle</span>
-                    <span>Ajouter un document</span>
-                  </button>
-                </div>
-                <div id="global-docs-container" class="docs-results-container"></div>
-              </div>
-          </div>
-
-          <div id="modal-global-doc-upload" class="hidden fixed inset-0 bg-black/55 flex items-start md:items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-            <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-4xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
-              <div class="flex items-center justify-between gap-3 mb-3">
-                <h3 class="section-title text-2xl font-extrabold">Charger un document</h3>
-                <button id="btn-close-global-doc-upload-modal" type="button" class="taskmda-modal-close-btn" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
-                  <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
-                </button>
-              </div>
-              <div class="global-doc-drop-host docs-dropzone-border rounded-lg p-4 mb-3">
-                <div class="grid grid-cols-1 md:grid-cols-[auto_1fr_auto] gap-3 items-center mb-3">
-                  <div class="flex items-center gap-2">
-                  <label for="global-doc-files" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold cursor-pointer inline-flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[18px]">add_circle</span>
-                    <span>Sélect. fichiers</span>
-                  </label>
-                  <button id="btn-global-doc-link" type="button" class="task-action-btn task-action-btn-subtle px-4 py-2 text-sm font-semibold inline-flex items-center gap-2" data-action-kind="link" data-action-label="Lier des fichiers">
-                    <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">link</span>
-                    <span class="taskmda-action-label">Lier fichiers</span>
-                  </button>
-                  </div>
-                  <input id="global-doc-files" type="file" multiple class="hidden js-file-drop-input" data-drop-host=".global-doc-drop-host" data-drop-label="Deposez des documents hors projet ici" data-drop-decor="false">
-                  <span id="global-doc-files-label" class="text-sm text-slate-500">Aucun fichier choisi</span>
-                  <select id="global-doc-mode" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <option value="private">Privée</option>
-                    <option value="shared">Collaborative</option>
-                  </select>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-                  <input id="global-doc-upload-theme" type="text" placeholder="Thématique du document (optionnel)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <select id="global-doc-upload-theme-known" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Choisir parmi les thématiques du référentiel et des projets">
-                    <option value="">Thématiques existantes...</option>
-                  </select>
-                </div>
-                <p class="text-sm text-slate-500 mb-3">Déposez des documents hors projet ici...</p>
-                <div class="text-right">
-                  <button id="btn-global-doc-add" class="btn-primary px-5 py-2 rounded-lg text-white text-sm font-semibold inline-flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[18px]">upload</span>
-                    <span>Charger le document</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+            <section id="global-docs-section" class="project-screen list-screen hidden" aria-label="Documents"></section>
 
         <div id="global-settings-section" class="settings-screen hidden">
           <nav class="settings-nav" aria-label="Réglages">
@@ -1703,6 +1278,115 @@
       <datalist id="project-sheet-people-options"></datalist>
       <datalist id="project-sheet-theme-options"></datalist>
     </aside>
+
+    <aside id="item-sheet" class="task-sheet hidden" tabindex="-1" aria-labelledby="item-sheet-kind">
+      <header class="task-sheet-head">
+        <div class="task-sheet-bar">
+          <h2 id="item-sheet-kind" class="sheet-kind">Note</h2>
+          <span id="item-sheet-state" class="task-sheet-state" role="status"></span>
+          <button id="item-sheet-large" type="button" class="project-icon-btn" data-act="large" data-action-utility="excluded" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
+          <button id="item-sheet-menu-button" type="button" class="project-icon-btn" data-act="menu" popovertarget="item-sheet-menu" data-action-utility="excluded" aria-label="Autres actions" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+          <div id="item-sheet-menu" class="popup-menu" popover></div>
+          <button id="item-sheet-close" type="button" class="project-icon-btn" data-act="close" data-action-utility="excluded" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+        </div>
+        <div class="task-sheet-title-row">
+          <textarea id="item-sheet-name" class="sheet-name" rows="1"></textarea>
+        </div>
+      </header>
+      <div id="item-sheet-body" class="task-sheet-body is-single">
+        <section id="item-sheet-notice" class="home-block item-sheet-notice hidden" role="status"></section>
+        <section id="item-sheet-preview-block" class="home-block hidden" aria-label="Aperçu">
+          <div id="item-sheet-preview" class="item-sheet-preview"></div>
+          <div id="item-sheet-preview-tools" class="item-sheet-tools"></div>
+        </section>
+        <section id="item-sheet-text-block" class="home-block hidden" aria-label="Texte">
+          <div id="item-sheet-text" class="task-sheet-text markdown-content hidden"></div>
+            <div id="item-sheet-editor" class="project-editor-wrap">
+              <input id="global-note-content-image-input" type="file" accept="image/*" multiple class="hidden">
+              <div class="project-editor-toolbar project-editor-toolbar-fallback">
+                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
+                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-note-content-editor" data-editor-action="h1" title="Titre 1">H1</button>
+                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-note-content-editor" data-editor-action="h2" title="Titre 2">H2</button>
+                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-note-content-editor" data-editor-action="h3" title="Titre 3">H3</button>
+                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="ol" title="Liste numérotée"><span class="material-symbols-outlined">format_list_numbered</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="emoji" title="Emoji"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-file-input="global-note-content-image-input" data-editor-action="image" title="Insérer image"><span class="material-symbols-outlined">image</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="video" title="Insérer vidéo"><span class="material-symbols-outlined">smart_display</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="align-left" title="Aligner à gauche"><span class="material-symbols-outlined">format_align_left</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="align-center" title="Centrer"><span class="material-symbols-outlined">format_align_center</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="align-right" title="Aligner à droite"><span class="material-symbols-outlined">format_align_right</span></button>
+              </div>
+              <div id="global-note-content-editor" class="project-description-editor task-description-editor" contenteditable="true" aria-label="Texte de la note"></div>
+              <textarea id="global-note-content" rows="5" class="hidden"></textarea>
+            </div>
+        </section>
+        <section id="item-sheet-infos" class="home-block task-sheet-infos" aria-label="Informations"></section>
+        <section id="item-sheet-more" class="home-block" aria-label="Ajouter une information"></section>
+      </div>
+      <footer id="item-sheet-foot" class="task-sheet-foot hidden">
+        <p>Le titre et la date suffisent. Le reste peut attendre.</p>
+        <button type="button" class="home-link" data-act="close" data-action-utility="excluded">Annuler</button>
+        <button type="button" class="btn-primary project-main-btn" data-act="create" data-action-utility="excluded">Créer l’événement</button>
+      </footer>
+      <datalist id="item-sheet-theme-options"></datalist>
+      <datalist id="item-sheet-tag-options"></datalist>
+    </aside>
+
+    <aside id="feed-sheet" class="task-sheet hidden" tabindex="-1" aria-labelledby="feed-sheet-kind">
+      <header class="task-sheet-head">
+        <div class="task-sheet-bar">
+          <h2 id="feed-sheet-kind" class="sheet-kind">Information</h2>
+          <button id="feed-sheet-large" type="button" class="project-icon-btn" data-act="large" data-action-utility="excluded" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
+          <button id="feed-sheet-menu-button" type="button" class="project-icon-btn" data-act="menu" popovertarget="feed-sheet-menu" data-action-utility="excluded" aria-label="Autres actions" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+          <div id="feed-sheet-menu" class="popup-menu" popover></div>
+          <button id="feed-sheet-close" type="button" class="project-icon-btn" data-act="close" data-action-utility="excluded" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+        </div>
+        <div class="task-sheet-title-row">
+          <textarea id="feed-sheet-name" class="sheet-name" rows="1" aria-label="Titre" placeholder="Titre, facultatif"></textarea>
+        </div>
+      </header>
+      <div id="feed-sheet-body" class="task-sheet-body is-single">
+        <section id="feed-sheet-read" class="home-block feed-sheet-read" aria-label="Texte"></section>
+        <section id="feed-sheet-text-block" class="home-block" aria-label="Texte">
+          <div id="feed-sheet-editor" class="project-editor-wrap">
+            <input id="global-feed-image-input" type="file" accept="image/*" multiple class="hidden">
+            <div class="project-editor-toolbar project-editor-toolbar-fallback">
+              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
+              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
+              <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-feed-editor" data-editor-action="h1" title="Titre 1">H1</button>
+              <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-feed-editor" data-editor-action="h2" title="Titre 2">H2</button>
+              <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-feed-editor" data-editor-action="h3" title="Titre 3">H3</button>
+              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
+              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="ol" title="Liste numérotée"><span class="material-symbols-outlined">format_list_numbered</span></button>
+              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="emoji" title="Emoji"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
+              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-file-input="global-feed-image-input" data-editor-action="image" title="Insérer image"><span class="material-symbols-outlined">image</span></button>
+              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="video" title="Insérer vidéo"><span class="material-symbols-outlined">smart_display</span></button>
+              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="align-left" title="Aligner à gauche"><span class="material-symbols-outlined">format_align_left</span></button>
+              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="align-center" title="Centrer"><span class="material-symbols-outlined">format_align_center</span></button>
+              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="align-right" title="Aligner à droite"><span class="material-symbols-outlined">format_align_right</span></button>
+            </div>
+            <div id="global-feed-editor" class="project-description-editor task-description-editor" contenteditable="true" aria-label="Texte de l’information"></div>
+            <textarea id="global-feed-input" rows="5" class="hidden"></textarea>
+          </div>
+          <div class="feed-sheet-tools">
+            <button id="feed-sheet-mention" type="button" class="home-link" data-act="mention" data-action-utility="excluded">Mentionner une personne</button>
+            <button id="feed-sheet-all-tools" type="button" class="home-link" data-act="all-tools" data-action-utility="excluded" aria-expanded="false" aria-controls="feed-sheet-editor">Plus de mise en forme</button>
+          </div>
+          <div id="feed-sheet-people" class="popup-menu" popover aria-label="Personnes à mentionner"></div>
+          <div id="feed-sheet-files"></div>
+        </section>
+        <section id="feed-sheet-infos" class="home-block task-sheet-infos" aria-label="Informations"></section>
+        <section id="feed-sheet-more" class="home-block" aria-label="Ajouter une information"></section>
+        <input id="feed-sheet-file-input" type="file" multiple class="hidden" aria-label="Fichiers à joindre">
+      </div>
+      <footer id="feed-sheet-foot" class="task-sheet-foot hidden">
+        <p id="feed-sheet-hint"></p>
+        <button type="button" class="home-link" data-act="close" data-action-utility="excluded">Annuler</button>
+        <button id="feed-sheet-publish" type="button" class="btn-primary project-main-btn" data-act="publish" data-action-utility="excluded">Publier</button>
+      </footer>
+    </aside>
   </main>
 
   <div id="modal-project-note" class="hidden fixed inset-0 bg-black/55 flex items-start md:items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
@@ -1848,153 +1532,6 @@
     </div>
   </div>
 
-  <div id="modal-global-note" class="hidden fixed inset-0 bg-black/55 flex items-start md:items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-    <div class="project-note-modal-panel bg-white rounded-2xl p-6 sm:p-8 max-w-5xl w-full mx-auto my-2 sm:my-4 md:my-0 max-h-[92vh] overflow-y-auto overscroll-contain">
-      <div class="flex items-center justify-between gap-3 mb-3">
-        <h3 id="global-note-modal-title" class="section-title text-2xl font-extrabold">Nouvelle note transverse</h3>
-        <button id="btn-close-global-note-modal" type="button" class="taskmda-modal-close-btn" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
-        </button>
-      </div>
-      <div class="space-y-4">
-        <input id="global-note-title" type="text" placeholder="Titre de la note (optionnel)" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-        <div class="project-editor-wrap">
-          <input id="global-note-content-image-input" type="file" accept="image/*" multiple class="hidden">
-          <div class="project-editor-toolbar project-editor-toolbar-fallback">
-            <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
-            <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
-            <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-note-content-editor" data-editor-action="h1" title="Titre 1">H1</button>
-            <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-note-content-editor" data-editor-action="h2" title="Titre 2">H2</button>
-            <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-note-content-editor" data-editor-action="h3" title="Titre 3">H3</button>
-            <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
-            <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="ol" title="Liste numérotée"><span class="material-symbols-outlined">format_list_numbered</span></button>
-            <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="emoji" title="Emoji"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
-            <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-file-input="global-note-content-image-input" data-editor-action="image" title="Insérer image"><span class="material-symbols-outlined">image</span></button>
-            <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="video" title="Insérer vidéo"><span class="material-symbols-outlined">smart_display</span></button>
-            <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="align-left" title="Aligner à gauche"><span class="material-symbols-outlined">format_align_left</span></button>
-            <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="align-center" title="Centrer"><span class="material-symbols-outlined">format_align_center</span></button>
-            <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="align-right" title="Aligner à droite"><span class="material-symbols-outlined">format_align_right</span></button>
-          </div>
-          <div id="global-note-content-editor" class="project-description-editor task-description-editor" contenteditable="true" aria-label="Contenu de la note transverse"></div>
-          <textarea id="global-note-content" rows="5" class="hidden"></textarea>
-        </div>
-        <div>
-          <label for="global-note-theme" class="block text-sm font-semibold mb-1">Thématique</label>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-            <input id="global-note-theme" type="text" placeholder="Thématique de la note (optionnel)" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-            <select id="global-note-theme-known" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Choisir une thématique du référentiel ou déjà utilisée sur une note">
-              <option value="">Thématiques existantes...</option>
-            </select>
-          </div>
-          <p class="text-[11px] text-slate-500 mt-1">Saisie libre ou liste (référentiel + thématiques déjà utilisées sur des notes). Les tags restent indépendants.</p>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-          <input id="global-note-tags" type="text" placeholder="Tags: budget, gouvernance, priorité..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-          <select id="global-note-linked-task" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-            <option value="">Aucune tâche liée</option>
-          </select>
-        </div>
-        <div id="global-note-tags-known-wrap" class="hidden">
-          <label for="global-note-tags-known" class="block text-sm font-semibold mb-1">Tags existants</label>
-          <select id="global-note-tags-known" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Ajouter un tag existant à la note">
-            <option value="">Tags existants...</option>
-          </select>
-          <p class="text-[11px] text-slate-500 mt-1">Visible uniquement si aucune tâche n'est liée.</p>
-        </div>
-        <div>
-          <label for="global-note-attach-doc-files" class="block text-sm font-semibold mb-2">Joindre des fichiers (optionnel)</label>
-          <div class="global-note-drop-host docs-dropzone-border rounded-lg p-3 bg-slate-50">
-            <div class="flex flex-wrap items-center gap-3">
-              <label for="global-note-attach-doc-files" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold cursor-pointer inline-flex items-center gap-2">
-                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">attach_file</span>
-                <span>Sélect. fichiers</span>
-              </label>
-              <button id="btn-global-note-link" type="button" class="task-action-btn task-action-btn-subtle px-3 py-2 text-sm font-semibold inline-flex items-center gap-2"><span class="material-symbols-outlined text-[18px]">link</span><span>Lier fichiers</span></button>
-              <input id="global-note-attach-doc-files" type="file" class="hidden js-file-drop-input" data-drop-host=".global-note-drop-host" data-drop-label="Déposez des fichiers pour cette note" data-drop-decor="false" multiple>
-              <span id="global-note-attachments-summary" class="text-xs text-slate-500">Aucun fichier sélectionné</span>
-            </div>
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-4 text-sm">
-          <label class="inline-flex items-center gap-2"><input id="global-note-transverse" type="checkbox"> <span>Note transverse</span></label>
-          <label class="inline-flex items-center gap-2"><input id="global-note-share-feed" type="checkbox"> <span>Publier aussi dans le fil transverse</span></label>
-          <button id="btn-global-note-digest" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="convert" data-action-label="Digérer document">
-            <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">description</span>
-          </button>
-        </div>
-        <div class="flex items-center gap-2">
-          <button id="btn-global-note-save" type="button" class="task-action-btn" data-action-kind="save" data-action-label="Enregistrer la note" aria-label="Enregistrer la note">
-            <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">save</span>
-            <span class="taskmda-action-label">Enregistrer</span>
-          </button>
-          <button id="btn-global-note-delete" type="button" class="task-action-btn task-action-btn-danger hidden" data-action-kind="danger" data-action-label="Supprimer la note" aria-label="Supprimer la note">
-            <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">delete</span>
-            <span class="taskmda-action-label">Supprimer</span>
-          </button>
-          <button id="btn-global-note-cancel" type="button" class="taskmda-modal-close-btn" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
-            <span class="material-symbols-outlined" aria-hidden="true">close</span>
-          </button>
-          <span id="global-note-draft-status" class="text-xs text-slate-500 ml-auto">Édition en cours</span>
-        </div>
-        <input id="global-note-digest-files" type="file" class="hidden" accept=".eml,.msg,.txt,.md,.html,.htm,.pdf,.doc,.docx,.odt,.rtf" multiple>
-      </div>
-    </div>
-  </div>
-
-  <div id="modal-global-read" class="hidden fixed inset-0 bg-black/55 flex items-start md:items-center justify-center z-[60] p-3 sm:p-4 overflow-y-auto">
-    <div class="project-note-modal-panel bg-white rounded-2xl p-6 sm:p-8 max-w-5xl w-full mx-auto my-2 sm:my-4 md:my-0 max-h-[92vh] overflow-y-auto overscroll-contain">
-      <div class="flex items-center justify-between gap-3 mb-3">
-        <div>
-          <h3 id="global-read-title" class="section-title text-2xl font-extrabold">Lecture</h3>
-          <p id="global-read-meta" class="text-sm text-slate-500 mt-1"></p>
-        </div>
-        <button id="btn-close-global-read-modal" type="button" class="taskmda-modal-close-btn" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
-          <span class="taskmda-action-label">Fermer</span>
-        </button>
-      </div>
-      <div id="global-read-badges" class="flex flex-wrap items-center gap-2 mb-3"></div>
-      <!-- Contrôles de zoom de texte -->
-      <div class="flex items-center justify-end gap-2 mb-3 pb-2 border-b border-slate-200">
-        <span class="text-xs text-slate-500 mr-1">Taille du texte :</span>
-        <button type="button" class="btn-zoom-decrease px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-sm font-semibold transition-colors" title="Diminuer la taille du texte">
-          A-
-        </button>
-        <span class="read-modal-zoom-level text-xs font-semibold text-slate-700 min-w-[3rem] text-center">100%</span>
-        <button type="button" class="btn-zoom-increase px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-sm font-semibold transition-colors" title="Augmenter la taille du texte">
-          A+
-        </button>
-      </div>
-      <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 mb-3">
-        <div id="global-read-content" class="markdown-content text-sm text-slate-700"></div>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 mb-2" id="global-read-tags"></div>
-      <div id="global-read-links" class="flex flex-wrap items-center gap-2"></div>
-      <div class="flex flex-wrap items-center justify-end gap-2 mt-3">
-        <div class="relative">
-          <button id="btn-global-read-export-menu" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="export" data-action-label="Exporter" aria-haspopup="true" aria-expanded="false">
-            <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">ios_share</span>
-            <span class="taskmda-action-label">Exporter</span>
-          </button>
-          <div id="global-read-export-dropdown" class="hidden absolute right-0 mt-1 w-44 bg-white rounded-lg shadow-lg border border-slate-200 z-50 overflow-hidden">
-            <button id="btn-global-read-export-html" type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50">Exporter HTML</button>
-            <button id="btn-global-read-export-pdf" type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50">Exporter PDF</button>
-            <button id="btn-global-read-export-docx" type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50">Exporter DOCX</button>
-            <button id="btn-global-read-export-txt" type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50">Exporter TXT</button>
-          </div>
-        </div>
-        <button id="btn-global-read-edit" type="button" class="task-action-btn hidden" data-action-kind="edit" data-action-label="Modifier la note" aria-label="Modifier la note">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">edit</span>
-          <span class="taskmda-action-label">Modifier</span>
-        </button>
-        <button id="btn-global-read-delete" type="button" class="task-action-btn task-action-btn-danger hidden" data-action-kind="danger" data-action-label="Supprimer la note" aria-label="Supprimer la note">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">delete</span>
-          <span class="taskmda-action-label">Supprimer</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
   <div id="project-note-selection-menu" class="hidden project-note-selection-menu" role="menu" aria-label="Actions sur la sélection de note">
     <button id="btn-note-selection-copy" type="button" class="project-note-selection-menu-item" role="menuitem">
       <span class="material-symbols-outlined text-base" aria-hidden="true">content_copy</span>
@@ -2079,49 +1616,6 @@
     </div>
   </div>
 
-  <div id="modal-global-notes-export" class="hidden fixed inset-0 bg-black/55 flex items-center justify-center z-[60] p-3 sm:p-4 overflow-y-auto">
-    <div class="task-detail-modal-panel bg-white rounded-2xl p-5 sm:p-6 max-w-md w-full mx-auto max-h-[92vh] overflow-y-auto overscroll-contain">
-      <div class="flex items-start justify-between gap-3 mb-3">
-        <div>
-          <h3 class="section-title text-xl font-extrabold">Exporter la sélection</h3>
-          <p class="text-sm text-slate-500 mt-1">Choisissez le format du ZIP.</p>
-        </div>
-        <button id="btn-close-global-notes-export-modal" type="button" class="taskmda-modal-close-btn" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
-          <span class="taskmda-action-label">Fermer</span>
-        </button>
-      </div>
-      <div class="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-        <label class="flex items-center gap-2 text-sm text-slate-700 font-medium">
-          <input id="global-notes-export-format-html" type="radio" name="global-notes-export-format" value="html" checked>
-          <span>ZIP HTML (mise en forme conservée)</span>
-        </label>
-        <label class="flex items-center gap-2 text-sm text-slate-700 font-medium">
-          <input id="global-notes-export-format-pdf" type="radio" name="global-notes-export-format" value="pdf">
-          <span>ZIP PDF (documents imprimables)</span>
-        </label>
-        <label class="flex items-center gap-2 text-sm text-slate-700 font-medium">
-          <input id="global-notes-export-format-docx" type="radio" name="global-notes-export-format" value="docx">
-          <span>ZIP DOCX (éditable dans Word)</span>
-        </label>
-        <label class="flex items-center gap-2 text-sm text-slate-700 font-medium">
-          <input id="global-notes-export-format-txt" type="radio" name="global-notes-export-format" value="txt">
-          <span>ZIP TXT (texte brut)</span>
-        </label>
-      </div>
-      <div class="mt-4 flex items-center justify-end gap-2">
-        <button id="btn-cancel-global-notes-export" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="close" data-action-label="Annuler" aria-label="Annuler">
-          <span class="material-symbols-outlined taskmda-action-icon">undo</span>
-          <span class="taskmda-action-label">Annuler</span>
-        </button>
-        <button id="btn-confirm-global-notes-export" type="button" class="task-action-btn" data-action-kind="export" data-action-label="Exporter" aria-label="Exporter">
-          <span class="material-symbols-outlined taskmda-action-icon">download</span>
-          <span class="taskmda-action-label">Exporter</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
   <div id="modal-doc-preview" class="hidden fixed inset-0 bg-black/60 z-50 p-3 sm:p-6 overflow-y-auto">
     <div class="max-w-5xl mx-auto bg-white rounded-2xl p-4 sm:p-6">
       <div class="flex items-center justify-between mb-3">
@@ -2180,70 +1674,6 @@
       </div>
       <div class="message-image-preview-shell">
         <img id="message-image-preview-img" src="" alt="Aperçu image message" class="message-image-preview-img">
-      </div>
-    </div>
-  </div>
-
-  <div id="modal-doc-binding" class="hidden fixed inset-0 bg-black/55 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl p-5 sm:p-6 max-w-xl w-full mx-auto max-h-[92vh] overflow-y-auto overscroll-contain">
-      <div class="flex items-start justify-between gap-3 mb-3">
-        <div>
-          <h3 class="section-title text-xl font-extrabold">Gérer le document</h3>
-          <p id="doc-binding-current-source" class="text-sm text-slate-500 mt-1">Source: Hors projet</p>
-        </div>
-        <button id="btn-close-doc-binding" class="taskmda-modal-close-btn" type="button" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
-          <span class="taskmda-action-label">Fermer</span>
-        </button>
-      </div>
-      <div class="space-y-3">
-        <div>
-          <label for="doc-binding-name" class="block text-sm font-semibold mb-1">Nom du document</label>
-          <input id="doc-binding-name" type="text" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Nom du document">
-        </div>
-        <div>
-          <label for="doc-binding-storage-path" class="block text-sm font-semibold mb-1">Chemin de stockage</label>
-          <div class="flex items-center gap-2">
-            <input id="doc-binding-storage-path" type="text" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-slate-50 text-slate-600" readonly value="-">
-            <button id="btn-doc-binding-copy-storage-path" type="button" class="task-action-btn task-action-btn-subtle px-3 py-2 text-sm font-semibold inline-flex items-center justify-center gap-2" data-action-kind="copy" data-action-label="Copier le chemin" aria-label="Copier le chemin">
-              <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">content_copy</span>
-              <span class="taskmda-action-label">Copier</span>
-            </button>
-          </div>
-          <p class="text-[11px] text-slate-500 mt-1">Lecture seule. Mis à jour automatiquement après changement de thématique.</p>
-        </div>
-        <div>
-          <label for="doc-binding-mode" class="block text-sm font-semibold mb-1">Visibilité du document</label>
-          <div id="doc-binding-field-mode" data-inline-doc-binding-field="mode" class="rounded-lg">
-            <select id="doc-binding-mode" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-              <option value="private">Privée</option>
-              <option value="shared">Collaborative</option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <label for="doc-binding-theme" class="block text-sm font-semibold mb-1">Thématique</label>
-          <input id="doc-binding-theme" type="text" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Ex: Budget, RH, Juridique...">
-          <select id="doc-binding-theme-known" class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Choisir parmi les thématiques existantes">
-            <option value="">Thématiques existantes...</option>
-          </select>
-        </div>
-        <div>
-          <label for="doc-binding-project" class="block text-sm font-semibold mb-1">Rattacher à</label>
-          <div id="doc-binding-field-project" data-inline-doc-binding-field="project" class="rounded-lg">
-            <select id="doc-binding-project" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
-          </div>
-        </div>
-        <div>
-          <label for="doc-binding-task" class="block text-sm font-semibold mb-1">Lier à une ou plusieurs tâches (optionnel)</label>
-          <div id="doc-binding-field-task" data-inline-doc-binding-field="task" class="rounded-lg">
-            <select id="doc-binding-task" multiple size="6" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
-          </div>
-          <p class="text-[11px] text-slate-500 mt-1">Sans tâche sélectionnée, le document reste rattaché au projet uniquement. Utilisez Ctrl/Cmd + clic pour une sélection multiple.</p>
-        </div>
-      </div>
-      <div class="flex items-center justify-end gap-2 mt-4">
-        <button id="btn-save-doc-binding" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold">Enregistrer</button>
       </div>
     </div>
   </div>
@@ -2364,129 +1794,6 @@
     </div>
   </div>
 
-  <div id="modal-global-conversation-delete" class="hidden fixed inset-0 bg-black/55 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-    <div class="task-detail-modal-panel bg-white rounded-2xl p-5 sm:p-6 max-w-xl w-full mx-auto max-h-[92vh] overflow-y-auto overscroll-contain">
-      <div class="flex items-start justify-between gap-3 mb-3">
-        <div>
-          <h3 class="section-title text-2xl font-extrabold">Vider la conversation</h3>
-          <p class="text-sm text-slate-500 mt-1">Les messages disparaissent de votre vue. Vos collègues gardent la conversation.</p>
-        </div>
-        <button id="btn-close-global-conversation-delete" class="taskmda-modal-close-btn" type="button" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
-          <span class="taskmda-action-label">Fermer</span>
-        </button>
-      </div>
-      <div class="rounded-xl border border-rose-200 bg-rose-50 p-3 mb-3">
-        <p class="text-xs uppercase tracking-wide text-rose-700 mb-1">Canal concerné</p>
-        <p id="global-conversation-delete-label" class="text-sm font-semibold text-rose-800">-</p>
-        <p id="global-conversation-delete-count" class="text-xs text-rose-700 mt-1">0 message</p>
-      </div>
-      <label class="flex items-start gap-2 text-sm text-slate-700 mb-4">
-        <input id="global-conversation-delete-own" type="checkbox" class="mt-1">
-        <span id="global-conversation-delete-own-label"></span>
-      </label>
-      <div class="flex items-center justify-end gap-2">
-        <button id="btn-global-conversation-delete-cancel" type="button" class="document-removal-btn" data-action-utility="excluded">Annuler</button>
-        <button id="btn-global-conversation-delete-confirm" type="button" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold">Vider</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="modal-calendar-info-details" class="hidden fixed inset-0 bg-black/55 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-    <div class="task-detail-modal-panel bg-white rounded-2xl p-5 sm:p-6 max-w-2xl w-full mx-auto max-h-[92vh] overflow-y-auto overscroll-contain">
-      <div class="flex items-start justify-between gap-3 mb-3">
-        <div>
-          <h3 id="calendar-info-detail-title" class="section-title text-2xl font-extrabold">Détail information</h3>
-          <p id="calendar-info-detail-subtitle" class="text-sm text-slate-500 mt-1"></p>
-        </div>
-        <button id="btn-close-calendar-info-details" class="taskmda-modal-close-btn" type="button" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
-          <span class="taskmda-action-label">Fermer</span>
-        </button>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 mb-3" id="calendar-info-detail-badges"></div>
-      <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 mb-3">
-        <label class="modal-label-with-icon text-sm font-semibold text-slate-700 mb-1">Description</label>
-        <p id="calendar-info-detail-description" class="text-sm text-slate-700 whitespace-pre-wrap break-words"></p>
-      </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm mb-4">
-        <div class="rounded-lg border border-slate-200 bg-white px-3 py-2"><label class="global-calendar-item-modal-label inline-flex items-center gap-2 mr-1"><span class="text-slate-500">Période:</span></label> <span id="calendar-info-detail-date" class="font-medium text-slate-800"></span></div>
-        <div class="rounded-lg border border-slate-200 bg-white px-3 py-2"><label class="global-calendar-item-modal-label inline-flex items-center gap-2 mr-1"><span class="text-slate-500">Thématique:</span></label> <span id="calendar-info-detail-theme" class="font-medium text-slate-800"></span></div>
-      </div>
-      <div class="flex flex-wrap items-center justify-end gap-2">
-        <button id="btn-calendar-info-detail-edit" class="task-action-btn">Modifier</button>
-        <button id="btn-calendar-info-detail-archive" class="task-action-btn task-action-btn-warn">Archiver</button>
-        <button id="btn-calendar-info-detail-delete" class="task-action-btn task-action-btn-danger">Supprimer</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="modal-calendar-item-form" class="hidden fixed inset-0 bg-black/55 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-    <div class="task-detail-modal-panel global-calendar-item-modal-panel bg-white rounded-2xl p-5 sm:p-6 w-full mx-auto max-h-[92vh] overflow-y-auto overscroll-contain">
-      <div class="flex items-start justify-between gap-3 mb-3">
-        <div>
-          <h3 id="calendar-item-form-title" class="section-title text-2xl font-extrabold">Ajouter info hors projet</h3>
-          <p class="text-sm text-slate-500 mt-1">Créez une information liée à une date du calendrier.</p>
-        </div>
-        <button id="btn-close-calendar-item-form" type="button" class="taskmda-modal-close-btn" data-action-kind="close" data-action-label="Fermer">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
-          <span class="taskmda-action-label">Fermer</span>
-        </button>
-      </div>
-      <div class="global-calendar-item-modal-fields">
-        <div>
-          <label for="global-calendar-item-title" class="global-calendar-item-modal-label">Titre hors projet</label>
-          <input id="global-calendar-item-title" type="text" placeholder="Entrez le titre..." class="global-calendar-item-modal-input">
-        </div>
-        <div class="global-calendar-item-modal-date-grid">
-          <div class="global-calendar-item-modal-field">
-            <label for="global-calendar-item-date" class="global-calendar-item-modal-label">Début</label>
-            <input id="global-calendar-item-date" type="date" class="global-calendar-item-modal-input" title="Date de début">
-          </div>
-          <div class="global-calendar-item-modal-field">
-            <label for="global-calendar-item-end-date" class="global-calendar-item-modal-label">Fin</label>
-            <input id="global-calendar-item-end-date" type="date" class="global-calendar-item-modal-input" title="Date de fin">
-          </div>
-        </div>
-        <div class="global-calendar-item-modal-time-grid">
-          <div class="global-calendar-item-modal-field">
-            <label for="global-calendar-item-start-time" class="global-calendar-item-modal-label">Horaire début</label>
-            <input id="global-calendar-item-start-time" type="time" class="global-calendar-item-modal-input" title="Heure de début">
-          </div>
-          <div class="global-calendar-item-modal-field">
-            <label for="global-calendar-item-end-time" class="global-calendar-item-modal-label">Horaire fin</label>
-            <input id="global-calendar-item-end-time" type="time" class="global-calendar-item-modal-input" title="Heure de fin">
-          </div>
-        </div>
-        <div>
-          <label for="global-calendar-item-theme" class="global-calendar-item-modal-label">Thématique</label>
-          <input id="global-calendar-item-theme" type="text" placeholder="Ex: Maintenance, Congés..." class="global-calendar-item-modal-input">
-        </div>
-        <div>
-          <label for="global-calendar-item-mode" class="global-calendar-item-modal-label">Visibilité</label>
-          <select id="global-calendar-item-mode" class="global-calendar-item-modal-input">
-            <option value="private">Privée</option>
-            <option value="shared">Collaborative</option>
-          </select>
-        </div>
-        <div>
-          <label for="global-calendar-item-notes" class="global-calendar-item-modal-label">Description courte</label>
-          <input id="global-calendar-item-notes" type="text" placeholder="Précisions optionnelles..." class="global-calendar-item-modal-input">
-        </div>
-      </div>
-      <div class="global-calendar-item-modal-footer">
-        <button id="btn-cancel-calendar-item-form" type="button" class="task-action-btn task-action-btn-subtle calendar-item-modal-action-btn" data-action-kind="default" data-action-label="Annuler">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">undo</span>
-          <span class="taskmda-action-label">Annuler</span>
-        </button>
-        <button id="btn-global-calendar-add" type="button" class="task-action-btn calendar-item-modal-action-btn" data-action-kind="create" data-action-label="Ajouter info hors projet">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
-          <span class="taskmda-action-label">Ajouter info hors projet</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
   <div id="mobile-overlay" class="hidden fixed inset-0 bg-black/40 z-40"></div>
 
   <div id="modal-si-version" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
@@ -2526,29 +1833,6 @@
       <div class="mt-6 flex justify-end gap-2">
         <button id="btn-si-version-cancel" type="button" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Annuler</button>
         <button id="btn-si-version-save" type="button" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold">Enregistrer</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="modal-feed-relay" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
-      <h3 class="section-title text-2xl font-extrabold mb-1">Transmettre l'information</h3>
-      <p class="text-sm text-slate-500 mb-4">Information : <span id="feed-relay-source" class="font-semibold text-slate-700"></span></p>
-      <div class="space-y-4">
-        <div class="feed-audience-picker">
-          <label for="feed-relay-audience-select" class="block text-sm font-semibold mb-2">Unités destinataires</label>
-          <select id="feed-relay-audience-select" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"></select>
-          <div id="feed-relay-audience-chips" class="feed-audience-chips mt-2"></div>
-        </div>
-        <div>
-          <label for="feed-relay-comment" class="block text-sm font-semibold mb-2">Commentaire (optionnel)</label>
-          <textarea id="feed-relay-comment" rows="3" maxlength="1000" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Ex : pour information, à appliquer dès lundi"></textarea>
-        </div>
-        <p class="text-[11px] text-slate-500">Une nouvelle publication est créée avec la mention « Transmis par » et l'auteur d'origine. Les personnes mentionnées dans l'original ne sont pas notifiées à nouveau.</p>
-      </div>
-      <div class="mt-6 flex justify-end gap-2">
-        <button id="btn-feed-relay-cancel" type="button" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Annuler</button>
-        <button id="btn-feed-relay-send" type="button" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold">Transmettre</button>
       </div>
     </div>
   </div>
@@ -2929,52 +2213,48 @@
     <button id="undo-toast-action" type="button">Annuler</button>
   </div>
 
-  <script src="js/taskmda-ui.js?v=20261224-10"></script>
+  <script src="js/taskmda-ui.js?v=20261225-05"></script>
   <script src="js/taskmda-theme.js?v=20261224-01"></script>
   <script src="js/taskmda-notifications.js?v=20260325-02"></script>
   <script src="js/taskmda-recurrence.js?v=20261224-01"></script>
   <script src="js/taskmda-tasks.js?v=20261225-02"></script>
-  <script src="js/taskmda-social.js?v=20260328-06"></script>
   <script src="js/taskmda-editor.js?v=20261225-02"></script>
-  <script src="js/taskmda-editor-interop.js?v=20261223-02"></script>
+  <script src="js/taskmda-editor-interop.js?v=20261225-05"></script>
   <script src="js/taskmda-workflow.js?v=20261224-04"></script>
-  <script src="js/taskmda-shell.js?v=20261225-02"></script>
-  <script src="js/taskmda-project.js?v=20261225-02"></script>
+  <script src="js/taskmda-shell.js?v=20261225-05"></script>
+  <script src="js/taskmda-project.js?v=20261225-05"></script>
   <script src="js/taskmda-project-screen.js?v=20261225-02"></script>
   <script src="js/taskmda-task-sheet.js?v=20261225-02"></script>
   <script src="js/taskmda-project-sheet.js?v=20261225-02"></script>
-  <script src="js/taskmda-lists.js?v=20261225-02"></script>
+  <script src="js/taskmda-lists.js?v=20261225-05"></script>
+  <script src="js/taskmda-agenda.js?v=20261225-04"></script>
+  <script src="js/taskmda-library.js?v=20261225-04"></script>
+  <script src="js/taskmda-item-sheet.js?v=20261225-04"></script>
+  <script src="js/taskmda-feed-sheet.js?v=20261225-05"></script>
+  <script src="js/taskmda-feed.js?v=20261225-05"></script>
+  <script src="js/taskmda-messenger.js?v=20261225-05"></script>
+  <script src="js/taskmda-note-export.js?v=20261225-05"></script>
+  <script src="js/taskmda-items.js?v=20261225-04"></script>
   <script src="js/taskmda-project-members-domain.js?v=20261225-02"></script>
-  <script src="js/taskmda-task-lifecycle-domain.js?v=20261224-05"></script>
+  <script src="js/taskmda-task-lifecycle-domain.js?v=20261225-05"></script>
   <script src="js/taskmda-doc.js?v=20261225-02"></script>
   <script src="js/taskmda-app-init.js?v=20261225-01"></script>
-  <script src="js/taskmda-comms-ui.js?v=20261225-01"></script>
+  <script src="js/taskmda-comms-ui.js?v=20261225-05"></script>
   <script src="js/taskmda-admin-ui.js?v=20261225-01"></script>
   <script src="js/taskmda-hierarchy.js?v=20261224-01"></script>
   <script src="js/taskmda-notes-shared.js?v=20260429-01"></script>
-  <script src="js/taskmda-global-notes-ref.js?v=20260524-01"></script>
-  <script src="js/taskmda-global-read-actions-ui.js?v=20260524-01"></script>
-  <script src="js/taskmda-global-read-inline-ui.js?v=20260524-01"></script>
-  <script src="js/taskmda-global-notes-filters-ui.js?v=20261223-01"></script>
-  <script src="js/taskmda-global-notes-navigation.js?v=20260524-01"></script>
-  <script src="js/taskmda-global-notes-read-modal-content.js?v=20261223-02"></script>
-  <script src="js/taskmda-global-notes-read-inline-edit.js?v=20261223-08"></script>
-  <script src="js/taskmda-global-notes-export-menu.js?v=20260524-01"></script>
-  <script src="js/taskmda-global-notes-card-builder.js?v=20261223-02"></script>
-  <script src="js/taskmda-global-notes-renderer.js?v=20261223-08"></script>
   <script src="js/taskmda-document-storage.js?v=20261224-02"></script>
-  <script src="js/taskmda-calendar.js?v=20261225-01"></script>
-  <script src="js/taskmda-global.js?v=20261225-01"></script>
+  <script src="js/taskmda-global.js?v=20261225-05"></script>
   <script src="js/taskmda-email-generator.js?v=20261225-01"></script>
   <script src="js/taskmda-file-watcher.js?v=20261225-01"></script>
-  <script src="js/taskmda-core-utils.js?v=20261225-02"></script>
+  <script src="js/taskmda-core-utils.js?v=20261225-05"></script>
   <script src="js/taskmda-runtime-contract.js?v=20260501-01"></script>
   <script src="js/taskmda-via-annuaire.js?v=20261225-01"></script>
   <script src="js/taskmda-cartography.js?v=20261223-12"></script>
-  <script src="js/taskmda-read-modal-zoom.js?v=20260505-01"></script>
-  <script src="js/taskmda-action-ui-harmonizer.js?v=20261225-01"></script>
-  <script src="js/taskmda-modal-ui-harmonizer.js?v=20260510-01"></script>
-  <script src="js/taskmda-global-doc-ref-utils.js?v=20260530-01"></script>
+  <script src="js/taskmda-read-modal-zoom.js?v=20261225-05"></script>
+  <script src="js/taskmda-action-ui-harmonizer.js?v=20261225-05"></script>
+  <script src="js/taskmda-modal-ui-harmonizer.js?v=20261225-04"></script>
+  <script src="js/taskmda-global-doc-ref-utils.js?v=20261225-05"></script>
   <script src="js/taskmda-feed-digest-ui.js?v=20261223-01"></script>
   <script src="js/taskmda-feed-digest-editor.js?v=20261223-01"></script>
   <script src="js/taskmda-feed-digest-mime.js?v=20260530-01"></script>
@@ -2984,16 +2264,17 @@
   <script src="js/taskmda-outbox.js?v=20261224-01"></script>
   <script src="js/taskmda-team-exchange.js?v=20261224-03"></script>
   <script src="js/taskmda-invitations.js?v=20261224-03"></script>
+  <script src="js/taskmda-shared-items.js?v=20261225-04"></script>
   <script src="js/taskmda-list-merge.js?v=20261224-02"></script>
   <script src="js/taskmda-record-merge.js?v=20261224-01"></script>
-  <script src="js/taskmda-api.js?v=20261225-02"></script>
+  <script src="js/taskmda-api.js?v=20261225-05"></script>
   <script src="js/taskmda-quick-entry.js?v=20261223-04"></script>
   <script src="js/taskmda-command-palette.js?v=20261223-01"></script>
   <script src="js/taskmda-my-day.js?v=20261224-03"></script>
   <script src="js/taskmda-home.js?v=20261224-01"></script>
   <script src="js/taskmda-task-export.js?v=20261225-02"></script>
-  <script src="js/taskmda-document-trash.js?v=20261223-03"></script>
-  <script src="js/taskmda-settings.js?v=20261225-01"></script>
-  <script src="js/taskmda-team.js?v=20261225-02"></script>
+  <script src="js/taskmda-document-trash.js?v=20261225-04"></script>
+  <script src="js/taskmda-settings.js?v=20261225-04"></script>
+  <script src="js/taskmda-team.js?v=20261225-05"></script>
 </body>
 </html>

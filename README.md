@@ -138,8 +138,8 @@ Carte interactive des structures d'accompagnement par département :
 - **RBAC** : owner, manager, member
 - **Rôles globaux** : admin application, manager workflow
 - **Super-administrateur** : le compte désigné par un Admin application dans `Réglages › Personnes et droits` (reconnu par son compte, plus par son nom affiché) dispose de tous les droits sur toutes les données présentes sur son poste, y compris celles des autres utilisateurs
-- **Messagerie** directe inter-agents
-- **Fil d'info** : posts collaboratifs avec mentions ; diffusion ciblée vers des unités du Workflow (communautés, services, groupes), onglet `Mes unités`, transmission d'une information d'un service à un autre avec trace de l'origine
+- **Messagerie** : personnes, groupes, toute l'équipe et discussions de projets
+- **Fil d'info** : posts collaboratifs avec mentions ; diffusion ciblée vers des unités du Workflow (communautés, services, groupes), filtre « Pour mon unité », transmission d'une information d'un service à un autre avec trace de l'origine
 
 ### 📄 Gestion documentaire
 
@@ -176,14 +176,22 @@ L'application est structurée en modules spécialisés :
 #### Modules métier
 - `taskmda-project.js` - Domaine projets
   - Projet notes: wrappers `escapeHtml`/`normalizeSearch` harmonises avec `taskmda-core-utils.js` (Lot 2)
-- `taskmda-lists.js` - Listes Projets et Tâches : barre commune, présentations, modification sur place, action sur plusieurs éléments
+- `taskmda-lists.js` - Listes Projets et Tâches, et barre commune à Calendrier, Documents, Notes, Messagerie et Fil d'info : présentations, filtres, modification sur place, action sur plusieurs éléments
+- `taskmda-agenda.js` - Rubrique Calendrier : mois, semaine, année, liste et journée choisie
+- `taskmda-library.js` - Rubriques Documents et Notes : listes, cartes, groupes et dépôt de fichiers
+- `taskmda-item-sheet.js` - Fiche d'un événement, d'un document ou d'une note : lecture, création et modification
+- `taskmda-items.js` - Lien entre `NexusAPI`, ces trois rubriques et leur fiche
+- `taskmda-note-export.js` - Export des notes : page web, PDF, Word, texte
 - `taskmda-project-sheet.js` - Fiche de projet : création et modification, à côté de la liste
 - `taskmda-project-screen.js` - Écran projet : onglets, présentations des tâches, documents et notes, journal
 - `taskmda-task-sheet.js` - Fiche de tâche : lecture, création et modification, à côté de la liste
 - `taskmda-project-members-domain.js` - Domaine membres projet et RBAC projet
 - `taskmda-task-lifecycle-domain.js` - Cycle de vie des tâches
 - `taskmda-workflow.js` - Orchestration workflow
-- `taskmda-global.js` - Domaines transverses (notes, docs, feed)
+- `taskmda-messenger.js` - Messagerie : conversations, messages, recherche et brouillons
+- `taskmda-feed.js` - Rubrique Fil d'info : publications, activité regroupée et filtres
+- `taskmda-feed-sheet.js` - Fiche d'une information : lecture, rédaction et modification
+- `taskmda-global.js` - Réactions aux messages de projet et ouverture des documents cités dans un texte
 - `taskmda-global-doc-ref-utils.js` - Utilitaires refs documents inline (feed/notes)
 - `taskmda-feed-digest-ui.js` - Utilitaires UI digest (mode compact/complet, resume)
 - `taskmda-feed-digest-editor.js` - Import digest vers editeurs riches (notes/feed)
@@ -195,13 +203,11 @@ L'application est structurée en modules spécialisés :
 
 #### Modules fonctionnels
 - `taskmda-crypto.js` - Chiffrement et sécurité
-- `taskmda-calendar.js` - Calendrier transverse
 - `taskmda-recurrence.js` - Tâches récurrentes
 - `taskmda-notifications.js` - Centre de notifications
 - `taskmda-tasks.js` - Export annuel des tâches accomplies
   - Export annuel: `formatExportDateTag` harmonise avec `taskmda-core-utils.js` (Lot 2)
-- `taskmda-social.js` - UI sociale (feed/messages)
-- `taskmda-comms-ui.js` - UI communication transverse
+- `taskmda-comms-ui.js` - Accès aux rubriques de communication
 - `taskmda-admin-ui.js` - UI administration et habilitations
 - `taskmda-notes-shared.js` - Composants de notes partagées
 - `taskmda-via-annuaire.js` - Annuaire ESMS
@@ -219,20 +225,22 @@ L'application est structurée en modules spécialisés :
 - `taskmda-my-day.js` - « Mes tâches » sur l'accueil, et rappel du jour
 - `taskmda-outbox.js` - File d'attente des envois vers le dossier partagé
 - `taskmda-team-exchange.js` - Messages, fil d'info et Workflow dans le dossier partagé : lecture, écriture, mot de passe d'équipe
+- `taskmda-shared-items.js` - Événements, notes et documents hors projet « Toute l'équipe » : envoi, réception, retrait
 - `taskmda-invitations.js` - Invitations aux projets partagés : clés personnelles, envoi, réponse
 - `taskmda-list-merge.js` - Fusion des listes élément par élément
 - `taskmda-record-merge.js` - Fusion champ par champ des fiches Workflow, des versions logicielles et des thématiques
-- `taskmda-api.js` - **NexusAPI**, point d'accès unique aux données (projets, calendrier, et tâches, notes, documents et messages, de projet et hors projet) : droits, verrous, validation, enregistrement, partage et lecture en mémoire
+- `taskmda-api.js` - **NexusAPI**, point d'accès unique aux données (projets, calendrier, fil d'info, et tâches, notes, documents et messages, de projet et hors projet) : droits, verrous, validation, enregistrement, partage et lecture en mémoire
   - `NexusAPI.tasks` : `list`, `create`, `update`, `setStatus`, `archive`, `restore`, `remove`, `removeLater` (suppression annulable) ; `NexusAPI.subscribe` signale les changements, y compris ceux d'un autre onglet
   - `NexusAPI.notes` : `list`, `get`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater`
   - `NexusAPI.documents` : `list`, `get`, `create`, `update`, `move`, `remove`, `removeLater` ; pour un document de projet, `trash`, `restore`, `erase` (corbeille), `hide`, `show` (pour soi seul) et `listSetAside`
   - `NexusAPI.messages` : `list` (hors projet), `send`, `update`, `react`, `remove`, `removeLater`
-  - `NexusAPI.calendar` : `list`, `create`, `update`, `archive`, `remove`, `removeLater`
+  - `NexusAPI.posts` (fil d'info) : `list`, `get`, `create`, `update`, `remove`, `removeLater` ; `saveRecord` pour les annonces automatiques
+  - `NexusAPI.calendar` : `list`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater`
   - `NexusAPI.members` : `add`, `setRole`, `listOpenTasks`, `remove`, `removeLater` (membres d'un projet)
   - `NexusAPI.projects` : `list`, `get`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater` ; `archiveForAll` et `restoreForAll` valent pour tous les membres ; `addTheme`, `removeTheme`
   - Règle : aucune rubrique n'écrit une tâche directement en base ni ne publie elle-même `CREATE_TASK`, `UPDATE_TASK` ou `DELETE_TASK`
 - `taskmda-core-utils.js` - Utilitaires purs
-  - Centralise aussi `sharingModeBadge`, `matchesQuery`, `sanitizeFilenameSegment` (Lot 2)
+  - Centralise aussi `matchesQuery`, `sanitizeFilenameSegment` (Lot 2)
   - Utilise aussi par `taskmda-file-watcher.js` et `taskmda-notes-shared.js` pour `escapeHtml` / `formatFileSize`
   - Centralise aussi `formatDate` pour l orchestrateur principal
   - Centralise aussi `formatDateTime(dateValue, emptyLabel)` pour projet-notes et file-watcher
@@ -292,6 +300,7 @@ global/
   feed/events/       fil d'info
   workflow/events/   données Workflow et référentiels
   people/events/     nom et clé publique de chaque collègue (avec mot de passe d'équipe)
+  items/events/      événements, notes et documents « Toute l'équipe » (avec mot de passe d'équipe)
   invitations/events/ invitations aux projets, lisibles par la seule personne invitée
 config/
   app-branding.json
@@ -301,7 +310,7 @@ config/
 #### Sécurité
 
 - Clé partagée AES-256 par projet
-- Mot de passe d'équipe facultatif (Réglages › Dossier partagé, administrateur) : messages hors projet, fil d'info et Workflow chiffrés en AES-256, clé protégée par PBKDF2 (600 000 itérations). Sans lui, ces échanges sont en clair.
+- Mot de passe d'équipe facultatif (Réglages › Dossier partagé, administrateur) : messages hors projet, fil d'info et Workflow chiffrés en AES-256, clé protégée par PBKDF2 (600 000 itérations). Sans lui, ces échanges sont en clair ; les événements, notes et documents « Toute l'équipe » attendent qu'il soit choisi pour partir.
 - Fichiers joints des projets partagés : contenu, nom et thématique chiffrés avec la clé du projet (AES-256, 300 Mo maximum par fichier). Ils s'ouvrent depuis l'application, pas depuis l'Explorateur Windows. Ceux ajoutés avant décembre 2026 se chiffrent depuis Réglages › Dossier partagé, « Chiffrer les anciens fichiers », et gardent leur nom visible
 - Fichiers des projets privés : chiffrés de la même façon, avec une clé propre au projet qui ne quitte pas le poste, sauf dans ses sauvegardes
 - Fichiers hors projet : chiffrés avec la clé d'équipe si un mot de passe d'équipe est choisi, en clair sinon
@@ -328,6 +337,23 @@ config/
 - **Grouper** les tâches par échéance, projet, personne ou statut ; les filtrer par projet ou par personne.
 - **Choisir plusieurs** (menu « … ») : changer le statut, archiver ou supprimer en une fois.
 - **Fiche de projet** : elle s'ouvre à droite pour créer ou modifier. Le nom suffit ; les collègues choisis reçoivent leur invitation aussitôt.
+
+#### ✅ Messagerie et Fil d'info
+- **Messagerie** : les conversations sont à gauche, avec le dernier message, l'heure et les non lus. Les discussions de projets y figurent aussi.
+- **Écrire** : Entrée envoie, Maj + Entrée va à la ligne, Ctrl + Entrée marche toujours. Chaque conversation garde son brouillon sur le poste, chiffré.
+- **Retrouver** : la recherche couvre les personnes et tous les messages ; repères de jour et « Nouveaux messages » ; conversations non lues d'un clic ; conversations masquées à revoir.
+- **Depuis un message** : répondre, réagir, modifier, supprimer ou créer une tâche.
+- **Fil d'info** : les publications sont en blocs, l'activité automatique est regroupée en lignes. Une fiche à droite sert à lire, écrire et modifier. Rien ne part avant « Publier » ; le brouillon est gardé.
+- **Filtrer le fil** par projet, tâche, personne ou destinataire. Supprimer une information s'annule pendant 8 secondes.
+- **Corrections du fil** : une modification ou une suppression arrive chez les collègues, une information supprimée ne réapparaît plus, et les fichiers joints restent liés à l'information.
+
+#### ✅ Calendrier, Documents et Notes : même barre, une seule fiche
+- Même barre que Projets et Tâches : chercher, filtres rapides, « Filtrer », présentations, grouper et trier.
+- **Calendrier** : mois, semaine, année ou liste, avec la journée choisie à côté. Un événement ou une échéance se glisse vers un autre jour. Un événement archivé se retrouve en bas de page et se restaure.
+- **Documents** : un fichier se dépose n'importe où sur la page. Thématique modifiable dans la liste ; plusieurs documents à la fois se rangent, se téléchargent ou se suppriment.
+- **Notes** : on lit et on écrit au même endroit, et tout est enregistré pendant la frappe. Les favorites restent en tête.
+- **Fiche** : elle s'ouvre à droite. Chaque champ est enregistré aussitôt, avec « Annuler ».
+- **Pour qui ?** « Moi seulement » ou « Toute l'équipe ». Ce qui est pour toute l'équipe passe par le dossier partagé, chiffré avec le mot de passe d'équipe ; seuls l'auteur et l'administrateur le modifient.
 
 #### ✅ Réglages en onze pages
 - **Pour moi** : profil, affichage, mot de passe et sauvegarde. **Pour l'équipe** : nom et couleurs, personnes et droits, dossier partagé, listes et règles, menu et rubriques. **Outils** : e-mails types, dossiers surveillés, établissements et adresses.
@@ -458,7 +484,7 @@ config/
 
 - Les unités de diffusion sont les communautés, services et groupes de `Workflow › Structure` ; un utilisateur en est membre via sa fiche agent (lien utilisateur ou nom identique au handle).
 - Champ `Destinataires` dans l'éditeur du fil : sans unité, l'information est publique ; avec des unités, elle n'apparaît qu'à leurs membres (unités incluses comprises : cibler une communauté touche tous ses services et groupes), à l'auteur, aux personnes mentionnées et au super-admin.
-- Onglet `Mes unités` ; notification à la réception d'une information adressée à l'une de ses unités.
+- Filtre « Pour mon unité » ; notification à la réception d'une information adressée à l'une de ses unités.
 - Bouton `Transmettre` : republie l'information vers d'autres unités, avec un commentaire facultatif et la mention « Transmis par … — information d'origine : … ».
 - Important : il s'agit d'un filtre d'affichage, pas d'une confidentialité (les fichiers du dossier partagé restent lisibles). Une publication modifiée après envoi n'est pas resynchronisée sur les autres postes.
 

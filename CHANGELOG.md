@@ -1,5 +1,36 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (Messagerie et Fil d'info)
+
+- Messagerie : conversations à gauche avec le dernier message, l'heure et les non lus ; les discussions de projets y figurent aussi.
+- Messagerie : recherche dans tous les messages ; repères de jour et « Nouveaux messages » ; filtre des non lues, marquer comme non lue, tout marquer comme lu ; conversations masquées à revoir ; tâche créée depuis un message.
+- Entrée envoie le message, Maj + Entrée va à la ligne, y compris dans la discussion d'un projet. Ctrl + Entrée marche toujours.
+- Brouillons gardés sur le poste, chiffrés : un par conversation, un pour le fil.
+- Fil d'info : publications en blocs, activité automatique regroupée en lignes, filtres par projet, tâche, personne et destinataire. Une fiche, à droite, sert à lire, écrire et modifier ; rien ne part avant « Publier ».
+- Corrections du fil : une modification ou une suppression n'arrivait pas chez les collègues ; une information supprimée s'affichait chez ceux qui se connectaient ensuite ; les fichiers joints perdaient leur lien avec l'information ; le fil n'utilisait pas `NexusAPI`.
+- Retirés, avec accord : les sept compteurs du fil, les numéros de pages (« Afficher la suite »), la colonne de rédaction permanente (la fiche la remplace), le bouton de repli de « Agents connus », la question avant de supprimer une information (« Annuler » pendant 8 secondes).
+- Limites : vider une discussion de projet ne la vide que dans la Messagerie, le projet garde ses messages. Sans dossier partagé, seules les images se joignent à un message. Tous les postes doivent être à jour pour recevoir les modifications et suppressions du fil.
+- Technique : nouveaux modules `taskmda-messenger.js`, `taskmda-feed.js` et `taskmda-feed-sheet.js` ; nouveau domaine `NexusAPI.posts`. `taskmda-social.js`, les anciens écrans et leurs styles sont supprimés. Restent hors de `NexusAPI` : Workflow, groupes, chantiers et lots, invitations par e-mail.
+- Tests : nouveaux fichiers `messagerie-fil.test.js` (26) et `fil-partage.test.js` (8) ; quatre autres adaptés aux nouveaux écrans.
+- Tests automatisés : 35 contrôles OK sans navigateur. Contrôles d'écran lancés par fichier dans une page simulée, sans Chrome : 359 OK. Les 24 échecs sont ceux que cette simulation donnait déjà avant (accès 2, accueil-menu 4, affichage 4, ecran-projet 1, lecture 1, messages-calendrier 1, notes 1, palette 1, partage 2, questions 3, reactif 1, workflow 3). `lisibilite` et `hors-connexion` non lancés. Rendu jamais vu dans un navigateur. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Calendrier, Documents et Notes)
+
+- Les trois rubriques reprennent la barre de Projets et Tâches : chercher, filtres rapides, « Filtrer », présentations, grouper et trier.
+- « Toute l'équipe » devient un vrai partage : événements, notes et documents hors projet passent par le dossier partagé, chiffrés avec le mot de passe d'équipe. Avant, ils restaient sur le poste. Sans mot de passe d'équipe, l'envoi attend. Ce qui portait déjà cette mention ne part qu'après accord : la rubrique propose « Partager » ou « Garder pour moi ».
+- Calendrier : vue Semaine ; un événement (durée gardée) ou une échéance se glisse vers un autre jour ; événement à dupliquer ; événements archivés à revoir et à restaurer.
+- Documents : liste ou cartes, tri et groupes ; dépôt de fichiers n'importe où sur la page ; thématique modifiable dans la liste ; plusieurs documents à la fois (thématique, projet, téléchargement, suppression).
+- Notes : enregistrées pendant la frappe, filtre par étiquette, thématique modifiable dans la liste ou pour plusieurs notes à la fois.
+- Une seule fiche, à droite, pour un événement, un document ou une note : lecture, création et modification, avec « Annuler ». Un événement abandonné se récupère. Une nouvelle note qui porte le titre d'une autre propose de les réunir, au lieu de le faire d'office.
+- Retirés, avec accord : épinglage des thématiques du calendrier (filtre « Thématiques », gardé d'une fois sur l'autre), légende et couleurs collaborative/privée/mixte, bouton « Masquer les filtres », onglets « Privées » et « Transverses », tri « Favoris d'abord » (toujours en tête), numéros de pages (« Afficher la suite »), boutons « Enregistrer ».
+- Retirée aussi : la réservation d'un événement pendant sa modification, qui ne protégeait que le poste lui-même.
+- Réglages, présentation des Notes : « Cartes » et « Liste » remplacent les anciens onglets.
+- Correction : la liste des documents et celle des notes ne redessinent que l'élément modifié ; le menu reste réduit quand on redimensionne la fenêtre, quelle que soit la fiche ouverte.
+- Limites : un poste qui reçoit un élément ne vérifie pas qu'il vient bien de son auteur. Si deux personnes modifient le même élément en même temps, la version la plus récente est gardée. Tous les postes doivent être à jour pour recevoir ces éléments.
+- Technique : nouveaux modules `taskmda-agenda.js`, `taskmda-library.js`, `taskmda-item-sheet.js`, `taskmda-items.js`, `taskmda-note-export.js` et `taskmda-shared-items.js`. Onze modules, six fenêtres et leurs styles sont supprimés. Tout passe par `NexusAPI`.
+- Tests : nouveaux fichiers `calendrier-documents-notes.test.js` (18) et `partage-equipe.test.js` (10) ; six autres adaptés aux nouveaux écrans.
+- Tests automatisés : 35 contrôles OK sans navigateur. Contrôles d'écran lancés par fichier dans une page simulée, sans Chrome : 325 OK. Les 24 échecs sont ceux que cette simulation donnait déjà avant (ni styles, ni mesures, ni PDF, ni rechargement, ni second onglet). `lisibilite` et `hors-connexion` non lancés. Rendu jamais vu dans un navigateur. Non testés : dossier partagé réel, plusieurs postes.
+
 ## Mise à jour incrémentale - Décembre 2026 (Projets et Tâches, fiche de projet)
 
 - Projets et Tâches ont la même barre : chercher, filtres rapides, « Filtrer », présentations, grouper et trier. Les autres rubriques reprendront ce modèle. « Kanban » devient « Tableau » ; la chronologie devient la liste groupée par échéance.
@@ -11,6 +42,7 @@
 - Les tâches terminées sont masquées, sauf dans le tableau, avec un lien pour les voir. Les tâches suspendues restent visibles dans les cartes.
 - Retirés, avec accord : quatre tailles de cartes (une seule, qui s'adapte à l'écran), numéros de pages (« Afficher la suite »), bouton « Enregistrer » d'un projet (chaque champ est enregistré aussitôt, avec « Annuler »).
 - Limites : un groupe se retire d'un projet dans l'onglet Équipe et réglages, pas dans la fiche. Les documents déjà joints y sont seulement comptés.
+- Numéro de version interne aligné sur 3.0 dans les données partagées.
 - README : version 3.0, et mentions périmées corrigées (clé au départ d'un membre, échanges chiffrés, clé de récupération).
 - Technique : nouveaux modules `taskmda-lists.js` et `taskmda-project-sheet.js`. Les deux fenêtres de projet, les anciens affichages et leurs styles sont supprimés. Thématiques et ajout d'un membre passent désormais par `NexusAPI` (`projects.addTheme`, `projects.removeTheme`, `members.add`), avec un seul code pour la fiche et l'onglet Équipe. Restent hors de `NexusAPI`, comme avant : groupes, chantiers et lots, invitations par e-mail.
 - Tests : nouveaux fichiers `projets-taches.test.js` (17) et `fiche-projet.test.js` (13) ; onze autres adaptés aux nouveaux écrans.
