@@ -2,7 +2,7 @@
 
 > Application web de gestion de projets et de tâches collaborative et locale, sans serveur requis.
 
-[![Version](https://img.shields.io/badge/version-2.0-blue.svg)]()
+[![Version](https://img.shields.io/badge/version-3.0-blue.svg)]()
 [![License](https://img.shields.io/badge/license-MIT-green.svg)]()
 [![Platform](https://img.shields.io/badge/platform-Web-brightgreen.svg)]()
 [![Author](https://img.shields.io/badge/author-Frédérick%20MURAT-blue.svg)]()
@@ -81,7 +81,7 @@
 - **Conversion** tâche → projet en un clic
 - **Vues transverses** : consolidation multi-projets
 - **Réalisée par un tiers** : dans la fiche de tâche, « Ajouter une information », avec nom du tiers optionnel (suggestions des tiers déjà utilisés), badge `Tiers : Nom` et filtre dédié pour suivre les actions portées par d'autres (échéances suivies normalement)
-- **Sous-vue Cartes** : tâches suspendues et terminées masquées par défaut (option `Afficher suspendues et terminées`, ou filtre de statut explicite)
+- **Tâches terminées** masquées, sauf dans le tableau ; le filtre `Terminées` les affiche
 
 ### 🗂️ Organisation
 
@@ -176,6 +176,8 @@ L'application est structurée en modules spécialisés :
 #### Modules métier
 - `taskmda-project.js` - Domaine projets
   - Projet notes: wrappers `escapeHtml`/`normalizeSearch` harmonises avec `taskmda-core-utils.js` (Lot 2)
+- `taskmda-lists.js` - Listes Projets et Tâches : barre commune, présentations, modification sur place, action sur plusieurs éléments
+- `taskmda-project-sheet.js` - Fiche de projet : création et modification, à côté de la liste
 - `taskmda-project-screen.js` - Écran projet : onglets, présentations des tâches, documents et notes, journal
 - `taskmda-task-sheet.js` - Fiche de tâche : lecture, création et modification, à côté de la liste
 - `taskmda-project-members-domain.js` - Domaine membres projet et RBAC projet
@@ -196,9 +198,8 @@ L'application est structurée en modules spécialisés :
 - `taskmda-calendar.js` - Calendrier transverse
 - `taskmda-recurrence.js` - Tâches récurrentes
 - `taskmda-notifications.js` - Centre de notifications
-- `taskmda-tasks.js` - Rendus et interactions de tâches
+- `taskmda-tasks.js` - Export annuel des tâches accomplies
   - Export annuel: `formatExportDateTag` harmonise avec `taskmda-core-utils.js` (Lot 2)
-  - Sous-taches: logique centralisee, orchestrateur en delegation directe (Lot 2)
 - `taskmda-social.js` - UI sociale (feed/messages)
 - `taskmda-comms-ui.js` - UI communication transverse
 - `taskmda-admin-ui.js` - UI administration et habilitations
@@ -227,8 +228,8 @@ L'application est structurée en modules spécialisés :
   - `NexusAPI.documents` : `list`, `get`, `create`, `update`, `move`, `remove`, `removeLater` ; pour un document de projet, `trash`, `restore`, `erase` (corbeille), `hide`, `show` (pour soi seul) et `listSetAside`
   - `NexusAPI.messages` : `list` (hors projet), `send`, `update`, `react`, `remove`, `removeLater`
   - `NexusAPI.calendar` : `list`, `create`, `update`, `archive`, `remove`, `removeLater`
-  - `NexusAPI.members` : `setRole`, `listOpenTasks`, `remove`, `removeLater` (membres d'un projet)
-  - `NexusAPI.projects` : `list`, `get`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater` ; `archiveForAll` et `restoreForAll` valent pour tous les membres
+  - `NexusAPI.members` : `add`, `setRole`, `listOpenTasks`, `remove`, `removeLater` (membres d'un projet)
+  - `NexusAPI.projects` : `list`, `get`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater` ; `archiveForAll` et `restoreForAll` valent pour tous les membres ; `addTheme`, `removeTheme`
   - Règle : aucune rubrique n'écrit une tâche directement en base ni ne publie elle-même `CREATE_TASK`, `UPDATE_TASK` ou `DELETE_TASK`
 - `taskmda-core-utils.js` - Utilitaires purs
   - Centralise aussi `sharingModeBadge`, `matchesQuery`, `sanitizeFilenameSegment` (Lot 2)
@@ -321,6 +322,13 @@ config/
 
 ### Décembre 2026
 
+#### ✅ Projets et Tâches : même barre, même fiche
+- **Une seule barre d'outils** : chercher, filtres rapides, « Filtrer », présentations, grouper et trier.
+- **Dans la liste** : statut d'un projet, statut et échéance d'une tâche se changent sur place, avec « Annuler ». Glisser une tâche vers un autre jour du calendrier change son échéance.
+- **Grouper** les tâches par échéance, projet, personne ou statut ; les filtrer par projet ou par personne.
+- **Choisir plusieurs** (menu « … ») : changer le statut, archiver ou supprimer en une fois.
+- **Fiche de projet** : elle s'ouvre à droite pour créer ou modifier. Le nom suffit ; les collègues choisis reçoivent leur invitation aussitôt.
+
 #### ✅ Réglages en onze pages
 - **Pour moi** : profil, affichage, mot de passe et sauvegarde. **Pour l'équipe** : nom et couleurs, personnes et droits, dossier partagé, listes et règles, menu et rubriques. **Outils** : e-mails types, dossiers surveillés, établissements et adresses.
 - **Recherche** : un mot courant suffit (« sombre », « excel », « clé »).
@@ -368,7 +376,7 @@ config/
 
 #### ✅ Tâches : retour immédiat et bouton « Annuler »
 - Une tâche déplacée, réalisée, archivée ou supprimée change à l'écran sans attendre la fin de l'enregistrement. Si l'enregistrement échoue, elle revient à sa place et un message l'indique.
-- Le bandeau **Annuler** (8 secondes, suspendues au survol) remplace la demande de confirmation pour archiver ou supprimer une tâche. La suppression en masse demande toujours confirmation.
+- Le bandeau **Annuler** (8 secondes, suspendues au survol) remplace la demande de confirmation pour archiver ou supprimer une tâche. Supprimer des projets demande toujours confirmation.
 - Une suppression n'est effectuée et partagée qu'à la fin de ce délai : fermer ou recharger l'application avant conserve la tâche.
 - L'import de tâches reconnaît les statuts accentués (« Terminé », « Réalisé »).
 
@@ -493,15 +501,9 @@ config/
 
 - Case `Réalisée par un tiers` dans la création/édition d'une tâche (projet ou hors projet).
 - Champ optionnel `Tiers` (saisie libre) proposé quand la case est cochée, avec suggestions des tiers déjà utilisés ; le nom est trouvable via la recherche des tâches.
-- Badge `Tiers : Nom` (ou `Tiers`) sur les cartes, la liste, le Kanban, la Timeline et le détail de la tâche.
-- Filtre `Toutes réalisations / Hors tiers / Réalisées par un tiers` dans `Tâches transverses` et dans les projets.
+- Badge `Tiers : Nom` (ou `Tiers`) sur les cartes, la liste, le tableau et la fiche de la tâche.
+- Filtre `Réalisation` (par l'équipe ou par un tiers), sous « Filtrer », dans Tâches et dans les projets.
 - Indépendant du statut : l'avancement du tiers reste suivi (À faire, En cours, Suspendu, Terminé), et les échéances déclenchent rappels et relances comme pour toute tâche.
-
-#### ✅ Cartes : tâches suspendues et terminées masquées par défaut
-
-- Rubriques `Tâches transverses` et `Projet`, sous-vue `Cartes` uniquement.
-- Case `Afficher suspendues et terminées` dans la barre `Affichage cartes`, avec le nombre de tâches masquées ; préférence mémorisée par rubrique.
-- Choisir `Suspendu` ou `Terminé` dans le filtre de statut affiche ces tâches même si l'option est décochée.
 
 #### ✅ Identité du super-admin configurable
 
@@ -849,6 +851,8 @@ Vue synthétique de pilotage :
 | Document | Description |
 |----------|-------------|
 | [`CHANGELOG.md`](CHANGELOG.md) | Historique des versions |
+| [`DECISIONS_SECURITE.md`](DECISIONS_SECURITE.md) | Décisions de sécurité et leurs raisons |
+| [`CONNEXIONS_RUBRIQUES.md`](CONNEXIONS_RUBRIQUES.md) | Liens entre rubriques : état des lieux et plan |
 
 ---
 
@@ -865,8 +869,8 @@ Vue synthétique de pilotage :
 
 - Tout membre qui se connecte au dossier partagé peut y écrire : la sécurité de la collaboration repose sur les droits d'accès à ce dossier.
 - Les projets sont chiffrés par une clé partagée entre leurs membres ; un membre peut techniquement écrire au nom d'un autre (pas de signature individuelle).
-- Retirer un membre ferme le projet dans son application, sans changer la clé partagée : pour couper réellement l'accès, retirer aussi ses droits sur le dossier.
-- Fil d'info, messagerie, Workflow, versions de l'État du SI et thématiques sont partagés en clair dans le dossier ; la diffusion ciblée du fil est un filtre d'affichage, pas une confidentialité.
+- Retirer un membre ferme le projet dans son application et change la clé du projet (conditions : voir « Départ d'un membre », plus haut) ; ce qu'il a déjà reçu lui reste lisible. Pour couper réellement l'accès, retirer aussi ses droits sur le dossier.
+- Fil d'info, messagerie, Workflow, versions de l'État du SI et thématiques sont chiffrés dans le dossier si un mot de passe d'équipe est choisi, en clair sinon ; la diffusion ciblée du fil est un filtre d'affichage, pas une confidentialité.
 - Décisions et évolutions envisagées : voir [`DECISIONS_SECURITE.md`](DECISIONS_SECURITE.md).
 
 ### Sauvegardes
@@ -887,7 +891,7 @@ Vue synthétique de pilotage :
 ### Récupération
 
 - Clé de récupération générée automatiquement
-- Affichage et régénération depuis profil utilisateur
+- Affichée une seule fois ; renouvelable dans `Réglages › Mot de passe et sauvegarde`
 - Restauration d'accès en cas d'oubli
 
 ---
@@ -907,7 +911,7 @@ Vue synthétique de pilotage :
 
 ### Tests automatisés
 
-Sans navigateur, en moins de deux secondes : `node --test tests/equipe.test.js tests/fusion.test.js tests/fichiers.test.js`. Suite complète : `node --experimental-websocket --test --test-concurrency=1 tests/` (un seul Chrome à la fois, sans carte graphique et en basse priorité, pour ménager le poste ; Node 20 ou plus récent, Google Chrome installé ; chemin modifiable par la variable `CHROME_PATH`).
+Sans navigateur, en moins de deux secondes : `node --test tests/equipe.test.js tests/fusion.test.js tests/fichiers.test.js tests/saisie.test.js`. Suite complète : `node --experimental-websocket --test --test-concurrency=1 tests/` (un seul Chrome à la fois, sans carte graphique et en basse priorité, pour ménager le poste ; Node 20 ou plus récent, Google Chrome installé ; chemin modifiable par la variable `CHROME_PATH`).
 Les tests ouvrent l'application dans un Chrome sans fenêtre, avec un profil temporaire et des données fictives, réseau coupé : les données du poste ne sont pas touchées.
 
 ---
@@ -999,18 +1003,16 @@ SOFTWARE.
 
 ### Évolutions envisagées
 
-- Modal "Rejoindre un projet partagé" avec scanner automatique
 - Export/import de clés (fichier .key)
 - Interface de gestion des clés partagées
 - Rotation automatique des clés
-- Changement de la clé partagée au retrait d'un membre
 - Notifications temps réel (WebSocket/SSE)
 
 ---
 
 <p align="center">
   <strong>NEXUS MDA</strong> - Gestion de projets collaborative sans serveur<br>
-  Version 2.0 - Avril 2026<br>
+  Version 3.0 - Décembre 2026<br>
   <br>
   Créé par <strong>Frédérick MURAT</strong><br>
   Licence MIT © 2026

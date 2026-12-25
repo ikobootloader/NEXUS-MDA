@@ -1,5 +1,21 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (Projets et Tâches, fiche de projet)
+
+- Projets et Tâches ont la même barre : chercher, filtres rapides, « Filtrer », présentations, grouper et trier. Les autres rubriques reprendront ce modèle. « Kanban » devient « Tableau » ; la chronologie devient la liste groupée par échéance.
+- Dans la liste : statut d'un projet, statut et échéance d'une tâche se changent sans ouvrir de fiche. Une tâche se glisse vers une autre colonne du tableau ou un autre jour du calendrier, même sans échéance.
+- Tâches groupées par échéance, projet, personne ou statut ; filtres par projet et par personne. Projets en retard en un clic.
+- Plusieurs éléments à la fois : changer le statut, archiver ou supprimer, avec un seul « Annuler ». Ce qui est refusé est signalé et reste choisi. La suppression de projets demande toujours confirmation.
+- Un projet s'archive aussi depuis la liste, pour soi ou pour tous.
+- Une fiche de projet, à droite, sert à créer et à modifier. Le nom suffit ; collègues et groupes se choisissent dès la création et sont invités aussitôt. Le reste est sous « Ajouter une information ». Une création abandonnée se récupère avec « Annuler ».
+- Les tâches terminées sont masquées, sauf dans le tableau, avec un lien pour les voir. Les tâches suspendues restent visibles dans les cartes.
+- Retirés, avec accord : quatre tailles de cartes (une seule, qui s'adapte à l'écran), numéros de pages (« Afficher la suite »), bouton « Enregistrer » d'un projet (chaque champ est enregistré aussitôt, avec « Annuler »).
+- Limites : un groupe se retire d'un projet dans l'onglet Équipe et réglages, pas dans la fiche. Les documents déjà joints y sont seulement comptés.
+- README : version 3.0, et mentions périmées corrigées (clé au départ d'un membre, échanges chiffrés, clé de récupération).
+- Technique : nouveaux modules `taskmda-lists.js` et `taskmda-project-sheet.js`. Les deux fenêtres de projet, les anciens affichages et leurs styles sont supprimés. Thématiques et ajout d'un membre passent désormais par `NexusAPI` (`projects.addTheme`, `projects.removeTheme`, `members.add`), avec un seul code pour la fiche et l'onglet Équipe. Restent hors de `NexusAPI`, comme avant : groupes, chantiers et lots, invitations par e-mail.
+- Tests : nouveaux fichiers `projets-taches.test.js` (17) et `fiche-projet.test.js` (13) ; onze autres adaptés aux nouveaux écrans.
+- Tests automatisés : 35 contrôles OK sans navigateur. Contrôles d'écran lancés par fichier dans une page simulée, sans Chrome : seuls échouent ceux que cette simulation donnait déjà avant (ni styles, ni mesures, ni rechargement, ni second onglet). `lisibilite` et `hors-connexion` non lancés. Rendu jamais vu dans un navigateur. Non testés : dossier partagé réel, plusieurs postes.
+
 ## Mise à jour incrémentale - Décembre 2026 (Réglages en onze pages)
 
 - Un sommaire de onze pages (pour moi, pour l'équipe, outils) remplace les neuf onglets et la fenêtre « Profil et sauvegarde ». Une recherche mène directement à un réglage, avec des mots courants et sans tenir compte des accents.
