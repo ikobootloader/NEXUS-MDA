@@ -60,6 +60,24 @@
     day: 'numeric', month: 'short', ...(Math.abs(daysBetween(new Date(), date)) > 300 ? { year: 'numeric' } : {})
   });
 
+  /** Échéance en quelques mots ; les périodes, mois et années gardent leur libellé complet. */
+  function describeDate(label, time) {
+    if (!Number.isFinite(time)) return label === 'Non définie' ? '' : label;
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(label)) return label;
+    const date = new Date(time);
+    return { '-1': 'Hier', 0: 'Aujourd’hui', 1: 'Demain' }[daysBetween(new Date(), date)] || shortDate(date);
+  }
+
+  /** Champs d'échéance à enregistrer ; `mode` : date, month, year ou period. */
+  function toDeadline(readDeadline, mode, start, end = '') {
+    const only = (name, value) => (mode === name && value) || null;
+    const fields = {
+      deadlineMode: start || end ? mode : 'date', deadlineDate: only('date', start), deadlineMonth: only('month', start),
+      deadlineYear: only('year', start), deadlineStart: only('period', start), deadlineEnd: only('period', end)
+    };
+    return { ...fields, dueDate: readDeadline(fields).dueDate || null };
+  }
+
   function createModule(opts) {
     const { escapeHtml, toYmd } = opts;
     const quick = new Set(); // boutons rapides actifs : mine, late, urgent, done
@@ -141,15 +159,7 @@
 
     // --- Une tâche : ligne, ligne courte ou carte ---------------------------------------------------------------------
 
-    /** Échéance en quelques mots ; les périodes, mois et années gardent leur libellé complet. */
-    function formatDue(task) {
-      const label = opts.formatTaskDeadline(task);
-      const due = opts.getTaskEffectiveDueTimestamp(task);
-      if (!Number.isFinite(due)) return label === 'Non définie' ? '' : label;
-      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(label)) return label;
-      const date = new Date(due);
-      return { '-1': 'Hier', 0: 'Aujourd’hui', 1: 'Demain' }[daysBetween(new Date(), date)] || shortDate(date);
-    }
+    const formatDue = (task) => describeDate(opts.formatTaskDeadline(task), opts.getTaskEffectiveDueTimestamp(task));
 
     function describeSubtasks(task) {
       const subtasks = task.subtasks || [];
@@ -871,5 +881,5 @@
     return { bindDom, showView, render, reset, setFocus, openArchives, openJournal };
   }
 
-  global.TaskMDAProjectScreen = { createModule, STATUSES };
+  global.TaskMDAProjectScreen = { createModule, STATUSES, countOf, icon, capitalize, startOfDay, daysBetween, describeDate, toDeadline };
 }(window));

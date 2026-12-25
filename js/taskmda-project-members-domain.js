@@ -39,63 +39,47 @@
     }
 
     async function addProjectMember() {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      if (!currentProjectId || !currentProjectState) return;
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Action non autorisée');
-        return;
-      }
-
+      const state = getCurrentProjectState();
+      if (!getCurrentProjectId() || !state) return;
       const input = document.getElementById('member-name-input');
       const roleInput = document.getElementById('member-role-input');
       const name = String(input?.value || '').trim();
-      const selectedRoleKey = String(roleInput?.value || 'member').trim() || 'member';
-      const role = opts.getProjectRoleMeta?.(selectedRoleKey)?.roleKey || 'member';
-      const targetRoleBase = opts.normalizeProjectRole?.(selectedRoleKey) || 'member';
-      const myRole = opts.normalizeProjectRole?.(opts.getMyProjectRole?.(currentProjectState)) || 'member';
-      if (myRole === 'manager' && targetRoleBase !== 'member') {
-        opts.showToast?.('Action non autorisée');
-        return;
-      }
       if (!name) {
         opts.showToast?.('Saisissez le nom du membre');
         input?.focus();
         return;
       }
+      const added = await addMemberByName(state, name, String(roleInput?.value || 'member').trim() || 'member');
+      if (!added) return;
+      if (input) input.value = '';
+      opts.showToast((await sendProjectInvitation(state, added.userId, added.displayName, added, 'Membre ajouté')).message);
+      await opts.showProjectDetail?.(state.project.projectId);
+    }
 
+    /** Ajoute une personne au projet, sans l'inviter ; renvoie le membre, ou `null` si c'est refusé. */
+    async function addMemberByName(state, name, roleKey = 'member') {
+      const { projectId } = state.project;
       const users = await opts.getAllDecrypted?.('users', 'userId') || [];
       const directoryUsers = await opts.getAllDecrypted?.('directoryUsers', 'userId') || [];
       // Un collègue déjà connecté au dossier partagé passe avant une fiche locale de même nom, qui n'est pas forcément la sienne.
       const reachable = opts.invitations.findByName(name);
       if (reachable.length > 1) {
         opts.showToast?.(`Plusieurs collègues s’appellent « ${name} » : demandez-leur de préciser leur nom dans leur profil`);
-        return;
+        return null;
       }
       const isWanted = (entry) => (reachable.length
         ? entry?.userId === reachable[0].userId
         : opts.normalizeSearch?.(entry?.name || '') === opts.normalizeSearch?.(name));
-      const members = currentProjectState.members || [];
-      if (reachable.length && members.some((m) => m.userId !== reachable[0].userId && opts.normalizeSearch(m.displayName) === opts.normalizeSearch(name))) {
+      if (reachable.length && (state.members || []).some((m) => m.userId !== reachable[0].userId && opts.normalizeSearch(m.displayName) === opts.normalizeSearch(name))) {
         opts.showToast(`« ${name} » figure déjà dans le projet sous une ancienne fiche : retirez-la, puis ajoutez la personne de nouveau`);
-        return;
+        return null;
       }
-      let user = users.find(isWanted);
-      const directoryUser = reachable[0] || directoryUsers.find(isWanted);
-      if (!user && directoryUser) {
-        user = {
-          userId: directoryUser.userId,
-          name: directoryUser.name,
-          email: directoryUser.email || '',
-          createdAt: Date.now()
-        };
-        await opts.putEncrypted?.('users', user, 'userId');
-      }
-      if (!user) {
-        user = { userId: opts.uuidv4?.() || String(Date.now()), name, createdAt: Date.now() };
-        await opts.putEncrypted?.('users', user, 'userId');
-      }
-
+      const known = users.find(isWanted);
+      const source = known || reachable[0] || directoryUsers.find(isWanted) || { userId: opts.uuidv4(), name };
+      const user = known || { userId: source.userId, name: source.name, email: source.email || '', createdAt: Date.now() };
+      const added = await opts.members.add(projectId, { userId: user.userId, displayName: user.name }, roleKey);
+      if (!added.ok) return null;
+      if (!known) await opts.putEncrypted?.('users', user, 'userId');
       await opts.upsertDirectoryUser?.({
         userId: user.userId,
         name: user.name,
@@ -103,57 +87,46 @@
         source: 'member_add',
         lastSeenAt: Date.now()
       });
-
-      const exists = (currentProjectState.members || []).some((m) => m.userId === user.userId);
-      if (exists) {
-        opts.showToast?.('Ce membre est déjà dans le projet');
-        return;
-      }
-
-      const currentUser = getCurrentUser();
-      const event = opts.createEvent?.(
-        opts.EventTypes?.ADD_MEMBER,
-        currentProjectId,
-        currentUser?.userId,
-        { userId: user.userId, ...opts.resolveProjectRole(role), displayName: user.name }
-      );
-      await opts.publishEvent?.(event);
-      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-
-      if (input) input.value = '';
-      await sendProjectInvitation(user.userId, user.name, event.payload, 'Membre ajouté');
-      opts.addNotification?.('Membre', `${user.name} a été ajouté au projet`, currentProjectId);
-      await opts.showProjectDetail?.(currentProjectId);
+      opts.addNotification?.('Membre', `${user.name} a été ajouté au projet`, projectId);
+      return added.member;
     }
 
     /** Transmet la clé d'un projet partagé à un membre ; `added` précède le message s'il vient d'être ajouté. */
-    async function sendProjectInvitation(userId, name, member, added = '') {
-      const { project } = getCurrentProjectState();
-      if (project.sharingMode !== 'shared') {
-        opts.showToast(added);
-        return;
-      }
+    async function sendProjectInvitation({ project }, userId, name, member, added = '') {
+      if (project.sharingMode !== 'shared') return { message: added };
       const result = await opts.invitations.send({
-        projectId: getCurrentProjectId(), projectName: project.name, userId, roleLabel: getMemberRoleLabel(member)
+        projectId: project.projectId, projectName: project.name, userId, roleLabel: getMemberRoleLabel(member)
       });
-      if (result === 'sent') {
-        opts.showToast(`Invitation envoyée à ${name}`);
-        return;
-      }
+      if (result === 'sent') return { isSent: true, message: `Invitation envoyée à ${name}` };
       const reason = {
         none: 'Pour envoyer des invitations, l’administrateur doit d’abord choisir un mot de passe d’équipe (Réglages › Dossier partagé)',
         locked: 'L’invitation partira quand vous aurez saisi le mot de passe d’équipe (Réglages › Dossier partagé)',
         unreachable: 'L’invitation partira dès sa première connexion au dossier partagé',
         cancelled: 'L’invitation n’a pas été envoyée'
       }[result] || 'L’invitation partira dès que le dossier partagé répondra';
-      opts.showToast([added, reason].filter(Boolean).join('. '));
+      return { message: [added, reason].filter(Boolean).join('. ') };
+    }
+
+    /** Invite les membres qui ne l'ont pas encore été ; renvoie un message d'ensemble. */
+    async function inviteNewMembers(state) {
+      const { projectId } = state.project;
+      const waiting = state.members.filter((member) => opts.canManageProjectMember(member, null, state)
+        && !['sent', 'accepted', 'declined'].includes(opts.invitations.getStatus(projectId, member.userId)));
+      const results = [];
+      for (const member of waiting) {
+        results.push(await sendProjectInvitation(state, member.userId, member.displayName || opts.fallbackDirectoryName(member.userId), member));
+      }
+      const sent = results.filter((result) => result.isSent);
+      if (sent.length === 1 && results.length === 1) return sent[0].message;
+      const refused = results.find((result) => !result.isSent);
+      return [sent.length && `${sent.length} invitation${sent.length > 1 ? 's envoyées' : ' envoyée'}`, refused?.message].filter(Boolean).join('. ');
     }
 
     async function inviteProjectMember(userId) {
       const projectId = getCurrentProjectId();
       const member = (getCurrentProjectState()?.members || []).find((item) => item.userId === userId);
       if (!member || !opts.canManageProjectMember(member, null, getCurrentProjectState())) return;
-      await sendProjectInvitation(userId, member.displayName || opts.fallbackDirectoryName(userId), member);
+      opts.showToast((await sendProjectInvitation(getCurrentProjectState(), userId, member.displayName || opts.fallbackDirectoryName(userId), member)).message);
       await opts.refreshMemberViews({ projectId });
     }
 
@@ -983,61 +956,22 @@
     }
 
     async function addProjectTheme() {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      const currentUser = getCurrentUser();
-      if (!currentProjectId || !currentProjectState) return;
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Seuls Propriétaire/Manager peuvent gérer les thèmes');
-        return;
-      }
+      const projectId = getCurrentProjectId();
       const input = document.getElementById('theme-name-input');
-      const theme = String(input?.value || '').trim();
-      if (!theme) {
-        opts.showToast?.('Thématique requise');
-        return;
-      }
-      const exists = (currentProjectState.themes || []).some(
-        (t) => opts.normalizeSearch?.(t) === opts.normalizeSearch?.(theme)
-      );
-      if (exists) {
-        opts.showToast?.('Thématique déjà présente');
-        return;
-      }
-      const event = opts.createEvent?.(
-        opts.EventTypes?.ADD_THEME,
-        currentProjectId,
-        currentUser?.userId,
-        { theme }
-      );
-      await opts.publishEvent?.(event);
-      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      await opts.upsertGlobalTheme?.(theme);
-      await opts.refreshGlobalTaxonomyCache?.();
-      if (input) input.value = '';
-      opts.showToast?.('Thématique ajoutée');
-      await opts.showProjectDetail?.(currentProjectId);
+      const added = await opts.projects.addTheme(projectId, input.value);
+      if (!added.ok) return;
+      await opts.upsertGlobalTheme(added.theme);
+      await opts.refreshGlobalTaxonomyCache();
+      input.value = '';
+      opts.showToast('Thématique ajoutée');
+      await opts.showProjectDetail(projectId);
     }
 
     async function removeProjectTheme(theme) {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      const currentUser = getCurrentUser();
-      if (!currentProjectId || !currentProjectState || !theme) return;
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Seuls Propriétaire/Manager peuvent gérer les thèmes');
-        return;
-      }
-      const event = opts.createEvent?.(
-        opts.EventTypes?.REMOVE_THEME,
-        currentProjectId,
-        currentUser?.userId,
-        { theme }
-      );
-      await opts.publishEvent?.(event);
-      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      opts.showToast?.('Thématique retirée');
-      await opts.showProjectDetail?.(currentProjectId);
+      const projectId = getCurrentProjectId();
+      if (!(await opts.projects.removeTheme(projectId, theme)).ok) return;
+      opts.showToast('Thématique retirée');
+      await opts.showProjectDetail(projectId);
     }
 
     function renderProjectThemes(state) {
@@ -1138,6 +1072,8 @@
 
     return {
       addProjectMember,
+      addMemberByName,
+      inviteNewMembers,
       inviteProjectMember,
       setProjectMemberRole,
       removeProjectMember,

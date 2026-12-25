@@ -414,7 +414,6 @@
     function resolveProjectEditorFallbackInputId(editorId) {
       const map = {
         'project-description-editor': 'project-description-input',
-        'edit-project-description-editor': 'edit-project-description',
         'task-description-editor': 'task-description',
         'global-feed-editor': 'global-feed-input',
         'project-note-content-editor': 'project-note-content',
@@ -659,7 +658,7 @@
 
     function initProjectDescriptionEditors() {
       ensureProjectEditorDigestButtons();
-      ['project-description-editor', 'edit-project-description-editor', 'task-description-editor', 'global-feed-editor', 'project-note-content-editor', 'global-note-content-editor'].forEach((editorId) => {
+      ['project-description-editor', 'task-description-editor', 'global-feed-editor', 'project-note-content-editor', 'global-note-content-editor'].forEach((editorId) => {
         const quill = ensureProjectDescriptionQuillEditor(editorId);
         const fallbackToolbar = document.querySelector(`.project-editor-toolbar-fallback [data-editor-target="${editorId}"]`)?.closest('.project-editor-toolbar-fallback');
         if (fallbackToolbar) {
@@ -682,7 +681,6 @@
 
       const imageBindings = [
         { editorId: 'project-description-editor', inputId: 'project-description-image-input' },
-        { editorId: 'edit-project-description-editor', inputId: 'edit-project-description-image-input' },
         { editorId: 'task-description-editor', inputId: 'task-description-image-input' },
         { editorId: 'global-feed-editor', inputId: 'global-feed-image-input' },
         { editorId: 'project-note-content-editor', inputId: 'project-note-content-image-input' },

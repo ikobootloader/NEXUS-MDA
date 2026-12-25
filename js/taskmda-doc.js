@@ -266,7 +266,11 @@
 
     async function readDocumentFilesFromInput(inputId, options) {
       const input = document.getElementById(String(inputId || ''));
-      const files = Array.from(input?.files || []);
+      return storeDocumentFiles(Array.from(input?.files || []), options);
+    }
+
+    /** Range des fichiers dans le dossier partagé ; renvoie les documents à enregistrer. */
+    async function storeDocumentFiles(files, options) {
       if (!files.length) return [];
       const safeOptions = options && typeof options === 'object' ? options : {};
       const useFsStorage = canUseSharedFilesystemDocumentStorage();
@@ -321,14 +325,6 @@
 
     async function readProjectDocumentFiles(options) {
       return readDocumentFilesFromInput('project-doc-files', options || {});
-    }
-
-    async function readCreateProjectDocumentFiles(options) {
-      return readDocumentFilesFromInput('project-create-doc-files', options || {});
-    }
-
-    async function readEditProjectDocumentFiles(options) {
-      return readDocumentFilesFromInput('edit-project-doc-files', options || {});
     }
 
     async function resolveDocumentPreviewContext(ref) {
@@ -506,9 +502,8 @@
       inferStorageProjectFromPath,
       maybeRelocateStoredDocumentByTheme,
       readDocumentFilesFromInput,
+      storeDocumentFiles,
       readProjectDocumentFiles,
-      readCreateProjectDocumentFiles,
-      readEditProjectDocumentFiles,
       resolveDocumentPreviewContext,
       persistDocumentPreviewInlineField,
       scheduleDocumentPreviewInlineSave,

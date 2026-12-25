@@ -506,11 +506,6 @@
       if (bound) return;
       bound = true;
 
-      document.getElementById('global-tasks-view-tabs')?.addEventListener('click', (e) => {
-        if (e?.target?.closest?.('.tab-overflow-wrap')) return;
-        setTimeout(() => opts.refreshManagedTabOverflow?.(), 0);
-      });
-
       document.getElementById('workflow-view-tabs-list')?.addEventListener('click', (e) => {
         if (e?.target?.closest?.('.tab-overflow-wrap')) return;
         setTimeout(() => opts.refreshManagedTabOverflow?.(), 0);

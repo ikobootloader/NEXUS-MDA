@@ -57,23 +57,6 @@
     return Math.min(max, Math.max(min, parsed));
   }
 
-  function normalizeProjectSortMode(value) {
-    const mode = String(value || 'recent').trim().toLowerCase();
-    if (mode === 'status') return 'priority';
-    if (
-      mode === 'recent' ||
-      mode === 'oldest' ||
-      mode === 'name-asc' ||
-      mode === 'name-desc' ||
-      mode === 'priority' ||
-      mode === 'deadline-near' ||
-      mode === 'deadline-far'
-    ) {
-      return mode;
-    }
-    return 'recent';
-  }
-
   function normalizeWorkflowActionButtonsMode(rawMode) {
     const mode = String(rawMode || '').trim().toLowerCase();
     if (mode === 'text' || mode === 'icon' || mode === 'icon_text') return mode;
@@ -636,7 +619,6 @@
     normalizeCatalogKey,
     toYmd,
     normalizeTaskAutoArchiveMonths,
-    normalizeProjectSortMode,
     normalizeSharingMode,
     normalizeProjectReadAccess,
     sharingModeLabel,

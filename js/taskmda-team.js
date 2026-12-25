@@ -36,7 +36,6 @@
       normalizeProjectPriority: coreNormalizeProjectPriority,
       getProjectPriorityLabel: coreGetProjectPriorityLabel,
       getProjectPriorityChipClass: coreGetProjectPriorityChipClass,
-      normalizeProjectSortMode: coreNormalizeProjectSortMode,
       escapeHtml: coreEscapeHtml,
       normalizeCalendarYmd: coreNormalizeCalendarYmd,
       parseYmdLocalToDate: coreParseYmdLocalToDate,
@@ -3525,11 +3524,10 @@
       globalTasks: {
         label: 'Tâches transverses',
         tabs: {
+          kanban: { label: 'Tableau', buttonId: 'global-tasks-view-kanban' },
+          list: { label: 'Liste', buttonId: 'global-tasks-view-list' },
           cards: { label: 'Cartes', buttonId: 'global-tasks-view-cards' },
           calendar: { label: 'Calendrier', buttonId: 'global-tasks-view-calendar' },
-          list: { label: 'Liste', buttonId: 'global-tasks-view-list' },
-          kanban: { label: 'Kanban', buttonId: 'global-tasks-view-kanban' },
-          timeline: { label: 'Timeline', buttonId: 'global-tasks-view-timeline' },
           archives: { label: 'Archives', buttonId: 'global-tasks-view-archives' }
         }
       },
@@ -3605,7 +3603,7 @@
     const DEFAULT_VIEW_OPTIONS = {
       sections: {
         globalHub: { defaultTab: 'tasks', tabs: { tasks: true, notes: true, workflow: true, calendar: true, docs: true, messages: true, feed: true, rgpd: true, settings: true } },
-        globalTasks: { defaultTab: 'kanban', tabs: { cards: true, calendar: true, list: true, kanban: true, timeline: true, archives: true } },
+        globalTasks: { defaultTab: 'kanban', tabs: { kanban: true, list: true, cards: true, calendar: true, archives: true } },
         globalNotes: { defaultTab: 'all', tabs: { all: true, mine: true, favorites: true, private: true, transverse: true, published: true } },
         project: { defaultTab: 'kanban', tabs: { overview: true, cards: true, list: true, kanban: true, gantt: true, timeline: true, notes: true, chat: true, docs: true, activity: true, archives: true } },
         workflow: { defaultTab: 'organigram', tabs: { map: true, organization: true, organigram: true, agents: true, processes: true, templates: true, tasks: true, kanban: true, timeline: true, procedures: true, software: true, contingency: true, analytics: true, governance: true, journal: true } },
@@ -3640,38 +3638,6 @@
       workspace.classList.toggle('max-w-7xl', !shouldUseWideLayout);
       workspace.classList.toggle('mx-auto', !shouldUseWideLayout);
       workspace.setAttribute('data-workspace-width', shouldUseWideLayout ? 'wide' : 'default');
-    }
-
-    // ----------------------------------------------------------------------------
-    // DASHBOARD SORT MODE
-    // ----------------------------------------------------------------------------
-    let dashboardSortMode = localStorage.getItem('taskmda_dashboard_sort_mode') || 'focus';
-
-    function toggleDashboardSortMode() {
-      dashboardSortMode = dashboardSortMode === 'focus' ? 'chrono' : 'focus';
-      localStorage.setItem('taskmda_dashboard_sort_mode', dashboardSortMode);
-      updateDashboardSortUI();
-      renderGlobalTasks();
-      showToast(`Tri passé en mode ${dashboardSortMode === 'focus' ? 'Focus Aujourd\'hui' : 'Chronologique (Échéance)'}`);
-    }
-
-    function updateDashboardSortUI() {
-      const btn = document.getElementById('btn-toggle-sort-focus');
-      const icon = document.getElementById('sort-focus-icon');
-      const label = document.getElementById('sort-focus-label');
-      if (!btn || !icon || !label) return;
-
-      if (dashboardSortMode === 'focus') {
-        icon.textContent = 'bolt';
-        label.textContent = 'Tri: Focus';
-        btn.classList.add('text-primary', 'border-primary', 'bg-primary/5');
-        btn.classList.remove('text-slate-600', 'border-slate-300', 'bg-white');
-      } else {
-        icon.textContent = 'event';
-        label.textContent = 'Tri: Chrono';
-        btn.classList.remove('text-primary', 'border-primary', 'bg-primary/5');
-        btn.classList.add('text-slate-600', 'border-slate-300', 'bg-white');
-      }
     }
 
     function applyWorkflowActionButtonsModeToUI() {
@@ -3893,7 +3859,8 @@
       });
 
       const enabledAfterFix = keys.filter((tabKey) => result.tabs[tabKey]);
-      const requestedDefault = String(safe.defaultTab || '');
+      // L'ancienne chronologie des tâches est devenue la liste groupée par échéance.
+      const requestedDefault = sectionKey === 'globalTasks' && safe.defaultTab === 'timeline' ? 'list' : String(safe.defaultTab || '');
       result.defaultTab = enabledAfterFix.includes(requestedDefault) ? requestedDefault : (enabledAfterFix[0] || keys[0] || '');
       return result;
     }
@@ -3946,7 +3913,6 @@
     }
 
     const TAB_OVERFLOW_CONFIG = [
-      { listId: 'global-tasks-view-tabs', maxVisible: 4, controlClass: 'project-view-tab', sectionKey: 'globalTasks' },
       { listId: 'global-feed-filter-tabs', maxVisible: 4, controlClass: 'feed-filter-btn', sectionKey: 'globalFeed' }
     ];
     const TAB_OVERFLOW_MIN_CONTAINER_WIDTH = 500;
@@ -4166,7 +4132,8 @@
       });
 
       const chosenTasksView = localStorage.getItem('taskmda_global_tasks_view');
-      globalTasksViewMode = chosenTasksView && isTabEnabled('globalTasks', chosenTasksView) ? chosenTasksView : getDefaultTab('globalTasks');
+      globalTasksViewMode = [chosenTasksView === 'timeline' ? 'list' : chosenTasksView, getDefaultTab('globalTasks'), ...GLOBAL_TASK_VIEWS]
+        .find((view) => GLOBAL_TASK_VIEWS.includes(view) && isTabEnabled('globalTasks', view)) || 'list';
       globalNotesTabMode = followDefaultTab('globalNotes', globalNotesTabMode);
       globalCalendarViewMode = followDefaultTab('globalCalendar', globalCalendarViewMode);
       globalFeedFilterMode = followDefaultTab('globalFeed', globalFeedFilterMode);
@@ -4192,7 +4159,6 @@
         fallbackBtn?.click();
       }
 
-      updateGlobalTasksViewButtons();
       if (isGlobalTasksViewActive()) {
         renderGlobalTasks().catch(() => null);
       }
@@ -4745,10 +4711,10 @@
     let headerSearchRuntime = null;
     let docEditorUiRuntime = null;
     let settingsRuntime = null;
-    let projectCreateUiRuntime = null;
-    let projectEditUiRuntime = null;
     let projectScreenRuntime = null;
+    let listsRuntime = null;
     let taskSheetRuntime = null;
+    let projectSheetRuntime = null;
     let tabOverflowUiRuntime = null;
     let docThemePickersUiRuntime = null;
     let globalNotesFiltersUiRuntime = null;
@@ -4760,7 +4726,6 @@
     let projectNoteEditorActionsUiRuntime = null;
     let projectReadInlineUiRuntime = null;
     let projectNoteModalShortcutsUiRuntime = null;
-    let layoutTogglesUiRuntime = null;
     let projectComposerUiRuntime = null;
     let projectOutsideClickUiRuntime = null;
     let projectChatFiltersUiRuntime = null;
@@ -5291,22 +5256,9 @@
       showToast('Exports Excel (CSV) générés');
     }
 
-    async function exportCompletedTasksByYearXlsx() {
+    async function exportCompletedTasksByYearXlsx(selectedYear) {
       if (!window.XLSX) {
         showToast('Export Excel indisponible (XLSX non chargé)');
-        return;
-      }
-
-      const currentYear = new Date().getFullYear();
-      const answer = await window.TaskMDAUI.ask({
-        title: 'Exporter les tâches accomplies',
-        fields: [{ name: 'year', label: 'Année', type: 'number', value: String(currentYear), required: true }],
-        confirmLabel: 'Exporter'
-      });
-      if (!answer) return;
-      const selectedYear = Number.parseInt(answer.year, 10);
-      if (!Number.isFinite(selectedYear) || selectedYear < 2000 || selectedYear > 2100) {
-        showToast('Année invalide (format YYYY attendu)');
         return;
       }
 
@@ -5466,7 +5418,6 @@
     }
 
     async function refreshGroupSelectorsAfterCatalogChange() {
-      await populateProjectGroupPresetOptions('project-group-presets');
       // Rafraîchir également le sélecteur de canaux de groupe dans la messagerie
       await populateGlobalMessageGroupChannelSelect();
     }
@@ -6608,38 +6559,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     async function openSettingsPage(page, name) {
       settingsRuntime.choose(page, name);
       await showGlobalWorkspace('settings');
-    }
-
-    function readSelectedGlobalGroups(selectId) {
-      const select = document.getElementById(selectId);
-      if (!select) return [];
-      const selectedKeys = Array.from(select.selectedOptions || [])
-        .map(opt => String(opt.value || '').trim())
-        .filter(Boolean);
-      const byKey = new Map((groupCatalog || []).map(g => [String(g.groupKey || ''), g]));
-      return selectedKeys
-        .map(key => byKey.get(key))
-        .filter(Boolean)
-        .map(g => ({ name: String(g.name || '').trim(), description: String(g.description || '').trim() }))
-        .filter(g => g.name);
-    }
-
-    async function populateProjectGroupPresetOptions(selectId, selectedNames = []) {
-      const select = document.getElementById(selectId);
-      if (!select) return;
-      await refreshGlobalTaxonomyCache();
-      const selectedKeys = new Set((selectedNames || []).map(name => normalizeCatalogKey(name)).filter(Boolean));
-      const rows = (groupCatalog || []).filter(g => g && g.groupKey && g.name);
-      if (rows.length === 0) {
-        select.innerHTML = '<option value="" disabled>Aucun groupe global disponible</option>';
-        select.disabled = true;
-        return;
-      }
-      select.disabled = false;
-      // Préréglage retrouvé par nom : la clé d'une unité Workflow (« service:id ») ne dérive pas de son nom.
-      select.innerHTML = rows
-        .map(g => `<option value="${escapeHtml(g.groupKey)}" ${selectedKeys.has(g.groupKey) || selectedKeys.has(normalizeCatalogKey(g.name)) ? 'selected' : ''}>${escapeHtml(g.name)}</option>`)
-        .join('');
     }
 
     async function syncProjectTaxonomyToGlobal(state) {
@@ -8507,20 +8426,12 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       panel.classList.remove('hidden');
     }
 
-    let renderProjectsRequestSeq = 0;
     const PROJECT_PRIORITY_LABELS = {
       critique: 'Critique',
       haute: 'Haute',
       normale: 'Normale',
       basse: 'Basse'
     };
-    const PROJECT_PRIORITY_RANK = {
-      critique: 0,
-      haute: 1,
-      normale: 2,
-      basse: 3
-    };
-
     function normalizeProjectPriority(value) {
       return coreNormalizeProjectPriority(value);
     }
@@ -8531,10 +8442,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
     function getProjectPriorityChipClass(value) {
       return coreGetProjectPriorityChipClass(value);
-    }
-
-    function normalizeProjectSortMode(value) {
-      return coreNormalizeProjectSortMode(value);
     }
 
     function getProjectDeadlineSortTimestamp(project = {}) {
@@ -8562,12 +8469,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       return [list[index], ...list.slice(0, index), ...list.slice(index + 1)];
     }
 
-    function buildProjectPinButtonHtml(projectId) {
-      const isPinned = !!projectId && projectId === homePinnedProjectId;
-      const label = isPinned ? "Désépingler de l'accueil" : "Épingler en tête de l'accueil";
-      return `<button type="button" class="project-pin-btn ${isPinned ? 'is-pinned' : ''}" onclick="event.stopPropagation(); toggleHomePinnedProject(${jsArg(projectId)})" title="${label}" aria-label="${label}" data-ui-tooltip="${label}" aria-pressed="${isPinned ? 'true' : 'false'}"><span class="material-symbols-outlined" aria-hidden="true">push_pin</span></button>`;
-    }
-
     function updateProjectPinHeaderButton(projectId) {
       const btn = document.getElementById('btn-pin-project');
       if (!btn) return;
@@ -8591,346 +8492,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     }
 
     async function renderProjects() {
-      if (isHomeVisible()) return; // l'accueil a son propre affichage : refreshHome()
-      const renderProjectsStartedAt = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-        ? performance.now()
-        : Date.now();
-      const logRenderProjectsPerf = (meta = {}) => {
-        const renderProjectsFinishedAt = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-          ? performance.now()
-          : Date.now();
-        debugLog('[perf] renderProjects(ms)=', Math.round((renderProjectsFinishedAt - renderProjectsStartedAt) * 100) / 100, meta);
-      };
-      if (window.TaskMDACrypto && typeof window.TaskMDACrypto.isUnlocked === 'function' && !window.TaskMDACrypto.isUnlocked()) {
-        return;
-      }
-      const requestSeq = ++renderProjectsRequestSeq;
-      const isStale = () => requestSeq !== renderProjectsRequestSeq;
-
-      await refreshKnownUsersCache();
-      if (isStale()) return;
-      const allProjects = await getAllProjects();
-      // Filtrer les projets archivés (ils sont affichés dans la vue Archives)
-      const projects = allProjects.filter((project) => !getProjectArchiveDate(project));
-      if (isStale()) return;
-      const projectsWithDescriptionMeta = projects.map((project) => {
-        const descriptionPlain = getProjectDescriptionPlainText(project.description || '');
-        return {
-          ...project,
-          _descriptionPlain: descriptionPlain,
-          _descriptionCard: getProjectCardDescription(project.description || '')
-        };
-      });
-      const container = document.getElementById('projects-container');
-      const projectsList = document.getElementById('projects-list');
-      const projectsListHead = document.getElementById('projects-list-head');
-      const archivesSection = document.getElementById('projects-archives-section');
-      const paginationContainer = document.getElementById('projects-pagination');
-      const filterCount = document.getElementById('projects-filter-count');
-      const filterRow = document.getElementById('projects-filter-row');
-      const projectsToolbarActions = document.getElementById('projects-toolbar-actions');
-      const projectsAddIconBtn = document.getElementById('btn-projects-add');
-      const shouldShowProjectsList = workspaceMode === 'dashboard';
-      const isListView = projectsViewMode === 'list';
-      updateProjectsBulkDeleteUi();
-      if (archivesSection) archivesSection.classList.add('hidden');
-      if (projectsListHead) projectsListHead.classList.remove('hidden');
-      if (container) container.classList.remove('hidden');
-      if (projectsToolbarActions) projectsToolbarActions.classList.remove('hidden');
-      if (projectsAddIconBtn) projectsAddIconBtn.classList.remove('hidden');
-      if (filterRow) filterRow.classList.remove('hidden');
-      if (filterCount) filterCount.classList.remove('hidden');
-      container.className = isListView
-        ? 'space-y-3'
-        : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4';
-      updateProjectsViewButtons();
-      const allProjectStates = await Promise.all(
-        projectsWithDescriptionMeta.map(async (project) => {
-          const state = await getProjectState(project.projectId);
-          return [project.projectId, state];
-        })
-      );
-      if (isStale()) return;
-      const stateByProjectId = new Map(allProjectStates);
-      const projectThemes = collectProjectThemeNames(projectsWithDescriptionMeta, stateByProjectId);
-      fillProjectThemeSelect('projects-filter-theme-known', projectThemes, 'Thématique (transverse)...');
-      syncProjectsFilterControls();
-      const cardsQueryRaw = String(projectsFilters.query || '');
-      const cardsQuery = cardsQueryRaw.trim();
-      const combinedCardsQuery = cardsQuery;
-      const themeFilterKey = normalizeCatalogKey(projectsFilters.theme || '');
-      const priorityFilter = String(projectsFilters.priority || 'all');
-      const statusFilter = String(projectsFilters.status || 'all');
-      const sharingFilter = String(projectsFilters.sharing || 'all');
-      const ownershipFilter = String(projectsFilters.ownership || 'all');
-      const sortMode = normalizeProjectSortMode(projectsFilters.sort || 'recent');
-      const hasActiveProjectFilters = Boolean(cardsQuery)
-        || Boolean(themeFilterKey)
-        || priorityFilter !== 'all'
-        || statusFilter !== 'all'
-        || sharingFilter !== 'all'
-        || ownershipFilter !== 'all'
-        || sortMode !== 'recent';
-      const me = String(currentUser?.userId || getCurrentUserId() || '').trim();
-      const filteredProjects = projectsWithDescriptionMeta.filter(project => {
-        const state = stateByProjectId.get(project.projectId);
-        if (!matchesQuery([
-          project.name,
-          project._descriptionPlain,
-          project.status,
-          project.priority,
-          project.sharingMode,
-          ...(state?.themes || []),
-          ...((state?.tasks || []).map((task) => String(task?.theme || '').trim())),
-          ...((state?.members || []).map((m) => String(m?.displayName || m?.userId || '').trim()))
-        ], combinedCardsQuery)) return false;
-
-        if (priorityFilter !== 'all' && normalizeProjectPriority(project.priority) !== normalizeProjectPriority(priorityFilter)) return false;
-        if (statusFilter !== 'all' && String(project.status || 'en-cours') !== statusFilter) return false;
-        if (sharingFilter === 'private' && String(project.sharingMode || '') !== 'private') return false;
-        if (sharingFilter === 'shared' && String(project.sharingMode || '') === 'private') return false;
-
-        if (ownershipFilter !== 'all' && me) {
-          const isMine = String(project.createdBy || '').trim() === me;
-          const memberIds = (state?.members || []).map((m) => String(m?.userId || '').trim()).filter(Boolean);
-          const hasOtherMember = memberIds.some((id) => id && id !== me);
-          const isTeam = String(project.sharingMode || '') !== 'private' || hasOtherMember;
-          if (ownershipFilter === 'mine' && !isMine) return false;
-          if (ownershipFilter === 'team' && !isTeam) return false;
-        }
-
-        if (themeFilterKey) {
-          const hasThemeMatch = [
-            ...(state?.themes || []),
-            ...((state?.tasks || []).map((task) => String(task?.theme || '').trim()))
-          ].some((themeName) => normalizeCatalogKey(themeName) === themeFilterKey);
-          if (!hasThemeMatch) return false;
-        }
-        return true;
-      });
-      const sortedProjects = [...filteredProjects];
-      sortedProjects.sort((a, b) => {
-        if (sortMode === 'oldest') return Number(a.createdAt || 0) - Number(b.createdAt || 0);
-        if (sortMode === 'name-asc') return String(a.name || '').localeCompare(String(b.name || ''), 'fr', { sensitivity: 'base' });
-        if (sortMode === 'name-desc') return String(b.name || '').localeCompare(String(a.name || ''), 'fr', { sensitivity: 'base' });
-        if (sortMode === 'priority') {
-          const delta = (PROJECT_PRIORITY_RANK[normalizeProjectPriority(a.priority)] ?? 9)
-            - (PROJECT_PRIORITY_RANK[normalizeProjectPriority(b.priority)] ?? 9);
-          if (delta !== 0) return delta;
-          return String(a.name || '').localeCompare(String(b.name || ''), 'fr', { sensitivity: 'base' });
-        }
-        if (sortMode === 'deadline-near' || sortMode === 'deadline-far') {
-          const ad = getProjectDeadlineSortTimestamp(a);
-          const bd = getProjectDeadlineSortTimestamp(b);
-          const aHas = Number.isFinite(ad);
-          const bHas = Number.isFinite(bd);
-          if (aHas && !bHas) return -1;
-          if (!aHas && bHas) return 1;
-          if (!aHas && !bHas) {
-            return String(a.name || '').localeCompare(String(b.name || ''), 'fr', { sensitivity: 'base' });
-          }
-          if (sortMode === 'deadline-near') {
-            const delta = ad - bd;
-            if (delta !== 0) return delta;
-          } else {
-            const delta = bd - ad;
-            if (delta !== 0) return delta;
-          }
-          return String(a.name || '').localeCompare(String(b.name || ''), 'fr', { sensitivity: 'base' });
-        }
-        return Number(b.createdAt || 0) - Number(a.createdAt || 0);
-      });
-      if (paginationContainer) paginationContainer.innerHTML = '';
-      if (filterCount) {
-        const shown = sortedProjects.length;
-        const total = projectsWithDescriptionMeta.length;
-        filterCount.textContent = `${shown} résultat${shown > 1 ? 's' : ''} sur ${total} projet${total > 1 ? 's' : ''}`;
-        filterCount.classList.toggle('projects-filter-count-active', hasActiveProjectFilters);
-      }
-
-      if (projectsWithDescriptionMeta.length === 0) {
-        projectsList.classList.toggle('hidden', !shouldShowProjectsList);
-        container.className = 'grid grid-cols-1';
-        container.innerHTML = `
-          <button
-            type="button"
-            class="projects-empty-state"
-            onclick="document.getElementById('btn-create-project')?.click()"
-            aria-label="Créer un nouveau projet"
-          >
-            <span class="projects-empty-icon material-symbols-outlined">add</span>
-            <span class="projects-empty-title">Démarrer un autre projet</span>
-            <span class="projects-empty-subtitle">Créez un projet solo ou collaboratif pour organiser les tâches, documents et échanges de votre équipe.</span>
-          </button>
-        `;
-        if (paginationContainer) paginationContainer.innerHTML = '';
-        if (filterCount) {
-          filterCount.textContent = '0 résultat sur 0 projet';
-          filterCount.classList.toggle('projects-filter-count-active', hasActiveProjectFilters);
-        }
-        logRenderProjectsPerf({ reason: 'empty-all', totalProjects: 0, viewMode: projectsViewMode });
-        return;
-      }
-
-      projectsList.classList.toggle('hidden', !shouldShowProjectsList);
-      if (sortedProjects.length === 0) {
-        container.innerHTML = '<p class="text-slate-500 text-center py-8">Aucun projet ne correspond à la recherche</p>';
-        logRenderProjectsPerf({ reason: 'empty-filtered', totalProjects: sortedProjects.length, viewMode: projectsViewMode });
-        return;
-      }
-
-      await loadHomePinnedProjectId();
-      if (isStale()) return;
-
-      if (container) container.classList.remove('hidden');
-
-      const pagination = paginateItems(sortedProjects, projectsPage, paginationConfig.projectsPerPage);
-      projectsPage = pagination.currentPage;
-      const lastAccessedProjectId = getLastAccessedProjectId();
-      container.innerHTML = pagination.pageItems.map(project => {
-        const state = stateByProjectId.get(project.projectId);
-        const canEdit = canEditProjectMeta(state);
-        const canDelete = canDeleteProjectMeta(state);
-        const isBulkSelectable = projectsBulkSelectionMode && canDelete;
-        const isSelectedForBulkDelete = selectedProjectIdsForBulkDelete.has(project.projectId);
-        const cardClickHandler = isBulkSelectable
-          ? `toggleProjectBulkSelection(${jsArg(project.projectId)})`
-          : `showProjectDetail(${jsArg(project.projectId)})`;
-        const isPrivate = project.sharingMode === 'private';
-        const icon = isPrivate ? 'lock' : 'groups';
-        const badge = isPrivate
-          ? '<span class="workspace-chip workspace-chip-private">PRIVÉ</span>'
-          : '<span class="workspace-chip workspace-chip-shared">PARTAGÉ</span>';
-        const localKeyAccessBadge = isProjectAccessViaLocalSharedKey(state)
-          ? '<span class="workspace-chip workspace-chip-private" title="Accès local via clé partagée" aria-label="Accès local via clé partagée"><span class="material-symbols-outlined" style="font-size:12px;line-height:1;">key</span></span>'
-          : '';
-        const lastAccessedBadge = project.projectId === lastAccessedProjectId
-          ? '<span class="workspace-chip workspace-chip-last-accessed" title="Dernière activité" aria-label="Dernière activité"><span class="material-symbols-outlined" aria-hidden="true">history</span><span>Dernier accès</span></span>'
-          : '';
-        const priority = normalizeProjectPriority(project.priority);
-        const priorityBadge = `<span class="workspace-chip ${getProjectPriorityChipClass(priority)}">${getProjectPriorityLabel(priority)}</span>`;
-        const status = String(project.status || 'en-cours');
-        const statusBadge = status === 'urgent'
-          ? '<span class="workspace-chip workspace-chip-status-urgent">Urgent</span>'
-          : status === 'termine'
-            ? '<span class="workspace-chip workspace-chip-status-termine">Terminé</span>'
-            : status === 'planifie'
-              ? '<span class="workspace-chip workspace-chip-status-planifie">Planifié</span>'
-              : '<span class="workspace-chip workspace-chip-status-active">En cours</span>';
-        const progressClass = getProjectStatusProgressClass(status);
-        const progressPercent = getProjectProgressPercent(state, status);
-        const participantRows = (state?.members || []).map(member => ({
-          userId: member.userId,
-          name: member.displayName || ''
-        }));
-        const canCreateTask = canCreateTaskInProject(state);
-        if (participantRows.length === 0 && project?.createdBy) {
-          participantRows.push({ userId: project.createdBy, name: '' });
-        }
-        const participantsHtml = renderParticipantsStack(participantRows, 3);
-        const creatorMemberName = (state?.members || [])
-          .find((member) => String(member?.userId || '').trim() === String(project?.createdBy || '').trim())
-          ?.displayName;
-        const creatorSeedName = String(
-          creatorMemberName
-          || project?.createdByName
-          || (project?.createdBy ? fallbackDirectoryName(project.createdBy) : 'Utilisateur')
-        ).trim();
-        const projectCreatorIdentity = resolveKnownUserIdentity(project?.createdBy || '', creatorSeedName);
-        const projectCreatorName = String(projectCreatorIdentity?.name || creatorSeedName || 'Utilisateur').trim();
-        const creatorTooltip = `Projet créé par ${projectCreatorName}`;
-
-        return `
-          <div class="project-card workspace-card-shell project-card-interactive rounded-xl cursor-pointer ${isListView ? 'project-card-list' : ''} ${isSelectedForBulkDelete ? 'is-bulk-selected' : ''}" data-project-card-id="${escapeHtml(project.projectId)}" onclick="${cardClickHandler}">
-            <div class="project-card-header">
-              <div class="project-card-header-main">
-                <span class="material-symbols-outlined text-slate-400">${icon}</span>
-                ${lastAccessedBadge}
-                ${buildProjectPinButtonHtml(project.projectId)}
-              </div>
-              ${projectsBulkSelectionMode ? `
-                <label class="taskmda-bulk-checkbox-wrap" onclick="event.stopPropagation()">
-                  <input type="checkbox" class="taskmda-bulk-checkbox-input" data-project-id="${escapeHtml(project.projectId)}" ${isSelectedForBulkDelete ? 'checked' : ''} ${canDelete ? '' : 'disabled'} onchange="toggleProjectBulkSelection(${jsArg(project.projectId)}, this.checked)" aria-label="Sélectionner le projet ${escapeHtml(project.name || '')}">
-                  <span class="taskmda-bulk-checkbox-label">Sélection</span>
-                </label>
-              ` : ''}
-              <div class="project-card-badges project-card-badges-meta">${badge}${localKeyAccessBadge}${priorityBadge}${statusBadge}</div>
-            </div>
-            <div class="project-card-body">
-              <h4 class="workspace-card-title text-lg font-bold font-headline mb-3">${project.name}</h4>
-              <div class="flex items-center justify-between gap-3 mb-3">
-                <div class="flex items-center gap-2 text-sm text-slate-600">
-                  <span class="material-symbols-outlined text-base">calendar_today</span>
-                  <span>${escapeHtml(formatProjectDeadline(project) !== 'Non définie' ? `Échéance ${formatProjectDeadline(project)}` : new Date(project.createdAt).toLocaleDateString('fr-FR'))}</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span title="${escapeHtml(creatorTooltip)}" aria-label="${escapeHtml(creatorTooltip)}">${participantsHtml}</span>
-                  <span class="text-xs font-medium text-slate-600">${escapeHtml(`Créé par ${projectCreatorName}`)}</span>
-                </div>
-              </div>
-              <div class="card-hover-actions">
-                <button
-                  class="card-quick-btn card-quick-btn-primary"
-                  onclick="event.stopPropagation(); showProjectDetail(${jsArg(project.projectId)})"
-                  title="Ouvrir le projet"
-                >
-                  <span class="material-symbols-outlined">open_in_new</span>
-                  <span>Ouvrir</span>
-                </button>
-                <button
-                  class="card-quick-btn"
-                  ${canCreateTask ? '' : 'disabled title="Réservé aux membres autorisés"'}
-                  onclick="event.stopPropagation(); quickAddTaskToProject(${jsArg(project.projectId)})"
-                >
-                  <span class="material-symbols-outlined">add_task</span>
-                  <span>Nouvelle tâche</span>
-                </button>
-                <button
-                  class="card-quick-btn"
-                  ${canEdit ? '' : 'disabled title="Réservé aux Propriétaires/Managers"'}
-                  onclick="event.stopPropagation(); openEditProjectModalFromDashboard(${jsArg(project.projectId)})"
-                >
-                  <span class="material-symbols-outlined">edit</span>
-                  <span>Modifier</span>
-                </button>
-                ${String(project.status || 'en-cours') !== 'termine' ? `
-                <button
-                  class="card-quick-btn card-quick-btn-success"
-                  data-action-kind="success"
-                  ${canEdit ? '' : 'disabled title="Réservé aux Propriétaires/Managers"'}
-                  onclick="event.stopPropagation(); markProjectDoneFromDashboard(${jsArg(project.projectId)})"
-                >
-                  <span class="material-symbols-outlined">task_alt</span>
-                  <span>Réalisé</span>
-                </button>
-                ` : ''}
-                <button
-                  class="card-quick-btn card-quick-btn-danger"
-                  ${canDelete ? '' : 'disabled title="Réservé au Propriétaire"'}
-                  onclick="event.stopPropagation(); deleteProjectFromDashboard(${jsArg(project.projectId)})"
-                >
-                  <span class="material-symbols-outlined">delete</span>
-                  <span>Supprimer</span>
-                </button>
-              </div>
-            </div>
-            <div class="project-card-footer">
-              <div class="project-progress-bar">
-                <div class="project-progress-fill ${progressClass}" style="width: ${progressPercent}%"></div>
-              </div>
-              <div class="project-status-label">${status}</div>
-            </div>
-          </div>
-        `;
-      }).join('');
-      renderPagination('projects-pagination', pagination, 'setProjectsPage', 'projets');
-      logRenderProjectsPerf({
-        reason: 'list',
-        totalProjects: sortedProjects.length,
-        pageItems: pagination.pageItems.length,
-        currentPage: pagination.currentPage,
-        viewMode: projectsViewMode
-      });
+      if (isHomeVisible() || !window.TaskMDACrypto.isUnlocked()) return; // l'accueil a son propre affichage : refreshHome()
+      await listsRuntime.renderProjects();
     }
 
     let currentProjectId = null;
@@ -8959,46 +8522,12 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     function isProjectsListViewActive() {
       return workspaceMode === 'dashboard' || (workspaceMode === 'project' && !currentProjectId);
     }
-    function getProjectStatusChipHtml(statusValue = 'en-cours') {
-      const status = String(statusValue || 'en-cours');
-      if (status === 'urgent') return '<span class="workspace-chip workspace-chip-status-urgent">Urgent</span>';
-      if (status === 'termine') return '<span class="workspace-chip workspace-chip-status-termine">Terminé</span>';
-      if (status === 'planifie') return '<span class="workspace-chip workspace-chip-status-planifie">Planifié</span>';
-      return '<span class="workspace-chip workspace-chip-status-active">En cours</span>';
-    }
-    function getProjectStatusProgressClass(statusValue = 'en-cours') {
-      const status = String(statusValue || 'en-cours');
-      if (status === 'urgent') return 'bg-red-500';
-      if (status === 'termine') return 'bg-emerald-500';
-      if (status === 'planifie') return 'bg-amber-500';
-      return 'bg-primary';
-    }
     // Avancement réel : part des tâches terminées. Un projet terminé est à 100 %, un projet sans tâche à 0 %.
     function getProjectProgressPercent(state, statusValue = 'en-cours') {
       if (statusValue === 'termine') return 100;
       const tasks = (state?.tasks || []).filter(task => !task.archivedAt);
       if (tasks.length === 0) return 0;
       return Math.round((tasks.filter(task => task.status === 'termine').length / tasks.length) * 100);
-    }
-    function tryRemoveProjectCardsIncremental(projectIds = []) {
-      if (!isProjectsListViewActive()) return false;
-      const ids = Array.isArray(projectIds)
-        ? projectIds.map((id) => String(id || '').trim()).filter(Boolean)
-        : [];
-      if (ids.length === 0) return false;
-      let removedCount = 0;
-      ids.forEach((pid) => {
-        const cardSelectorValue = window.CSS?.escape ? window.CSS.escape(pid) : pid.replace(/"/g, '\\"');
-        const card = document.querySelector(`#projects-container [data-project-card-id="${cardSelectorValue}"]`);
-        if (!card) return;
-        card.remove();
-        removedCount += 1;
-      });
-      updateProjectsBulkDeleteUi();
-      if (removedCount !== ids.length) return false;
-      const remainingCards = document.querySelectorAll('#projects-container [data-project-card-id]');
-      if (remainingCards.length === 0) return false;
-      return true;
     }
     function buildGlobalFeedReadModelKey() {
       return [
@@ -9038,6 +8567,7 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     let globalDocsUploadCollapsed = true;
     let activeProjectView = 'overview';
     const PROJECT_TASK_VIEWS = ['kanban', 'list', 'cards', 'gantt', 'timeline'];
+    const GLOBAL_TASK_VIEWS = ['kanban', 'list', 'cards', 'calendar'];
     const PROJECT_TASK_PRESENTATION_STORAGE_KEY = 'taskmda_project_task_presentation';
     let editingProjectNoteId = '';
     let projectNotesFocusNoteId = '';
@@ -9083,9 +8613,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     let globalReadInlineOriginalContentHtml = '';
     let globalReadInlineQuill = null;
     let globalSearchQuery = '';
-    let projectsFilters = { query: '', theme: '', priority: 'all', status: 'all', sharing: 'all', ownership: 'all', sort: 'recent' };
-    let projectsBulkSelectionMode = false;
-    let selectedProjectIdsForBulkDelete = new Set();
     let headerSearchResults = [];
     let headerSearchActiveIndex = -1;
     let notifications = [];
@@ -9097,24 +8624,9 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     let taskAutoArchiveBusy = false;
     let taskAutoArchiveLastRunAt = 0;
     let dueReminderBusy = false;
-    let editProjectFromDashboard = false;
     let dueReminderMemory = {};
     let browserNotifPermissionChecked = false;
-    let globalTasksViewMode = 'kanban'; // cards | list | kanban | timeline
-    let globalCardsShowClosedTasks = localStorage.getItem('taskmda_global_cards_show_closed') === '1';
-    let globalTasksBulkSelectionMode = false;
-    let selectedGlobalTaskRefsForBulkDelete = new Set();
-    // Cache du dernier contexte de rendu des tâches globales.
-    // Objectif: éviter des relectures IndexedDB immédiates dans le post-traitement UI.
-    let lastGlobalTasksRenderContext = null;
-    let globalTimelineDisplayMode = localStorage.getItem('taskmda_global_timeline_mode') === 'list' ? 'list' : 'columns'; // columns | list
-    let globalTimelineExpandedGroups = {
-      overdue: false,
-      today: false,
-      upcoming: false,
-      nodue: false,
-      done: false
-    };
+    let globalTasksViewMode = 'kanban'; // voir GLOBAL_TASK_VIEWS
     let globalCalendarViewMode = 'grid'; // list | grid | year
     let globalCalendarSelectedDay = null;
     let globalCalendarSelectedMonth = null;
@@ -9162,15 +8674,9 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     let knownUsersCache = new Map();
     let projectsViewMode = localStorage.getItem('taskmda_projects_view') === 'list' ? 'list' : 'grid';
     const paginationConfig = {
-      projectsPerPage: 6,
-      tasksPerPage: 8,
-      globalTasksPerPage: 10,
       globalNotesPerPage: 10,
       globalFeedPerPage: 10
     };
-    let projectsPage = 1;
-    let globalTasksPage = 1;
-    let globalArchivedTasksPage = 1;
     let globalFeedPage = 1;
     const GLOBAL_MESSAGE_BROADCAST_TARGET = '__all__';
     const GLOBAL_MESSAGE_BROADCAST_USER_ID = '*';
@@ -9239,17 +8745,8 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     let globalMessageHiddenGroupChannels = loadGlobalMessageHiddenGroupChannels();
     let globalMessageHiddenPeerConversations = loadGlobalMessageHiddenPeerConversations();
     let globalMessageClearedConversations = loadClearedConversations();
-    let globalTaskCardsColumns = Math.min(4, Math.max(1, Number.parseInt(localStorage.getItem('taskmda_global_task_cards_cols') || '1', 10) || 1));
-    const GLOBAL_KANBAN_INITIAL_BATCH = 18;
-    const GLOBAL_KANBAN_BATCH_SIZE = 18;
-    const GLOBAL_KANBAN_SCROLL_THRESHOLD_PX = 84;
-    const GLOBAL_TASK_KANBAN_PAGE_SIZE = 12;
-    const GLOBAL_TIMELINE_INITIAL_BATCH = 16;
-    const GLOBAL_TIMELINE_BATCH_SIZE = 16;
-    const GLOBAL_TIMELINE_SCROLL_THRESHOLD_PX = 84;
     const TASK_COMPLETION_FX_MAX_EVENT_AGE_MS = 12000;
     const TASK_COMPLETION_FX_QUEUE_TTL_MS = 16000;
-    let draggedGlobalTaskRef = null;
 
     /** Notes hors projet que l'utilisateur a le droit de lire. */
     async function getStandaloneNotes() {
@@ -9259,7 +8756,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     async function getStandaloneDocuments() {
       return (await nexusApi.documents.list({ projects: false })).documents;
     }
-    let globalKanbanPageByStatus = { todo: 1, 'en-cours': 1, suspendu: 1, termine: 1 };
     const taskCompletionFxQueue = new Map();
     const VIA_ANNUAIRE_PUBLIC_API_ENDPOINT = 'https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/healthref-france-finess%40public/records';
     const VIA_ANNUAIRE_PUBLIC_PAGE_SIZE = 100;
@@ -9276,7 +8772,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     const projectInlineFinalizeTimers = new Map();
     const projectInlineLastSavedValues = new Map();
     let workflowRgpdBridgeObserver = null;
-    let globalKanbanInfiniteScrollState = null;
     const chatEmojiPalette = [
       '\u{1F600}', '\u{1F604}', '\u{1F642}', '\u{1F609}', '\u{1F60A}', '\u{1F60D}', '\u{1F60E}', '\u{1F91D}',
       '\u{1F44D}', '\u{1F44F}', '\u{1F64C}', '\u{1F64F}', '\u{1F4A1}', '\u{2705}', '\u{26A0}\u{FE0F}', '\u{1F680}',
@@ -9470,7 +8965,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     const LOCK_SCOPE_PROJECT = 'project';
     const LOCK_SCOPE_CALENDAR = 'calendar-item';
     const CALENDAR_LOCKS_SETTINGS_KEY = 'calendar_resource_locks';
-    let activeProjectEditLock = null;
     let activeCalendarEditLock = null;
 
     function buildResourceLockKey(resourceType, resourceId) {
@@ -9754,64 +9248,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
 
     function formatProjectDeadline(project) {
       return formatDeadlineLabel(project, project?.deadlineAt || '');
-    }
-
-    function setProjectDeadlineModeUi(prefix = 'project', modeValue = 'date') {
-      const base = String(prefix || 'project').trim() === 'edit-project' ? 'edit-project' : 'project';
-      const mode = normalizeDeadlineMode(modeValue, 'date');
-      const dateWrap = document.getElementById(`${base}-deadline-date-wrap`);
-      const monthWrap = document.getElementById(`${base}-deadline-month-wrap`);
-      const yearWrap = document.getElementById(`${base}-deadline-year-wrap`);
-      const periodWrap = document.getElementById(`${base}-deadline-period-wrap`);
-      if (dateWrap) dateWrap.classList.toggle('hidden', mode !== 'date');
-      if (monthWrap) monthWrap.classList.toggle('hidden', mode !== 'month');
-      if (yearWrap) yearWrap.classList.toggle('hidden', mode !== 'year');
-      if (periodWrap) periodWrap.classList.toggle('hidden', mode !== 'period');
-    }
-
-    function readProjectDeadlineFromForm(prefix = 'project') {
-      const base = String(prefix || 'project').trim() === 'edit-project' ? 'edit-project' : 'project';
-      const mode = normalizeDeadlineMode(document.getElementById(`${base}-deadline-mode`)?.value || 'date', 'date');
-      const date = normalizeCalendarYmd(document.getElementById(`${base}-deadline-date`)?.value || '');
-      const month = normalizeDeadlineMonth(document.getElementById(`${base}-deadline-month`)?.value || '');
-      const year = normalizeDeadlineYear(document.getElementById(`${base}-deadline-year`)?.value || '');
-      const start = normalizeCalendarYmd(document.getElementById(`${base}-deadline-period-start`)?.value || '');
-      const end = normalizeCalendarYmd(document.getElementById(`${base}-deadline-period-end`)?.value || '');
-      const normalized = normalizeTaskOrProjectDeadline({
-        deadlineMode: mode,
-        deadlineDate: date,
-        deadlineMonth: month,
-        deadlineYear: year,
-        deadlineStart: start,
-        deadlineEnd: end
-      });
-      return {
-        deadlineMode: normalized.mode,
-        deadlineDate: normalized.date || null,
-        deadlineMonth: normalized.month || null,
-        deadlineYear: normalized.year || null,
-        deadlineStart: normalized.start || null,
-        deadlineEnd: normalized.end || null,
-        deadlineAt: normalized.dueDate || null
-      };
-    }
-
-    function populateProjectDeadlineForm(prefix = 'project', project = null) {
-      const base = String(prefix || 'project').trim() === 'edit-project' ? 'edit-project' : 'project';
-      const normalized = normalizeTaskOrProjectDeadline(project, project?.deadlineAt || '');
-      const modeInput = document.getElementById(`${base}-deadline-mode`);
-      const dateInput = document.getElementById(`${base}-deadline-date`);
-      const monthInput = document.getElementById(`${base}-deadline-month`);
-      const yearInput = document.getElementById(`${base}-deadline-year`);
-      const startInput = document.getElementById(`${base}-deadline-period-start`);
-      const endInput = document.getElementById(`${base}-deadline-period-end`);
-      if (modeInput) modeInput.value = normalized.mode;
-      if (dateInput) dateInput.value = normalized.date || normalized.dueDate || '';
-      if (monthInput) monthInput.value = normalized.month || '';
-      if (yearInput) yearInput.value = normalized.year || '';
-      if (startInput) startInput.value = normalized.start || '';
-      if (endInput) endInput.value = normalized.end || '';
-      setProjectDeadlineModeUi(base, normalized.mode);
     }
 
     function normalizeCalendarYmd(rawValue) {
@@ -10131,14 +9567,6 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       root.style.setProperty('--project-sticky-top', `${Math.max(60, measured + 8)}px`);
     }
 
-    function detachGlobalKanbanInfiniteScroll() {
-      const handler = globalKanbanInfiniteScrollState?.handler;
-      if (handler) {
-        window.removeEventListener('scroll', handler);
-      }
-      globalKanbanInfiniteScrollState = null;
-    }
-
     function normalizeSharingMode(mode, fallback = 'private') {
       return coreNormalizeSharingMode(mode, fallback);
     }
@@ -10210,19 +9638,9 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
     return;
   }
 
-  const showEdgeButtons = setPageFunctionName === 'setGlobalTasksPage';
-
   container.innerHTML = `
     <span>${info}</span>
     <div class="flex items-center gap-2">
-      ${showEdgeButtons ? `
-      <button
-        class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 ${currentPage <= 1 ? 'opacity-50 cursor-not-allowed' : ''}"
-        ${currentPage <= 1 ? 'disabled' : `onclick="${setPageFunctionName}(1)"`}
-      >
-        Première
-      </button>
-      ` : ''}
       <button
         class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 ${currentPage <= 1 ? 'opacity-50 cursor-not-allowed' : ''}"
         ${currentPage <= 1 ? 'disabled' : `onclick="${setPageFunctionName}(${currentPage - 1})"`}
@@ -10236,369 +9654,18 @@ ${model.rows.length ? `<table><thead><tr><th>Logiciel</th>${SOFTWARE_ENVIRONMENT
       >
         Suivant
       </button>
-      ${showEdgeButtons ? `
-      <button
-        class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 ${currentPage >= totalPages ? 'opacity-50 cursor-not-allowed' : ''}"
-        ${currentPage >= totalPages ? 'disabled' : `onclick="${setPageFunctionName}(${totalPages})"`}
-      >
-        Dernière
-      </button>
-      ` : ''}
     </div>
   `;
 }
-async function setProjectsPage(page) {
-      projectsPage = Math.max(1, Number(page) || 1);
-      await renderProjects();
-    }
-
-    function updateProjectsViewButtons() {
-      const gridBtn = document.getElementById('projects-view-grid');
-      const listBtn = document.getElementById('projects-view-list');
-      const archivesBtn = document.getElementById('projects-view-archives');
-      if (!gridBtn || !listBtn) return;
-      gridBtn.classList.toggle('view-tab-active', projectsViewMode === 'grid');
-      listBtn.classList.toggle('view-tab-active', projectsViewMode === 'list');
-      if (archivesBtn) archivesBtn.classList.toggle('view-tab-active', projectsViewMode === 'archives');
-    }
-
-    function updateProjectsBulkDeleteUi() {
-      const toggleBtn = document.getElementById('btn-projects-bulk-select-toggle');
-      const deleteBtn = document.getElementById('btn-projects-bulk-delete');
-      const selectAllBtn = document.getElementById('btn-projects-bulk-select-all');
-      const selectedCount = selectedProjectIdsForBulkDelete.size;
-      const selectableInputs = Array.from(document.querySelectorAll('#projects-container .taskmda-bulk-checkbox-input[data-project-id]'))
-        .filter((input) => input instanceof HTMLInputElement && !input.disabled);
-      const selectedVisibleCount = selectableInputs.filter((input) => selectedProjectIdsForBulkDelete.has(String(input.dataset.projectId || '').trim())).length;
-      const allVisibleSelected = selectableInputs.length > 0 && selectedVisibleCount === selectableInputs.length;
-      if (toggleBtn) {
-        toggleBtn.classList.toggle('task-action-btn-warn', projectsBulkSelectionMode);
-        toggleBtn.setAttribute('aria-pressed', projectsBulkSelectionMode ? 'true' : 'false');
-        toggleBtn.setAttribute('aria-label', projectsBulkSelectionMode ? 'Désactiver la sélection multiple des projets' : 'Activer la sélection multiple des projets');
-        const label = toggleBtn.querySelector('.taskmda-action-label');
-        if (label) label.textContent = projectsBulkSelectionMode ? 'Annuler sélection' : 'Sélection multiple';
-      }
-      if (deleteBtn) {
-        deleteBtn.classList.toggle('hidden', !projectsBulkSelectionMode);
-        deleteBtn.disabled = selectedCount === 0;
-        deleteBtn.setAttribute('aria-label', `Supprimer les projets sélectionnés (${selectedCount})`);
-        const label = deleteBtn.querySelector('.taskmda-action-label');
-        if (label) label.textContent = `Supprimer sélection (${selectedCount})`;
-      }
-      if (selectAllBtn) {
-        selectAllBtn.classList.toggle('hidden', !projectsBulkSelectionMode);
-        const nextLabel = allVisibleSelected ? 'Tout désélectionner' : 'Tout sélectionner';
-        const nextAriaLabel = allVisibleSelected ? 'Tout désélectionner les projets visibles' : 'Tout sélectionner les projets visibles';
-        const nextIcon = allVisibleSelected ? 'remove_done' : 'done_all';
-        selectAllBtn.setAttribute('aria-label', nextAriaLabel);
-        selectAllBtn.setAttribute('data-action-label', nextLabel);
-        selectAllBtn.setAttribute('data-ui-tooltip', nextLabel);
-        selectAllBtn.setAttribute('title', nextLabel);
-        const icon = selectAllBtn.querySelector('.taskmda-action-icon, .material-symbols-outlined');
-        if (icon) icon.textContent = nextIcon;
-        const label = selectAllBtn.querySelector('.taskmda-action-label');
-        if (label) label.textContent = nextLabel;
-        window.TaskMDARefreshIconTooltip?.(selectAllBtn);
-      }
-    }
-
-    function setProjectsBulkSelectionMode(enabled, options = {}) {
-      projectsBulkSelectionMode = !!enabled;
-      if (!projectsBulkSelectionMode || options.clearSelection) {
-        selectedProjectIdsForBulkDelete.clear();
-      }
-      updateProjectsBulkDeleteUi();
-    }
-
-    function toggleProjectBulkSelection(projectId, forceValue = null) {
-      const normalizedId = String(projectId || '').trim();
-      if (!normalizedId || !projectsBulkSelectionMode) return;
-      const shouldSelect = typeof forceValue === 'boolean'
-        ? forceValue
-        : !selectedProjectIdsForBulkDelete.has(normalizedId);
-      if (shouldSelect) selectedProjectIdsForBulkDelete.add(normalizedId);
-      else selectedProjectIdsForBulkDelete.delete(normalizedId);
-      updateProjectsBulkDeleteUi();
-    }
-
-    function selectAllVisibleProjectsForBulkDelete() {
-      if (!projectsBulkSelectionMode) return;
-      const inputs = Array.from(document.querySelectorAll('#projects-container .taskmda-bulk-checkbox-input[data-project-id]'))
-        .filter((input) => input instanceof HTMLInputElement && !input.disabled);
-      const allVisibleSelected = inputs.length > 0 && inputs.every((input) => {
-        const projectId = String(input.dataset.projectId || '').trim();
-        return !!projectId && selectedProjectIdsForBulkDelete.has(projectId);
-      });
-      inputs.forEach((input) => {
-        const projectId = String(input.dataset.projectId || '').trim();
-        if (!projectId) return;
-        if (allVisibleSelected) {
-          input.checked = false;
-          selectedProjectIdsForBulkDelete.delete(projectId);
-          input.closest('.project-card')?.classList.remove('is-bulk-selected');
-        } else {
-          input.checked = true;
-          selectedProjectIdsForBulkDelete.add(projectId);
-          input.closest('.project-card')?.classList.add('is-bulk-selected');
-        }
-      });
-      updateProjectsBulkDeleteUi();
-    }
-
-    async function deleteSelectedProjectsBulk() {
-      if (!projectsBulkSelectionMode) return;
-      const projectIds = Array.from(selectedProjectIdsForBulkDelete);
-      if (projectIds.length === 0) {
-        showToast('Aucun projet sélectionné');
-        return;
-      }
-      const confirmed = await window.TaskMDAUI.askDelete(`Supprimer définitivement ${projectIds.length} projet(s) sélectionné(s) ?`);
-      if (!confirmed) return;
-
-      let deleted = 0;
-      let skipped = 0;
-      const deletedProjectIds = [];
-      for (const projectId of projectIds) {
-        const removed = await nexusApi.projects.remove(projectId, { reason: 'bulk_delete', silent: true });
-        if (!removed.ok) {
-          skipped += 1;
-          continue;
-        }
-        deleted += 1;
-        deletedProjectIds.push(projectId);
-      }
-
-      if (workspaceMode === 'project' && currentProjectId && selectedProjectIdsForBulkDelete.has(currentProjectId)) {
-        showDashboard();
-      }
-      selectedProjectIdsForBulkDelete.clear();
-      projectsBulkSelectionMode = false;
-      updateProjectsBulkDeleteUi();
-      await refreshHome();
-      if (isProjectsListViewActive()) {
-        const patched = tryRemoveProjectCardsIncremental(deletedProjectIds);
-        if (!patched) {
-          await renderProjects();
-        }
-      }
-      applyLiveSearchFilter();
-      showToast(`Suppression en masse: ${deleted} projet(s) supprimé(s)${skipped > 0 ? `, ${skipped} ignoré(s)` : ''}`);
-    }
-
     async function setProjectsViewMode(mode) {
-      // Supporter les modes: grid, list, archives
-      if (mode === 'archives') {
-        setProjectsBulkSelectionMode(false, { clearSelection: true });
-        projectsViewMode = 'archives';
-        updateProjectsViewButtons();
-        await renderProjectsArchives();
-      } else {
-        const next = mode === 'list' ? 'list' : 'grid';
-        projectsViewMode = next;
-        localStorage.setItem('taskmda_projects_view', next);
-        updateProjectsViewButtons();
-
-        // Masquer la section archives
-        const archivesSection = document.getElementById('projects-archives-section');
-        const projectsListHead = document.getElementById('projects-list-head');
-        const projectsContainer = document.getElementById('projects-container');
-        if (archivesSection) archivesSection.classList.add('hidden');
-
-        // Afficher la liste normale et ses éléments
-        const projectsList = document.getElementById('projects-list');
-        const paginationContainer = document.getElementById('projects-pagination');
-
-        if (projectsList) projectsList.classList.remove('hidden');
-        if (projectsListHead) projectsListHead.classList.remove('hidden');
-        if (projectsContainer) projectsContainer.classList.remove('hidden');
-        if (paginationContainer) paginationContainer.classList.remove('hidden');
-
-        await renderProjects();
-      }
-    }
-
-    async function setGlobalTasksPage(page) {
-      globalTasksPage = Math.max(1, Number(page) || 1);
-      await renderGlobalTasks();
+      projectsViewMode = mode;
+      localStorage.setItem('taskmda_projects_view', mode);
+      await renderProjects();
     }
 
     async function setGlobalFeedPage(page) {
       setGlobalFeedPageState(page);
       await renderGlobalFeed();
-    }
-
-    async function setGlobalArchivedTasksPage(page) {
-      globalArchivedTasksPage = Math.max(1, Number(page) || 1);
-      await renderGlobalTasks();
-    }
-
-    async function setGlobalKanbanPage(statusKey, page) {
-      const key = String(statusKey || '').trim();
-      if (!key) return;
-      globalKanbanPageByStatus[key] = Math.max(1, Number(page) || 1);
-      await renderGlobalTasks();
-    }
-
-    function updateGlobalTasksBulkDeleteUi() {
-      const toggleBtn = document.getElementById('btn-global-tasks-bulk-select-toggle');
-      const deleteBtn = document.getElementById('btn-global-tasks-bulk-delete');
-      const selectAllBtn = document.getElementById('btn-global-tasks-bulk-select-all');
-      const bulkSupportedModes = new Set(['cards', 'list', 'kanban', 'timeline']);
-      const isBulkSupportedMode = bulkSupportedModes.has(globalTasksViewMode);
-      if (!isBulkSupportedMode && globalTasksBulkSelectionMode) {
-        globalTasksBulkSelectionMode = false;
-        selectedGlobalTaskRefsForBulkDelete.clear();
-      }
-      const selectedCount = selectedGlobalTaskRefsForBulkDelete.size;
-      const selectableInputs = Array.from(document.querySelectorAll('#global-tasks-container .taskmda-bulk-checkbox-input[data-task-ref]'))
-        .filter((input) => input instanceof HTMLInputElement && !input.disabled);
-      const selectedVisibleCount = selectableInputs.filter((input) => selectedGlobalTaskRefsForBulkDelete.has(String(input.dataset.taskRef || '').trim())).length;
-      const allVisibleSelected = selectableInputs.length > 0 && selectedVisibleCount === selectableInputs.length;
-      if (toggleBtn) {
-        toggleBtn.classList.toggle('hidden', !isBulkSupportedMode);
-        toggleBtn.classList.toggle('task-action-btn-warn', globalTasksBulkSelectionMode);
-        toggleBtn.setAttribute('aria-pressed', globalTasksBulkSelectionMode ? 'true' : 'false');
-        toggleBtn.setAttribute('aria-label', globalTasksBulkSelectionMode ? 'Désactiver la sélection multiple des tâches' : 'Activer la sélection multiple des tâches');
-        const label = toggleBtn.querySelector('.taskmda-action-label');
-        if (label) label.textContent = globalTasksBulkSelectionMode ? 'Annuler sélection' : 'Sélection multiple';
-      }
-      if (deleteBtn) {
-        deleteBtn.classList.toggle('hidden', !isBulkSupportedMode || !globalTasksBulkSelectionMode);
-        deleteBtn.disabled = selectedCount === 0;
-        deleteBtn.setAttribute('aria-label', `Supprimer les tâches sélectionnées (${selectedCount})`);
-        const label = deleteBtn.querySelector('.taskmda-action-label');
-        if (label) label.textContent = `Supprimer sélection (${selectedCount})`;
-      }
-      if (selectAllBtn) {
-        selectAllBtn.classList.toggle('hidden', !isBulkSupportedMode || !globalTasksBulkSelectionMode);
-        const nextLabel = allVisibleSelected ? 'Tout désélectionner' : 'Tout sélectionner';
-        const nextAriaLabel = allVisibleSelected ? 'Tout désélectionner les tâches visibles' : 'Tout sélectionner les tâches visibles';
-        const nextIcon = allVisibleSelected ? 'remove_done' : 'done_all';
-        selectAllBtn.setAttribute('aria-label', nextAriaLabel);
-        selectAllBtn.setAttribute('data-action-label', nextLabel);
-        selectAllBtn.setAttribute('data-ui-tooltip', nextLabel);
-        selectAllBtn.setAttribute('title', nextLabel);
-        const icon = selectAllBtn.querySelector('.taskmda-action-icon, .material-symbols-outlined');
-        if (icon) icon.textContent = nextIcon;
-        const label = selectAllBtn.querySelector('.taskmda-action-label');
-        if (label) label.textContent = nextLabel;
-        window.TaskMDARefreshIconTooltip?.(selectAllBtn);
-      }
-    }
-
-    function setGlobalTasksBulkSelectionMode(enabled, options = {}) {
-      globalTasksBulkSelectionMode = !!enabled;
-      if (!globalTasksBulkSelectionMode || options.clearSelection) {
-        selectedGlobalTaskRefsForBulkDelete.clear();
-      }
-      updateGlobalTasksBulkDeleteUi();
-    }
-
-    function toggleGlobalTaskBulkSelection(taskRef, forceValue = null) {
-      const normalizedRef = String(taskRef || '').trim();
-      if (!normalizedRef || !globalTasksBulkSelectionMode) return;
-      const shouldSelect = typeof forceValue === 'boolean'
-        ? forceValue
-        : !selectedGlobalTaskRefsForBulkDelete.has(normalizedRef);
-      if (shouldSelect) selectedGlobalTaskRefsForBulkDelete.add(normalizedRef);
-      else selectedGlobalTaskRefsForBulkDelete.delete(normalizedRef);
-      updateGlobalTasksBulkDeleteUi();
-    }
-
-    function selectAllVisibleGlobalTasksForBulkDelete() {
-      if (!globalTasksBulkSelectionMode) return;
-      const inputs = Array.from(document.querySelectorAll('#global-tasks-container .taskmda-bulk-checkbox-input[data-task-ref]'))
-        .filter((input) => input instanceof HTMLInputElement && !input.disabled);
-      const allVisibleSelected = inputs.length > 0 && inputs.every((input) => {
-        const taskRef = String(input.dataset.taskRef || '').trim();
-        return !!taskRef && selectedGlobalTaskRefsForBulkDelete.has(taskRef);
-      });
-      inputs.forEach((input) => {
-        const taskRef = String(input.dataset.taskRef || '').trim();
-        if (!taskRef) return;
-        if (allVisibleSelected) {
-          input.checked = false;
-          selectedGlobalTaskRefsForBulkDelete.delete(taskRef);
-          input.closest('.global-task-card')?.classList.remove('is-bulk-selected');
-          input.closest('tr')?.classList.remove('is-bulk-selected');
-        } else {
-          input.checked = true;
-          selectedGlobalTaskRefsForBulkDelete.add(taskRef);
-          input.closest('.global-task-card')?.classList.add('is-bulk-selected');
-          input.closest('tr')?.classList.add('is-bulk-selected');
-        }
-      });
-      updateGlobalTasksBulkDeleteUi();
-    }
-
-    async function deleteSelectedGlobalTasksBulk() {
-      if (!globalTasksBulkSelectionMode) return;
-      const taskRefs = Array.from(selectedGlobalTaskRefsForBulkDelete);
-      if (taskRefs.length === 0) {
-        showToast('Aucune tâche sélectionnée');
-        return;
-      }
-      const confirmed = await window.TaskMDAUI.askDelete(`Supprimer définitivement ${taskRefs.length} tâche(s) sélectionnée(s) ?`);
-      if (!confirmed) return;
-
-      let deleted = 0;
-      let skipped = 0;
-      for (const taskRef of taskRefs) {
-        const removed = await nexusApi.tasks.remove(taskRef, { silent: true });
-        if (removed.ok) deleted += 1;
-        else skipped += 1;
-      }
-
-      selectedGlobalTaskRefsForBulkDelete.clear();
-      globalTasksBulkSelectionMode = false;
-      updateGlobalTasksBulkDeleteUi();
-      await renderGlobalTasks();
-      await refreshHome();
-      showToast(`Suppression en masse: ${deleted} tâche(s) supprimée(s)${skipped > 0 ? `, ${skipped} ignorée(s)` : ''}`);
-    }
-
-    function updateGlobalTasksViewButtons() {
-      const buttons = {
-        cards: document.getElementById('global-tasks-view-cards'),
-        list: document.getElementById('global-tasks-view-list'),
-        kanban: document.getElementById('global-tasks-view-kanban'),
-        timeline: document.getElementById('global-tasks-view-timeline'),
-        calendar: document.getElementById('global-tasks-view-calendar'),
-        archives: document.getElementById('global-tasks-view-archives')
-      };
-      Object.entries(buttons).forEach(([mode, btn]) => {
-        if (!btn) return;
-        const isActive = mode === globalTasksViewMode;
-        btn.classList.toggle('view-tab-active', isActive);
-        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
-      });
-      updateGlobalTaskLayoutButtons();
-      updateGlobalTasksBulkDeleteUi();
-      refreshManagedTabOverflow();
-    }
-
-    function toggleGlobalTasksInlineCalendar(showCalendar) {
-      const tasksSection = document.getElementById('global-tasks-section');
-      const calendarSection = document.getElementById('global-calendar-section');
-      if (!tasksSection || !calendarSection) return;
-      const layoutToolbar = document.getElementById('global-task-layout-toolbar');
-      const filterRow = document.getElementById('global-task-filter-row');
-      const tasksContainer = document.getElementById('global-tasks-container');
-      const tasksPagination = document.getElementById('global-tasks-pagination');
-      if (showCalendar) {
-        tasksSection.classList.remove('hidden');
-        layoutToolbar?.classList.add('hidden');
-        filterRow?.classList.add('hidden');
-        tasksContainer?.classList.add('hidden');
-        tasksPagination?.classList.add('hidden');
-        calendarSection.classList.remove('hidden');
-        setActiveSidebarNav('tasks');
-      } else if (globalWorkspaceView === 'tasks') {
-        tasksSection.classList.remove('hidden');
-        filterRow?.classList.remove('hidden');
-        tasksContainer?.classList.remove('hidden');
-        calendarSection.classList.add('hidden');
-      }
     }
 
 
@@ -10929,13 +9996,6 @@ async function setProjectsPage(page) {
         .trim();
     }
 
-    function getProjectCardDescription(descriptionHtml = '', maxLength = 220) {
-      const plain = getProjectDescriptionPlainText(descriptionHtml);
-      if (!plain) return 'Aucune description';
-      if (plain.length <= maxLength) return plain;
-      return `${plain.slice(0, Math.max(40, maxLength - 1)).trimEnd()}…`;
-    }
-
     function setProjectDescriptionEditorContent(editorId, inputId, value) {
       const editor = document.getElementById(editorId);
       const hiddenInput = document.getElementById(inputId);
@@ -11067,10 +10127,7 @@ async function setProjectsPage(page) {
       return [
         ...(inProject ? [command('add_task', 'Nouvelle tâche dans ce projet', () => composeTask({}, currentProjectId))] : []),
         command('add_task', 'Nouvelle tâche hors projet', () => composeTask()),
-        command('create_new_folder', 'Nouveau projet', () => {
-          document.getElementById('modal-new-project')?.classList.remove('hidden');
-          document.getElementById('project-name')?.focus();
-        }),
+        command('create_new_folder', 'Nouveau projet', () => projectSheetRuntime.compose()),
         command('note_add', 'Nouvelle note transverse', creations.note),
         command('event', 'Nouvel événement', creations.event),
         command('chat', 'Nouveau message', creations.message),
@@ -13982,15 +13039,6 @@ async function setProjectsPage(page) {
       return epic ? String(epic.name || '').trim() : '';
     }
 
-    function buildTaskHierarchyChipsHtml(task, state = currentProjectState) {
-      const epicName = getTaskEpicName(task, state);
-      const featureName = getTaskFeatureName(task, state);
-      return [
-        epicName ? `<span class="task-epic-chip">${escapeHtml(epicName)}</span>` : '',
-        featureName ? `<span class="task-feature-chip">${escapeHtml(featureName)}</span>` : ''
-      ].join('');
-    }
-
     function getTaskAssigneeEntries(task, state = currentProjectState) {
       if (!task) return [];
       const memberMap = new Map((state?.members || []).map(m => [m.userId, m.displayName || '']));
@@ -14055,25 +13103,6 @@ async function setProjectsPage(page) {
       if (hasAgent) return 'agent';
       if (hasMember) return 'member';
       return 'none';
-    }
-
-    function buildTaskAssigneeKindBadgeHtml(task, state = currentProjectState, compact = false) {
-      const kind = getTaskAssigneeAllocationKind(task, state);
-      if (kind === 'none') return '';
-      const labels = {
-        member: 'Membre',
-        agent: 'Agent',
-        mixed: 'Mixte'
-      };
-      const cssKind = kind === 'member' ? 'member' : kind === 'agent' ? 'agent' : 'mixed';
-      const compactClass = compact ? ' task-assignee-kind-chip-compact' : '';
-      return `<span class="task-assignee-kind-chip task-assignee-kind-${cssKind}${compactClass}">${labels[kind] || 'Responsable'}</span>`;
-    }
-
-    function buildTaskAssigneeInlineHtml(task, state = currentProjectState, fallback = 'Aucun responsable') {
-      const assigneeName = getTaskAssigneeName(task, state) || fallback;
-      const badge = buildTaskAssigneeKindBadgeHtml(task, state, true);
-      return `<span>${escapeHtml(assigneeName)}</span>${badge}`;
     }
 
     /** `members`, `agents`, `mixed`, ou `person:` suivi de l'identifiant (à défaut, du nom) d'un responsable. */
@@ -14258,32 +13287,6 @@ async function setProjectsPage(page) {
       return false;
     }
 
-    async function releaseActiveProjectEditLock() {
-      if (!activeProjectEditLock) return;
-      await releaseProjectResourceLock(
-        activeProjectEditLock.projectId,
-        activeProjectEditLock.resourceType,
-        activeProjectEditLock.resourceId,
-        activeProjectEditLock.lockId
-      );
-      activeProjectEditLock = null;
-      updateEditLockBadges();
-    }
-
-    function updateEditLockBadges() {
-      const projectBadge = document.getElementById('project-edit-lock-badge');
-
-      if (projectBadge) {
-        if (activeProjectEditLock?.lockId) {
-          projectBadge.textContent = 'Verrou actif: ce projet est réservé à votre édition temporaire.';
-          projectBadge.classList.remove('hidden');
-        } else {
-          projectBadge.classList.add('hidden');
-          projectBadge.textContent = '';
-        }
-      }
-    }
-
     function renderTaskDescriptionToElement(task = {}, targetEl = null) {
       if (!targetEl) return;
       const html = sanitizeRichTextHtmlPreserve(task.descriptionHtml || '');
@@ -14449,11 +13452,12 @@ async function setProjectsPage(page) {
     }
 
     async function openGlobalTaskDetails(taskRef) {
+      void projectSheetRuntime.close();
       await taskSheetRuntime.open(taskRef);
     }
 
     async function openProjectTaskDetails(taskId) {
-      await taskSheetRuntime.open(buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: currentProjectId, taskId }));
+      await openGlobalTaskDetails(buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: currentProjectId, taskId }));
     }
 
     async function collectProjectRecipientEmails(state = currentProjectState, options = {}) {
@@ -15039,25 +14043,6 @@ async function setProjectsPage(page) {
       return tokens.join('; ');
     }
 
-    function renderTaskThemeChipsHtml(themeValue, options = {}) {
-      const themes = uniqueThemeNames(extractThemeTokens(themeValue));
-      if (!themes.length) return '';
-      const withLabel = options?.withLabel === true;
-      const maxBadgesRaw = Number.parseInt(String(options?.maxBadges ?? '3'), 10);
-      const maxBadges = Number.isFinite(maxBadgesRaw) && maxBadgesRaw > 0 ? maxBadgesRaw : 3;
-      const visibleThemes = themes.slice(0, maxBadges);
-      const hiddenCount = Math.max(0, themes.length - visibleThemes.length);
-      const badgesHtml = visibleThemes
-        .map((theme) => {
-          const label = withLabel ? `Thématique: ${theme}` : theme;
-          return `<span class="task-theme-chip">${escapeHtml(label)}</span>`;
-        })
-        .join('');
-      if (hiddenCount <= 0) return badgesHtml;
-      const overflowLabel = `+${hiddenCount}`;
-      return `${badgesHtml}<span class="task-theme-chip" title="${escapeHtml(`${hiddenCount} thématique(s) supplémentaire(s)`)}">${escapeHtml(overflowLabel)}</span>`;
-    }
-
     function fillThemePicker(selectId, inputId, themes, emptyLabel = 'Thématiques existantes...') {
       const select = document.getElementById(selectId);
       const input = document.getElementById(inputId);
@@ -15111,61 +14096,6 @@ async function setProjectsPage(page) {
       const selected = String(select.value || '').trim();
       if (!selected) return;
       input.value = selected;
-    }
-
-    function collectProjectThemeNames(projects = [], stateByProjectId = new Map()) {
-      const names = [];
-      (projects || []).forEach((project) => {
-        const state = stateByProjectId.get(project.projectId);
-        names.push(...(state?.themes || []));
-        names.push(...((state?.tasks || []).flatMap((task) => extractThemeTokens(task?.theme || ''))));
-      });
-      names.push(...((globalThemeCatalog || []).map((theme) => String(theme?.name || '').trim())));
-      return uniqueThemeNames(names);
-    }
-
-    function fillProjectThemeSelect(selectId, themes, emptyLabel = 'Thématiques existantes...') {
-      const select = document.getElementById(selectId);
-      if (!select) return;
-      const unique = uniqueThemeNames(themes);
-      select.innerHTML = [
-        `<option value="">${escapeHtml(emptyLabel)}</option>`,
-        ...unique.map((theme) => `<option value="${escapeHtml(theme)}">${escapeHtml(theme)}</option>`)
-      ].join('');
-      const currentThemeKey = normalizeCatalogKey(String(projectsFilters.theme || '').trim());
-      const matchOption = Array.from(select.options).find((opt) => {
-        if (!opt.value) return false;
-        return normalizeCatalogKey(opt.value) === currentThemeKey;
-      });
-      select.value = matchOption ? matchOption.value : '';
-    }
-
-    function syncProjectsFilterControls() {
-      const queryInput = document.getElementById('projects-filter-query');
-      const themeSelect = document.getElementById('projects-filter-theme-known');
-      const prioritySelect = document.getElementById('projects-filter-priority');
-      const statusSelect = document.getElementById('projects-filter-status');
-      const sharingSelect = document.getElementById('projects-filter-sharing');
-      const ownershipSelect = document.getElementById('projects-filter-ownership');
-      const sortSelect = document.getElementById('projects-filter-sort');
-      if (queryInput) {
-        queryInput.value = projectsFilters.query || '';
-        queryInput.removeAttribute('list');
-      }
-      if (themeSelect) themeSelect.value = projectsFilters.theme || '';
-      if (prioritySelect) prioritySelect.value = projectsFilters.priority || 'all';
-      if (statusSelect) statusSelect.value = projectsFilters.status || 'all';
-      if (sharingSelect) sharingSelect.value = projectsFilters.sharing || 'all';
-      if (ownershipSelect) ownershipSelect.value = projectsFilters.ownership || 'all';
-      if (sortSelect) sortSelect.value = normalizeProjectSortMode(projectsFilters.sort || 'recent');
-    }
-
-    function syncGlobalThemeFilterAssist(tasks = []) {
-      const themes = [
-        ...((tasks || []).flatMap((task) => extractThemeTokens(task?.theme || ''))),
-        ...((globalThemeCatalog || []).map((t) => String(t?.name || '').trim()))
-      ];
-      fillProjectThemeSelect('global-task-theme-known', themes, 'Référentiel thématiques...');
     }
 
     function refreshProjectDocumentThemePicker(state = currentProjectState) {
@@ -15356,7 +14286,6 @@ async function setProjectsPage(page) {
 
       const filtered = options.filter(opt => String(opt.textContent || '').toLowerCase().includes(filter));
       if (filtered.length === 0) {
-        detachGlobalKanbanInfiniteScroll();
         container.innerHTML = '<div class="project-doc-task-empty">Aucune tâche ne correspond au filtre.</div>';
         return;
       }
@@ -15438,7 +14367,6 @@ async function setProjectsPage(page) {
     window.startTaskDragToFeature = startTaskDragToFeature;
     window.dropTaskOnFeature = dropTaskOnFeature;
     window.deleteProjectFeature = deleteProjectFeature;
-    window.toggleProjectBulkSelection = toggleProjectBulkSelection;
 
     window.selectUserGroup = (groupId) => {
       projectMembersDomainRuntime?.selectUserGroup?.(groupId);
@@ -15453,6 +14381,7 @@ async function setProjectsPage(page) {
 
     /** Ouvre la fiche d'une nouvelle tâche, dans un projet ou hors projet ; `prefill` : valeurs proposées. */
     function composeTask(prefill = {}, projectId = null) {
+      void projectSheetRuntime.close();
       void taskSheetRuntime.compose(prefill, projectId);
     }
 
@@ -15970,7 +14899,7 @@ async function setProjectsPage(page) {
       const previousProjectId = currentProjectId;
       currentProjectId = projectId;
       if (previousProjectId !== projectId) {
-        void taskSheetRuntime.close();
+        closeSheets();
         projectScreenRuntime.reset();
         if (activeProjectView === 'team') activeProjectView = 'overview';
         editingProjectNoteId = '';
@@ -16140,65 +15069,6 @@ async function setProjectsPage(page) {
       return fallbackId;
     }
 
-    async function openEditProjectModal(projectId = currentProjectId, fromDashboard = false) {
-      pendingLinkedEditProjectDocs = [];
-      refreshLinkedPendingSummaries();
-      projectId = resolveProjectIdInput(projectId, currentProjectId);
-      if (!projectId) return;
-      const state = await getProjectState(projectId);
-      if (!state?.project || state.project.deletedAt) return;
-      if (!canEditProjectMeta(state)) {
-        showToast('Action non autorisée');
-        return;
-      }
-      const lockResult = await acquireProjectResourceLock(projectId, LOCK_SCOPE_PROJECT, projectId, { scope: 'project-meta' });
-      if (!lockResult.ok) {
-        showToast(buildLockBlockedMessage(lockResult.lock, "Projet en cours d'édition"));
-        return;
-      }
-      activeProjectEditLock = {
-        projectId,
-        resourceType: LOCK_SCOPE_PROJECT,
-        resourceId: projectId,
-        lockId: lockResult.lockId
-      };
-      updateEditLockBadges();
-      currentProjectId = projectId;
-      currentProjectState = state;
-      editProjectFromDashboard = fromDashboard === true;
-      document.getElementById('edit-project-name').value = state.project.name || '';
-      document.getElementById('edit-project-internal-reference').value = String(state.project.internalReference || '').trim();
-      setProjectDescriptionEditorContent('edit-project-description-editor', 'edit-project-description', state.project.description || '');
-      const editImageInput = document.getElementById('edit-project-description-image-input');
-      if (editImageInput) editImageInput.value = '';
-      const editProjectDocInput = document.getElementById('edit-project-doc-files');
-      if (editProjectDocInput) editProjectDocInput.value = '';
-      updateEditProjectDocFilesSummary();
-      document.getElementById('edit-project-status').value = state.project.status || 'en-cours';
-      document.getElementById('edit-project-priority').value = normalizeProjectPriority(state.project.priority);
-      populateProjectDeadlineForm('edit-project', state.project);
-      document.getElementById('edit-project-read-access').value = normalizeProjectReadAccess(
-        state.project.readAccess,
-        normalizeSharingMode(state.project.sharingMode, 'private') === 'private' ? 'private' : 'members'
-      ) === 'public' ? 'public' : 'private';
-      const editSharingMode = normalizeSharingMode(state.project.sharingMode, 'private');
-      updateProjectEditSharingUi(editSharingMode);
-      const editPassphraseInput = document.getElementById('edit-project-passphrase');
-      if (editPassphraseInput) {
-        // La clé d'un projet est fixée à son premier partage : la phrase affichée est celle qui l'ouvre.
-        const sharedKeyData = await getDecrypted('sharedKeys', projectId, 'projectId');
-        editPassphraseInput.readOnly = !!sharedKeyData?.sharedKey;
-        editPassphraseInput.value = String(state.project.joinPassphrase || sharedKeyData?.passphrase || '');
-      }
-      await populateProjectGroupPresetOptions('edit-project-group-presets', (state.groups || []).map(g => g.name));
-      document.getElementById('modal-edit-project').classList.remove('hidden');
-      document.getElementById('edit-project-name').focus();
-    }
-
-    async function openEditProjectModalFromDashboard(projectId) {
-      await openEditProjectModal(projectId, true);
-    }
-
     async function quickAddTaskToProject(projectId) {
       projectId = resolveProjectIdInput(projectId, currentProjectId);
       if (!projectId) return;
@@ -16208,157 +15078,6 @@ async function setProjectsPage(page) {
         return;
       }
       composeTask({}, projectId);
-    }
-
-    async function saveProjectEdits() {
-      if (!currentProjectId) return;
-      try {
-      const state = await getProjectState(currentProjectId);
-      if (!state?.project || !canEditProjectMeta(state)) {
-        showToast('Action non autorisée');
-        return;
-      }
-      const name = (document.getElementById('edit-project-name').value || '').trim();
-      if (!name) {
-        showToast('Le nom du projet est requis');
-        return;
-      }
-      const previousSharingMode = normalizeSharingMode(state.project?.sharingMode, 'private');
-      const nextSharingMode = String(document.getElementById('edit-project-sharing-mode-select')?.value || '').trim() === 'shared'
-        ? 'shared'
-        : 'private';
-      const modePassphrase = String(document.getElementById('edit-project-passphrase')?.value || '').trim();
-      let sharedKeyData = await getDecrypted('sharedKeys', currentProjectId, 'projectId');
-      const projectDeadline = readProjectDeadlineFromForm('edit-project');
-      const changes = {
-        name,
-        internalReference: String(document.getElementById('edit-project-internal-reference')?.value || '').trim() || null,
-        description: getProjectDescriptionHtmlForStorage('edit-project-description-editor', 'edit-project-description'),
-        status: document.getElementById('edit-project-status').value || 'en-cours',
-        priority: normalizeProjectPriority(document.getElementById('edit-project-priority')?.value || 'normale'),
-        deadlineMode: projectDeadline.deadlineMode,
-        deadlineDate: projectDeadline.deadlineDate,
-        deadlineMonth: projectDeadline.deadlineMonth,
-        deadlineYear: projectDeadline.deadlineYear,
-        deadlineStart: projectDeadline.deadlineStart,
-        deadlineEnd: projectDeadline.deadlineEnd,
-        deadlineAt: projectDeadline.deadlineAt,
-        readAccess: (document.getElementById('edit-project-read-access')?.value || 'private') === 'public' ? 'public' : 'private',
-        sharingMode: nextSharingMode,
-        joinPassphrase: nextSharingMode === 'shared'
-          ? ((sharedKeyData?.sharedKey ? state.project.joinPassphrase || sharedKeyData.passphrase : modePassphrase) || null)
-          : null
-      };
-      let sharedKeyHex = null;
-      const switchedToShared = previousSharingMode !== 'shared' && nextSharingMode === 'shared';
-      if (nextSharingMode === 'shared') {
-        if (!sharedKeyData?.sharedKey) {
-          const sharedKey = modePassphrase
-            ? await window.TaskMDACrypto.deriveSharedKeyFromPassphrase(modePassphrase, currentProjectId)
-            : await window.TaskMDACrypto.generateSharedKey();
-          sharedKeyHex = await window.TaskMDACrypto.exportSharedKey(sharedKey);
-          const privateFileKey = await readPrivateFileKey(currentProjectId);
-          sharedKeyData = {
-            projectId: currentProjectId,
-            sharedKey: sharedKeyHex,
-            previousKeys: privateFileKey ? [privateFileKey] : [],
-            passphrase: modePassphrase || null,
-            createdAt: Date.now()
-          };
-          await putEncrypted('sharedKeys', sharedKeyData, 'projectId');
-        } else {
-          sharedKeyHex = String(sharedKeyData.sharedKey || '').trim() || null;
-        }
-      }
-      const selectedGlobalGroups = readSelectedGlobalGroups('edit-project-group-presets');
-      const editProjectDocuments = await readEditProjectDocumentFiles({
-        projectId: currentProjectId,
-        scope: 'project',
-        rubric: 'project-edit-upload',
-        theme: changes.name || state?.project?.name || 'General'
-      });
-      const allEditProjectDocuments = mergeLinkedDocumentsWithUploads(editProjectDocuments, pendingLinkedEditProjectDocs);
-      const existingGroupKeys = new Set((state.groups || []).map(g => normalizeCatalogKey(g.name)));
-
-      const saved = await nexusApi.projects.update(currentProjectId, changes, { share: false });
-      if (!saved.ok) return;
-      const sharedSyncEvents = [saved.event];
-      const refreshedState = await getProjectState(currentProjectId, { ignoreAccessCheck: true });
-      await syncDescriptionImagesAsProjectDocs(currentProjectId, refreshedState, changes.description);
-      let addedGroupsCount = 0;
-      let addedDocsCount = 0;
-      for (const group of selectedGlobalGroups) {
-        const groupKey = normalizeCatalogKey(group.name);
-        if (!groupKey || existingGroupKeys.has(groupKey)) continue;
-        existingGroupKeys.add(groupKey);
-        const addGroupEvent = createEvent(
-          EventTypes.CREATE_GROUP,
-          currentProjectId,
-          currentUser.userId,
-          { groupId: uuidv4(), name: group.name, description: group.description || '' }
-        );
-        await publishEvent(addGroupEvent);
-        sharedSyncEvents.push(addGroupEvent);
-        addedGroupsCount += 1;
-      }
-      for (const file of allEditProjectDocuments) {
-        const added = await nexusApi.documents.create({
-          ...file,
-          linkedTaskIds: [],
-          notes: 'Document ajouté lors de la modification du projet',
-          origin: 'project-edit-upload'
-        }, { projectId: currentProjectId, share: false });
-        if (!added.ok) break;
-        sharedSyncEvents.push(added.event);
-        addedDocsCount += 1;
-      }
-      if (nextSharingMode === 'shared') {
-        if (switchedToShared) {
-          if (sharedFolderHandle && await prepareFilesForMembers(currentProjectId)) {
-            showToast('Certains fichiers n’ont pas pu être préparés pour les membres du projet');
-          }
-          const allProjectEvents = await getProjectEvents(currentProjectId);
-          void syncProjectBootstrapToSharedSpace(currentProjectId, sharedKeyHex, allProjectEvents);
-        } else {
-          void syncProjectEventsToSharedSpace(currentProjectId, sharedSyncEvents);
-        }
-      }
-      await releaseActiveProjectEditLock();
-      document.getElementById('modal-edit-project').classList.add('hidden');
-      const editProjectDocInput = document.getElementById('edit-project-doc-files');
-      if (editProjectDocInput) editProjectDocInput.value = '';
-      pendingLinkedEditProjectDocs = [];
-      refreshLinkedPendingSummaries();
-      const editPassphraseInput = document.getElementById('edit-project-passphrase');
-      if (editPassphraseInput) editPassphraseInput.value = '';
-      updateEditProjectDocFilesSummary();
-      showToast('Projet mis à jour');
-      if (addedGroupsCount > 0) {
-        addNotification('Groupe', `${addedGroupsCount} groupe(s) global(aux) associé(s) au projet`, currentProjectId);
-      }
-      if (addedDocsCount > 0) {
-        addNotification('Document', `${addedDocsCount} document(s) ajouté(s) au projet`, currentProjectId);
-      }
-      addNotification('Projet', 'Informations projet mises à jour', currentProjectId);
-      if (editProjectFromDashboard) {
-        editProjectFromDashboard = false;
-        await refreshHome();
-        if (isProjectsListViewActive()) {
-          await renderProjects();
-        }
-        applyLiveSearchFilter();
-        return;
-      }
-      editProjectFromDashboard = false;
-      await showProjectDetail(currentProjectId);
-      await refreshHome();
-      if (isProjectsListViewActive()) {
-        await renderProjects();
-      }
-      } catch (error) {
-        console.error('Error saving project edits:', error);
-        showToast('Erreur lors de la mise à jour du projet');
-      }
     }
 
     async function deleteCurrentProject(projectId = currentProjectId) {
@@ -16376,28 +15095,183 @@ async function setProjectsPage(page) {
       await refreshProjectViews({ projectId });
     }
 
-    async function deleteProjectFromDashboard(projectId) {
-      await deleteCurrentProject(projectId);
+    /** Clé de chiffrement d'un projet partagé, créée au premier partage : tirée au hasard, ou de la phrase secrète. */
+    async function ensureProjectSharedKey(projectId, passphrase = '') {
+      const known = await getDecrypted('sharedKeys', projectId, 'projectId');
+      if (known?.sharedKey) return known;
+      const sharedKey = await window.TaskMDACrypto.exportSharedKey(passphrase
+        ? await window.TaskMDACrypto.deriveSharedKeyFromPassphrase(passphrase, projectId)
+        : await window.TaskMDACrypto.generateSharedKey());
+      const privateFileKey = await readPrivateFileKey(projectId);
+      const row = { projectId, sharedKey, previousKeys: privateFileKey ? [privateFileKey] : [], passphrase: passphrase || null, createdAt: Date.now() };
+      await putEncrypted('sharedKeys', row, 'projectId');
+      return row;
     }
 
-    async function markProjectDoneFromDashboard(projectId) {
-      const targetProjectId = resolveProjectIdInput(projectId, null);
-      if (!targetProjectId) return;
-      const project = await nexusApi.projects.get(targetProjectId);
-      if (String(project?.status || 'en-cours') === 'termine') {
-        showToast('Projet déjà réalisé');
-        return;
+    /** Partage un projet, ou le réserve à son auteur. */
+    async function setProjectSharing(projectId, sharingMode, passphrase = '') {
+      const state = await getProjectState(projectId);
+      if (!canEditProjectMeta(state)) {
+        showToast('Action non autorisée');
+        return { ok: false };
       }
-      const saved = await nexusApi.projects.update(targetProjectId, { status: 'termine' });
-      if (!saved.ok) return;
-      offerUndo('Projet marqué comme réalisé', saved, refreshProjectViews);
-      addNotification('Projet', 'Projet marqué comme réalisé', targetProjectId);
+      if (sharingMode !== 'shared') return nexusApi.projects.update(projectId, { sharingMode, joinPassphrase: null }, { share: false });
+      const key = await ensureProjectSharedKey(projectId, passphrase);
+      const saved = await nexusApi.projects.update(projectId, { sharingMode, joinPassphrase: state.project.joinPassphrase || key.passphrase || null }, { share: false });
+      if (!saved.ok) return saved;
+      if (sharedFolderHandle && await prepareFilesForMembers(projectId)) {
+        showToast('Certains fichiers n’ont pas pu être préparés pour les membres du projet');
+      }
+      void syncProjectBootstrapToSharedSpace(projectId, key.sharedKey, await getProjectEvents(projectId));
+      return saved;
+    }
+
+    /** Ajoute des documents à un projet : fichiers à ranger dans le dossier partagé, ou fichiers liés de ce poste. */
+    async function addFilesToProject(projectId, files, step = 'edit') {
+      const { project } = await getProjectState(projectId, { ignoreAccessCheck: true });
+      const stored = await docStorageBindingRuntime.storeDocumentFiles(files.filter((file) => file instanceof File), {
+        projectId, scope: 'project', rubric: `project-${step}-upload`, theme: project.name || 'General'
+      });
+      const added = [];
+      for (const file of [...stored, ...files.filter((item) => !(item instanceof File))]) {
+        const created = await nexusApi.documents.create({
+          ...file,
+          linkedTaskIds: [],
+          notes: step === 'create' ? 'Document ajouté lors de la création du projet' : 'Document ajouté lors de la modification du projet',
+          origin: `project-${step}-upload`
+        }, { projectId });
+        if (!created.ok) break;
+        added.push(created.document.docId);
+      }
+      return {
+        ok: added.length > 0,
+        projectId,
+        async undo() {
+          for (const docId of added) await nexusApi.documents.remove({ projectId, docId });
+          return { ok: true, projectId };
+        }
+      };
+    }
+
+    async function setProjectTheme(projectId, theme, isAdded) {
+      if (!isAdded) return nexusApi.projects.removeTheme(projectId, theme);
+      const added = await nexusApi.projects.addTheme(projectId, theme);
+      if (!added.ok) return added;
+      await upsertGlobalTheme(added.theme);
+      await refreshGlobalTaxonomyCache();
+      return added;
+    }
+
+    /** Enregistre des champs du projet ; les images d'une description sont aussi rangées dans ses documents. */
+    async function updateProjectFields(projectId, changes) {
+      const saved = await nexusApi.projects.update(projectId, changes);
+      if (!saved.ok || !('description' in changes)) return saved;
+      const syncImages = async () => {
+        const state = await getProjectState(projectId, { ignoreAccessCheck: true });
+        await syncDescriptionImagesAsProjectDocs(projectId, state, state.project.description || '');
+      };
+      await syncImages();
+      return {
+        ...saved,
+        async undo() {
+          const undone = await saved.undo();
+          if (undone.ok) await syncImages();
+          return undone;
+        }
+      };
+    }
+
+    async function loadProjectForSheet(projectId) {
+      const state = await getProjectState(projectId);
+      if (!state?.project || state.project.deletedAt || !canEditProjectMeta(state)) return null;
+      const [members, key] = await Promise.all([getProjectMembersResolved(state), getDecrypted('sharedKeys', projectId, 'projectId')]);
+      return {
+        state,
+        project: { ...state.project, sharingMode: normalizeSharingMode(state.project.sharingMode, 'private') },
+        members: members.map((member) => ({
+          userId: member.userId, name: member.displayNameResolved, isMe: member.userId === currentUser.userId, canRemove: canManageProjectMember(member, null, state)
+        })),
+        groups: (state.groups || []).map((group) => ({ value: group.groupId, name: group.name })),
+        themes: state.themes || [],
+        documentCount: getProjectDocumentsForState(state).length,
+        hasKey: Boolean(key?.sharedKey),
+        phrase: String(state.project.joinPassphrase || key?.passphrase || '')
+      };
+    }
+
+    async function loadProjectSheetChoices() {
+      await Promise.all([refreshKnownUsersCache(), refreshGlobalTaxonomyCache()]);
+      const byName = (a, b) => a.localeCompare(b, 'fr');
+      const users = Array.from(knownUsersCache.values()).filter((user) => user.name && user.userId !== currentUser.userId);
+      return {
+        people: Array.from(new Set(users.map((user) => user.name))).sort(byName),
+        groups: groupCatalog.filter((group) => group.groupKey && group.name).map((group) => ({ value: `global:${group.groupKey}`, name: group.name })),
+        themes: uniqueThemeNames(globalThemeCatalog.map((theme) => theme.name)).sort(byName)
+      };
+    }
+
+    /** Crée le projet décrit par la fiche, le partage, puis invite son équipe. Renvoie `null` si rien n'est créé. */
+    async function createProjectFromSheet({ project, people, groups, themes, files, phrase }) {
+      const projectId = `project-${Date.now()}`;
+      const isShared = project.sharingMode === 'shared';
+      const passphrase = isShared ? phrase : '';
+      let created;
+      try {
+        let key = null;
+        if (isShared) {
+          key = await ensureProjectSharedKey(projectId, passphrase);
+          localSharedKeyProjectIds.add(projectId);
+        }
+        created = await nexusApi.projects.create({ ...project, joinPassphrase: passphrase || null }, { projectId, themes });
+        if (!created.ok) return null;
+        for (const theme of themes) await upsertGlobalTheme(theme);
+        const messages = ['Projet créé'];
+        if (isShared) {
+          // La copie initiale précède les invitations : la personne invitée trouve le projet complet.
+          const copied = await syncProjectBootstrapToSharedSpace(projectId, key.sharedKey, created.events);
+          if (Number(copied?.failed || 0) > 0) messages.push('Il sera partagé dès que le dossier répondra');
+          else if (!copied?.total) messages.push('Il pourra être partagé dès qu’un dossier sera relié');
+          for (const name of people) await projectMembersDomainRuntime.addMemberByName(await getProjectState(projectId), name);
+          for (const group of groups) await joinTaskGroup(projectId, group.value);
+          messages.push(await projectMembersDomainRuntime.inviteNewMembers(await getProjectState(projectId)));
+        }
+        if (files.length) await addFilesToProject(projectId, files, 'create');
+        await syncDescriptionImagesAsProjectDocs(projectId, await getProjectState(projectId), project.description);
+        addNotification('Projet', `Projet ${project.name} créé`, projectId);
+        return { projectId, message: messages.filter(Boolean).join('. ') };
+      } catch (error) {
+        console.error('Project creation failed:', error);
+        showToast(created?.ok ? 'Projet créé, mais une partie de ses informations n’a pas pu être ajoutée' : '❌ Erreur lors de la création du projet');
+        return created?.ok ? { projectId, message: '' } : null;
+      }
+    }
+
+    async function showCreatedProject({ projectId, message }) {
+      await showProjectDetail(projectId);
+      if (!message) return;
+      window.TaskMDAUI.showUndo(message, {
+        async undo() {
+          if (!(await nexusApi.projects.remove(projectId)).ok) return;
+          if (isProjectDisplayed(projectId)) await showProjectsWorkspace();
+          await refreshProjectViews({ projectId });
+        }
+      });
+    }
+
+    /** Change le statut d'un projet, avec « Annuler » ; renvoie `false` si c'est refusé. */
+    async function setProjectStatus(projectId, status) {
+      const saved = await nexusApi.projects.update(projectId, { status });
+      if (!saved.ok) return false;
+      const isDone = status === 'termine';
+      offerUndo(isDone ? 'Projet marqué comme réalisé' : 'Statut du projet modifié', saved, refreshProjectViews);
+      if (isDone) addNotification('Projet', 'Projet marqué comme réalisé', projectId);
       await refreshProjectViews(saved);
+      return true;
     }
 
     async function toggleProjectDone(projectId) {
       const project = await nexusApi.projects.get(projectId);
-      if (project?.status !== 'termine') return markProjectDoneFromDashboard(projectId);
+      if (project?.status !== 'termine') return setProjectStatus(projectId, 'termine');
       const saved = await nexusApi.projects.update(projectId, { status: 'en-cours' });
       if (!saved.ok) return undefined;
       offerUndo('Projet repris', saved, refreshProjectViews);
@@ -16467,10 +15341,6 @@ async function setProjectsPage(page) {
       return `Archivé pour tous le ${date} par ${project.archivedForAllByName}${project.archiveReason ? ` : ${project.archiveReason}` : ''}`;
     }
 
-    function renderProjectArchiveBadge(project) {
-      return `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-1 rounded-full font-semibold bg-amber-100 text-amber-700"><span class="material-symbols-outlined text-[12px]">archive</span><span>${escapeHtml(getProjectArchiveLabel(project))}</span></span>`;
-    }
-
     /**
      * Archive un projet, pour soi ou, au choix d'un responsable de projet partagé, pour tous ses membres.
      * `scope` : `me` ou `all` quand le choix est déjà fait.
@@ -16525,145 +15395,9 @@ async function setProjectsPage(page) {
     }
 
     /**
-     * Affiche la section des projets archivés
-     */
-    async function renderProjectsArchives() {
-      const section = document.getElementById('projects-archives-section');
-      const container = document.getElementById('projects-archives-container');
-      const emptyState = document.getElementById('projects-archives-empty');
-      const countEl = document.getElementById('projects-archives-count');
-      const projectsList = document.getElementById('projects-list');
-      const projectsListHead = document.getElementById('projects-list-head');
-      const projectsContainer = document.getElementById('projects-container');
-      const paginationContainer = document.getElementById('projects-pagination');
-      const filterCount = document.getElementById('projects-filter-count');
-      const filterRow = document.getElementById('projects-filter-row');
-
-      if (!section || !container) return;
-
-      // Conserver le conteneur racine visible: la section archives est imbriquée dedans.
-      if (projectsList) projectsList.classList.remove('hidden');
-      if (projectsListHead) projectsListHead.classList.add('hidden');
-      if (projectsContainer) projectsContainer.classList.add('hidden');
-      if (paginationContainer) paginationContainer.classList.add('hidden');
-      if (filterCount) filterCount.classList.add('hidden');
-      if (filterRow) filterRow.classList.add('hidden');
-
-      // Afficher la section archives
-      section.classList.remove('hidden');
-
-      // Récupérer tous les projets archivés
-      const archivedProjects = (await nexusApi.projects.list()).projects.filter(getProjectArchiveDate);
-
-      // Mettre à jour le compteur
-      if (countEl) {
-        const count = archivedProjects.length;
-        countEl.textContent = `${count} projet${count !== 1 ? 's' : ''} archivé${count !== 1 ? 's' : ''}`;
-      }
-
-      if (archivedProjects.length === 0) {
-        container.innerHTML = '';
-        if (emptyState) emptyState.classList.remove('hidden');
-        return;
-      }
-
-      if (emptyState) emptyState.classList.add('hidden');
-
-      // Trier par date d'archivage (plus récents en premier)
-      archivedProjects.sort((a, b) => getProjectArchiveDate(b) - getProjectArchiveDate(a));
-
-      // Récupérer l'état de chaque projet
-      const stateByProjectId = new Map();
-      for (const project of archivedProjects) {
-        const state = await getProjectState(project.projectId);
-        if (state) {
-          stateByProjectId.set(project.projectId, state);
-        }
-      }
-
-      // Générer le HTML
-      container.innerHTML = archivedProjects.map(project => {
-        const state = stateByProjectId.get(project.projectId);
-        const isPrivate = project.sharingMode === 'private';
-        const icon = isPrivate ? 'lock' : 'groups';
-        const badge = isPrivate
-          ? '<span class="workspace-chip workspace-chip-private">PRIVÉ</span>'
-          : '<span class="workspace-chip workspace-chip-shared">PARTAGÉ</span>';
-
-        const visibleTasks = (state?.tasks || []).filter(t => !t.archivedAt);
-        const completedTasks = visibleTasks.filter(t => t.status === 'termine');
-        const progress = visibleTasks.length > 0
-          ? Math.round((completedTasks.length / visibleTasks.length) * 100)
-          : 0;
-        const progressClass = progress === 100 ? 'bg-emerald-500' : 'bg-primary';
-        const progressStyle = `width: ${progress}%`;
-
-        // Participants
-        const memberIds = new Set((state?.members || [])
-          .map((member) => String(member?.userId || '').trim())
-          .filter(Boolean));
-        const hasCreatedByFallback = !memberIds.size && String(project?.createdBy || '').trim();
-        const displayedMembersCount = memberIds.size + (hasCreatedByFallback ? 1 : 0);
-        const participantsHtml = displayedMembersCount > 0
-          ? `<span class="material-symbols-outlined text-[18px]">group</span>`
-          : '';
-        const creatorTooltip = displayedMembersCount > 0
-          ? `${displayedMembersCount} membre${displayedMembersCount > 1 ? 's' : ''}`
-          : 'Aucun membre';
-
-        return `
-          <div class="project-card workspace-card-shell rounded-xl border p-4 transition-all cursor-pointer" data-project-id="${escapeHtml(project.projectId)}" onclick="showProjectDetail(${jsArg(project.projectId)})">
-            <div class="flex items-start justify-between gap-2 mb-2">
-              <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-slate-400">${icon}</span>
-                ${badge}
-              </div>
-              ${canRestoreProject({ ...state, project }) ? `<button class="card-quick-btn card-quick-btn-success" onclick="event.stopPropagation(); restoreProject(${jsArg(project.projectId)})" title="${project.archivedForAllAt ? 'Restaurer pour tous les membres' : 'Restaurer le projet'}">
-                <span class="material-symbols-outlined">unarchive</span>
-              </button>` : ''}
-            </div>
-            <div class="mb-2">${renderProjectArchiveBadge(project)}</div>
-            <h3 class="workspace-card-title text-lg font-bold text-gray-900 mb-2">${escapeHtml(project.name)}</h3>
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2 text-sm text-gray-500">
-                <span class="material-symbols-outlined text-lg">calendar_today</span>
-                <span>${new Date(project.createdAt).toLocaleDateString('fr-FR')}</span>
-              </div>
-              <div class="flex items-center gap-2">
-                <span title="${escapeHtml(creatorTooltip)}" aria-label="${escapeHtml(creatorTooltip)}">${participantsHtml}</span>
-                <span class="text-[11px] font-semibold text-slate-500">${isPrivate ? 'Visibilité privée' : 'Visibilité collaborative'}</span>
-              </div>
-            </div>
-            <div class="mt-4 h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-              <div class="h-full rounded-full ${progressClass}" style="${progressStyle}"></div>
-            </div>
-            <div class="mt-2 text-[11px] font-semibold text-slate-500 uppercase tracking-wide">${progress}% complété</div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    /**
      * Initialise les event listeners pour l'archivage
      */
     function initProjectArchives() {
-      // Boutons de vue
-      const gridBtn = document.getElementById('projects-view-grid');
-      const listBtn = document.getElementById('projects-view-list');
-      const archivesBtn = document.getElementById('projects-view-archives');
-
-      if (gridBtn) {
-        gridBtn.addEventListener('click', () => setProjectsViewMode('grid'));
-      }
-
-      if (listBtn) {
-        listBtn.addEventListener('click', () => setProjectsViewMode('list'));
-      }
-
-      if (archivesBtn) {
-        archivesBtn.addEventListener('click', () => setProjectsViewMode('archives'));
-      }
-
       // Boutons d'archivage/restauration dans la vue détail
       const btnArchive = document.getElementById('btn-archive-project');
       const btnRestore = document.getElementById('btn-restore-project');
@@ -16861,14 +15595,18 @@ async function setProjectsPage(page) {
       openMailto({ to: recipients, subject: payload.subject, body: payload.body });
     }
 
-    /** Affiche l'accueil, la liste des projets, un projet ou une rubrique ; une sélection multiple ne survit pas au changement. */
+    function closeSheets() {
+      void taskSheetRuntime.close();
+      void projectSheetRuntime.close();
+    }
+
+    /** Affiche l'accueil, la liste des projets, un projet ou une rubrique ; un choix multiple ne survit pas au changement. */
     function showMainPanel(panelId) {
-      if (document.getElementById(panelId).classList.contains('hidden')) void taskSheetRuntime.close();
+      if (document.getElementById(panelId).classList.contains('hidden')) closeSheets();
       ['home', 'projects-list', 'project-detail', 'global-hub'].forEach((id) => {
         document.getElementById(id).classList.toggle('hidden', id !== panelId);
       });
-      document.getElementById('dashboard-head').classList.toggle('hidden', panelId !== 'projects-list');
-      if (panelId === 'home' && projectsBulkSelectionMode) setProjectsBulkSelectionMode(false, { clearSelection: true });
+      listsRuntime.endChoices();
     }
 
     function showDashboard() {
@@ -16878,7 +15616,6 @@ async function setProjectsPage(page) {
       resetProjectInlineEditingState();
       workspaceMode = 'dashboard';
       applyWorkspaceWidthMode();
-      projectsPage = 1;
       showMainPanel('home');
       currentProjectId = null;
       currentProjectState = null;
@@ -16896,7 +15633,6 @@ async function setProjectsPage(page) {
       resetProjectInlineEditingState();
       workspaceMode = 'dashboard';
       applyWorkspaceWidthMode();
-      projectsPage = 1;
       showMainPanel('projects-list');
       currentProjectId = null;
       currentProjectState = null;
@@ -16920,17 +15656,6 @@ async function setProjectsPage(page) {
       const { tasks, stateByProjectId } = await nexusApi.tasks.list();
       const isCurrent = ({ sourceProjectId }) => !sourceProjectId || !getProjectArchiveDate(stateByProjectId.get(sourceProjectId).project);
       return { tasks: tasks.filter(isCurrent), stateByProjectId };
-    }
-
-    /**
-     * Construit le contexte de la rubrique Tâches en une seule lecture projet.
-     * Retourne:
-     * - `allTasks`: fusion tâches projet + hors projet,
-     * - `stateByProjectId`: map d'accès rapide pour permissions/rendu.
-     */
-    async function getGlobalTasksRenderContext() {
-      const { tasks, stateByProjectId } = await listCurrentTasks();
-      return { allTasks: tasks, stateByProjectId };
     }
 
     async function getGlobalTasksList() {
@@ -16996,46 +15721,6 @@ async function setProjectsPage(page) {
       return docs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }
 
-    /**
-     * Rendu principal de la rubrique Tâches (vue transverse).
-     * Cette fonction orchestre:
-     * - collecte + filtres,
-     * - routage par mode d'affichage (cards/list/kanban/timeline/calendar/archives),
-     * - pagination et actions contextuelles.
-     */
-    /** En sélection multiple, les cases cochées à la main imposent un redessin complet. */
-    function paintTasks(container, html) {
-      if (globalTasksBulkSelectionMode) container.innerHTML = html;
-      else window.TaskMDAUI.patchHtml(container, html);
-    }
-
-    /** Tâches retenues par la recherche et les filtres de la vue Tâches, archives comprises. */
-    function filterGlobalTasks(tasks, stateByProjectId) {
-      const query = `${globalSearchQuery} ${document.getElementById('global-task-search')?.value || ''}`.trim();
-      const status = document.getElementById('global-task-status')?.value || 'all';
-      const assigneeKind = String(document.getElementById('global-task-assignee-kind')?.value || 'all').trim();
-      const thirdPartyMode = String(document.getElementById('global-task-third-party')?.value || 'all').trim();
-      const theme = String(document.getElementById('global-task-theme-known')?.value || '').trim();
-      const urgencies = getSelectedGlobalTaskUrgencySet();
-      return tasks.filter((task) => {
-        const state = stateByProjectId.get(task.sourceProjectId);
-        return (status === 'all' || (task.status || 'todo') === status)
-          && urgencies.has(getTaskUrgencyMeta(task.urgency).key)
-          && matchesThirdPartyFilter(task, thirdPartyMode)
-          && (assigneeKind === 'all' || matchesTaskAssigneeFilter(task, state, assigneeKind))
-          && (!theme || matchesQuery([task.theme], theme))
-          && matchesQuery([
-            task.title,
-            task.description,
-            task.sourceProjectName,
-            task.theme,
-            task.thirdPartyName,
-            getTaskAssigneeName(task, state),
-            sharingModeLabel(task.sharingMode)
-          ], query);
-      });
-    }
-
     const documentTrash = window.TaskMDADocumentTrash.createModule({
       getApi: () => nexusApi.documents,
       getProjectState,
@@ -17050,6 +15735,7 @@ async function setProjectsPage(page) {
 
     const taskExport = window.TaskMDATaskExport.createModule({
       loadScopes: loadTaskExportScopes,
+      exportYear: exportCompletedTasksByYearXlsx,
       download: (content, extension, mimeType) => downloadBlobFile(content, `nexus_taches_${formatExportDateTag()}.${extension}`, mimeType),
       notify: showToast
     });
@@ -17073,706 +15759,16 @@ async function setProjectsPage(page) {
           }
         };
       };
-      const showsArchives = globalTasksViewMode === 'archives';
-      let shown = filterGlobalTasks(tasks, stateByProjectId).filter((task) => Boolean(task.archivedAt) === showsArchives);
-      if (globalTasksViewMode === 'cards') {
-        const status = document.getElementById('global-task-status')?.value || 'all';
-        shown = splitClosedTasksForCards(shown, status, globalCardsShowClosedTasks).visible;
-      }
       const mine = tasks.filter((task) => !task.archivedAt && isCurrentUserAssignedToTask(task, stateByProjectId.get(task.sourceProjectId)));
       return [
-        { label: 'Tâches affichées dans la rubrique Tâches', entries: shown.map(toEntry) },
+        { label: 'Tâches affichées dans la rubrique Tâches', entries: listsRuntime.listShownTasks().map(toEntry) },
         { label: 'Mes tâches', entries: mine.map(toEntry) }
       ];
     }
 
     async function renderGlobalTasks() {
-      const container = document.getElementById('global-tasks-container');
-      const paginationContainer = document.getElementById('global-tasks-pagination');
-      if (!container) return;
-      lastGlobalTasksRenderContext = null;
-      updateTaskCardsLayoutLabel('global-task-layout-label', 0);
-      if (paginationContainer) paginationContainer.innerHTML = '';
-      updateGlobalTasksViewButtons();
-      const tasksContext = await getGlobalTasksRenderContext();
-      const all = tasksContext.allTasks;
-      syncGlobalThemeFilterAssist(all);
-      const stateByProjectId = tasksContext.stateByProjectId;
-      lastGlobalTasksRenderContext = tasksContext;
-
-      const status = document.getElementById('global-task-status')?.value || 'all';
-      let filtered = filterGlobalTasks(all, stateByProjectId);
-      const mode =['cards', 'list', 'kanban', 'timeline', 'calendar', 'archives'].includes(globalTasksViewMode) ? globalTasksViewMode : 'cards';
-      if (mode !== 'kanban') detachGlobalKanbanInfiniteScroll();
-      if (mode === 'calendar') {
-        toggleGlobalTasksInlineCalendar(true);
-        await renderGlobalCalendar();
-        updateGlobalTasksViewButtons();
-        if (paginationContainer) paginationContainer.classList.add('hidden');
-        return;
-      }
-      if (mode === 'archives') {
-        toggleGlobalTasksInlineCalendar(false);
-        if (paginationContainer) paginationContainer.classList.remove('hidden');
-        renderGlobalArchivedTasks(all, stateByProjectId, container);
-        return;
-      }
-
-      filtered = filtered.filter(task => !task.archivedAt);
-      let hiddenClosedCount = 0;
-      if (mode === 'cards') {
-        const split = splitClosedTasksForCards(filtered, status, globalCardsShowClosedTasks);
-        filtered = split.visible;
-        hiddenClosedCount = split.hiddenCount;
-      }
-      updateCardsClosedTasksToggle('global-cards-show-closed', 'global-cards-hidden-count', globalCardsShowClosedTasks, hiddenClosedCount);
-      updateTaskCardsLayoutLabel('global-task-layout-label', filtered.length);
-      toggleGlobalTasksInlineCalendar(false);
-      if (paginationContainer) paginationContainer.classList.toggle('hidden', mode === 'kanban' || mode === 'timeline');
-
-      if (filtered.length === 0) {
-        detachGlobalKanbanInfiniteScroll();
-        container.innerHTML = buildWorkspaceEmptyState({
-          icon: 'assignment',
-          title: 'Aucune tâche trouvée',
-          text: hiddenClosedCount > 0
-            ? `${hiddenClosedCount} tâche(s) suspendue(s) ou terminée(s) masquée(s). Cochez « Afficher suspendues et terminées » pour les voir.`
-            : 'Ajustez les filtres ou créez une nouvelle tâche transverse.',
-          ctaLabel: 'Créer une tâche',
-          ctaOnclick: "document.getElementById('btn-global-add-task')?.click()"
-        });
-        return;
-      }
-
-      if (mode !== 'cards') {
-        const prepared = filtered.map(task => {
-          const taskRef = buildGlobalTaskRef(task);
-          let canEdit = task.sourceType === 'standalone';
-          let canDelete = task.sourceType === 'standalone';
-          let canArchive = task.sourceType === 'standalone';
-          if (task.sourceType === 'project') {
-            const projectState = stateByProjectId.get(task.sourceProjectId);
-            canEdit = canEditTaskInProject(task, projectState);
-            canDelete = canDeleteTaskInProject(task, projectState);
-            canArchive = canEditTaskInProject(task, projectState);
-          }
-          const dueTs = getTaskEffectiveDueTimestamp(task);
-          return {
-            ...task,
-            _taskRef: taskRef,
-            _canEdit: canEdit,
-            _canDelete: canDelete,
-            _canArchive: canArchive,
-            _canMarkDone: task.sourceType === 'standalone'
-              ? true
-              : canChangeTaskStatus(task, stateByProjectId.get(task.sourceProjectId)),
-            _statusKey: task.status || 'todo',
-            _assigneeName: getTaskAssigneeName(task, stateByProjectId.get(task.sourceProjectId)) || 'Aucun responsable',
-            _assigneeInlineHtml: buildTaskAssigneeInlineHtml(task, stateByProjectId.get(task.sourceProjectId)),
-            _dueTs: Number.isFinite(dueTs) ? dueTs : Number.POSITIVE_INFINITY
-          };
-        });
-        const taskActions = (task) => `
-          ${(task._statusKey !== 'termine' && task._canMarkDone) ? `<button onclick="event.stopPropagation(); markGlobalTaskDone(${jsArg(task._taskRef)})" class="task-action-btn task-action-btn-subtle" data-action-kind="success">Réalisé</button>` : ''}
-          ${task._canEdit ? `<button onclick="event.stopPropagation(); convertTaskToProject(${jsArg(task._taskRef)})" class="task-action-btn task-action-btn-subtle">Convertir</button>` : ''}
-          <button onclick="event.stopPropagation(); sendTaskEmailByRef(${jsArg(task._taskRef)}, 'auto')" class="task-action-btn task-action-btn-subtle"><span class="material-symbols-outlined">mail</span> Email</button>
-          ${task._canArchive ? `<button onclick="event.stopPropagation(); archiveGlobalTask(${jsArg(task._taskRef)})" class="task-action-btn task-action-btn-subtle task-action-btn-warn">Archiver</button>` : ''}
-          ${task._canDelete ? `<button onclick="event.stopPropagation(); deleteGlobalTask(${jsArg(task._taskRef)})" class="task-action-btn task-action-btn-subtle task-action-btn-danger">Supprimer</button>` : ''}
-        `;
-        const isTaskBulkSelectable = (task) => globalTasksBulkSelectionMode && task._canDelete;
-        const isTaskBulkSelected = (task) => selectedGlobalTaskRefsForBulkDelete.has(task._taskRef);
-        const getTaskOpenHandler = (task) => isTaskBulkSelectable(task)
-          ? `toggleGlobalTaskBulkSelection(${jsArg(task._taskRef)})`
-          : `openGlobalTaskDetails(${jsArg(task._taskRef)})`;
-        const renderTaskBulkCheckbox = (task) => {
-          if (!globalTasksBulkSelectionMode) return '';
-          return `
-            <label class="taskmda-bulk-checkbox-wrap" onclick="event.stopPropagation()">
-              <input type="checkbox" class="taskmda-bulk-checkbox-input" data-task-ref="${escapeHtml(task._taskRef)}" ${isTaskBulkSelected(task) ? 'checked' : ''} ${task._canDelete ? '' : 'disabled'} onchange="toggleGlobalTaskBulkSelection(${jsArg(task._taskRef)}, this.checked)" aria-label="Sélectionner la tâche ${escapeHtml(task.title || '')}">
-              <span class="taskmda-bulk-checkbox-label">Sélection</span>
-            </label>
-          `;
-        };
-        const taskCard = (task) => `
-          <div class="global-task-card global-task-card-modern task-completion-fx-anchor ${getTaskUrgencyMeta(task.urgency).accentClass} rounded-xl border border-slate-200 bg-white p-4 cursor-grab active:cursor-grabbing ${isTaskBulkSelected(task) ? 'is-bulk-selected' : ''}" data-task-entity-id="${escapeHtml(String(task.taskId || task.id || ''))}" data-task-source-type="${escapeHtml(String(task.sourceType || 'project'))}" data-task-project-id="${escapeHtml(String(task.sourceProjectId || ''))}" draggable="true" ondragstart="startGlobalKanbanDrag(event, ${jsArg(task._taskRef)})" onclick="${getTaskOpenHandler(task)}" role="button" tabindex="0">
-            <div class="task-card-badge-row flex items-center justify-between gap-2 mb-1">
-              <div class="task-card-badge-left flex items-center gap-2 min-w-0">
-                <span class="${getTaskUrgencyMeta(task.urgency).chipClass}">${getTaskUrgencyMeta(task.urgency).label}</span>
-              </div>
-              <div class="task-card-badge-right flex items-center justify-end gap-1 shrink-0">
-                ${renderTaskBulkCheckbox(task)}
-                ${buildTaskRecurrenceBadgeHtml(task)}${buildTaskThirdPartyBadgeHtml(task)}
-                ${sharingModeBadge(task.sharingMode)}
-                <span class="${getTaskStatusMeta(task._statusKey).chipClass}">${getTaskStatusMeta(task._statusKey).label}</span>
-              </div>
-            </div>
-            <div>
-              <h4 class="font-bold text-slate-800">${escapeHtml(task.title || 'Tâche')}</h4>
-              <p class="text-xs text-slate-500 mt-1">${escapeHtml(task.sourceProjectName || 'Hors projet')}</p>
-              <div class="mt-1 flex flex-wrap items-center gap-1">${renderTaskThemeChipsHtml(task.theme)}</div>
-              ${buildTaskHierarchyChipsHtml(task, stateByProjectId.get(task.sourceProjectId)) ? `<p class="mt-1">${buildTaskHierarchyChipsHtml(task, stateByProjectId.get(task.sourceProjectId))}</p>` : ''}
-            </div>
-            <p class="text-sm text-slate-600 mt-2">${escapeHtml(task.description || '')}</p>
-            ${buildSubtaskProgressHtml(task, true)}
-            <div class="mt-2 text-xs text-slate-500 flex flex-wrap gap-3">
-              <span>Demande: ${formatDate(task.requestDate)}</span>
-              <span>Date limite: ${formatTaskDeadline(task)}</span>
-              <span class="inline-flex items-center gap-1.5">Responsable: ${task._assigneeInlineHtml}</span>
-            </div>
-            <div class="task-hover-actions mt-3 flex flex-wrap gap-2 text-xs">${taskActions(task)}</div>
-          </div>
-        `;
-        if (mode === 'list') {
-          const pagination = paginateItems(prepared, globalTasksPage, paginationConfig.globalTasksPerPage);
-          globalTasksPage = pagination.currentPage;
-          container.className = 'space-y-3';
-          paintTasks(container, `
-            <div class="rounded-xl border border-slate-200 bg-white overflow-x-auto">
-              <table class="min-w-full text-sm">
-                <thead>
-                  <tr class="text-left text-slate-500 border-b border-slate-200">
-                    ${globalTasksBulkSelectionMode ? '<th class="px-3 py-2 font-semibold">Sélection</th>' : ''}
-                    <th class="px-3 py-2 font-semibold">Tâche</th>
-                    <th class="px-3 py-2 font-semibold">Projet</th>
-                    <th class="px-3 py-2 font-semibold">Statut</th>
-                    <th class="px-3 py-2 font-semibold">Date limite</th>
-                    <th class="px-3 py-2 font-semibold">Responsable</th>
-                    <th class="px-3 py-2 font-semibold">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${pagination.pageItems.map(task => `
-                    <tr class="border-b border-slate-100 align-top cursor-pointer hover:bg-slate-50 ${isTaskBulkSelected(task) ? 'is-bulk-selected' : ''}" data-task-entity-id="${escapeHtml(String(task.taskId || task.id || ''))}" data-task-project-id="${escapeHtml(task.sourceProjectId || '')}" onclick="${getTaskOpenHandler(task)}">
-                      ${globalTasksBulkSelectionMode ? `<td class="px-3 py-2" onclick="event.stopPropagation()">${renderTaskBulkCheckbox(task)}</td>` : ''}
-                      <td class="px-3 py-2">
-                        <p class="font-semibold text-slate-800">${escapeHtml(task.title || 'Tâche')}</p>
-                        <div class="flex flex-wrap items-center gap-1 mt-1">${buildTaskRecurrenceBadgeHtml(task)}${buildTaskThirdPartyBadgeHtml(task)}</div>
-                        <div class="mt-1 flex flex-wrap items-center gap-1">${renderTaskThemeChipsHtml(task.theme)}</div>
-                        ${buildSubtaskProgressHtml(task, true)}
-                      </td>
-                      <td class="px-3 py-2 text-slate-600">${escapeHtml(task.sourceProjectName || 'Hors projet')}</td>
-                      <td class="px-3 py-2 text-slate-600"><span class="${getTaskStatusMeta(task._statusKey).chipClass}">${getTaskStatusMeta(task._statusKey).label}</span></td>
-                      <td class="px-3 py-2 text-slate-600">${formatTaskDeadline(task)}</td>
-                      <td class="px-3 py-2 text-slate-600"><span class="inline-flex items-center gap-1.5">${task._assigneeInlineHtml}</span></td>
-                      <td class="px-3 py-2" onclick="event.stopPropagation()"><div class="flex flex-wrap gap-1 text-xs">${taskActions(task)}</div></td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-          `);
-          renderPagination('global-tasks-pagination', pagination, 'setGlobalTasksPage', 'taches');
-          return;
-        }
-        if (mode === 'kanban') {
-          container.className = 'global-kanban-board grid grid-cols-1 lg:grid-cols-4 gap-4';
-          const cols = [
-            { key: 'todo', label: 'À faire' },
-            { key: 'en-cours', label: 'En cours' },
-            { key: 'suspendu', label: 'Suspendu' },
-            { key: 'termine', label: 'Terminé' }
-          ];
-          const taskCardKanban = (task) => `
-            <div class="global-task-card global-task-card-modern global-kanban-card kanban-card task-completion-fx-anchor ${getTaskUrgencyMeta(task.urgency).accentClass} rounded-xl border border-slate-200 bg-white p-3 cursor-grab active:cursor-grabbing ${isTaskBulkSelected(task) ? 'is-bulk-selected' : ''}" data-task-entity-id="${escapeHtml(String(task.taskId || task.id || ''))}" data-task-source-type="${escapeHtml(String(task.sourceType || 'project'))}" data-task-project-id="${escapeHtml(String(task.sourceProjectId || ''))}" draggable="true" ondragstart="startGlobalKanbanDrag(event, ${jsArg(task._taskRef)})" onclick="${getTaskOpenHandler(task)}" role="button" tabindex="0">
-              <div class="mb-2 flex items-center justify-between gap-2">
-                <span class="${getTaskUrgencyMeta(task.urgency).chipClass}">${getTaskUrgencyMeta(task.urgency).label}</span>
-                ${renderTaskBulkCheckbox(task)}
-                <span class="${getTaskStatusMeta(task._statusKey).chipClass}">${getTaskStatusMeta(task._statusKey).label}</span>
-              </div>
-              ${buildTaskRecurrenceBadgeHtml(task)}${buildTaskThirdPartyBadgeHtml(task)}
-              <h4 class="font-semibold text-slate-900 text-[1.04rem] leading-tight mb-1">${escapeHtml(task.title || 'Tâche')}</h4>
-              <p class="text-xs text-slate-500 mb-1">${escapeHtml(task.sourceProjectName || 'Hors projet')}</p>
-              <div class="mb-2 flex flex-wrap items-center gap-1">${renderTaskThemeChipsHtml(task.theme)}</div>
-              ${buildTaskHierarchyChipsHtml(task, stateByProjectId.get(task.sourceProjectId)) ? `<p class="mb-2">${buildTaskHierarchyChipsHtml(task, stateByProjectId.get(task.sourceProjectId))}</p>` : ''}
-              <p class="text-sm text-slate-700 global-kanban-desc mb-2">${escapeHtml(task.description || '')}</p>
-              ${buildSubtaskProgressHtml(task, true)}
-              <div class="mt-2 text-xs text-slate-600 flex items-center justify-between gap-2">
-                <span class="truncate inline-flex items-center gap-1.5">${task._assigneeInlineHtml}</span>
-                <span class="whitespace-nowrap">${formatTaskDeadline(task)}</span>
-              </div>
-              <div class="task-hover-actions mt-2 flex flex-wrap gap-1 text-xs">${taskActions(task)}</div>
-            </div>
-          `;
-          const buildKanbanPager = (colKey, pagination) => {
-            if (pagination.totalPages <= 1) {
-              return `<p class="text-[11px] text-slate-500">${pagination.totalItems} carte(s)</p>`;
-            }
-            const prevDisabled = pagination.currentPage <= 1;
-            const nextDisabled = pagination.currentPage >= pagination.totalPages;
-            return `
-              <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                <button
-                  type="button"
-                  class="px-2 py-1 rounded border border-slate-300 ${prevDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-100'}"
-                  ${prevDisabled ? 'disabled' : `onclick="event.stopPropagation(); setGlobalKanbanPage(${jsArg(colKey)}, ${pagination.currentPage - 1})"`}
-                >Prec.</button>
-                <span>${pagination.start + 1}-${pagination.end} / ${pagination.totalItems}</span>
-                <button
-                  type="button"
-                  class="px-2 py-1 rounded border border-slate-300 ${nextDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-100'}"
-                  ${nextDisabled ? 'disabled' : `onclick="event.stopPropagation(); setGlobalKanbanPage(${jsArg(colKey)}, ${pagination.currentPage + 1})"`}
-                >Suiv.</button>
-              </div>
-            `;
-          };
-          paintTasks(container, cols.map(col => {
-            const items = prepared.filter(task => task._statusKey === col.key);
-            const pagination = paginateItems(items, globalKanbanPageByStatus[col.key] || 1, GLOBAL_TASK_KANBAN_PAGE_SIZE);
-            globalKanbanPageByStatus[col.key] = pagination.currentPage;
-            const colCards = pagination.totalItems > 0
-              ? pagination.pageItems.map(taskCardKanban).join('')
-              : '<p class="text-xs text-slate-400 py-2">Aucune tâche</p>';
-            return `
-              <div class="global-kanban-col rounded-xl border border-slate-200 bg-slate-50 p-3" data-col="${col.key}" ondragover="allowKanbanDrop(event)" ondrop="dropGlobalKanbanTask(event, ${jsArg(col.key)})">
-                <div class="global-kanban-col-head flex items-center justify-between mb-2">
-                  <div class="flex items-center gap-2">
-                    <h4 class="text-sm font-bold text-slate-800">${col.label}</h4>
-                    <span class="global-kanban-col-count text-xs">${items.length}</span>
-                  </div>
-                  <button
-                    type="button"
-                    class="kanban-col-add-btn global-kanban-col-add-btn taskmda-create-cta"
-                    data-action-kind="create"
-                    data-action-label="Ajouter une tâche hors projet"
-                    data-ui-tooltip="Ajouter une tâche hors projet"
-                    aria-label="Ajouter une tâche hors projet dans ${escapeHtml(col.label)}"
-                    onclick="event.stopPropagation(); composeTask({ status: ${jsArg(col.key)} })"
-                  >
-                    <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add</span>
-                    <span class="taskmda-action-label">Ajouter</span>
-                  </button>
-                </div>
-                <div id="global-kanban-items-${col.key}" class="global-kanban-items space-y-2 pr-1" data-col-key="${col.key}">
-                  ${colCards}
-                </div>
-                <div class="mt-2">${buildKanbanPager(col.key, pagination)}</div>
-              </div>
-            `;
-          }).join(''));
-          detachGlobalKanbanInfiniteScroll();
-          return;
-        }
-        container.className = 'space-y-4';
-        const openTasks = prepared.filter(task => task.status !== 'termine');
-        const withDate = openTasks.filter(task => Number.isFinite(task._dueTs)).sort((a, b) => a._dueTs - b._dueTs);
-        const withoutDate = openTasks.filter(task => !Number.isFinite(task._dueTs));
-        const now = new Date();
-        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-        const todayEnd = todayStart + (24 * 60 * 60 * 1000) - 1;
-        const groups = [
-          { key: 'overdue', label: 'En retard', items: withDate.filter(task => task._dueTs < todayStart) },
-          { key: 'today', label: 'Aujourd hui', items: withDate.filter(task => task._dueTs >= todayStart && task._dueTs <= todayEnd) },
-          { key: 'upcoming', label: 'À venir', items: withDate.filter(task => task._dueTs > todayEnd) },
-          { key: 'nodue', label: 'Sans échéance', items: withoutDate },
-          { key: 'done', label: 'Terminées', items: prepared.filter(task => task.status === 'termine') }
-        ];
-        const displayMode = globalTimelineDisplayMode === 'list' ? 'list' : 'columns';
-        const modeBtnClass = (target) => `px-3 py-1.5 rounded-lg text-xs font-semibold ${displayMode === target ? 'bg-primary text-white' : 'bg-slate-100 text-slate-700'}`;
-
-        if (displayMode === 'columns') {
-          container.innerHTML = `
-            <div class="flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Timeline</p>
-              <div class="inline-flex items-center gap-2">
-                <button id="global-timeline-mode-columns" type="button" class="${modeBtnClass('columns')}">Vue colonnes</button>
-                <button id="global-timeline-mode-list" type="button" class="${modeBtnClass('list')}">Vue liste</button>
-              </div>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-              ${groups.map((group) => {
-                const initial = Math.min(group.items.length, GLOBAL_TIMELINE_INITIAL_BATCH);
-                return `
-                  <div class="rounded-xl border border-slate-200 bg-white p-3">
-                    <div class="flex items-center justify-between mb-2">
-                      <h4 class="font-bold text-slate-800 text-sm">${group.label}</h4>
-                      <span class="text-xs text-slate-500">${group.items.length}</span>
-                    </div>
-                    <div id="global-timeline-col-items-${group.key}" class="space-y-2 pr-1" data-rendered="${initial}">
-                      ${initial > 0 ? group.items.slice(0, initial).map(taskCard).join('') : '<p class="text-xs text-slate-400 py-2">Aucune tâche</p>'}
-                    </div>
-                    <div class="mt-2 flex items-center justify-between gap-2">
-                      <p class="text-[11px] text-slate-500"><span id="global-timeline-col-count-${group.key}">${initial}</span> / ${group.items.length}</p>
-                      <button id="global-timeline-col-more-${group.key}" type="button" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold ${initial >= group.items.length ? 'hidden' : ''}">Charger plus</button>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          `;
-
-          const bindLazyColumn = (group) => {
-            const listEl = document.getElementById(`global-timeline-col-items-${group.key}`);
-            const btnMore = document.getElementById(`global-timeline-col-more-${group.key}`);
-            const countEl = document.getElementById(`global-timeline-col-count-${group.key}`);
-            if (!listEl) return;
-            const items = group.items || [];
-            const update = (rendered) => {
-              if (countEl) countEl.textContent = String(rendered);
-              if (btnMore) btnMore.classList.toggle('hidden', rendered >= items.length);
-            };
-            const loadNext = () => {
-              const rendered = Number.parseInt(listEl.dataset.rendered || '0', 10) || 0;
-              if (rendered >= items.length) {
-                update(items.length);
-                return;
-              }
-              const next = Math.min(items.length, rendered + GLOBAL_TIMELINE_BATCH_SIZE);
-              const chunk = items.slice(rendered, next);
-              listEl.insertAdjacentHTML('beforeend', chunk.map(taskCard).join(''));
-              listEl.dataset.rendered = String(next);
-              update(next);
-            };
-            btnMore?.addEventListener('click', loadNext);
-          };
-          groups.forEach(bindLazyColumn);
-        } else {
-          container.innerHTML = `
-            <div class="flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Timeline</p>
-              <div class="inline-flex items-center gap-2">
-                <button id="global-timeline-mode-columns" type="button" class="${modeBtnClass('columns')}">Vue colonnes</button>
-                <button id="global-timeline-mode-list" type="button" class="${modeBtnClass('list')}">Vue liste</button>
-              </div>
-            </div>
-            <div class="space-y-3">
-              ${groups.map((group) => {
-                const expanded = Boolean(globalTimelineExpandedGroups[group.key]);
-                const initial = expanded ? Math.min(group.items.length, GLOBAL_TIMELINE_INITIAL_BATCH) : 0;
-                return `
-                  <div class="rounded-xl border border-slate-200 bg-white p-3">
-                    <button id="global-timeline-list-toggle-${group.key}" type="button" class="w-full flex items-center justify-between text-left">
-                      <span class="font-bold text-slate-800">${group.label}</span>
-                      <span class="inline-flex items-center gap-2 text-xs text-slate-500"><span>${group.items.length}</span><span id="global-timeline-toggle-symbol-${group.key}" class="text-base leading-none">${expanded ? '-' : '+'}</span></span>
-                    </button>
-                    <div id="global-timeline-list-body-${group.key}" class="${expanded ? 'mt-2' : 'hidden mt-2'}">
-                      <div id="global-timeline-list-items-${group.key}" class="space-y-2 pr-1" data-rendered="${initial}">
-                        ${expanded ? (initial > 0 ? group.items.slice(0, initial).map(taskCard).join('') : '<p class="text-xs text-slate-400 py-2">Aucune tâche</p>') : ''}
-                      </div>
-                      <div class="mt-2 flex items-center justify-between gap-2">
-                        <p class="text-[11px] text-slate-500"><span id="global-timeline-list-count-${group.key}">${initial}</span> / ${group.items.length}</p>
-                        <button id="global-timeline-list-more-${group.key}" type="button" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold ${(expanded && initial < group.items.length) ? '' : 'hidden'}">Charger plus</button>
-                      </div>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          `;
-
-          const bindLazyList = (group) => {
-            const bodyEl = document.getElementById(`global-timeline-list-body-${group.key}`);
-            const listEl = document.getElementById(`global-timeline-list-items-${group.key}`);
-            const countEl = document.getElementById(`global-timeline-list-count-${group.key}`);
-            const btnMore = document.getElementById(`global-timeline-list-more-${group.key}`);
-            const btnToggle = document.getElementById(`global-timeline-list-toggle-${group.key}`);
-            const symbolEl = document.getElementById(`global-timeline-toggle-symbol-${group.key}`);
-            if (!bodyEl || !listEl || !btnToggle) return;
-            const items = group.items || [];
-            const update = (rendered) => {
-              if (countEl) countEl.textContent = String(rendered);
-              if (btnMore) btnMore.classList.toggle('hidden', rendered >= items.length || bodyEl.classList.contains('hidden'));
-            };
-            const renderIfNeeded = () => {
-              const rendered = Number.parseInt(listEl.dataset.rendered || '0', 10) || 0;
-              if (rendered > 0 || items.length === 0) return;
-              const initial = Math.min(items.length, GLOBAL_TIMELINE_INITIAL_BATCH);
-              listEl.innerHTML = items.slice(0, initial).map(taskCard).join('');
-              listEl.dataset.rendered = String(initial);
-              update(initial);
-            };
-            const loadNext = () => {
-              const rendered = Number.parseInt(listEl.dataset.rendered || '0', 10) || 0;
-              if (rendered >= items.length) {
-                update(items.length);
-                return;
-              }
-              const next = Math.min(items.length, rendered + GLOBAL_TIMELINE_BATCH_SIZE);
-              listEl.insertAdjacentHTML('beforeend', items.slice(rendered, next).map(taskCard).join(''));
-              listEl.dataset.rendered = String(next);
-              update(next);
-            };
-            btnToggle.addEventListener('click', () => {
-              const willExpand = bodyEl.classList.contains('hidden');
-              bodyEl.classList.toggle('hidden', !willExpand);
-              globalTimelineExpandedGroups[group.key] = willExpand;
-              if (symbolEl) symbolEl.textContent = willExpand ? '-' : '+';
-              if (willExpand) {
-                renderIfNeeded();
-                update(Number.parseInt(listEl.dataset.rendered || '0', 10) || 0);
-              } else {
-                update(Number.parseInt(listEl.dataset.rendered || '0', 10) || 0);
-              }
-            });
-            btnMore?.addEventListener('click', loadNext);
-            if (!bodyEl.classList.contains('hidden')) {
-              renderIfNeeded();
-              update(Number.parseInt(listEl.dataset.rendered || '0', 10) || 0);
-            }
-          };
-          groups.forEach(bindLazyList);
-        }
-
-        document.getElementById('global-timeline-mode-columns')?.addEventListener('click', () => {
-          if (globalTimelineDisplayMode === 'columns') return;
-          globalTimelineDisplayMode = 'columns';
-          localStorage.setItem('taskmda_global_timeline_mode', globalTimelineDisplayMode);
-          renderGlobalTasks();
-        });
-        document.getElementById('global-timeline-mode-list')?.addEventListener('click', () => {
-          if (globalTimelineDisplayMode === 'list') return;
-          globalTimelineDisplayMode = 'list';
-          localStorage.setItem('taskmda_global_timeline_mode', globalTimelineDisplayMode);
-          renderGlobalTasks();
-        });
-        return;
-      }
-
-      // Trier les tâches avant pagination pour éviter les inversions entre pages
-      const itemsWithStatus = filtered.map(task => {
-        const dueStatus = getTaskDueStatus(task);
-        return {
-        task,
-          dueStatus,
-          focusScore: getTaskFocusPriority(task, dueStatus),
-          dueSortTs: getTaskEffectiveDueTimestamp(task)
-        };
-      });
-      
-      const sortedItems = itemsWithStatus.sort((a, b) => {
-        if (dashboardSortMode === 'focus') {
-          return b.focusScore - a.focusScore;
-        } else {
-          // Chronologique : Date limite asc, puis Priorité desc
-          const timeA = Number.isFinite(a.dueSortTs) ? a.dueSortTs : Number.POSITIVE_INFINITY;
-          const timeB = Number.isFinite(b.dueSortTs) ? b.dueSortTs : Number.POSITIVE_INFINITY;
-          if (timeA !== timeB) return timeA - timeB;
-          return b.focusScore - a.focusScore;
-        }
-      });
-
-      const pagination = paginateItems(sortedItems, globalTasksPage, getGlobalTaskCardsPerPage());
-      globalTasksPage = pagination.currentPage;
-      
-      container.className = `global-task-grid cols-${globalTaskCardsColumns}`;
-      const showGlobalTaskCardDescription = globalTaskCardsColumns === 1;
-      paintTasks(container, pagination.pageItems.map(({ task, dueStatus, focusScore }) => {
-        const taskRef = buildGlobalTaskRef(task);
-        let canEdit = task.sourceType === 'standalone';
-        let canDelete = task.sourceType === 'standalone';
-        let canArchive = task.sourceType === 'standalone';
-        if (task.sourceType === 'project') {
-          const projectState = stateByProjectId.get(task.sourceProjectId);
-          canEdit = canEditTaskInProject(task, projectState);
-          canDelete = canDeleteTaskInProject(task, projectState);
-          canArchive = canEditTaskInProject(task, projectState);
-        }
-        const canMarkDone = task.sourceType === 'standalone'
-          ? true
-          : canChangeTaskStatus(task, stateByProjectId.get(task.sourceProjectId));
-        
-        // Déterminer la classe CSS pour mettre en évidence
-        let cardBgClass = 'bg-white';
-        let cardAccentClass = getTaskUrgencyMeta(task.urgency).accentClass;
-        let ringClass = '';
-        let focusClass = focusScore >= 500 ? 'is-focus-priority' : '';
-        
-        if (dueStatus.isOverdue) {
-          cardBgClass = 'is-overdue-card';
-          cardAccentClass = 'border-l-4 border-l-red-600';
-          ringClass = 'ring-2 ring-offset-1 ring-red-400';
-        } else if (dueStatus.isDueToday) {
-          cardBgClass = 'bg-yellow-50';
-          cardAccentClass = 'border-l-4 border-l-yellow-500';
-          ringClass = 'ring-2 ring-offset-1 ring-yellow-400';
-        }
-        
-        // Déclencher une notification pour les tâches à l'échéance aujourd'hui
-        if (dueStatus.isDueToday && !task._notifiedToday) {
-          const assigneeName = getTaskAssigneeName(task, stateByProjectId.get(task.sourceProjectId)) || 'Aucun responsable';
-          addNotification(
-            "Tâche à l'échéance",
-            `${task.title} - Assisté par ${assigneeName}`,
-            task.sourceProjectId,
-            {
-              targetType: 'task',
-              targetId: taskRef,
-              targetView: 'cards',
-              linkLabel: 'Ouvrir la tâche'
-            }
-          );
-          task._notifiedToday = true; // Marquer pour éviter les doublons
-        }
-        const isBulkSelectable = globalTasksBulkSelectionMode && canDelete;
-        const isSelectedForBulkDelete = selectedGlobalTaskRefsForBulkDelete.has(taskRef);
-        const cardClickHandler = isBulkSelectable
-          ? `toggleGlobalTaskBulkSelection(${jsArg(taskRef)})`
-          : `openGlobalTaskDetails(${jsArg(taskRef)})`;
-        
-        return `
-        <div class="global-task-card global-task-card-modern task-completion-fx-anchor ${cardAccentClass} ${focusClass} rounded-xl border border-slate-200 ${cardBgClass} p-4 cursor-pointer ${ringClass} ${isSelectedForBulkDelete ? 'is-bulk-selected' : ''}" data-task-entity-id="${escapeHtml(String(task.taskId || task.id || ''))}" data-task-source-type="${escapeHtml(String(task.sourceType || 'project'))}" data-task-project-id="${escapeHtml(String(task.sourceProjectId || ''))}" onclick="${cardClickHandler}" role="button" tabindex="0">
-          <div class="task-card-badge-row flex items-center justify-between gap-2 mb-1">
-            <div class="task-card-badge-left flex items-center gap-2 min-w-0">
-              ${dueStatus.isOverdue ? '<span class="px-2 py-1 rounded-lg bg-red-200 text-red-800 text-xs font-bold">⚠️ EN RETARD</span>' : ''}
-              ${dueStatus.isDueToday ? '<span class="px-2 py-1 rounded-lg bg-yellow-200 text-yellow-800 text-xs font-bold">AUJOURD\'HUI</span>' : ''}
-              <span class="${getTaskUrgencyMeta(task.urgency).chipClass}">${getTaskUrgencyMeta(task.urgency).label}</span>
-            </div>
-            <div class="task-card-badge-right flex items-center justify-end gap-1 shrink-0">
-              ${globalTasksBulkSelectionMode ? `
-                <label class="taskmda-bulk-checkbox-wrap" onclick="event.stopPropagation()">
-                  <input type="checkbox" class="taskmda-bulk-checkbox-input" data-task-ref="${escapeHtml(taskRef)}" ${isSelectedForBulkDelete ? 'checked' : ''} ${canDelete ? '' : 'disabled'} onchange="toggleGlobalTaskBulkSelection(${jsArg(taskRef)}, this.checked)" aria-label="Sélectionner la tâche ${escapeHtml(task.title || '')}">
-                  <span class="taskmda-bulk-checkbox-label">Sélection</span>
-                </label>
-              ` : ''}
-              ${buildTaskRecurrenceBadgeHtml(task)}${buildTaskThirdPartyBadgeHtml(task)}
-              ${sharingModeBadge(task.sharingMode)}
-              <span class="${getTaskStatusMeta(task.status).chipClass}">${getTaskStatusMeta(task.status).label}</span>
-            </div>
-          </div>
-          <div>
-            <h4 class="font-bold text-slate-800">${escapeHtml(task.title || 'Tâche')}</h4>
-            <p class="text-xs text-slate-500 mt-1">${escapeHtml(task.sourceProjectName || 'Hors projet')}</p>
-            <div class="mt-1 flex flex-wrap items-center gap-1">${renderTaskThemeChipsHtml(task.theme)}</div>
-            ${buildTaskHierarchyChipsHtml(task, stateByProjectId.get(task.sourceProjectId)) ? `<p class="mt-1">${buildTaskHierarchyChipsHtml(task, stateByProjectId.get(task.sourceProjectId))}</p>` : ''}
-          </div>
-          ${showGlobalTaskCardDescription ? `<p class="text-sm text-slate-600 mt-2">${escapeHtml(task.description || '')}</p>` : ''}
-          ${buildTaskProgressBarHtml(task)}
-          ${buildSubtaskProgressHtml(task, true)}
-          <div class="mt-2 text-xs text-slate-500 flex flex-wrap gap-3">
-            <span>Demande: ${formatDate(task.requestDate)}</span>
-            <span>Date limite: ${formatTaskDeadline(task)}</span>
-            <span class="inline-flex items-center gap-1.5">Responsable: ${buildTaskAssigneeInlineHtml(task, stateByProjectId.get(task.sourceProjectId))}</span>
-          </div>
-          <div class="task-hover-actions mt-3 flex flex-wrap gap-2 text-xs">
-            ${(task.status || 'todo') !== 'termine' && canMarkDone ? `<button onclick="event.stopPropagation(); markGlobalTaskDone(${jsArg(taskRef)})" class="task-action-btn task-action-btn-subtle" data-action-kind="success">Réalisé</button>` : ''}
-            ${canEdit ? `<button onclick="event.stopPropagation(); convertTaskToProject(${jsArg(taskRef)})" class="task-action-btn task-action-btn-subtle">Convertir</button>` : ''}
-            <button onclick="event.stopPropagation(); sendTaskEmailByRef(${jsArg(taskRef)}, 'auto')" class="task-action-btn task-action-btn-subtle"><span class="material-symbols-outlined">mail</span> Email</button>
-            ${canArchive ? `<button onclick="event.stopPropagation(); archiveGlobalTask(${jsArg(taskRef)})" class="task-action-btn task-action-btn-subtle task-action-btn-warn">Archiver</button>` : ''}
-            ${canDelete ? `<button onclick="event.stopPropagation(); deleteGlobalTask(${jsArg(taskRef)})" class="task-action-btn task-action-btn-subtle task-action-btn-danger">Supprimer</button>` : ''}
-          </div>
-        </div>
-      `;
-      }).join(''));
-      renderPagination('global-tasks-pagination', pagination, 'setGlobalTasksPage', 'taches');
+      await listsRuntime.renderTasks();
     }
-
-    /**
-     * Rend la vue Archives des tâches transverses.
-     * Entrées:
-     * - `allTasks`: jeu global brut,
-     * - `stateByProjectId`: map d'états projet pour droits d'action.
-     */
-    function renderGlobalArchivedTasks(allTasks, stateByProjectId, targetContainer) {
-      const container = targetContainer || document.getElementById('global-tasks-container');
-      const paginationContainer = document.getElementById('global-tasks-pagination');
-      if (!container) return;
-
-      const archived = filterGlobalTasks(allTasks, stateByProjectId).filter(task => task.archivedAt);
-      archived.sort((a, b) => (b.archivedAt || 0) - (a.archivedAt || 0));
-
-      if (archived.length === 0) {
-        container.className = 'space-y-3';
-        container.innerHTML = '<p class="text-slate-500 text-center py-8">Aucune tâche archivée</p>';
-        if (paginationContainer) paginationContainer.innerHTML = '';
-        return;
-      }
-
-      const pagination = paginateItems(archived, globalArchivedTasksPage, paginationConfig.globalTasksPerPage);
-      globalArchivedTasksPage = pagination.currentPage;
-      container.className = 'space-y-2';
-      container.innerHTML = pagination.pageItems.map((task) => {
-        const taskRef = buildGlobalTaskRef(task);
-        let canEdit = task.sourceType === 'standalone';
-        let canDelete = task.sourceType === 'standalone';
-        if (task.sourceType === 'project') {
-          const projectState = stateByProjectId?.get(task.sourceProjectId);
-          canEdit = canEditTaskInProject(task, projectState);
-          canDelete = canDeleteTaskInProject(task, projectState);
-        }
-        return `
-          <div class="rounded-lg border border-slate-200 bg-white p-3">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="text-sm font-semibold text-slate-800">${escapeHtml(task.title || 'Tâche')}</p>
-                <p class="text-xs text-slate-500 mt-1">${escapeHtml(task.sourceProjectName || 'Hors projet')}</p>
-                <div class="mt-1 flex flex-wrap items-center gap-1">${renderTaskThemeChipsHtml(task.theme)}</div>
-                <p class="text-xs text-slate-500 mt-1">Archivée le ${task.archivedAt ? new Date(task.archivedAt).toLocaleString('fr-FR') : '-'}</p>
-              </div>
-              <div class="flex items-center gap-2 text-xs">
-                ${canEdit ? `<button onclick="restoreGlobalTask(${jsArg(taskRef)})" class="task-action-btn" data-action-kind="unarchive">Restaurer</button>` : ''}
-                ${canDelete ? `<button onclick="deleteGlobalTask(${jsArg(taskRef)})" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>` : ''}
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    /**
-     * Post-traitement UI historique du rendu Tâches.
-     * Conserve le comportement "premier usage" (empty state CTA) sans
-     * impacter le cœur de `renderGlobalTasks`.
-     */
-    const renderGlobalTasksBase = renderGlobalTasks;
-    renderGlobalTasks = async function renderGlobalTasksWithEmptyState() {
-      const renderGlobalTasksStartedAt = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-        ? performance.now()
-        : Date.now();
-      await renderGlobalTasksBase();
-      const renderGlobalTasksBaseFinishedAt = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-        ? performance.now()
-        : Date.now();
-      debugLog('[perf] renderGlobalTasksBase(ms)=', Math.round((renderGlobalTasksBaseFinishedAt - renderGlobalTasksStartedAt) * 100) / 100, {
-        viewMode: globalTasksViewMode
-      });
-      const container = document.getElementById('global-tasks-container');
-      if (!container) return;
-      if (globalTasksViewMode === 'calendar' || globalTasksViewMode === 'archives') return;
-      const paginationContainer = document.getElementById('global-tasks-pagination');
-
-      // Réutilise le contexte déjà calculé par renderGlobalTasksBase.
-      // Fallback sécurisé si un appel externe déclenche ce wrapper isolément.
-      const tasksContext = lastGlobalTasksRenderContext || await getGlobalTasksRenderContext();
-      const all = tasksContext.allTasks;
-      const stateByProjectId = tasksContext.stateByProjectId;
-      const query = `${globalSearchQuery} ${document.getElementById('global-task-search')?.value || ''}`.trim();
-      const status = document.getElementById('global-task-status')?.value || 'all';
-      const assigneeKind = String(document.getElementById('global-task-assignee-kind')?.value || 'all').trim();
-      const theme = document.getElementById('global-task-theme-known')?.value || '';
-      const urgencies = getSelectedGlobalTaskUrgencySet();
-
-      let filtered = all.filter(task => matchesQuery([
-        task.title,
-        task.description,
-        task.sourceProjectName,
-        task.theme,
-        task.thirdPartyName,
-        getTaskAssigneeName(task, stateByProjectId.get(task.sourceProjectId)),
-        sharingModeLabel(task.sharingMode)
-      ], query));
-      if (status !== 'all') filtered = filtered.filter(task => (task.status || 'todo') === status);
-      if (assigneeKind !== 'all') filtered = filtered.filter(task => matchesTaskAssigneeFilter(task, stateByProjectId.get(task.sourceProjectId), assigneeKind));
-      if (theme.trim()) filtered = filtered.filter(task => matchesQuery([task.theme], theme));
-      filtered = filtered.filter(task => urgencies.has(getTaskUrgencyMeta(task.urgency).key));
-      filtered = filtered.filter(task => !task.archivedAt);
-
-      if (all.length === 0 && filtered.length === 0) {
-        container.className = 'space-y-3';
-        container.innerHTML = `
-          <button
-            type="button"
-            class="tasks-empty-state"
-            onclick="document.getElementById('btn-global-add-task')?.click()"
-            aria-label="Créer une nouvelle tâche hors projet"
-          >
-            <span class="tasks-empty-icon material-symbols-outlined">add</span>
-            <span class="tasks-empty-title">Créer une première tâche</span>
-            <span class="tasks-empty-subtitle">Ajoutez une tâche solo ou collaborative pour démarrer votre pilotage transverse.</span>
-          </button>
-        `;
-        if (paginationContainer) paginationContainer.innerHTML = '';
-      }
-      flushTaskCompletionFxQueue();
-    };
 
     let globalCalendarRenderTurn = 0;
 
@@ -18345,16 +16341,10 @@ async function setProjectsPage(page) {
       return true;
     }
 
-    /** Liste des projets ou des archives, selon la vue affichée. */
-    function renderProjectViews() {
-      if (!isProjectsListViewActive()) return undefined;
-      return projectsViewMode === 'archives' && !isHomeVisible() ? renderProjectsArchives() : renderProjects();
-    }
-
     async function refreshProjectViews({ projectId }) {
       if (isProjectDisplayed(projectId)) await showProjectDetail(projectId);
       await refreshHome();
-      await renderProjectViews();
+      if (isProjectsListViewActive()) await renderProjects();
       applyLiveSearchFilter();
     }
 
@@ -18383,21 +16373,35 @@ async function setProjectsPage(page) {
       await refreshAfterGlobalTaskAction(removed);
     }
 
-    async function markGlobalTaskDone(taskRef) {
-      const updated = await nexusApi.tasks.setStatus(taskRef, 'termine');
-      if (!updated.ok || updated.unchanged) return;
-      offerTaskUndo('✅ Tâche marquée comme réalisée', updated);
+    /** Renvoie `false` si le changement est refusé. */
+    async function setGlobalTaskStatus(taskRef, status) {
+      const updated = await nexusApi.tasks.setStatus(taskRef, status);
+      if (!updated.ok || updated.unchanged) return updated.ok;
+      const { recurringRolloverApplied, nextDueDate } = updated.transition;
+      let message = status === 'termine' ? '✅ Tâche marquée comme réalisée' : '✅ Statut mis à jour';
+      if (recurringRolloverApplied && nextDueDate) message = `🔁 Tâche récurrente replanifiée au ${formatDate(nextDueDate)}`;
+      offerTaskUndo(message, updated);
+      await refreshAfterGlobalTaskAction(updated);
+      return true;
+    }
+
+    async function updateGlobalTask(taskRef, changes, message) {
+      const updated = await nexusApi.tasks.update(taskRef, changes);
+      if (!updated.ok) return;
+      offerTaskUndo(message, updated);
       await refreshAfterGlobalTaskAction(updated);
     }
 
+    function markGlobalTaskDone(taskRef) {
+      return setGlobalTaskStatus(taskRef, 'termine');
+    }
+
     window.markGlobalTaskDone = markGlobalTaskDone;
-    window.markProjectDoneFromDashboard = markProjectDoneFromDashboard;
     window.toggleHomePinnedProject = toggleHomePinnedProject;
     window.toggleDashboardQuickLinks = toggleDashboardQuickLinks;
     window.archiveGlobalTask = archiveGlobalTask;
     window.restoreGlobalTask = restoreGlobalTask;
     window.deleteGlobalTask = deleteGlobalTask;
-    window.toggleGlobalTaskBulkSelection = toggleGlobalTaskBulkSelection;
     window.convertTaskToProject = convertTaskToProject;
     window.openGlobalTaskDetails = openGlobalTaskDetails;
     window.openFeedRelayModal = openFeedRelayModal;
@@ -21369,14 +19373,6 @@ async function setProjectsPage(page) {
       return feedDigestPdfRuntime?.renderPdfPageLinksHtml?.(links, pageNo, anchorPrefix) || '';
     }
 
-    function updateTaskCardsLayoutLabel(elementId, cardsCount) {
-      const el = document.getElementById(elementId);
-      if (!el) return;
-      const count = Math.max(0, Number(cardsCount) || 0);
-      const noun = count > 1 ? 'cartes' : 'carte';
-      el.textContent = `Affichage des ${count} ${noun}`;
-    }
-
     function linkifyPdfMarkersToPageLinksSection(html, links = [], pageNo = 1, anchorPrefix = 'feed-digest-pdf') {
       return feedDigestPdfRuntime?.linkifyPdfMarkersToPageLinksSection?.(html, links, pageNo, anchorPrefix) || String(html || '');
     }
@@ -23239,7 +21235,7 @@ async function setProjectsPage(page) {
     function setGlobalHubView(view) {
       globalWorkspaceView = view;
       const mapping = {
-        tasks: ['Vue Tâches (Tous projets)', 'Pilotage transversal des tâches, y compris hors projet.'],
+        tasks: ['Tâches', ''],
         workflow: ['Workflow', 'Organisation métier: carte, agents, tâches, procédures et logiciels.'],
         calendar: ['Vue Calendrier (Tous projets)', 'Dates limites consolidées avec recherche thématique/titre.'],
         docs: ['Vue Documents (Tous projets)', 'Référentiel documentaire projet + thématique hors projet.'],
@@ -23265,7 +21261,6 @@ async function setProjectsPage(page) {
       document.getElementById('global-si-section')?.classList.toggle('hidden', view !== 'si');
       document.getElementById('global-cartography-section')?.classList.toggle('hidden', view !== 'cartography');
       document.getElementById('global-settings-section')?.classList.toggle('hidden', view !== 'settings');
-      updateGlobalTasksViewButtons();
       applyWorkspaceWidthMode();
     }
 
@@ -23289,14 +21284,9 @@ async function setProjectsPage(page) {
         view = getDefaultTab('globalHub') || 'tasks';
       }
       const previousWorkspaceView = globalWorkspaceView;
-      if (view !== previousWorkspaceView) void taskSheetRuntime.close();
+      if (view !== previousWorkspaceView) closeSheets();
       resetWorkspaceScrollTop();
-      if (view !== 'tasks') {
-        detachGlobalKanbanInfiniteScroll();
-      }
       workspaceMode = 'global';
-      globalTasksPage = 1;
-      globalArchivedTasksPage = 1;
       currentProjectId = null;
       currentProjectState = null;
       showMainPanel('global-hub');
@@ -23355,59 +21345,6 @@ async function setProjectsPage(page) {
       shellUiRuntime?.closeMobileSidebar?.();
     }
 
-    /**
-     * Calcule la progression temporelle d'une tâche.
-     * Basé sur le ratio : (Maintenant - Création) / (Échéance - Création)
-     */
-    function calculateTaskProgress(task) {
-      if (isTaskDeadlineIgnored(task)) return 0;
-      if (!task.dueDate) return 0;
-      const start = task.createdAt || (task.requestDate ? new Date(task.requestDate).getTime() : Date.now() - (7 * 24 * 3600 * 1000));
-      const end = new Date(task.dueDate).getTime();
-      const now = Date.now();
-      
-      if (now >= end) return 100;
-      if (now <= start) return 0;
-      
-      const total = end - start;
-      const elapsed = now - start;
-      return Math.round((elapsed / total) * 100);
-    }
-
-    function buildTaskProgressBarHtml(task) {
-      if (!task.dueDate || task.status === 'termine' || isTaskDeadlineIgnored(task)) return '';
-      
-      const percent = calculateTaskProgress(task);
-      const dueStatus = getTaskDueStatus(task);
-      
-      let statusClass = '';
-      let label = 'Progression temps';
-      
-      if (dueStatus.isOverdue) {
-        statusClass = 'task-progress-overdue';
-        label = 'Temps dépassé';
-      } else if (dueStatus.isDueToday) {
-        statusClass = 'task-progress-today';
-        label = 'Échéance aujourd\'hui';
-      }
-      
-      return `
-        <div class="task-progress-wrap ${statusClass}">
-          <div class="task-progress-label">
-            <span>${label}</span>
-            <span class="task-progress-percent">${percent}%</span>
-          </div>
-          <div class="task-progress-bar-bg">
-            <div class="task-progress-bar-fill" style="width: ${percent}%"></div>
-          </div>
-        </div>
-      `;
-    }
-
-    function buildSubtaskProgressHtml(task, compact = false) {
-      return window.TaskMDATasks?.buildSubtaskProgressHtml?.(task, compact) || '';
-    }
-
     function getTaskStatusMeta(status) {
       const normalized = status || 'todo';
       if (normalized === 'termine') {
@@ -23433,75 +21370,7 @@ async function setProjectsPage(page) {
       return { key: 'medium', label: 'Normale', chipClass: 'task-urgency-chip task-urgency-medium', accentClass: 'task-accent-medium' };
     }
 
-    function updateGlobalTaskLayoutButtons() {
-      [1, 2, 3, 4].forEach((value) => {
-        const btn = document.getElementById(`global-task-view-${value}`);
-        if (!btn) return;
-        btn.classList.toggle('view-tab-active', globalTaskCardsColumns === value);
-        btn.setAttribute('aria-pressed', globalTaskCardsColumns === value ? 'true' : 'false');
-      });
-      const toolbar = document.getElementById('global-task-layout-toolbar');
-      if (toolbar) {
-        toolbar.classList.toggle('hidden', globalTasksViewMode !== 'cards');
-      }
-    }
-
-    function setGlobalTaskCardsColumns(value) {
-      const next = Math.min(4, Math.max(1, Number(value) || 1));
-      globalTaskCardsColumns = next;
-      localStorage.setItem('taskmda_global_task_cards_cols', String(next));
-      updateGlobalTaskLayoutButtons();
-      if (isGlobalTasksViewActive() && globalTasksViewMode === 'cards') {
-        renderGlobalTasks();
-      }
-    }
-
     const CARDS_HIDDEN_TASK_STATUSES = new Set(['suspendu', 'termine']);
-
-    /**
-     * Sous-vue Cartes: masque par défaut les tâches suspendues/terminées,
-     * sauf option d'affichage active ou filtre de statut explicite.
-     */
-    function splitClosedTasksForCards(tasks, statusFilter, showClosed) {
-      if (showClosed || (statusFilter && statusFilter !== 'all')) return { visible: tasks, hiddenCount: 0 };
-      const visible = tasks.filter((task) => !CARDS_HIDDEN_TASK_STATUSES.has(task.status || 'todo'));
-      return { visible, hiddenCount: tasks.length - visible.length };
-    }
-
-    function updateCardsClosedTasksToggle(inputId, countId, checked, hiddenCount) {
-      const input = document.getElementById(inputId);
-      if (input) input.checked = checked;
-      const countEl = document.getElementById(countId);
-      if (countEl) countEl.textContent = hiddenCount > 0 ? `(${hiddenCount} masquée${hiddenCount > 1 ? 's' : ''})` : '';
-    }
-
-    function setGlobalCardsShowClosedTasks(enabled) {
-      globalCardsShowClosedTasks = !!enabled;
-      localStorage.setItem('taskmda_global_cards_show_closed', globalCardsShowClosedTasks ? '1' : '0');
-      globalTasksPage = 1;
-      if (isGlobalTasksViewActive() && globalTasksViewMode === 'cards') {
-        renderGlobalTasks();
-      }
-    }
-
-    function getSelectedGlobalTaskUrgencySet() {
-      const checks = Array.from(document.querySelectorAll('input[data-global-task-urgency]'));
-      const allUrgencies = new Set(['high', 'medium', 'low']);
-      if (checks.length === 0) return allUrgencies;
-      const selected = new Set(
-        checks
-          .filter((input) => input instanceof HTMLInputElement && input.checked)
-          .map((input) => String(input.getAttribute('data-global-task-urgency') || '').trim())
-          .filter((value) => allUrgencies.has(value))
-      );
-      return selected.size > 0 ? selected : allUrgencies;
-    }
-
-    function getGlobalTaskCardsPerPage() {
-      if (globalTaskCardsColumns >= 4) return 12;
-      if (globalTaskCardsColumns === 3) return 9;
-      return paginationConfig.globalTasksPerPage;
-    }
 
     function isThirdPartyTask(task) {
       return task?.thirdParty === true;
@@ -23514,22 +21383,6 @@ async function setProjectsPage(page) {
       if (mode === 'third-party') return isThirdPartyTask(task);
       if (mode === 'own') return !isThirdPartyTask(task);
       return true;
-    }
-
-    function buildTaskThirdPartyBadgeHtml(task) {
-      if (!isThirdPartyTask(task)) return '';
-      const name = String(task?.thirdPartyName || '').trim();
-      const title = name ? `Réalisée par un tiers : ${name}` : 'Réalisée par un tiers';
-      const nameHtml = name ? `<span class="task-third-party-chip-name">${escapeHtml(name)}</span>` : '';
-      return `<span class="task-third-party-chip" title="${escapeHtml(title)}"><span class="material-symbols-outlined text-sm" aria-hidden="true">handshake</span>Tiers${name ? ' :' : ''}${nameHtml}</span>`;
-    }
-
-    function buildTaskRecurrenceBadgeHtml(task) {
-      if (!task?.recurring?.enabled) return '';
-      const label = window.TaskMDARecurrence.formatRecurrenceLabel(normalizeTaskRecurringConfig(task.recurring));
-      // Extrait le rythme seul (ex: "Toutes les semaines")
-      const simpleType = label.split(',')[0];
-      return `<span class="task-recurrence-chip" title="${escapeHtml(label)}"><span class="material-symbols-outlined text-sm">event_repeat</span>${escapeHtml(simpleType)}</span>`;
     }
 
     async function restoreArchivedTask(taskId) {
@@ -23551,37 +21404,6 @@ async function setProjectsPage(page) {
     }
 
     window.openNotification = openNotification;
-
-    function startGlobalKanbanDrag(event, taskRef) {
-      draggedGlobalTaskRef = taskRef;
-      try {
-        event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain', taskRef);
-      } catch {
-        // Ignore dataTransfer failures on some browsers
-      }
-    }
-
-    async function dropGlobalKanbanTask(event, targetStatus) {
-      event.preventDefault();
-      const taskRef = draggedGlobalTaskRef || event.dataTransfer?.getData('text/plain');
-      draggedGlobalTaskRef = null;
-      if (!taskRef) return;
-      const updated = await nexusApi.tasks.setStatus(taskRef, targetStatus);
-      if (!updated.ok || updated.unchanged) return;
-      offerTaskUndo('✅ Tâche déplacée', updated);
-      await refreshTaskViews(updated);
-    }
-
-    window.startGlobalKanbanDrag = startGlobalKanbanDrag;
-    window.dropGlobalKanbanTask = dropGlobalKanbanTask;
-
-    function allowKanbanDrop(event) {
-      event.preventDefault();
-      if (event.dataTransfer) {
-        event.dataTransfer.dropEffect = 'move';
-      }
-    }
 
     function getDocumentCategory(doc) {
       const type = (doc.type || '').toLowerCase();
@@ -25616,18 +23438,6 @@ async function setProjectsPage(page) {
       return readDocumentFilesFromInput('project-doc-files', options);
     }
 
-    async function readCreateProjectDocumentFiles(options = {}) {
-      const readCreateProjectDocs = docStorageBindingRuntime?.readCreateProjectDocumentFiles;
-      if (readCreateProjectDocs) return readCreateProjectDocs(options);
-      return readDocumentFilesFromInput('project-create-doc-files', options);
-    }
-
-    async function readEditProjectDocumentFiles(options = {}) {
-      const readEditProjectDocs = docStorageBindingRuntime?.readEditProjectDocumentFiles;
-      if (readEditProjectDocs) return readEditProjectDocs(options);
-      return readDocumentFilesFromInput('edit-project-doc-files', options);
-    }
-
     function estimateDataUrlBytes(dataUrl) {
       const base64 = String(dataUrl || '').split(',')[1] || '';
       const len = base64.length;
@@ -26068,7 +23878,7 @@ async function setProjectsPage(page) {
       if (origin === 'tab') refreshAfterOtherTabChange();
       if (origin !== 'pending') return scheduleHomeRefresh();
       if (isHomeVisible()) void refreshHome();
-      else if (kind === 'project') void renderProjectViews();
+      else if (kind === 'project') void (isProjectsListViewActive() && renderProjects());
       else if (kind === 'member') renderMemberViews(projectId);
       else if (kind === 'document') renderDocumentViews(projectId);
       else if (kind === 'note') renderNoteViews(projectId);
@@ -26107,8 +23917,6 @@ async function setProjectsPage(page) {
           onSearchContextChanged: async () => {
             if (workspaceMode === 'global') {
               if (globalWorkspaceView === 'tasks') {
-                globalTasksPage = 1;
-                globalArchivedTasksPage = 1;
                 await renderGlobalTasks();
               }
               if (globalWorkspaceView === 'workflow') await renderWorkflowWorkspace();
@@ -26126,7 +23934,6 @@ async function setProjectsPage(page) {
               if (globalWorkspaceView === 'settings') await renderGlobalSettings();
               return;
             }
-            if (workspaceMode === 'dashboard') projectsPage = 1;
             await rerenderCurrentContext();
           },
           buildResults: buildHeaderSearchResults,
@@ -26171,22 +23978,12 @@ async function setProjectsPage(page) {
         })
       : null;
 
-    projectCreateUiRuntime = window.TaskMDAProjectCreateUI?.createModule
-      ? window.TaskMDAProjectCreateUI.createModule({
-          openNewProjectModal,
-          closeNewProjectModal,
-          updateProjectCreateModeBadge,
-          setProjectDeadlineModeUi
-        })
-      : null;
-
-    projectEditUiRuntime = window.TaskMDAProjectEditUI?.createModule
-      ? window.TaskMDAProjectEditUI.createModule({
-          closeEditProjectModal,
-          saveProjectEdits,
-          updateProjectEditSharingUi
-        })
-      : null;
+    const getProjectDeadlineSummary = (project) => {
+      const label = formatProjectDeadline(project);
+      const end = getProjectDeadlineSortTimestamp(project);
+      return { label: label === 'Non définie' ? '' : label, end: Number.isFinite(end) ? end : null };
+    };
+    const getTaskRecurrenceLabel = (task) => (task.recurring?.enabled ? window.TaskMDARecurrence.formatRecurrenceLabel(normalizeTaskRecurringConfig(task.recurring)) : '');
 
     projectScreenRuntime = window.TaskMDAProjectScreen.createModule({
       escapeHtml,
@@ -26214,11 +24011,7 @@ async function setProjectsPage(page) {
       canManageDocument: canManageProjectDocument,
       canReadJournal: canReadProjectActivity,
       canManageTeam: canManageProjectCollaboration,
-      getProjectDeadline: (project) => {
-        const label = formatProjectDeadline(project);
-        const end = getProjectDeadlineSortTimestamp(project);
-        return { label: label === 'Non définie' ? '' : label, end: Number.isFinite(end) ? end : null };
-      },
+      getProjectDeadline: getProjectDeadlineSummary,
       getPriorityLabel: (priority) => getProjectPriorityLabel(normalizeProjectPriority(priority)),
       getRoleLabel: (member) => member.roleLabel || getProjectRoleLabel(member.role),
       applyPendingTasks: (tasks) => nexusApi.applyPending(currentProjectId, tasks),
@@ -26235,7 +24028,7 @@ async function setProjectsPage(page) {
       getGroupName: getTaskGroupName,
       getEpicName: getTaskEpicName,
       getFeatureName: getTaskFeatureName,
-      getRecurrenceLabel: (task) => (task.recurring?.enabled ? window.TaskMDARecurrence.formatRecurrenceLabel(normalizeTaskRecurringConfig(task.recurring)) : ''),
+      getRecurrenceLabel: getTaskRecurrenceLabel,
       buildLockHint: (task) => [LOCK_SCOPE_TASK_TEXT, LOCK_SCOPE_TASK].map((scope) => buildProjectLockHintHtml(currentProjectState, scope, task.taskId, true)).find(Boolean) || '',
       createTask: (status) => composeTask({ status }, currentProjectId),
       openTask: openProjectTaskDetails,
@@ -26279,6 +24072,102 @@ async function setProjectsPage(page) {
       removeAttachment,
       onLibraryRendered: () => void documentTrash.updateButton('btn-project-docs-trash', currentProjectId)
     });
+
+    listsRuntime = window.TaskMDALists.createModule({
+      escapeHtml,
+      toYmd,
+      parseYmd: parseYmdLocalToDate,
+      matchesQuery,
+      toPlainText: getProjectDescriptionPlainText,
+      extractThemes: extractThemeTokens,
+      notify: showToast,
+      projectsApi: nexusApi.projects,
+      tasksApi: nexusApi.tasks,
+      getGlobalQuery: () => globalSearchQuery,
+      getMyId: () => currentUser?.userId,
+      getUserName: (userId, fallbackName) => resolveKnownUserIdentity(userId, fallbackName).name,
+      renderPeople: renderParticipantsStack,
+      getProjectsView: () => projectsViewMode,
+      setProjectsView: setProjectsViewMode,
+      getTasksView: () => globalTasksViewMode,
+      setTasksView: async (view) => {
+        globalTasksViewMode = view;
+        localStorage.setItem('taskmda_global_tasks_view', view);
+        await renderGlobalTasks();
+      },
+      isTasksViewAllowed: (view) => isTabEnabled('globalTasks', view),
+      loadProjects: async () => {
+        const [states, pinnedId] = await Promise.all([getAllProjectStates(), loadHomePinnedProjectId(), refreshKnownUsersCache()]);
+        return {
+          pinnedId,
+          items: states.map((state) => ({ ...state, members: state.members || [], tasks: nexusApi.applyPending(state.project.projectId, state.tasks || []) }))
+        };
+      },
+      loadTasks: async (withAppointments) => {
+        const [{ tasks, stateByProjectId }, items] = await Promise.all([listCurrentTasks(), withAppointments ? nexusApi.calendar.list() : [], refreshKnownUsersCache()]);
+        return {
+          tasks,
+          stateByProjectId,
+          appointments: items.filter((item) => !item.archivedAt).map((item) => ({ id: item.itemId, title: item.title || 'Rendez-vous', start: getCalendarItemStartDate(item), end: getCalendarItemEndDate(item) }))
+        };
+      },
+      listProjectThemes: (state) => uniqueThemeNames([...(state.themes || []), ...state.tasks.flatMap((task) => extractThemeTokens(task.theme || ''))]),
+      getProjectDeadline: getProjectDeadlineSummary,
+      getProgressPercent: getProjectProgressPercent,
+      normalizePriority: normalizeProjectPriority,
+      getPriorityLabel: getProjectPriorityLabel,
+      isOpenedWithKey: isProjectAccessViaLocalSharedKey,
+      getLastProjectId: getLastAccessedProjectId,
+      getArchiveDate: getProjectArchiveDate,
+      getArchiveLabel: getProjectArchiveLabel,
+      canRestoreProject,
+      canEditProject: canEditProjectMeta,
+      canDeleteProject: canDeleteProjectMeta,
+      canCreateTask: canCreateTaskInProject,
+      createProject: () => projectSheetRuntime.compose(),
+      openProject: showProjectDetail,
+      editProject: (projectId) => projectSheetRuntime.open(projectId),
+      setProjectStatus,
+      pinProject: toggleHomePinnedProject,
+      archiveProject,
+      restoreProject,
+      deleteProject: deleteCurrentProject,
+      addTaskToProject: quickAddTaskToProject,
+      refreshProjects: refreshProjectViews,
+      buildTaskRef: buildGlobalTaskRef,
+      getAssignees: getTaskAssigneeEntries,
+      isMine: isCurrentUserAssignedToTask,
+      matchesPeople: matchesTaskAssigneeFilter,
+      matchesThirdParty: matchesThirdPartyFilter,
+      getSharingLabel: sharingModeLabel,
+      getFocusPriority: getTaskFocusPriority,
+      getTaskDueStatus,
+      getTaskEffectiveDueTimestamp,
+      getTaskDueKey: taskDueDateKey,
+      getTaskPeriod: getTaskCalendarPeriod,
+      formatTaskDeadline,
+      getRecurrenceLabel: getTaskRecurrenceLabel,
+      readDeadline: normalizeTaskOrProjectDeadline,
+      canEditTask: canEditTaskInProject,
+      canChangeStatus: canChangeTaskStatus,
+      canDeleteTask: canDeleteTaskInProject,
+      composeTask,
+      openTask: openGlobalTaskDetails,
+      openAppointment: openStandaloneCalendarDetails,
+      setTaskStatus: setGlobalTaskStatus,
+      updateTask: updateGlobalTask,
+      archiveTask: archiveGlobalTask,
+      restoreTask: restoreGlobalTask,
+      deleteTask: deleteGlobalTask,
+      emailTask: sendTaskEmailByRef,
+      convertTask: convertTaskToProject,
+      refreshTasks: refreshTaskViews,
+      onTasksRendered: flushTaskCompletionFxQueue,
+      exportTasks: taskExport.open,
+      importTasks: () => document.getElementById('global-import-tasks-file').click(),
+      manageThemes: showGlobalThemeManagementModal
+    });
+    listsRuntime.bindDom();
 
     let watchesTaskEditor = false;
     const getTaskQuill = () => projectDescriptionQuillEditors.get('task-description-editor');
@@ -26375,6 +24264,80 @@ async function setProjectsPage(page) {
       convert: convertTaskToProject,
       openProject: showProjectDetail,
       hasFolder: () => getSharedFolderName() !== null
+    });
+
+    projectSheetRuntime = window.TaskMDAProjectSheet.createModule({
+      escapeHtml,
+      normalizeSearch,
+      statuses: window.TaskMDALists.PROJECT_STATUSES,
+      subscribe: nexusApi.subscribe,
+      showUndo: window.TaskMDAUI.showUndo,
+      notify: showToast,
+      offerUndo: (message, result) => offerUndo(message, result, refreshProjectViews),
+      refreshViews: (projectId) => refreshProjectViews({ projectId }),
+      load: loadProjectForSheet,
+      loadChoices: loadProjectSheetChoices,
+      closeOthers: () => taskSheetRuntime.close(),
+      setMenuCompact: (compact) => (compact ? applySidebarCollapsedState(true, false) : initSidebarCollapsedState()),
+      hasFolder: () => getSharedFolderName() !== null,
+      canStoreFiles: () => {
+        if (canUseSharedFilesystemDocumentStorage()) return true;
+        showToast('Reliez d’abord un dossier partagé pour ajouter des documents, ou liez un fichier de ce poste');
+        return false;
+      },
+      readDeadline: (project, deadlineAt) => normalizeTaskOrProjectDeadline(project, deadlineAt || ''),
+      normalizePriority: normalizeProjectPriority,
+      getPriorityLabel: getProjectPriorityLabel,
+      update: updateProjectFields,
+      setStatus: async (projectId, status) => ({ ok: await setProjectStatus(projectId, status) }),
+      share: setProjectSharing,
+      setTheme: setProjectTheme,
+      addFiles: addFilesToProject,
+      pickLinkedFiles: (projectId) => pickLinkedDocuments({ scope: 'project', projectId: projectId || 'pending-project', rubric: projectId ? 'project-edit-upload' : 'project-create-upload' }),
+      async addPerson(projectId, name) {
+        const state = await getProjectState(projectId);
+        const added = await projectMembersDomainRuntime.addMemberByName(state, name);
+        if (added) showToast(await projectMembersDomainRuntime.inviteNewMembers(await getProjectState(projectId)) || 'Membre ajouté');
+        return { ok: Boolean(added) };
+      },
+      async addGroup(projectId, value) {
+        const joined = await joinTaskGroup(projectId, value);
+        if (joined) showToast(await projectMembersDomainRuntime.inviteNewMembers(await getProjectState(projectId)) || `Groupe ajouté : ${joined.groupName}`);
+        return { ok: Boolean(joined) };
+      },
+      // Le retrait d'un membre agit sur le projet courant : depuis la liste, il ne l'est que le temps de la question.
+      async removePerson(projectId, userId) {
+        currentProjectId = projectId;
+        currentProjectState = await getProjectState(projectId);
+        await projectMembersDomainRuntime.removeProjectMember(userId);
+        if (workspaceMode !== 'project') {
+          currentProjectId = null;
+          currentProjectState = null;
+        }
+        return { ok: true };
+      },
+      sanitizeText: sanitizeProjectDescriptionHtml,
+      getWriter: (state) => {
+        const lock = getProjectResourceLock(state, LOCK_SCOPE_PROJECT, state.project.projectId);
+        return lock && lock.ownerUserId !== currentUser.userId ? formatLockOwner(lock) : '';
+      },
+      lock: async (projectId, lockId = '') => {
+        const result = await acquireProjectResourceLock(projectId, LOCK_SCOPE_PROJECT, projectId, { lockId, scope: 'project-meta' });
+        if (!result.ok) showToast(buildLockBlockedMessage(result.lock));
+        return result;
+      },
+      unlock: (projectId, lockId) => releaseProjectResourceLock(projectId, LOCK_SCOPE_PROJECT, projectId, lockId),
+      editor: {
+        write: (html) => setProjectDescriptionEditorContent('project-description-editor', 'project-description-input', html),
+        read: () => getProjectDescriptionHtmlForStorage('project-description-editor', 'project-description-input'),
+        focus: () => {
+          const quill = projectDescriptionQuillEditors.get('project-description-editor');
+          if (quill) quill.setSelection(quill.getLength(), 0);
+          else document.getElementById('project-description-editor').focus();
+        }
+      },
+      create: createProjectFromSheet,
+      showCreated: showCreatedProject
     });
 
     tabOverflowUiRuntime = window.TaskMDATabOverflowUI?.createModule
@@ -26628,13 +24591,6 @@ async function setProjectsPage(page) {
         })
       : null;
 
-    layoutTogglesUiRuntime = window.TaskMDALayoutTogglesUI?.createModule
-      ? window.TaskMDALayoutTogglesUI.createModule({
-          setGlobalTaskCardsColumns,
-          setGlobalCardsShowClosedTasks
-        })
-      : null;
-
     projectComposerUiRuntime = window.TaskMDAProjectComposerUI?.createModule
       ? window.TaskMDAProjectComposerUI.createModule({
           getMessageMarkdownDebounceTimer: () => messageMarkdownDebounceTimer,
@@ -26748,6 +24704,7 @@ async function setProjectsPage(page) {
           fallbackDirectoryName,
           escapeHtml,
           syncProjectEventsToSharedSpace,
+          projects: nexusApi.projects,
           members: nexusApi.members,
           invitations,
           requestProjectKeyRenewal,
@@ -27621,7 +25578,8 @@ async function setProjectsPage(page) {
     function describeSettingsView([hub, section]) {
       const isProject = !hub;
       const enabled = section ? getEnabledTabs(section) : [];
-      const openings = isProject ? enabled.filter((key) => PROJECT_TASK_VIEWS.includes(key)) : enabled;
+      const taskViews = { project: PROJECT_TASK_VIEWS, globalTasks: GLOBAL_TASK_VIEWS }[section];
+      const openings = taskViews ? enabled.filter((key) => taskViews.includes(key)) : enabled;
       const defaultTab = section ? getDefaultTab(section) : '';
       const tabs = section ? Object.entries(VIEW_SECTION_META[section].tabs) : [];
       let place = 'menu';
@@ -27634,8 +25592,8 @@ async function setProjectsPage(page) {
         place,
         tabs: tabs.map(([key, { label }]) => ({ key, label, isOn: enabled.includes(key) })),
         openings: openings.map((key) => [key, VIEW_SECTION_META[section].tabs[key].label]),
-        // Pour un projet, c'est la présentation des tâches qui se choisit : le tableau, à défaut.
-        defaultTab: openings.includes(defaultTab) ? defaultTab : PROJECT_TASK_VIEWS.find((key) => openings.includes(key)) || '',
+        // Pour des tâches, c'est leur présentation qui se choisit : le tableau, à défaut.
+        defaultTab: openings.includes(defaultTab) ? defaultTab : openings[0] || '',
         openingLabel: isProject ? 'Les tâches s’ouvrent sur' : 'S’ouvre sur'
       };
     }
@@ -27988,12 +25946,6 @@ async function setProjectsPage(page) {
     document.getElementById('btn-sidebar-collapse')?.addEventListener('click', toggleSidebarCollapsed);
     
     // UI Global Dashboard & Tasks
-    document.getElementById('btn-toggle-sort-focus')?.addEventListener('click', () => {
-      toggleDashboardSortMode();
-    });
-    updateDashboardSortUI();
-
-    document.getElementById('btn-global-manage-themes')?.addEventListener('click', showGlobalThemeManagementModal);
     document.getElementById('btn-link-folder')?.addEventListener('click', handleSelectFolder);
     document.getElementById('btn-unlink-folder')?.addEventListener('click', handleContinueWithoutFolder);
     document.getElementById('project-invitations').addEventListener('click', answerInvitation);
@@ -28008,36 +25960,8 @@ async function setProjectsPage(page) {
     });
     document.getElementById('btn-user-logout')?.addEventListener('click', handleLogout);
     if (window.TaskMDAProjectsUI?.bind) {
-      window.TaskMDAProjectsUI.bind({
-        getProjectsFilters: () => projectsFilters,
-        setProjectsFilters: (next) => {
-          const base = (next && typeof next === 'object') ? next : {};
-          projectsFilters = {
-            query: String(base.query || ''),
-            theme: String(base.theme || ''),
-            priority: String(base.priority || 'all'),
-            status: String(base.status || 'all'),
-            sharing: String(base.sharing || 'all'),
-            ownership: String(base.ownership || 'all'),
-            sort: normalizeProjectSortMode(base.sort || 'recent')
-          };
-        },
-        setProjectsPage: (next) => { projectsPage = next; },
-        setGlobalTasksPage: (next) => { globalTasksPage = next; },
-        setGlobalTasksViewMode: (next) => { globalTasksViewMode = next; },
-        showProjectsWorkspace,
-        setProjectsViewMode,
-        renderProjects,
-        syncProjectsFilterControls,
-        showGlobalWorkspace,
-        closeMobileSidebar,
-        renderGlobalTasks,
-        syncThemePickerSelectionFromInput,
-        toggleGlobalTasksInlineCalendar,
-        updateGlobalTasksViewButtons
-      });
+      window.TaskMDAProjectsUI.bind({ showProjectsWorkspace, showGlobalWorkspace, closeMobileSidebar });
     }
-    window.TaskMDAProjectsToolbarHeight?.bind?.();
     if (window.TaskMDACommsUI?.bind) {
       window.TaskMDACommsUI.bind({
         showGlobalWorkspace,
@@ -28105,39 +26029,13 @@ async function setProjectsPage(page) {
         isRgpdWorkspaceActive: () => globalWorkspaceView === 'rgpd'
       });
     }
-    document.getElementById('btn-edit-project')?.addEventListener('click', () => openEditProjectModal());
+    document.getElementById('btn-edit-project').addEventListener('click', () => projectSheetRuntime.open(currentProjectId));
+    document.getElementById('btn-create-project').addEventListener('click', () => projectSheetRuntime.compose());
     document.getElementById('btn-read-project')?.addEventListener('click', () => openProjectReadModal(currentProjectId));
     document.getElementById('btn-close-project-read-modal')?.addEventListener('click', () => closeProjectReadModal());
     document.getElementById('btn-mark-project-done')?.addEventListener('click', () => toggleProjectDone(currentProjectId));
     document.getElementById('btn-pin-project')?.addEventListener('click', () => toggleHomePinnedProject(currentProjectId));
     document.getElementById('btn-delete-project')?.addEventListener('click', () => deleteCurrentProject());
-    document.getElementById('btn-projects-bulk-select-toggle')?.addEventListener('click', async () => {
-      const next = !projectsBulkSelectionMode;
-      setProjectsBulkSelectionMode(next, { clearSelection: !next });
-      await renderProjects();
-    });
-    document.getElementById('btn-projects-bulk-delete')?.addEventListener('click', async () => {
-      await deleteSelectedProjectsBulk();
-    });
-    document.getElementById('btn-projects-bulk-select-all')?.addEventListener('click', () => {
-      selectAllVisibleProjectsForBulkDelete();
-    });
-    document.getElementById('btn-global-tasks-bulk-select-toggle')?.addEventListener('click', async () => {
-      const bulkSupportedModes = new Set(['cards', 'list', 'kanban', 'timeline']);
-      if (!bulkSupportedModes.has(globalTasksViewMode)) {
-        globalTasksViewMode = 'cards';
-        localStorage.setItem('taskmda_global_tasks_view', 'cards');
-      }
-      const next = !globalTasksBulkSelectionMode;
-      setGlobalTasksBulkSelectionMode(next, { clearSelection: !next });
-      await renderGlobalTasks();
-    });
-    document.getElementById('btn-global-tasks-bulk-delete')?.addEventListener('click', async () => {
-      await deleteSelectedGlobalTasksBulk();
-    });
-    document.getElementById('btn-global-tasks-bulk-select-all')?.addEventListener('click', () => {
-      selectAllVisibleGlobalTasksForBulkDelete();
-    });
     document.getElementById('btn-toggle-docs-upload')?.addEventListener('click', () => {
       setGlobalDocsUploadCollapsed(!globalDocsUploadCollapsed);
     });
@@ -28167,17 +26065,12 @@ async function setProjectsPage(page) {
       event.stopPropagation();
       void openTaskInlineAttachment(attachmentId);
     }, true);
-    document.getElementById('btn-project-create-doc-link')?.addEventListener('click', async () => {
-      await linkCreateProjectDocuments();
-    });
-    document.getElementById('btn-edit-project-doc-link')?.addEventListener('click', async () => {
-      await linkEditProjectDocuments();
-    });
     document.getElementById('btn-close-project-doc-upload-modal')?.addEventListener('click', () => {
       closeProjectDocUploadModal();
     });
     projectScreenRuntime.bindDom();
     taskSheetRuntime.bindDom();
+    projectSheetRuntime.bindDom();
     shellUiRuntime?.bindShellNavigation?.();
     bindSiOverviewDom();
     bindFeedAudienceDom();
@@ -28193,101 +26086,6 @@ async function setProjectsPage(page) {
     });
     document.getElementById('btn-email-project-status')?.addEventListener('click', () => sendProjectStatusEmail(false));
     document.getElementById('btn-email-project-complete')?.addEventListener('click', () => sendProjectStatusEmail(true));
-    // Project creation
-    function updateProjectCreateModeBadge(modeValue = 'private') {
-      const badge = document.getElementById('project-create-mode-badge');
-      if (!badge) return;
-      const isShared = String(modeValue || '').trim() === 'shared';
-      badge.textContent = isShared ? 'Projet collaboratif E2E' : 'Projet privé';
-      badge.classList.toggle('bg-slate-100', !isShared);
-      badge.classList.toggle('text-slate-700', !isShared);
-      badge.classList.toggle('bg-emerald-100', isShared);
-      badge.classList.toggle('text-emerald-800', isShared);
-    }
-
-    function updateProjectEditModeBadge(modeValue = 'private') {
-      const badge = document.getElementById('project-edit-mode-badge');
-      if (!badge) return;
-      const isShared = String(modeValue || '').trim() === 'shared';
-      badge.textContent = isShared ? 'Projet collaboratif E2E' : 'Projet privé';
-      badge.classList.toggle('bg-slate-100', !isShared);
-      badge.classList.toggle('text-slate-700', !isShared);
-      badge.classList.toggle('bg-emerald-100', isShared);
-      badge.classList.toggle('text-emerald-800', isShared);
-    }
-
-    function updateProjectEditSharingUi(modeValue = 'private') {
-      const nextMode = String(modeValue || '').trim() === 'shared' ? 'shared' : 'private';
-      const sharingSelect = document.getElementById('edit-project-sharing-mode-select');
-      if (sharingSelect) sharingSelect.value = nextMode;
-      const passphraseSection = document.getElementById('edit-project-passphrase-section');
-      if (passphraseSection) passphraseSection.classList.toggle('hidden', nextMode !== 'shared');
-      updateProjectEditModeBadge(nextMode);
-    }
-
-    async function openNewProjectModal() {
-      pendingLinkedCreateProjectDocs = [];
-      refreshLinkedPendingSummaries();
-      document.getElementById('modal-new-project').classList.remove('hidden');
-      document.getElementById('project-name').value = '';
-      const createProjectInternalReferenceInput = document.getElementById('project-internal-reference');
-      if (createProjectInternalReferenceInput) createProjectInternalReferenceInput.value = '';
-      setProjectDescriptionEditorContent('project-description-editor', 'project-description-input', '');
-      const createImageInput = document.getElementById('project-description-image-input');
-      if (createImageInput) createImageInput.value = '';
-      const createProjectDocInput = document.getElementById('project-create-doc-files');
-      if (createProjectDocInput) createProjectDocInput.value = '';
-      updateCreateProjectDocFilesSummary();
-      document.getElementById('project-status').value = 'en-cours';
-      document.getElementById('project-priority').value = 'normale';
-      populateProjectDeadlineForm('project', null);
-      document.getElementById('project-read-access').value = 'private';
-      const sharingModeSelect = document.getElementById('project-sharing-mode-select');
-      if (sharingModeSelect) sharingModeSelect.value = 'private';
-      updateProjectCreateModeBadge('private');
-      const passphraseSection = document.getElementById('passphrase-section');
-      if (passphraseSection) passphraseSection.classList.add('hidden');
-      const passphraseInput = document.getElementById('project-passphrase');
-      if (passphraseInput) passphraseInput.value = '';
-      const themesInput = document.getElementById('project-themes-input');
-      if (themesInput) themesInput.value = '';
-      await populateProjectGroupPresetOptions('project-group-presets');
-      document.getElementById('project-name').focus();
-    }
-
-    function closeNewProjectModal() {
-      pendingLinkedCreateProjectDocs = [];
-      refreshLinkedPendingSummaries();
-      document.getElementById('modal-new-project').classList.add('hidden');
-      const createProjectDocInput = document.getElementById('project-create-doc-files');
-      if (createProjectDocInput) createProjectDocInput.value = '';
-      updateCreateProjectDocFilesSummary();
-      const passphraseInput = document.getElementById('project-passphrase');
-      if (passphraseInput) passphraseInput.value = '';
-      const themesInput = document.getElementById('project-themes-input');
-      if (themesInput) themesInput.value = '';
-      const createProjectInternalReferenceInput = document.getElementById('project-internal-reference');
-      if (createProjectInternalReferenceInput) createProjectInternalReferenceInput.value = '';
-    }
-
-    projectCreateUiRuntime?.bindDom?.();
-
-    async function closeEditProjectModal() {
-      editProjectFromDashboard = false;
-      pendingLinkedEditProjectDocs = [];
-      refreshLinkedPendingSummaries();
-      await releaseActiveProjectEditLock();
-      document.getElementById('modal-edit-project')?.classList.add('hidden');
-      const editProjectDocInput = document.getElementById('edit-project-doc-files');
-      if (editProjectDocInput) editProjectDocInput.value = '';
-      const editPassphraseInput = document.getElementById('edit-project-passphrase');
-      if (editPassphraseInput) editPassphraseInput.value = '';
-      const editProjectInternalReferenceInput = document.getElementById('edit-project-internal-reference');
-      if (editProjectInternalReferenceInput) editProjectInternalReferenceInput.value = '';
-      updateEditProjectDocFilesSummary();
-    }
-
-    projectEditUiRuntime?.bindDom?.();
     tabOverflowUiRuntime?.bindDom?.();
     docThemePickersUiRuntime?.bindDom?.();
     globalNotesFiltersUiRuntime?.bindDom?.();
@@ -28297,7 +26095,6 @@ async function setProjectsPage(page) {
     projectNoteEditorActionsUiRuntime?.bindDom?.();
     projectReadInlineUiRuntime?.bindDom?.();
     projectNoteModalShortcutsUiRuntime?.bindDom?.();
-    layoutTogglesUiRuntime?.bindDom?.();
     projectComposerUiRuntime?.bindDom?.();
     projectOutsideClickUiRuntime?.bindDom?.();
     projectChatFiltersUiRuntime?.bindDom?.();
@@ -28843,167 +26640,14 @@ async function setProjectsPage(page) {
 
     document.getElementById('btn-edit-user-name').addEventListener('click', () => { void openSettingsPage('profil'); });
 
-    document.getElementById('btn-save-project').addEventListener('click', async () => {
-      const name = document.getElementById('project-name').value.trim();
-      if (!name) {
-        showToast('❌ Le nom du projet est requis');
-        document.getElementById('project-name').focus();
-        return;
-      }
-      const selectedGlobalGroups = readSelectedGlobalGroups('project-group-presets');
-      const themeSeedsRaw = String(document.getElementById('project-themes-input')?.value || '');
-      const seenThemeKeys = new Set();
-      const initialThemes = themeSeedsRaw
-        .split(/\n|,/g)
-        .map((value) => String(value || '').trim())
-        .filter(Boolean)
-        .filter((themeName) => {
-          const key = normalizeCatalogKey(themeName);
-          if (!key || seenThemeKeys.has(key)) return false;
-          seenThemeKeys.add(key);
-          return true;
-        });
-
-      try {
-        showLoading(true);
-
-        const projectId = `project-${Date.now()}`;
-        const sharingMode = String(document.getElementById('project-sharing-mode-select')?.value || '').trim() === 'shared'
-          ? 'shared'
-          : (document.querySelector('input[name="sharing-mode"]:checked')?.value === 'shared' ? 'shared' : 'private');
-        const passphrase = document.getElementById('project-passphrase').value.trim();
-        const projectDeadline = readProjectDeadlineFromForm('project');
-
-        let sharedKey = null;
-        let sharedKeyHex = null;
-
-        // Générer/dériver la clé partagée si projet partagé
-        if (sharingMode === 'shared') {
-          sharedKey = passphrase
-            ? await window.TaskMDACrypto.deriveSharedKeyFromPassphrase(passphrase, projectId)
-            : await window.TaskMDACrypto.generateSharedKey();
-          sharedKeyHex = await window.TaskMDACrypto.exportSharedKey(sharedKey);
-
-          // Stocker la clé partagée dans IndexedDB (chiffrée)
-          await putEncrypted('sharedKeys', {
-            projectId: projectId,
-            sharedKey: sharedKeyHex,
-            passphrase: passphrase || null,
-            createdAt: Date.now()
-          }, 'projectId');
-          localSharedKeyProjectIds.add(projectId);
-
-          debugLog('Shared key generated for project:', projectId);
-        }
-
-        const created = await nexusApi.projects.create({
-          name: name,
-          internalReference: String(document.getElementById('project-internal-reference')?.value || '').trim() || null,
-          description: getProjectDescriptionHtmlForStorage('project-description-editor', 'project-description-input'),
-          status: document.getElementById('project-status').value,
-          priority: normalizeProjectPriority(document.getElementById('project-priority')?.value || 'normale'),
-          deadlineMode: projectDeadline.deadlineMode,
-          deadlineDate: projectDeadline.deadlineDate,
-          deadlineMonth: projectDeadline.deadlineMonth,
-          deadlineYear: projectDeadline.deadlineYear,
-          deadlineStart: projectDeadline.deadlineStart,
-          deadlineEnd: projectDeadline.deadlineEnd,
-          deadlineAt: projectDeadline.deadlineAt,
-          readAccess: (document.getElementById('project-read-access')?.value || 'private') === 'public' ? 'public' : 'private',
-          sharingMode: sharingMode,
-          joinPassphrase: passphrase || null
-        }, { projectId, groups: selectedGlobalGroups, themes: initialThemes });
-        if (!created.ok) {
-          showLoading(false);
-          return;
-        }
-        for (const theme of initialThemes) {
-          await upsertGlobalTheme(theme);
-        }
-        const stateAfterCreate = await getProjectState(projectId, { ignoreAccessCheck: true });
-        await syncDescriptionImagesAsProjectDocs(projectId, stateAfterCreate, stateAfterCreate.project.description || '');
-        const createProjectDocuments = await readCreateProjectDocumentFiles({
-          projectId,
-          scope: 'project',
-          rubric: 'project-create-upload',
-          theme: name || 'General'
-        });
-        const allCreateProjectDocuments = mergeLinkedDocumentsWithUploads(createProjectDocuments, pendingLinkedCreateProjectDocs);
-        const createProjectDocumentEvents = [];
-        for (const file of allCreateProjectDocuments) {
-          const added = await nexusApi.documents.create({
-            ...file,
-            linkedTaskIds: [],
-            notes: 'Document ajouté lors de la création du projet',
-            origin: 'project-create-upload'
-          }, { projectId, share: false });
-          if (!added.ok) break;
-          createProjectDocumentEvents.push(added.event);
-        }
-
-        // Synchronisation espace collectif: attendre le bootstrap pour garantir la copie initiale.
-        if (sharingMode === 'shared') {
-          const bootstrapEvents = [
-            ...created.events,
-            ...createProjectDocumentEvents
-          ];
-          const bootstrapResult = await syncProjectBootstrapToSharedSpace(projectId, sharedKeyHex, bootstrapEvents);
-          if (Number(bootstrapResult?.failed || 0) > 0) {
-            showToast('Projet créé. Il sera partagé dès que le dossier répondra.');
-          } else {
-            showToast(bootstrapResult?.total ? 'Projet collaboratif copié dans l’espace partagé' : 'Projet créé. Il pourra être partagé dès qu’un dossier sera relié.');
-          }
-        }
-
-        await refreshHome();
-        await renderProjects();
-
-        document.getElementById('modal-new-project').classList.add('hidden');
-        const createProjectDocInput = document.getElementById('project-create-doc-files');
-        if (createProjectDocInput) createProjectDocInput.value = '';
-        pendingLinkedCreateProjectDocs = [];
-      refreshLinkedPendingSummaries();
-        updateCreateProjectDocFilesSummary();
-      const modeText = sharingMode === 'private' ? 'privé' : 'partagé et chiffré E2E';
-      if (sharingMode !== 'shared') {
-        showToast(`✅ Projet ${modeText} créé !`);
-      }
-      addNotification('Projet', `Projet ${name} créé (${sharingMode})`, projectId);
-
-        // Ouvrir automatiquement le projet créé
-        await showProjectDetail(projectId);
-        showLoading(false);
-      } catch (error) {
-        console.error('Error:', error);
-        showToast('❌ Erreur lors de la création du projet');
-        showLoading(false);
-      }
-    });
-
     // Task modal
     initQuickEntryBars();
     myDay.bindDom();
     home.bindDom();
     document.getElementById('btn-add-task').addEventListener('click', () => composeTask({}, currentProjectId));
-    document.getElementById('btn-global-add-task')?.addEventListener('click', () => composeTask());
 
-    // Import tasks button
-    document.getElementById('btn-global-import-tasks')?.addEventListener('click', () => {
-      document.getElementById('global-import-tasks-file')?.click();
-    });
-
-    document.getElementById('btn-global-export-tasks').addEventListener('click', taskExport.open);
     document.getElementById('btn-global-docs-trash').addEventListener('click', () => documentTrash.open());
     document.getElementById('btn-project-docs-trash').addEventListener('click', () => documentTrash.open(currentProjectId));
-
-    document.getElementById('btn-global-export-completed-year')?.addEventListener('click', async () => {
-      try {
-        await exportCompletedTasksByYearXlsx();
-      } catch (error) {
-        console.error('Error exporting completed tasks by year:', error);
-        showToast('Erreur export Excel annuel');
-      }
-    });
 
     document.getElementById('global-import-tasks-file')?.addEventListener('change', async (e) => {
       const file = e.target?.files?.[0];
@@ -29496,17 +27140,14 @@ async function setProjectsPage(page) {
     document.addEventListener('keydown', async (e) => {
       if (e.key === 'Escape') {
         // Une fenêtre ouverte par-dessus la fiche se ferme seule.
-        if (!document.querySelector('[id^="modal-"]:not(.hidden)')) taskSheetRuntime.escape();
-        await releaseActiveProjectEditLock();
+        if (!document.querySelector('[id^="modal-"]:not(.hidden)')) {
+          taskSheetRuntime.escape();
+          projectSheetRuntime.escape();
+        }
         if (activeCalendarEditLock?.itemId) {
           await releaseCalendarItemLock(activeCalendarEditLock.itemId, activeCalendarEditLock.lockId || '');
           activeCalendarEditLock = null;
         }
-        document.getElementById('modal-new-project').classList.add('hidden');
-        document.getElementById('modal-edit-project').classList.add('hidden');
-        const editProjectPassphraseInput = document.getElementById('edit-project-passphrase');
-        if (editProjectPassphraseInput) editProjectPassphraseInput.value = '';
-        editProjectFromDashboard = false;
         await closeDocumentPreview();
         closeDocumentBindingModal();
         closeDocumentEditorModal();
@@ -29525,59 +27166,8 @@ async function setProjectsPage(page) {
     });
 
     // Close modals on overlay click
-    registerSafeBackdropClose('modal-new-project', () => {
-      document.getElementById('modal-new-project')?.classList.add('hidden');
-    });
-
-    registerSafeBackdropClose('modal-task-convert', () => {
-      closeTaskConvertModal();
-    });
-    registerSafeBackdropClose('modal-global-conversation-delete', () => {
-      closeGlobalConversationDeleteModal();
-    });
-    registerSafeBackdropClose('modal-global-notes-export', () => {
-      globalNotesRuntime?.closeGlobalNotesBulkExportModal?.();
-    });
-    registerSafeBackdropClose('modal-calendar-info-details', async () => {
-      await closeStandaloneCalendarDetails();
-    });
-    registerSafeBackdropClose('modal-calendar-item-form', () => {
-      globalCalendarRuntime?.resetStandaloneCalendarForm?.();
-      globalCalendarRuntime?.closeGlobalCalendarItemModal?.();
-    });
-    registerSafeBackdropClose('modal-doc-binding', () => {
-      closeDocumentBindingModal();
-    });
-    registerSafeBackdropClose('modal-global-doc-upload', () => {
-      closeGlobalDocUploadModal();
-    });
-    registerSafeBackdropClose('modal-project-doc-upload', () => {
-      closeProjectDocUploadModal();
-    });
-    registerSafeBackdropClose('modal-doc-editor', () => {
-      closeDocumentEditorModal();
-    });
-    registerSafeBackdropClose('modal-project-note', () => {
-      closeProjectNoteEditor();
-    });
-    registerSafeBackdropClose('modal-project-note-read', () => {
-      closeProjectNoteReadModal();
-    });
-    registerSafeBackdropClose('modal-global-note', () => {
-      closeGlobalNoteEditor();
-    });
-    registerSafeBackdropClose('modal-global-read', () => {
-      closeGlobalReadModal();
-    });
-    registerSafeBackdropClose('modal-project-read', () => {
-      closeProjectReadModal();
-    });
     registerSafeBackdropClose('modal-app-help', () => {
       document.getElementById('modal-app-help')?.classList.add('hidden');
-    });
-
-    registerSafeBackdropClose('modal-edit-project', async () => {
-      await closeEditProjectModal();
     });
 
     // Project views
@@ -29621,15 +27211,6 @@ async function setProjectsPage(page) {
       fileInputsUiRuntime?.updateGlobalNoteAttachmentFilesSummary?.();
     }
 
-    function updateCreateProjectDocFilesSummary() {
-      fileInputsUiRuntime?.updateCreateProjectDocFilesSummary?.();
-    }
-
-    function updateEditProjectDocFilesSummary() {
-      fileInputsUiRuntime?.updateEditProjectDocFilesSummary?.();
-    }
-    setProjectDeadlineModeUi('project', document.getElementById('project-deadline-mode')?.value || 'date');
-    setProjectDeadlineModeUi('edit-project', document.getElementById('edit-project-deadline-mode')?.value || 'date');
 
     updateProjectReplyComposerUi();
     updateGlobalReplyComposerUi();
@@ -29762,8 +27343,6 @@ async function setProjectsPage(page) {
     let pendingLinkedProjectDocs = [];
     let pendingLinkedProjectNoteDocs = [];
     let pendingLinkedGlobalNoteDocs = [];
-    let pendingLinkedCreateProjectDocs = [];
-    let pendingLinkedEditProjectDocs = [];
       refreshLinkedPendingSummaries();
 
     function mergeLinkedDocumentsWithUploads(uploaded, pendingLinked) {
@@ -29796,16 +27375,6 @@ async function setProjectsPage(page) {
       if (projectDocSummary) {
         const count = pendingLinkedProjectDocs.length;
         projectDocSummary.textContent = withLinkedPendingLabel(projectDocSummary.textContent, count);
-      }
-      const projectCreateSummary = document.getElementById('project-create-doc-files-summary');
-      if (projectCreateSummary) {
-        const count = pendingLinkedCreateProjectDocs.length;
-        projectCreateSummary.textContent = withLinkedPendingLabel(projectCreateSummary.textContent, count);
-      }
-      const projectEditSummary = document.getElementById('edit-project-doc-files-summary');
-      if (projectEditSummary) {
-        const count = pendingLinkedEditProjectDocs.length;
-        projectEditSummary.textContent = withLinkedPendingLabel(projectEditSummary.textContent, count);
       }
       const projectNoteSummary = document.getElementById('project-note-attachments-summary');
       if (projectNoteSummary) {
@@ -30021,22 +27590,6 @@ async function setProjectsPage(page) {
         return;
       }
       showToast('Pièce jointe introuvable (supprimée ou non encore enregistrée)');
-    }
-
-    async function linkCreateProjectDocuments() {
-      const linkedDocs = await pickLinkedDocuments({ scope: 'project', projectId: 'pending-project', rubric: 'project-create-upload' });
-      if (!Array.isArray(linkedDocs) || linkedDocs.length === 0) return;
-      pendingLinkedCreateProjectDocs = pendingLinkedCreateProjectDocs.concat(linkedDocs);
-      refreshLinkedPendingSummaries();
-      showToast(`${linkedDocs.length} fichier(s) lié(s) ajouté(s) au projet`);
-    }
-
-    async function linkEditProjectDocuments() {
-      const linkedDocs = await pickLinkedDocuments({ scope: 'project', projectId: currentProjectId || 'global', rubric: 'project-edit-upload' });
-      if (!Array.isArray(linkedDocs) || linkedDocs.length === 0) return;
-      pendingLinkedEditProjectDocs = pendingLinkedEditProjectDocs.concat(linkedDocs);
-      refreshLinkedPendingSummaries();
-      showToast(`${linkedDocs.length} fichier(s) lié(s) ajouté(s) au projet`);
     }
 
     function insertTextAtCursor(input, text) {

@@ -109,12 +109,14 @@
 
   // ------------------------------------------------------------------- Fenêtre
 
-  /** `loadScopes()` renvoie `[{ label, entries }]`, entries = `[{ task, dueKey, labels }]`. */
-  function createModule({ loadScopes, download, notify }) {
+  /** `loadScopes()` renvoie `[{ label, entries }]`, entries = `[{ task, dueKey, labels }]` ; `exportYear(année)` enregistre un classeur Excel. */
+  function createModule({ loadScopes, exportYear, download, notify }) {
     let dialog = null;
     let scopes = [];
 
     const checked = (name) => dialog.querySelector(`[name="${name}"]:checked`).value;
+    const isYearChosen = () => checked('task-export-scope') === 'year';
+    const readYear = () => dialog.querySelector('[name="task-export-year"]');
     const getSelection = () => {
       const format = checked('task-export-format');
       const { entries } = scopes[Number(checked('task-export-scope'))];
@@ -127,6 +129,14 @@
       </label>`;
 
     function refresh() {
+      const isYear = isYearChosen();
+      dialog.querySelector('.task-export-year').classList.toggle('hidden', !isYear);
+      dialog.querySelector('.task-export-formats').classList.toggle('hidden', isYear);
+      if (isYear) {
+        dialog.querySelector('.task-export-count').textContent = 'Classeur Excel, une ligne par tâche.';
+        dialog.querySelector('[type="submit"]').disabled = false;
+        return;
+      }
       const { entries } = getSelection();
       dialog.querySelector('.task-export-count').textContent = entries.length
         ? `${entries.length} tâche${entries.length > 1 ? 's' : ''} dans le fichier.`
@@ -148,6 +158,14 @@
       dialog.addEventListener('keydown', (event) => event.stopPropagation());
       dialog.addEventListener('submit', (event) => {
         event.preventDefault();
+        if (isYearChosen()) {
+          dialog.close();
+          exportYear(Number(readYear().value)).catch((error) => {
+            console.error('Error exporting completed tasks by year:', error);
+            notify('Erreur export Excel annuel');
+          });
+          return;
+        }
         const { format, entries } = getSelection();
         download(FORMATS[format].build(entries), format, FORMATS[format].mime);
         dialog.close();
@@ -162,8 +180,10 @@
       dialog.innerHTML = `
         <form>
           <h3 id="task-export-title" class="section-title text-xl font-extrabold">Exporter des tâches</h3>
-          <fieldset><legend>Quelles tâches ?</legend>${scopes.map(({ label, entries }, i) => option('task-export-scope', i, `${label} (${entries.length})`, '', i === 0)).join('')}</fieldset>
-          <fieldset><legend>Pour quel usage ?</legend>${Object.entries(FORMATS).map(([key, { label, help }], i) => option('task-export-format', key, label, help, i === 0)).join('')}</fieldset>
+          <fieldset><legend>Quelles tâches ?</legend>${scopes.map(({ label, entries }, i) => option('task-export-scope', i, `${label} (${entries.length})`, '', i === 0)).join('')}
+            ${option('task-export-scope', 'year', 'Tâches réalisées dans une année', '')}
+            <label class="question-field task-export-year hidden">Année<input type="number" name="task-export-year" value="${new Date().getFullYear()}" min="2000" max="2100" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></label></fieldset>
+          <fieldset class="task-export-formats"><legend>Pour quel usage ?</legend>${Object.entries(FORMATS).map(([key, { label, help }], i) => option('task-export-format', key, label, help, i === 0)).join('')}</fieldset>
           <p class="task-export-warning"><span class="material-symbols-outlined" aria-hidden="true">lock_open</span>Le fichier n'est pas chiffré : toute personne qui l'obtient peut le lire.</p>
           <div class="task-export-actions">
             <span class="task-export-count" role="status"></span>

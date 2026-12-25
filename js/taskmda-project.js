@@ -1,147 +1,6 @@
 ﻿/* TaskMDA Project Domain Bundle (manual, no-build) */
 /* Consolidates taskmda-project-* UI modules + layout toggles */
 
-/* --- taskmda-project-create-ui.js --- */
-(function initTaskMdaProjectCreateUiModule(global) {
-  // Module role: UI/domain boundary for TaskMdaProjectCreateUiModule.
-  'use strict';
-
-  function createModule(options) {
-    // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
-    const opts = options || {};
-
-    function getSharedFolderHandle() {
-      return typeof opts.getSharedFolderHandle === 'function' ? opts.getSharedFolderHandle() : null;
-    }
-
-    function canUseSharedFilesystemStorage() {
-      return Boolean(getSharedFolderHandle() && global.TaskMDADocumentStorage?.isAvailable?.());
-    }
-
-    async function storeAttachmentFile(file, context = {}) {
-      const theme = String(context.theme || 'General').trim() || 'General';
-      const scope = String(context.scope || 'project').trim() || 'project';
-      const rubric = String(context.rubric || 'attachment').trim() || 'attachment';
-      const projectId = String(context.projectId || 'global').trim() || 'global';
-      const fsMeta = await global.TaskMDADocumentStorage.writeFile(getSharedFolderHandle(), file, {
-        rubric,
-        scope,
-        projectId,
-        theme
-      });
-      return {
-        storageMode: fsMeta.storageMode || 'fs',
-        storageProvider: fsMeta.storageProvider || 'shared-folder',
-        storagePath: fsMeta.storagePath || '',
-        storedAt: Number(fsMeta.storedAt || Date.now()) || Date.now()
-      };
-    }
-    let bound = false;
-
-    function bindDom() {
-      // DOM bindings are attached once; module remains idempotent across repeated init calls.
-      if (bound) return;
-      bound = true;
-
-      document.getElementById('btn-create-project')?.addEventListener('click', async () => {
-        await opts.openNewProjectModal?.();
-      });
-
-      document.getElementById('btn-cancel-project')?.addEventListener('click', () => {
-        opts.closeNewProjectModal?.();
-      });
-      document.getElementById('btn-close-new-project')?.addEventListener('click', () => {
-        opts.closeNewProjectModal?.();
-      });
-
-      document.getElementById('project-sharing-mode-select')?.addEventListener('change', (e) => {
-        const nextMode = String(e?.target?.value || '').trim() === 'shared' ? 'shared' : 'private';
-        document.querySelectorAll('input[name="sharing-mode"]').forEach((radio) => {
-          radio.checked = radio.value === nextMode;
-        });
-        opts.updateProjectCreateModeBadge?.(nextMode);
-        const passphraseSection = document.getElementById('passphrase-section');
-        if (passphraseSection) passphraseSection.classList.toggle('hidden', nextMode !== 'shared');
-      });
-
-      document.querySelectorAll('input[name="sharing-mode"]').forEach((radio) => {
-        radio.addEventListener('change', (e) => {
-          const sharingModeSelect = document.getElementById('project-sharing-mode-select');
-          const passphraseSection = document.getElementById('passphrase-section');
-          opts.updateProjectCreateModeBadge?.(e.target.value);
-          if (sharingModeSelect) sharingModeSelect.value = e.target.value === 'shared' ? 'shared' : 'private';
-          if (e.target.value === 'shared') {
-            passphraseSection?.classList.remove('hidden');
-          } else {
-            passphraseSection?.classList.add('hidden');
-          }
-        });
-      });
-
-      document.getElementById('project-deadline-mode')?.addEventListener('change', (e) => {
-        opts.setProjectDeadlineModeUi?.('project', e?.target?.value || 'date');
-      });
-      document.getElementById('edit-project-deadline-mode')?.addEventListener('change', (e) => {
-        opts.setProjectDeadlineModeUi?.('edit-project', e?.target?.value || 'date');
-      });
-    }
-
-    return {
-      bindDom
-    };
-  }
-
-  global.TaskMDAProjectCreateUI = {
-    createModule
-  };
-}(window));
-
-/* --- taskmda-project-edit-ui.js --- */
-(function initTaskMdaProjectEditUiModule(global) {
-  // Module role: UI/domain boundary for TaskMdaProjectEditUiModule.
-  'use strict';
-
-  function createModule(options) {
-    // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
-    const opts = options || {};
-    let bound = false;
-    const runWithLoading = typeof opts.runWithLoading === 'function'
-      ? opts.runWithLoading
-      : async (action) => await action();
-
-    function bindDom() {
-      // DOM bindings are attached once; module remains idempotent across repeated init calls.
-      if (bound) return;
-      bound = true;
-
-      document.getElementById('btn-cancel-edit-project')?.addEventListener('click', async () => {
-        await opts.closeEditProjectModal?.();
-      });
-
-      document.getElementById('btn-save-edit-project')?.addEventListener('click', async () => {
-        await opts.saveProjectEdits?.();
-      });
-
-      document.getElementById('edit-project-sharing-mode-select')?.addEventListener('change', (e) => {
-        const nextMode = String(e?.target?.value || '').trim() === 'shared' ? 'shared' : 'private';
-        opts.updateProjectEditSharingUi?.(nextMode);
-        if (nextMode !== 'shared') {
-          const editPassphraseInput = document.getElementById('edit-project-passphrase');
-          if (editPassphraseInput) editPassphraseInput.value = '';
-        }
-      });
-    }
-
-    return {
-      bindDom
-    };
-  }
-
-  global.TaskMDAProjectEditUI = {
-    createModule
-  };
-}(window));
-
 /* --- taskmda-project-notes-actions-ui.js --- */
 (function initTaskMdaProjectNotesActionsUiModule(global) {
   // Module role: UI/domain boundary for TaskMdaProjectNotesActionsUiModule.
@@ -606,41 +465,6 @@
   };
 }(window));
 
-/* --- taskmda-layout-toggles-ui.js --- */
-(function initTaskMdaLayoutTogglesUiModule(global) {
-  // Module role: UI/domain boundary for TaskMdaLayoutTogglesUiModule.
-  'use strict';
-
-  function createModule(options) {
-    // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
-    const opts = options || {};
-    let bound = false;
-
-    function bindDom() {
-      // DOM bindings are attached once; module remains idempotent across repeated init calls.
-      if (bound) return;
-      bound = true;
-
-      [1, 2, 3, 4].forEach((columns) => {
-        document.getElementById('global-task-view-' + columns)?.addEventListener('click', () => {
-          opts.setGlobalTaskCardsColumns?.(columns);
-        });
-      });
-      document.getElementById('global-cards-show-closed')?.addEventListener('change', (event) => {
-        opts.setGlobalCardsShowClosedTasks?.(event.target.checked);
-      });
-    }
-
-    return {
-      bindDom
-    };
-  }
-
-  global.TaskMDALayoutTogglesUI = {
-    createModule
-  };
-}(window));
-
 /* --- taskmda-project-notes.js --- */
 
 (function initTaskMDAProjectNotesModule(global) {
@@ -847,28 +671,6 @@
     if (global.__taskMdaProjectsUiBound) return;
     global.__taskMdaProjectsUiBound = true;
 
-    const getProjectsFilters = () => (typeof opts.getProjectsFilters === 'function' ? opts.getProjectsFilters() : {});
-    const setProjectsFilters = (next) => {
-      if (typeof opts.setProjectsFilters === 'function') opts.setProjectsFilters(next);
-    };
-
-    const setProjectsPage = (value) => {
-      if (typeof opts.setProjectsPage === 'function') opts.setProjectsPage(value);
-    };
-
-    const setGlobalTasksPage = (value) => {
-      if (typeof opts.setGlobalTasksPage === 'function') opts.setGlobalTasksPage(value);
-    };
-
-    const setGlobalTasksViewMode = (value) => {
-      if (typeof opts.setGlobalTasksViewMode === 'function') opts.setGlobalTasksViewMode(value);
-    };
-
-    const rerenderDashboardProjectsFromFilters = async () => {
-      setProjectsPage(1);
-      await opts.renderProjects?.();
-    };
-
     document.getElementById('btn-back-to-dashboard')?.addEventListener('click', async () => {
       await opts.showProjectsWorkspace?.();
     });
@@ -879,297 +681,16 @@
       opts.closeMobileSidebar?.();
     });
 
-    document.getElementById('projects-view-grid')?.addEventListener('click', async () => {
-      await opts.setProjectsViewMode?.('grid');
-    });
-
-    document.getElementById('projects-view-list')?.addEventListener('click', async () => {
-      await opts.setProjectsViewMode?.('list');
-    });
-
-    document.getElementById('projects-filter-query')?.addEventListener('input', async () => {
-      const next = { ...getProjectsFilters(), query: String(document.getElementById('projects-filter-query')?.value || '') };
-      setProjectsFilters(next);
-      await rerenderDashboardProjectsFromFilters();
-    });
-
-    document.getElementById('projects-filter-theme-known')?.addEventListener('change', async () => {
-      const value = String(document.getElementById('projects-filter-theme-known')?.value || '').trim();
-      const next = { ...getProjectsFilters(), theme: value };
-      setProjectsFilters(next);
-      await rerenderDashboardProjectsFromFilters();
-    });
-
-    document.getElementById('projects-filter-priority')?.addEventListener('change', async () => {
-      const next = { ...getProjectsFilters(), priority: String(document.getElementById('projects-filter-priority')?.value || 'all') };
-      setProjectsFilters(next);
-      await rerenderDashboardProjectsFromFilters();
-    });
-
-    document.getElementById('projects-filter-status')?.addEventListener('change', async () => {
-      const next = { ...getProjectsFilters(), status: String(document.getElementById('projects-filter-status')?.value || 'all') };
-      setProjectsFilters(next);
-      await rerenderDashboardProjectsFromFilters();
-    });
-
-    document.getElementById('projects-filter-sharing')?.addEventListener('change', async () => {
-      const next = { ...getProjectsFilters(), sharing: String(document.getElementById('projects-filter-sharing')?.value || 'all') };
-      setProjectsFilters(next);
-      await rerenderDashboardProjectsFromFilters();
-    });
-
-    document.getElementById('projects-filter-ownership')?.addEventListener('change', async () => {
-      const next = { ...getProjectsFilters(), ownership: String(document.getElementById('projects-filter-ownership')?.value || 'all') };
-      setProjectsFilters(next);
-      await rerenderDashboardProjectsFromFilters();
-    });
-
-    document.getElementById('projects-filter-sort')?.addEventListener('change', async () => {
-      const next = { ...getProjectsFilters(), sort: String(document.getElementById('projects-filter-sort')?.value || 'recent') };
-      setProjectsFilters(next);
-      await rerenderDashboardProjectsFromFilters();
-    });
-
-    document.getElementById('projects-filter-reset')?.addEventListener('click', async () => {
-      setProjectsFilters({ query: '', theme: '', priority: 'all', status: 'all', sharing: 'all', ownership: 'all', sort: 'recent' });
-      opts.syncProjectsFilterControls?.();
-      await rerenderDashboardProjectsFromFilters();
-    });
-
     document.getElementById('nav-tasks')?.addEventListener('click', async (e) => {
       e.preventDefault();
       await opts.showGlobalWorkspace?.('tasks');
       opts.closeMobileSidebar?.();
     });
 
-    document.getElementById('global-task-search')?.addEventListener('input', () => {
-      setGlobalTasksPage(1);
-      opts.renderGlobalTasks?.();
-    });
-
-    document.getElementById('global-task-status')?.addEventListener('change', () => {
-      setGlobalTasksPage(1);
-      opts.renderGlobalTasks?.();
-    });
-
-    document.getElementById('global-task-assignee-kind')?.addEventListener('change', () => {
-      setGlobalTasksPage(1);
-      opts.renderGlobalTasks?.();
-    });
-
-    document.getElementById('global-task-third-party')?.addEventListener('change', () => {
-      setGlobalTasksPage(1);
-      opts.renderGlobalTasks?.();
-    });
-
-    document.getElementById('global-task-theme-known')?.addEventListener('change', () => {
-      setGlobalTasksPage(1);
-      opts.renderGlobalTasks?.();
-    });
-
-    const updateGlobalTaskUrgencyToggleState = () => {
-      const toggle = document.getElementById('global-task-urgency-toggle');
-      if (!toggle) return;
-      const checks = Array.from(document.querySelectorAll('input[data-global-task-urgency]'));
-      const checkedCount = checks.filter((input) => input instanceof HTMLInputElement && input.checked).length;
-      const totalCount = checks.length || 3;
-      const label = checkedCount === totalCount
-        ? 'Filtrer par urgence'
-        : `Filtrer par urgence (${checkedCount}/${totalCount})`;
-      toggle.setAttribute('data-ui-tooltip', label);
-      toggle.setAttribute('aria-label', label);
-    };
-
-    const setGlobalTaskUrgencyPanelOpen = (open) => {
-      const panel = document.getElementById('global-task-urgency-panel');
-      const toggle = document.getElementById('global-task-urgency-toggle');
-      if (!panel || !toggle) return;
-      panel.classList.toggle('hidden', !open);
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    };
-
-    document.getElementById('global-task-urgency-toggle')?.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const panel = document.getElementById('global-task-urgency-panel');
-      const isOpen = panel ? !panel.classList.contains('hidden') : false;
-      setGlobalTaskUrgencyPanelOpen(!isOpen);
-    });
-
-    document.getElementById('global-task-urgency-panel')?.addEventListener('click', (event) => {
-      event.stopPropagation();
-    });
-
-    Array.from(document.querySelectorAll('input[data-global-task-urgency]')).forEach((input) => {
-      input.addEventListener('change', () => {
-        const checks = Array.from(document.querySelectorAll('input[data-global-task-urgency]'));
-        const checked = checks.filter((item) => item instanceof HTMLInputElement && item.checked);
-        if (checked.length === 0 && input instanceof HTMLInputElement) {
-          input.checked = true;
-        }
-        updateGlobalTaskUrgencyToggleState();
-        setGlobalTasksPage(1);
-        opts.renderGlobalTasks?.();
-      });
-    });
-
-    document.addEventListener('click', () => {
-      setGlobalTaskUrgencyPanelOpen(false);
-    });
-
-    updateGlobalTaskUrgencyToggleState();
-
-    document.getElementById('global-task-filter-reset')?.addEventListener('click', () => {
-      const searchInput = document.getElementById('global-task-search');
-      const statusInput = document.getElementById('global-task-status');
-      const assigneeKindInput = document.getElementById('global-task-assignee-kind');
-      const thirdPartyInput = document.getElementById('global-task-third-party');
-      const knownThemeInput = document.getElementById('global-task-theme-known');
-      const urgencyChecks = Array.from(document.querySelectorAll('input[data-global-task-urgency]'));
-      if (searchInput) searchInput.value = '';
-      if (statusInput) statusInput.value = 'all';
-      if (assigneeKindInput) assigneeKindInput.value = 'all';
-      if (thirdPartyInput) thirdPartyInput.value = 'all';
-      if (knownThemeInput) knownThemeInput.value = '';
-      urgencyChecks.forEach((input) => {
-        if (input instanceof HTMLInputElement) input.checked = true;
-      });
-      setGlobalTaskUrgencyPanelOpen(false);
-      updateGlobalTaskUrgencyToggleState();
-      setGlobalTasksPage(1);
-      opts.renderGlobalTasks?.();
-    });
-
-    function bindGlobalTaskViewButton(buttonId, mode, inlineCalendar) {
-      document.getElementById(buttonId)?.addEventListener('click', async () => {
-        setGlobalTasksViewMode(mode);
-        localStorage.setItem('taskmda_global_tasks_view', mode);
-        opts.toggleGlobalTasksInlineCalendar?.(inlineCalendar);
-        if (!inlineCalendar) setGlobalTasksPage(1);
-        await opts.renderGlobalTasks?.();
-        if (inlineCalendar || mode === 'archives') {
-          opts.updateGlobalTasksViewButtons?.();
-        }
-      });
-    }
-
-    bindGlobalTaskViewButton('global-tasks-view-cards', 'cards', false);
-    bindGlobalTaskViewButton('global-tasks-view-list', 'list', false);
-    bindGlobalTaskViewButton('global-tasks-view-kanban', 'kanban', false);
-    bindGlobalTaskViewButton('global-tasks-view-timeline', 'timeline', false);
-    bindGlobalTaskViewButton('global-tasks-view-calendar', 'calendar', true);
-    bindGlobalTaskViewButton('global-tasks-view-archives', 'archives', false);
   }
 
   global.TaskMDAProjectsUI = {
     bind
-  };
-}(window));
-
-/* --- taskmda-projects-toolbar-height.js --- */
-
-(function initTaskMdaProjectsToolbarHeightModule(global) {
-  // Module role: UI/domain boundary for TaskMdaProjectsToolbarHeightModule.
-  'use strict';
-
-  const TARGET_SELECTORS = [
-    '#projects-toolbar-actions > button',
-    '#projects-view-controls > button',
-    '.projects-filter-search-wrap',
-    '.projects-filter-controls-row select',
-    '.projects-filter-reset-btn'
-  ];
-
-  let resizeObserver = null;
-  let mutationObserver = null;
-  let rafId = 0;
-  let bound = false;
-
-  function getProjectsRoot() {
-    return document.getElementById('projects-list');
-  }
-
-  function getAddButton() {
-    return document.getElementById('btn-projects-add');
-  }
-
-  function resolveReferenceHeight(addBtn) {
-    if (!addBtn) return 44;
-    const rectHeight = Math.round(addBtn.getBoundingClientRect().height || 0);
-    if (rectHeight > 0) return rectHeight;
-    const cssHeight = parseFloat(global.getComputedStyle(addBtn).height || '0');
-    if (Number.isFinite(cssHeight) && cssHeight > 0) return Math.round(cssHeight);
-    return 44;
-  }
-
-  function applyHeight(heightPx) {
-    const root = getProjectsRoot();
-    if (!root) return;
-
-    root.style.setProperty('--projects-controls-height', `${heightPx}px`);
-    root.dataset.projectsControlsHeight = String(heightPx);
-
-    for (let i = 0; i < TARGET_SELECTORS.length; i += 1) {
-      const nodes = root.querySelectorAll(TARGET_SELECTORS[i]);
-      for (let j = 0; j < nodes.length; j += 1) {
-        const node = nodes[j];
-        node.style.setProperty('height', `${heightPx}px`, 'important');
-        node.style.setProperty('min-height', `${heightPx}px`, 'important');
-      }
-    }
-  }
-
-  function syncNow() {
-    const addBtn = getAddButton();
-    if (!addBtn) return;
-    const height = resolveReferenceHeight(addBtn);
-    applyHeight(height);
-  }
-
-  function scheduleSync() {
-    if (rafId) return;
-    rafId = global.requestAnimationFrame(() => {
-      rafId = 0;
-      syncNow();
-    });
-  }
-
-  function bind() {
-    if (bound) return;
-    bound = true;
-
-    syncNow();
-    global.setTimeout(syncNow, 0);
-    global.setTimeout(syncNow, 120);
-
-    global.addEventListener('resize', scheduleSync, { passive: true });
-    document.getElementById('nav-projects')?.addEventListener('click', scheduleSync);
-
-    const addBtn = getAddButton();
-    if (addBtn && global.ResizeObserver) {
-      resizeObserver = new global.ResizeObserver(scheduleSync);
-      resizeObserver.observe(addBtn);
-    }
-
-    if (global.MutationObserver) {
-      mutationObserver = new global.MutationObserver(scheduleSync);
-      mutationObserver.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ['class', 'data-wf-action-buttons']
-      });
-      const root = getProjectsRoot();
-      if (root) {
-        mutationObserver.observe(root, {
-          attributes: true,
-          attributeFilter: ['class', 'style']
-        });
-      }
-    }
-  }
-
-  global.TaskMDAProjectsToolbarHeight = {
-    bind,
-    syncNow
   };
 }(window));
 
@@ -1482,22 +1003,6 @@
       summary.textContent = formatFilesSummary(files, 'Aucun fichier sélectionné');
     }
 
-    function updateCreateProjectDocFilesSummary() {
-      const input = document.getElementById('project-create-doc-files');
-      const summary = document.getElementById('project-create-doc-files-summary');
-      if (!summary) return;
-      const files = Array.from(input?.files || []);
-      summary.textContent = formatFilesSummary(files, 'Aucun fichier sélectionné');
-    }
-
-    function updateEditProjectDocFilesSummary() {
-      const input = document.getElementById('edit-project-doc-files');
-      const summary = document.getElementById('edit-project-doc-files-summary');
-      if (!summary) return;
-      const files = Array.from(input?.files || []);
-      summary.textContent = formatFilesSummary(files, 'Aucun fichier sélectionné');
-    }
-
     function initFileDropInputs() {
       const inputs = Array.from(document.querySelectorAll('.js-file-drop-input'));
       inputs.forEach((input) => {
@@ -1577,8 +1082,6 @@
       document.getElementById('project-doc-files')?.addEventListener('change', updateProjectDocFilesSummary);
       document.getElementById('project-note-attachments')?.addEventListener('change', updateProjectNoteAttachmentFilesSummary);
       document.getElementById('global-note-attach-doc-files')?.addEventListener('change', updateGlobalNoteAttachmentFilesSummary);
-      document.getElementById('project-create-doc-files')?.addEventListener('change', updateCreateProjectDocFilesSummary);
-      document.getElementById('edit-project-doc-files')?.addEventListener('change', updateEditProjectDocFilesSummary);
 
       initFileDropInputs();
     }
@@ -1587,9 +1090,7 @@
       bindDom,
       updateProjectDocFilesSummary,
       updateProjectNoteAttachmentFilesSummary,
-      updateGlobalNoteAttachmentFilesSummary,
-      updateCreateProjectDocFilesSummary,
-      updateEditProjectDocFilesSummary
+      updateGlobalNoteAttachmentFilesSummary
     };
   }
 

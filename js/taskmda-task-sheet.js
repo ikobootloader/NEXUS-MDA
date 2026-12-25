@@ -551,14 +551,7 @@
     // --- Échéance ------------------------------------------------------------------------------------------------------
 
     /** Champs d'échéance d'une tâche ; `start` seul, sauf pour une période. */
-    function toDeadline(mode, start, end = '') {
-      const only = (name, value) => (mode === name && value) || null;
-      const fields = {
-        deadlineMode: start || end ? mode : 'date', deadlineDate: only('date', start), deadlineMonth: only('month', start),
-        deadlineYear: only('year', start), deadlineStart: only('period', start), deadlineEnd: only('period', end)
-      };
-      return { ...fields, dueDate: opts.readDeadline(fields).dueDate || null };
-    }
+    const toDeadline = (mode, start, end) => global.TaskMDAProjectScreen.toDeadline(opts.readDeadline, mode, start, end);
 
     function describeDue(task) {
       const { mode, date, month, year, start, end, dueDate } = opts.readDeadline(task, task.dueDate);

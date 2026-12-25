@@ -1,31 +1,6 @@
 (function initTaskMdaTasksModule(global) {
   'use strict';
 
-  function getSubtaskProgress(task) {
-    const subtasks = Array.isArray(task && task.subtasks) ? task.subtasks : [];
-    const total = subtasks.length;
-    const done = subtasks.filter(st => Boolean(st && st.done)).length;
-    const percent = total > 0 ? Math.round((done / total) * 100) : 0;
-    return { total, done, percent };
-  }
-
-  function buildSubtaskProgressHtml(task, compact = false) {
-    const stats = getSubtaskProgress(task);
-    if (!stats.total) return '';
-    const wrapperClass = compact ? 'subtask-progress subtask-progress-compact' : 'subtask-progress';
-    return [
-      `<div class="${wrapperClass}">`,
-      '  <div class="subtask-progress-head">',
-      `    <span class="subtask-progress-title">Sous-tâches (${stats.done}/${stats.total})</span>`,
-      `    <span class="subtask-progress-percent">${stats.percent}%</span>`,
-      '  </div>',
-      '  <div class="subtask-progress-track">',
-      `    <div class="subtask-progress-fill" style="width:${stats.percent}%"></div>`,
-      '  </div>',
-      '</div>'
-    ].join('\n');
-  }
-
   function formatExportDateTag(dateValue) {
     const coreFormatExportDateTag = global.TaskMDACoreUtils?.formatExportDateTag;
     if (typeof coreFormatExportDateTag === 'function') {
@@ -102,8 +77,6 @@
   }
 
   global.TaskMDATasks = {
-    getSubtaskProgress,
-    buildSubtaskProgressHtml,
     buildCompletedTasksYearWorkbook,
     exportCompletedTasksYearXlsx
   };

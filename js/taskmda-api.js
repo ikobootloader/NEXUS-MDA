@@ -1060,6 +1060,16 @@
       }
     }
 
+    async function setProjectTheme(projectId, rawTheme, isAdded, options = {}) {
+      const theme = String(rawTheme || '').trim();
+      if (!theme) return refuse('invalid', options, 'Thématique requise');
+      const found = await checkProject(projectId, 'edit', options);
+      if (!found.ok) return found;
+      if (isAdded && (found.state.themes || []).some((item) => opts.isSameName(item, theme))) return refuse('invalid', options, 'Thématique déjà présente');
+      await publish(projectId, isAdded ? opts.EventTypes.ADD_THEME : opts.EventTypes.REMOVE_THEME, { theme }, options);
+      return { ...found, theme, undo: () => setProjectTheme(projectId, theme, !isAdded, options) };
+    }
+
     /** Suppression définitive, pour tous les membres. La demande de confirmation reste à la charge de l'écran. */
     async function removeProject(projectId, options = {}) {
       const found = await checkProject(projectId, 'remove', { label: 'Suppression du projet', ...options });
@@ -1092,6 +1102,19 @@
       const staysOwned = nextRole === 'owner' || state.members.some((item) => item !== member && item.role === 'owner');
       if (member.role === 'owner' && !staysOwned) return refuse('invalid', options, 'Le projet doit garder au moins un propriétaire');
       return { ok: true, projectId, member, members: state.members };
+    }
+
+    /** `roleKey` : comme pour `setRole`. Un projet partagé reste fermé à cette personne tant qu'elle n'est pas invitée. */
+    async function addMember(projectId, { userId, displayName }, roleKey = 'member', options = {}) {
+      const state = await opts.getProjectState(projectId);
+      if (!state?.project) return refuse('not-found', options, PROJECT_REFUSALS['not-found']);
+      const role = opts.resolveMemberRole(roleKey);
+      if (!role) return refuse('invalid', options, MEMBER_REFUSALS.invalid);
+      if ((state.members || []).some((item) => item.userId === userId)) return refuse('invalid', options, 'Ce membre est déjà dans le projet');
+      const member = { userId, ...role, displayName };
+      if (!opts.canManageMember({ userId, role: 'member' }, role.role, state)) return forbid(state, options);
+      await publish(projectId, opts.EventTypes.ADD_MEMBER, member, options);
+      return { ok: true, projectId, member };
     }
 
     /** `ADD_MEMBER` met à jour un membre déjà présent, y compris dans les versions précédentes de l'application. */
@@ -1182,9 +1205,11 @@
         archive: (projectId, options = {}) => setProjectArchive(projectId, { archivedAt: Date.now(), archivedBy: opts.getUserId() }, options),
         restore: (projectId, options = {}) => setProjectArchive(projectId, { archivedAt: null, archivedBy: null }, options),
         archiveForAll: archiveProjectForAll, restoreForAll: restoreProjectForAll,
-        remove: removeProject, removeLater: removeProjectLater
+        remove: removeProject, removeLater: removeProjectLater,
+        addTheme: (projectId, theme, options) => setProjectTheme(projectId, theme, true, options),
+        removeTheme: (projectId, theme, options) => setProjectTheme(projectId, theme, false, options)
       }),
-      members: Object.freeze({ setRole: setMemberRole, listOpenTasks: listMemberTasks, remove: removeMember, removeLater: removeMemberLater }),
+      members: Object.freeze({ add: addMember, setRole: setMemberRole, listOpenTasks: listMemberTasks, remove: removeMember, removeLater: removeMemberLater }),
       documents: Object.freeze({
         list: listDocuments, get: getDocument, create: createDocument, update: updateDocument, move: moveDocument,
         remove: removeDocument, removeLater: removeDocumentLater,
