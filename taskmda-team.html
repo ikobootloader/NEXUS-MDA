@@ -54,9 +54,9 @@
     };
   </script>
   <link rel="stylesheet" href="css/taskmda-palette.css?v=20261223-01">
-  <link rel="stylesheet" href="css/taskmda-team.css?v=20261224-05">
+  <link rel="stylesheet" href="css/taskmda-team.css?v=20261225-01">
   <link rel="stylesheet" href="css/taskmda-workflow.css?v=20261223-02">
-  <script src="js/taskmda-crypto.js?v=20261224-01"></script>
+  <script src="js/taskmda-crypto.js?v=20261224-02"></script>
 </head>
 <body>
   <header class="topbar">
@@ -160,10 +160,10 @@
           <li>Exports d'échange: export du modèle workflow complet en JSON et export de synthèse processus en CSV.</li>
           <li>Restitution PDF: export fiche processus, fiche service, fiche agent et fiche logiciel métier.</li>
           <li>Bouton d'injection d'un jeu d'exemple complet pour modéliser une organisation (communautés, services, groupes, agents, rôles, processus, étapes, flux, modèles, tâches, procédures, logiciels).</li>
-          <li>Réglages : identité, thématiques, groupes, habilitations et options de vues.</li>
+          <li>Réglages : onze pages avec recherche ; chaque changement est enregistré aussitôt, avec « Annuler ». Les pages de l'équipe sont modifiables par l'administrateur.</li>
           <li>Cartographie: structures d'accompagnement par département (guichets publics, établissements FINESS, import de fichiers), fiches détaillées et export GeoJSON ; recherche d'adresses dans la Base Adresse Nationale.</li>
           <li>Workflow: les logiciels métiers intègrent directement le suivi des versions dans leur fiche.</li>
-          <li>Profil et sécurité: email/photo, export/import JSON, export CSV, changement mot de passe, clé de récupération.</li>
+          <li>Réglages › Mon profil, et Réglages › Mot de passe et sauvegarde : photo, mot de passe, clé de récupération, sauvegarde, export et restauration.</li>
           <li>Mode sombre, responsive design, synchronisation collaborative sans serveur (FSA) et chiffrement local.</li>
           <li>Onglet "Plus (x)": menu complémentaire épinglé au clic (toggle), sans ouverture au survol.</li>
         </ul>
@@ -1366,504 +1366,340 @@
             </div>
           </div>
 
-        <div id="global-settings-section" class="panel p-3 hidden">
-            <div class="global-settings-tabs-wrap mb-4">
-              <div class="global-settings-tabs-row">
-                <div id="global-settings-tabs-list" class="project-view-tabs flex items-center gap-2 overflow-x-auto" role="tablist" aria-label="Onglets des référentiels">
-                  <button id="global-settings-tab-branding" role="tab" aria-selected="true" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">badge</span> Identité</button>
-                  <button id="global-settings-tab-themes" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">palette</span> Thématiques</button>
-                  <button id="global-settings-tab-groups" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">groups</span> Groupes</button>
-                  <button id="global-settings-tab-roles" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">admin_panel_settings</span> Habilitations</button>
-                  <button id="global-settings-tab-annuaire" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">location_city</span> Annuaire</button>
-                  <button id="global-settings-tab-file-watcher" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">folder_supervised</span> Surveillance fichiers</button>
-                  <button id="global-settings-tab-email" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">alternate_email</span> Générateur email</button>
-                  <button id="global-settings-tab-quick-links" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">public</span> Accès rapide web</button>
-                  <button id="global-settings-tab-views" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">tune</span> Options de vues</button>
-                </div>
-                <button id="btn-global-settings-help" type="button" class="global-settings-help-btn" aria-label="Aide" aria-expanded="false" aria-controls="global-settings-help-box" data-tooltip="Aide">
-                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">help</span>
-                </button>
-              </div>
+        <div id="global-settings-section" class="settings-screen hidden">
+          <nav class="settings-nav" aria-label="Réglages">
+            <div class="settings-search">
+              <span class="material-symbols-outlined" aria-hidden="true">search</span>
+              <input type="search" id="settings-search" class="project-input" placeholder="Chercher un réglage" aria-label="Chercher un réglage" autocomplete="off">
             </div>
-            <div id="global-settings-help-box" class="global-settings-help-box hidden mb-2">
-              <h4 id="global-settings-help-title" class="font-bold text-slate-800 mb-0">Aide</h4>
-              <p id="global-settings-help-text" class="text-sm text-slate-600"></p>
-            </div>
-            <div class="grid grid-cols-1 gap-4">
-              <div class="global-settings-card-branding rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <div class="flex items-center justify-between gap-2 mb-3">
-                  <h4 class="font-bold text-slate-800">Identité application</h4>
-                  <span id="app-admin-badge" class="text-[11px] font-semibold px-2 py-1 rounded-full bg-slate-200 text-slate-700">Rôle: utilisateur</span>
+            <select id="settings-choice" class="project-input" aria-label="Page des réglages"></select>
+            <div id="settings-menu"></div>
+          </nav>
+
+          <div id="settings-page">
+            <header id="settings-head"></header>
+            <div id="settings-body"></div>
+
+            <div id="settings-tool-courriels" class="hidden" data-tool="courriels">
+              <section class="panel settings-block">
+                <div class="settings-bar">
+                  <select id="email-generator-template-select" class="project-input" aria-label="Modèle"></select>
+                  <button type="button" id="btn-email-generator-new-template" class="home-link" data-action-utility="excluded">Nouveau modèle</button>
+                  <button type="button" id="btn-email-generator-delete-template" class="home-link" data-action-utility="excluded">Supprimer</button>
                 </div>
-                <p class="text-xs text-slate-500 mb-3">Seul l'Admin application peut modifier les textes et couleurs du header/sidebar (utile en visibilité collaborative).</p>
-                <div class="grid grid-cols-1 xl:grid-cols-[1fr_1fr_auto] gap-2 mb-2">
-                  <input id="app-display-name-input" type="text" maxlength="60" placeholder="Nom de l'application" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <input id="app-display-subtitle-input" type="text" maxlength="120" placeholder="Descriptif court" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <button id="btn-save-app-branding" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold">Enregistrer</button>
-                </div>
-                <div class="grid grid-cols-1 xl:grid-cols-[auto_1fr] gap-2 mb-2">
-                  <input id="app-chrome-bg-light-color" type="color" value="#eceff8" class="h-10 w-16 px-1 py-1 border border-slate-300 rounded-lg bg-white" title="Couleur fond mode clair">
-                  <input id="app-chrome-bg-light-input" type="text" maxlength="40" placeholder="Fond Header/Sidebar mode clair (ex: rgb(236 239 248) ou #eceff8)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                </div>
-                <div class="grid grid-cols-1 xl:grid-cols-[auto_1fr] gap-2 mb-2">
-                  <input id="app-chrome-bg-dark-color" type="color" value="#0f1525" class="h-10 w-16 px-1 py-1 border border-slate-300 rounded-lg bg-white" title="Couleur fond mode sombre">
-                  <input id="app-chrome-bg-dark-input" type="text" maxlength="40" placeholder="Fond Header/Sidebar mode sombre (ex: rgb(15 21 37) ou #0f1525)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                </div>
-                <p class="text-xs text-slate-500 mb-2">Personnalise le fond du bandeau supérieur et de la barre latérale pour les modes clair et sombre.</p>
-                <div class="grid grid-cols-1 xl:grid-cols-[1fr_auto_auto] gap-2">
-                  <select id="app-admin-user-select" class="px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
-                  <button id="btn-assign-app-admin" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Définir Admin</button>
-                  <button id="btn-reset-app-branding" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Valeurs par défaut</button>
-                </div>
-                <p class="text-xs text-slate-500 mt-3 mb-2">Super-admin : le compte désigné ici dispose de tous les droits, y compris sur les données des autres utilisateurs. Il est reconnu par son compte, et non par son nom affiché.</p>
-                <div class="grid grid-cols-1 xl:grid-cols-[1fr_auto] gap-2">
-                  <select id="app-super-admin-user-select" class="px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
-                  <button id="btn-save-super-admin" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Définir Super-admin</button>
-                </div>
-                <div class="mt-4 pt-3 border-t border-slate-200">
-                  <p class="text-xs text-slate-500 mb-2">Environnement de test: suppression locale complète (IndexedDB + stockage navigateur).</p>
-                  <button id="btn-reset-test-data" class="px-3 py-2 rounded-lg border border-red-300 bg-red-50 text-red-700 text-sm font-semibold">Réinitialiser les données locales</button>
-                  <p id="global-settings-local-reset-info" class="mt-2 text-[11px] text-slate-500">Dernière réinitialisation locale: aucune</p>
-                </div>
-                <div class="mt-4 pt-3 border-t border-slate-200">
-                  <p class="text-xs text-slate-500 mb-2">Les invitations s’affichent en haut de l’écran. Vous pouvez aussi rejoindre un projet partagé avec sa phrase secrète.</p>
-                  <button id="btn-open-attach-shared-project-modal" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold inline-flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[16px]">key</span>
-                    <span>Rejoindre avec une phrase secrète</span>
-                  </button>
-                </div>
-                <div class="mt-4 pt-3 border-t border-slate-200">
-                  <p id="team-password-state" class="text-xs text-slate-500 mb-2">Reliez un dossier partagé pour protéger les échanges de l’équipe.</p>
-                  <button id="btn-team-password" type="button" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold inline-flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[16px]">lock</span>
-                    <span>Mot de passe d’équipe</span>
-                  </button>
-                </div>
-              </div>
-              <div class="global-settings-card-annuaire rounded-xl border border-slate-200 bg-slate-50 p-4 hidden">
-                <h4 id="annuaire-panel-title" class="font-bold text-slate-800 mb-2">Annuaire établissements (lecture seule)</h4>
-                <p id="annuaire-panel-description" class="text-xs text-slate-500 mb-2">Recherche live basée sur la source publique FINESS (sans stockage local des ESMS), puis ouverture de la fiche ViaTrajectoire via FINESS.</p>
-                <div class="flex items-center gap-2 mb-3">
-                  <button id="btn-annuaire-subtab-esms" type="button" class="project-view-tab px-3 py-1.5 rounded-lg text-xs font-semibold">ESMS</button>
-                  <button id="btn-annuaire-subtab-addresses" type="button" class="project-view-tab px-3 py-1.5 rounded-lg text-xs font-semibold">Adresses</button>
-                </div>
-                <div id="annuaire-subpanel-esms">
-                <div class="flex items-center justify-between gap-2 mb-2">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span id="via-annuaire-status" class="text-[11px] font-semibold px-2 py-1 rounded-full bg-emerald-100 text-emerald-700">Source: FINESS public</span>
-                  </div>
-                  <button id="btn-via-annuaire-config-toggle" class="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-slate-300 bg-white text-slate-700 text-[11px] font-semibold">
-                    <span class="material-symbols-outlined text-[13px]">visibility_off</span>
-                    <span>Masquer config API</span>
-                  </button>
-                </div>
-                <div id="via-annuaire-config-panel">
-                  <div class="grid grid-cols-1 xl:grid-cols-[1fr_1fr_auto_auto] gap-2 mb-2">
-                    <input id="via-annuaire-ror-endpoint-input" type="text" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Endpoint Annuaire Santé FHIR (ex: https://gateway.api.esante.gouv.fr/fhir/v2)">
-                    <input id="via-annuaire-ror-apikey-input" type="password" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Clé API ESANTE-API-KEY">
-                    <button id="btn-via-annuaire-ror-save" class="task-action-btn px-3 py-2 text-sm font-semibold inline-flex items-center justify-center" data-action-kind="save" data-action-label="Enregistrer" aria-label="Enregistrer">
-                      <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">save</span>
-                    </button>
-                    <button id="btn-via-annuaire-ror-test" class="task-action-btn px-3 py-2 text-sm font-semibold inline-flex items-center justify-center" data-action-kind="sync" data-action-label="Tester" aria-label="Tester">
-                      <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">science</span>
-                    </button>
-                  </div>
-                  <p id="via-annuaire-ror-hint" class="text-[11px] text-slate-500 mb-1">Renseignez l'endpoint Annuaire Santé FHIR et la clé API pour activer l'enrichissement email des établissements.</p>
-                  <p id="via-annuaire-last-sync" class="text-[11px] text-slate-500">Dernière mise à jour des départements: jamais</p>
-                  <p id="via-annuaire-summary" class="text-[11px] text-slate-500 mt-1">Aucune recherche annuaire lancée.</p>
-                </div>
-                <div class="mt-3 pt-3 border-t border-slate-200">
-                  <h6 class="font-semibold text-slate-800 text-sm mb-2">Recherche live établissements (PA/PH)</h6>
-                  <div class="grid grid-cols-1 xl:grid-cols-[120px_170px_1fr_auto] gap-2 mb-2">
-                    <select id="via-annuaire-live-domain" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <option value="PH">PH</option>
-                      <option value="PA">PA</option>
-                    </select>
-                    <select id="via-annuaire-live-departement" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <option value="">Département...</option>
-                    </select>
-                    <input id="via-annuaire-live-keyword" type="text" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Nom établissement ou FINESS (optionnel)">
-                    <button id="btn-via-annuaire-live-search" class="task-action-btn px-3 py-2 text-sm font-semibold inline-flex items-center justify-center" data-action-kind="open" data-action-label="Rechercher" aria-label="Rechercher">
-                      <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">search</span>
-                    </button>
-                  </div>
-                  <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500 mb-2">
-                    <p id="via-annuaire-live-meta">Aucune recherche effectuée.</p>
-                    <div class="flex items-center gap-2">
-                      <button id="btn-via-annuaire-live-audit-toggle" class="px-2 py-1 rounded border border-slate-300 text-slate-700 text-[11px] font-semibold">Audit: OFF</button>
-                      <select id="via-annuaire-live-sort" class="taskmda-sort-select taskmda-sort-select-compact px-2 py-1 rounded border border-slate-300 text-[11px] text-slate-700">
-                        <option value="name">Tri: nom</option>
-                        <option value="city">Tri: ville</option>
-                      </select>
-                      <div class="flex items-center gap-1">
-                      <button id="btn-via-annuaire-live-prev" class="task-action-btn task-action-btn-subtle px-2 py-1 inline-flex items-center justify-center disabled:opacity-40" data-action-kind="default" data-action-label="Page précédente" aria-label="Page précédente" disabled>
-                        <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">chevron_left</span>
-                      </button>
-                      <button id="btn-via-annuaire-live-next" class="task-action-btn task-action-btn-subtle px-2 py-1 inline-flex items-center justify-center disabled:opacity-40" data-action-kind="default" data-action-label="Page suivante" aria-label="Page suivante" disabled>
-                        <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">chevron_right</span>
-                      </button>
+                <div class="settings-columns">
+                  <div class="settings-form">
+                    <label>Nom du modèle<input id="email-generator-template-name" class="project-input" type="text" maxlength="120"></label>
+                    <label>Objet<input id="email-generator-subject" class="project-input" type="text" maxlength="220"></label>
+                    <label>À<input id="email-generator-to" class="project-input" type="text" placeholder="Séparez les adresses par ;"></label>
+                    <details id="email-generator-copies">
+                      <summary>Copie et copie cachée</summary>
+                      <label>Copie<input id="email-generator-cc" class="project-input" type="text"></label>
+                      <label>Copie cachée<input id="email-generator-bcc" class="project-input" type="text"></label>
+                    </details>
+                    <div>
+                      <span class="settings-name" id="email-generator-editor-label">Message</span>
+                      <div class="settings-editor">
+                        <div id="email-generator-toolbar" class="settings-toolbar" role="group" aria-label="Mise en forme">
+                          <button type="button" data-email-cmd="bold" data-action-utility="excluded" aria-label="Gras" title="Gras"><span class="material-symbols-outlined" aria-hidden="true">format_bold</span></button>
+                          <button type="button" data-email-cmd="italic" data-action-utility="excluded" aria-label="Italique" title="Italique"><span class="material-symbols-outlined" aria-hidden="true">format_italic</span></button>
+                          <button type="button" data-email-cmd="underline" data-action-utility="excluded" aria-label="Souligné" title="Souligné"><span class="material-symbols-outlined" aria-hidden="true">format_underlined</span></button>
+                          <button type="button" data-email-cmd="insertUnorderedList" data-action-utility="excluded" aria-label="Liste à puces" title="Liste à puces"><span class="material-symbols-outlined" aria-hidden="true">format_list_bulleted</span></button>
+                          <button type="button" data-email-cmd="insertOrderedList" data-action-utility="excluded" aria-label="Liste numérotée" title="Liste numérotée"><span class="material-symbols-outlined" aria-hidden="true">format_list_numbered</span></button>
+                          <button type="button" data-email-cmd="createLink" data-action-utility="excluded" aria-label="Lien" title="Lien"><span class="material-symbols-outlined" aria-hidden="true">link</span></button>
+                          <button type="button" data-email-cmd="removeFormat" data-action-utility="excluded" aria-label="Effacer la mise en forme" title="Effacer la mise en forme"><span class="material-symbols-outlined" aria-hidden="true">format_clear</span></button>
+                        </div>
+                        <div id="email-generator-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="email-generator-editor-label"></div>
+                      </div>
+                    </div>
+                    <div>
+                      <p class="settings-muted">Insérer dans le message</p>
+                      <div id="email-generator-variables" class="settings-chips">
+                        <button type="button" data-email-variable="app_name" data-action-utility="excluded">Nom de l’application</button>
+                        <button type="button" data-email-variable="user_name" data-action-utility="excluded">Mon nom</button>
+                        <button type="button" data-email-variable="date" data-action-utility="excluded">Date du jour</button>
+                        <button type="button" data-email-variable="project_name" data-action-utility="excluded">Projet</button>
+                        <button type="button" data-email-variable="task_title" data-action-utility="excluded">Tâche</button>
+                        <button type="button" data-email-variable="status" data-action-utility="excluded">Statut</button>
                       </div>
                     </div>
                   </div>
-                  <div id="via-annuaire-live-results" class="max-h-72 overflow-auto rounded-lg border border-slate-200 bg-white">
-                    <p class="text-xs text-slate-500 p-3">Lancez une recherche pour afficher des établissements.</p>
+                  <div class="settings-form">
+                    <h5>Aperçu</h5>
+                    <div id="email-generator-preview" class="settings-letter"></div>
+                    <div class="settings-bar">
+                      <button type="button" id="btn-email-generator-copy" class="home-link" data-action-utility="excluded">Copier</button>
+                      <button type="button" id="btn-email-generator-open-mailto" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold" data-action-utility="excluded">Ouvrir dans la messagerie</button>
+                    </div>
                   </div>
                 </div>
+              </section>
+            </div>
+
+            <div id="settings-tool-dossiers" class="hidden" data-tool="dossiers">
+              <section class="panel settings-block">
+                <p class="settings-lead">Vous êtes prévenu quand un fichier change dans l’un de ces dossiers, tant que l’application est ouverte.</p>
+                <ul id="file-watchers-list" class="settings-rows"></ul>
+                <p id="file-watchers-empty" class="settings-empty">Aucun dossier surveillé.</p>
+                <div class="settings-foot"><button type="button" id="btn-create-file-watcher" class="home-link" data-action-utility="excluded">Surveiller un dossier</button></div>
+              </section>
+            </div>
+
+            <div id="settings-tool-lieux" class="hidden" data-tool="lieux">
+              <section class="panel settings-block">
+                <div class="project-segment settings-segment" role="group" aria-label="Chercher">
+                  <button type="button" id="btn-annuaire-subtab-esms" data-action-utility="excluded">Un établissement</button>
+                  <button type="button" id="btn-annuaire-subtab-addresses" data-action-utility="excluded">Une adresse</button>
+                </div>
+                <div id="annuaire-subpanel-esms">
+                  <div class="settings-add">
+                    <input type="search" id="via-annuaire-live-keyword" class="project-input" placeholder="Nom, commune ou numéro FINESS" aria-label="Nom, commune ou numéro FINESS">
+                    <select id="via-annuaire-live-domain" class="project-input" aria-label="Public">
+                      <option value="PH">Personnes handicapées</option>
+                      <option value="PA">Personnes âgées</option>
+                    </select>
+                    <select id="via-annuaire-live-departement" class="project-input" aria-label="Département"></select>
+                    <select id="via-annuaire-live-sort" class="project-input" aria-label="Trier">
+                      <option value="name">Trier par nom</option>
+                      <option value="city">Trier par ville</option>
+                    </select>
+                  </div>
+                  <div class="settings-results-head">
+                    <p id="via-annuaire-live-meta" role="status"></p>
+                    <button type="button" id="btn-via-annuaire-live-prev" class="settings-remove" data-action-utility="excluded" aria-label="Page précédente" disabled><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
+                    <button type="button" id="btn-via-annuaire-live-next" class="settings-remove" data-action-utility="excluded" aria-label="Page suivante" disabled><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
+                  </div>
+                  <div id="via-annuaire-live-results"></div>
+                  <label class="settings-check"><input type="checkbox" id="via-annuaire-live-audit">Afficher le contrôle des fiches</label>
+                  <p class="settings-muted">Source : FINESS. La fiche s’ouvre dans ViaTrajectoire.</p>
                 </div>
                 <div id="annuaire-subpanel-addresses" class="hidden">
-                <div class="mt-3 pt-3 border-t border-slate-200">
-                  <h6 class="font-semibold text-slate-800 text-sm mb-2">Recherche d'adresse BAN</h6>
-                  <p class="text-[11px] text-slate-500 mb-2">Source: Base Adresse Nationale (adresse.data.gouv.fr).</p>
-                  <div class="grid grid-cols-1 xl:grid-cols-[1fr_140px_160px_130px_auto_auto] gap-2 mb-2">
-                    <input id="via-annuaire-ban-query" type="text" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Adresse, lieu-dit, voie...">
-                    <input id="via-annuaire-ban-postcode" type="text" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Code postal">
-                    <input id="via-annuaire-ban-city" type="text" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Commune">
-                    <select id="via-annuaire-ban-type" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <option value="">Type: tous</option>
+                  <div class="settings-add">
+                    <input type="search" id="via-annuaire-ban-query" class="project-input" placeholder="Numéro, rue, lieu-dit ou commune" aria-label="Adresse">
+                    <input type="text" id="via-annuaire-ban-postcode" class="project-input" placeholder="Code postal" aria-label="Code postal">
+                    <input type="text" id="via-annuaire-ban-city" class="project-input" placeholder="Commune" aria-label="Commune">
+                    <select id="via-annuaire-ban-type" class="project-input" aria-label="Type d’adresse">
+                      <option value="">Tous les types</option>
                       <option value="housenumber">Numéro</option>
                       <option value="street">Voie</option>
                       <option value="locality">Lieu-dit</option>
                       <option value="municipality">Commune</option>
                     </select>
-                    <button id="btn-via-annuaire-ban-search" class="task-action-btn px-3 py-2 text-sm font-semibold inline-flex items-center justify-center" data-action-kind="open" data-action-label="Rechercher" aria-label="Rechercher">
-                      <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">search</span>
-                    </button>
-                    <button id="btn-via-annuaire-ban-clear" class="task-action-btn task-action-btn-subtle px-3 py-2 text-sm font-semibold inline-flex items-center justify-center" data-action-kind="default" data-action-label="Effacer" aria-label="Effacer">
-                      <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">ink_eraser</span>
-                    </button>
                   </div>
-                  <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500 mb-2">
-                    <p id="via-annuaire-ban-meta">Aucune recherche BAN effectuée.</p>
-                  </div>
-                  <div id="via-annuaire-ban-results" class="max-h-72 overflow-auto rounded-lg border border-slate-200 bg-white">
-                    <p class="text-xs text-slate-500 p-3">Lancez une recherche d'adresse pour afficher des résultats BAN.</p>
-                  </div>
+                  <p id="via-annuaire-ban-meta" class="settings-muted" role="status"></p>
+                  <div id="via-annuaire-ban-results"></div>
+                  <p class="settings-muted">Source : Base Adresse Nationale.</p>
                 </div>
+              </section>
+              <section id="via-annuaire-access" class="panel settings-block hidden">
+                <h5>E-mails des établissements</h5>
+                <p class="settings-lead">Facultatif. Ils viennent de l’Annuaire Santé. <span id="via-annuaire-status"></span></p>
+                <div class="setting">
+                  <div><label class="settings-name" for="via-annuaire-ror-endpoint-input">Adresse du service</label></div>
+                  <div class="setting-control"><input type="text" id="via-annuaire-ror-endpoint-input" class="project-input" placeholder="https://"></div>
                 </div>
-              </div>
-              <div class="global-settings-card-themes rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <h4 class="font-bold text-slate-800 mb-3">Thématiques globales</h4>
-                <p class="text-xs text-slate-500 mb-3">Référentiel transverse réutilisable partout (projets, tâches, workflow, calendrier, documents). Chaque projet active ensuite celles dont il a besoin.</p>
-                <div class="flex gap-2 mb-3">
-                  <input id="global-theme-name-input" type="text" placeholder="Ex: Juridique" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <button id="btn-global-theme-add" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold taskmda-create-cta" data-action-kind="create" data-action-label="Ajouter thématique" aria-label="Ajouter thématique">
-                    <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
-                    <span class="taskmda-action-label">Ajouter</span>
-                  </button>
+                <div class="setting">
+                  <div><label class="settings-name" for="via-annuaire-ror-apikey-input">Clé d’accès</label><p>Selon votre contrat avec l’Annuaire Santé.</p></div>
+                  <div class="setting-control"><input type="password" id="via-annuaire-ror-apikey-input" class="project-input" autocomplete="off"><button type="button" id="btn-via-annuaire-ror-test" class="home-link" data-action-utility="excluded">Tester</button></div>
                 </div>
-                <div id="global-themes-admin-list" class="space-y-2"></div>
-              </div>
-              <div class="global-settings-card-groups rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <h4 class="font-bold text-slate-800 mb-3">Groupes globaux</h4>
-                <div id="global-groups-admin-list" class="space-y-2"></div>
-              </div>
-              <div class="global-settings-card-roles rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <h4 class="font-bold text-slate-800 mb-3">Habilitations globales</h4>
-                <div class="grid grid-cols-1 sm:grid-cols-[1fr_180px_auto] gap-2 mb-3">
-                  <input id="global-role-name-input" type="text" placeholder="Ex: Référent métier" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <select id="global-role-base-input" class="px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
-                  <button id="btn-global-role-add" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold taskmda-create-cta" data-action-kind="create" data-action-label="Ajouter habilitation" aria-label="Ajouter habilitation">
-                    <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
-                    <span class="taskmda-action-label">Ajouter</span>
-                  </button>
-                </div>
-                <p class="text-xs text-slate-500 mb-3">Chaque habilitation est rattachée à un niveau technique (Propriétaire, Manager, Membre).</p>
-                <div id="global-roles-admin-list" class="space-y-2"></div>
-              </div>
-              <div class="global-settings-card-views-wrap grid grid-cols-1 gap-4">
-                <div class="global-settings-card-views rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <h4 class="font-bold text-slate-800 mb-3">Options d'affichage des vues</h4>
-                  <p class="text-xs text-slate-500 mb-3">Administrez les sous-onglets visibles par rubrique et définissez l'onglet par défaut. Épinglé = visible dans le menu ou ses onglets, non épinglé = accessible par la recherche (Ctrl + K).</p>
-                  <div id="view-options-summary" class="text-[11px] text-slate-500 mb-3"></div>
-                  <div id="view-options-matrix" class="space-y-3"></div>
-                  <div class="mt-4 pt-4 border-t border-slate-200">
-                    <label for="view-option-workflow-actions-mode" class="block text-sm font-semibold text-slate-800 mb-1">Boutons d'action (Workflow, Projets, Tâches)</label>
-                    <p class="text-xs text-slate-500 mb-2">Choisissez le rendu des actions sur les cartes et listes (texte, icône + texte, ou icône seule).</p>
-                    <select id="view-option-workflow-actions-mode" class="view-option-workflow-actions-mode px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <option value="icon">Icône seule (recommandé)</option>
-                      <option value="text">Texte seul</option>
-                      <option value="icon_text">Icône + texte</option>
-                    </select>
-                    <label for="view-option-workflow-actions-shape" class="block text-sm font-semibold text-slate-800 mt-3 mb-1">Format des boutons en mode icône</label>
-                    <p class="text-xs text-slate-500 mb-2">Choisissez la forme visuelle des boutons d'action quand l'affichage est en mode icône.</p>
-                    <select id="view-option-workflow-actions-shape" class="view-option-workflow-actions-shape px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <option value="rect">Rectangulaire arrondi (style header)</option>
-                      <option value="round">Rond</option>
-                    </select>
-                  </div>
-                  <div class="mt-4 pt-4 border-t border-slate-200">
-                    <label for="view-option-dashboard-hero-short-chars" class="block text-sm font-semibold text-slate-800 mb-1">Dashboard: seuil “article court” (À la Une)</label>
-                    <p class="text-xs text-slate-500 mb-2">Si l’article principal du fil d’info est plus court que ce seuil, il est affiché en entier avec sa mise en forme.</p>
-                    <div class="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-2 items-center">
-                      <input id="view-option-dashboard-hero-short-chars" type="number" min="80" max="4000" step="10" value="520" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" aria-label="Nombre max de caractères pour afficher la Une en entier">
-                      <span id="view-option-dashboard-hero-short-chars-current" class="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600">Seuil actuel: 520 caractères</span>
-                    </div>
-                  </div>
-                  <div class="mt-4 pt-4 border-t border-slate-200">
-                    <label for="view-option-feed-summary-words" class="block text-sm font-semibold text-slate-800 mb-1">Dashboard: résumé auto du fil d'info</label>
-                    <p class="text-xs text-slate-500 mb-2">Le dashboard affiche un résumé automatique du contenu des posts manuels. Vous pouvez régler sa longueur.</p>
-                    <label class="inline-flex items-center gap-2 text-sm text-slate-700 mb-2">
-                      <input id="view-option-feed-summary-enabled" type="checkbox" class="w-4 h-4" checked>
-                      <span>Activer le résumé automatique</span>
-                    </label>
-                    <div class="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-2 items-center">
-                      <input id="view-option-feed-summary-words" type="number" min="40" max="1200" step="10" value="300" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" aria-label="Nombre de mots du résumé automatique">
-                      <span id="view-option-feed-summary-words-current" class="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600">Longueur actuelle: 300 mots</span>
-                    </div>
-                  </div>
-                  <div class="mt-4 pt-4 border-t border-slate-200">
-                    <label for="profanity-filter-mode-select" class="block text-sm font-semibold text-slate-800 mb-1">Modération du langage</label>
-                    <p class="text-xs text-slate-500 mb-2">Traitement automatique des vulgarités dans la messagerie, les descriptions et le fil d'info.</p>
-                    <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
-                      <select id="profanity-filter-mode-select" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                        <option value="off">Désactivé</option>
-                        <option value="remove">Supprimer</option>
-                        <option value="convert">Convertir (recommandé)</option>
-                        <option value="encrypt">Crypter</option>
-                      </select>
-                      <span id="profanity-filter-mode-current" class="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600">Mode actuel: convert</span>
-                    </div>
-                  </div>
-                  <div class="mt-4 pt-4 border-t border-slate-200">
-                    <label for="task-auto-archive-months-input" class="block text-sm font-semibold text-slate-800 mb-1">Archivage automatique des tâches terminées</label>
-                    <p class="text-xs text-slate-500 mb-2">Les tâches au statut "Terminé" sont archivées automatiquement après le délai configuré.</p>
-                    <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] gap-2 items-center">
-                      <input id="task-auto-archive-months-input" type="number" min="1" max="36" step="1" value="1" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" aria-label="Nombre de mois avant archivage automatique">
-                      <span id="task-auto-archive-months-current" class="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600">Archivage après 1 mois</span>
-                    </div>
-                    <p id="task-auto-archive-last-run" class="text-[11px] text-slate-500 mt-2">Dernier archivage auto exécuté le : jamais</p>
-                  </div>
-                </div>
-                <div class="global-settings-card-software-tips rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <h4 class="font-bold text-slate-800 mb-3">Conseils d'usage</h4>
-                  <ul class="text-sm text-slate-600 space-y-2">
-                    <li>Utilisez les groupes globaux pour standardiser les attributions entre projets.</li>
-                    <li>Gardez les thématiques courtes et stables pour faciliter la recherche.</li>
-                    <li>Pilotez les versions logicielles directement dans Workflow, onglet Logiciels métiers.</li>
-                  </ul>
-                </div>
-              </div>
-              <div class="global-settings-card-file-watcher rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <div class="flex items-center justify-between gap-2 mb-3">
-                  <h4 class="font-bold text-slate-800">Surveillance de fichiers</h4>
-                  <button id="btn-create-file-watcher" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold taskmda-create-cta" data-action-kind="create" data-action-label="Créer observateur" aria-label="Créer observateur">
-                    <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
-                    <span class="taskmda-action-label">Créer observateur</span>
-                  </button>
-                </div>
-                <p class="text-xs text-slate-500 mb-3">Surveillez automatiquement les modifications de fichiers (Excel, Word, PDF, CSV...) dans un dossier et recevez des notifications. Le système vérifie périodiquement les changements (polling).</p>
-                <div id="file-watchers-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
-                <div id="file-watchers-empty" class="text-center py-8">
-                  <span class="material-symbols-outlined text-6xl text-slate-300 mb-2">folder_supervised</span>
-                  <p class="text-sm text-slate-500">Aucun observateur configuré</p>
-                </div>
-              </div>
-              <div class="global-settings-card-email rounded-xl border border-slate-200 bg-slate-50 p-4 hidden">
-                <div class="flex items-center justify-between gap-2 mb-3">
-                  <h4 class="font-bold text-slate-800">Générateur email</h4>
-                  <span class="text-[11px] font-semibold px-2 py-1 rounded-full bg-slate-200 text-slate-700">Local sans serveur</span>
-                </div>
-                <p class="text-xs text-slate-500 mb-3">Composez un email avec mise en forme, variables dynamiques et templates réutilisables.</p>
-                <div class="grid grid-cols-1 xl:grid-cols-[1fr_auto_auto_auto] gap-2 mb-2">
-                  <select id="email-generator-template-select" class="px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
-                  <button id="btn-email-generator-new-template" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Nouveau</button>
-                  <button id="btn-email-generator-save-template" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold">Enregistrer</button>
-                  <button id="btn-email-generator-delete-template" class="px-3 py-2 rounded-lg border border-red-300 bg-red-50 text-red-700 text-sm font-semibold">Supprimer</button>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-[1fr_1fr] gap-2 mb-2">
-                  <input id="email-generator-template-name" type="text" maxlength="120" placeholder="Nom du template" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <input id="email-generator-subject" type="text" maxlength="220" placeholder="Objet de l'email" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-[1fr_1fr] gap-2 mb-2">
-                  <input id="email-generator-to" type="text" placeholder="Destinataires (séparés par ;)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <input id="email-generator-cc" type="text" placeholder="Cc (optionnel)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                </div>
-                <div class="grid grid-cols-1 gap-2 mb-2">
-                  <input id="email-generator-bcc" type="text" placeholder="Bcc (optionnel)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                </div>
-                <div class="rounded-lg border border-slate-300 overflow-hidden bg-white">
-                  <div id="email-generator-toolbar" class="flex flex-wrap items-center gap-1 p-2 border-b border-slate-200 bg-slate-50">
-                    <button type="button" data-email-cmd="bold" class="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-semibold">Gras</button>
-                    <button type="button" data-email-cmd="italic" class="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-semibold">Italique</button>
-                    <button type="button" data-email-cmd="underline" class="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-semibold">Souligne</button>
-                    <button type="button" data-email-cmd="insertUnorderedList" class="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-semibold">Liste</button>
-                    <button type="button" data-email-cmd="insertOrderedList" class="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-semibold">Liste numérotée</button>
-                    <button type="button" data-email-cmd="createLink" class="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-semibold">Lien</button>
-                    <button type="button" data-email-cmd="removeFormat" class="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-semibold">Nettoyer</button>
-                    <button type="button" id="btn-email-generator-insert-var" class="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-semibold">Insérer variable</button>
-                  </div>
-                  <div id="email-generator-editor" contenteditable="true" class="min-h-[180px] p-3 text-sm text-slate-800 focus:outline-none"></div>
-                </div>
-                <p class="text-[11px] text-slate-500 mt-2 mb-2">Variables: {{app_name}}, {{user_name}}, {{date}}, {{project_name}}, {{task_title}}, {{status}}</p>
-                <div class="grid grid-cols-1 md:grid-cols-[auto_auto_auto_1fr] gap-2 mb-3">
-                  <button id="btn-email-generator-copy-html" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Copier HTML</button>
-                  <button id="btn-email-generator-copy-text" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Copier texte</button>
-                  <button id="btn-email-generator-open-mailto" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold">Ouvrir mailto</button>
-                </div>
-                <div class="rounded-lg border border-slate-200 bg-white p-3">
-                  <h5 class="font-semibold text-slate-700 text-sm mb-2">Aperçu rendu</h5>
-                  <div id="email-generator-preview" class="prose prose-sm max-w-none text-slate-800"></div>
-                </div>
-              </div>
-              <div class="global-settings-card-quick-links rounded-xl border border-slate-200 bg-slate-50 p-4 hidden">
-                <div class="flex items-center justify-between gap-2 mb-3">
-                  <h4 class="font-bold text-slate-800">Accès rapide web</h4>
-                  <span class="text-[11px] font-semibold px-2 py-1 rounded-full bg-slate-200 text-slate-700">Local sans serveur</span>
-                </div>
-                <p class="text-xs text-slate-500 mb-3">Centralisez des raccourcis vers vos sites outils (intranet, portail, docs, support...).</p>
-                <div class="grid grid-cols-1 md:grid-cols-[1fr_1fr] gap-2 mb-2">
-                  <input id="quick-link-name-input" type="text" maxlength="120" placeholder="Nom du raccourci" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <input id="quick-link-url-input" type="text" maxlength="500" placeholder="URL (https://...)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-[1fr_1fr] gap-2 mb-2">
-                  <input id="quick-link-category-input" type="text" maxlength="80" list="quick-link-category-suggestions" placeholder="Catégorie (ex: RH, IT, Finance)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <datalist id="quick-link-category-suggestions"></datalist>
-                  <select id="quick-link-category-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <option value="all">Toutes les catégories</option>
-                  </select>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_auto] gap-2 mb-3">
-                  <input id="quick-link-description-input" type="text" maxlength="240" placeholder="Description (optionnelle)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <button id="btn-quick-link-save" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold">Ajouter</button>
-                  <button id="btn-quick-link-reset" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Réinitialiser</button>
-                </div>
-                <div id="quick-links-admin-list" class="space-y-2"></div>
-              </div>
+              </section>
             </div>
           </div>
         </div>
+        </div>
 
-        <div id="project-detail" class="mt-4 hidden">
-          <button id="btn-back-to-dashboard" class="mb-4 text-primary flex items-center gap-2 back-dashboard-link">
-            <span class="material-symbols-outlined">arrow_back</span>
-            <span class="back-dashboard-link-text">Retour à la liste des projets</span>
-          </button>
+        <div id="project-detail" class="project-screen hidden">
+          <button id="btn-back-to-dashboard" type="button" class="project-back" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span>Projets</span></button>
 
-          <div id="project-overview-anchor"></div>
-          <div id="project-overview-panel" class="panel pt-3 p-3 mb-3">
-            <div class="flex items-start justify-between gap-3">
-              <h2 id="project-title" class="section-title text-3xl font-extrabold mb-2"></h2>
-                <div class="flex items-center gap-2 flex-wrap">
-                <button id="btn-toggle-project-overview" class="task-action-btn task-action-btn-subtle" type="button" data-action-kind="default" aria-expanded="true" title="Replier le panneau projet">
-                  <span class="material-symbols-outlined" id="btn-toggle-project-overview-icon">unfold_less</span>
-                  <span id="btn-toggle-project-overview-label">Replier</span>
-                </button>
-                <button id="btn-read-project" class="task-action-btn task-action-btn-subtle" data-action-kind="open" aria-label="Lire le projet" title="Lire le projet">
-                  <span class="material-symbols-outlined">visibility</span>
-                  <span>Lire</span>
-                </button>
-                <button id="btn-pin-project" type="button" class="task-action-btn task-action-btn-subtle project-pin-header-btn" data-action-kind="manage" aria-pressed="false" title="Épingler en tête de l'accueil">
-                  <span class="material-symbols-outlined" aria-hidden="true">push_pin</span>
-                  <span id="btn-pin-project-label">Épingler</span>
-                </button>
-                <button id="btn-edit-project" class="task-action-btn" data-action-kind="edit">Modifier</button>
-                <button id="btn-mark-project-done" class="task-action-btn task-action-btn-subtle" data-action-kind="success">
-                  <span class="material-symbols-outlined">task_alt</span>
-                  <span>Réalisé</span>
-                </button>
-                <button id="btn-restore-project" class="task-action-btn task-action-btn-success hidden" data-action-kind="success">
-                  <span class="material-symbols-outlined">unarchive</span>
-                  <span>Restaurer</span>
-                </button>
-                <button id="btn-delete-project" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>
-                <button id="btn-email-project-status" class="task-action-btn task-action-btn-subtle" data-action-kind="notify"><span class="material-symbols-outlined">mail</span> Email statut projet</button>
-                <button id="btn-email-project-complete" class="task-action-btn task-action-btn-subtle" data-action-kind="notify"><span class="material-symbols-outlined">mark_email_read</span> Email projet achevé</button>
-                <button id="btn-archive-project" class="task-action-btn task-action-btn-warn hidden" data-action-kind="warn">
-                  <span class="material-symbols-outlined">archive</span>
-                  <span>Archiver</span>
-                </button>
+          <header class="project-header">
+            <h1 id="project-title"></h1>
+            <button id="btn-pin-project" type="button" class="project-icon-btn" aria-pressed="false" aria-label="Épingler en tête de l'accueil" title="Épingler en tête de l'accueil" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">push_pin</span></button>
+            <button id="btn-add-task" type="button" class="btn-primary project-main-btn" data-action-utility="excluded">Nouvelle tâche</button>
+            <button id="btn-project-menu" type="button" class="project-icon-btn" popovertarget="project-menu" aria-label="Autres actions du projet" title="Autres actions" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+            <div id="project-menu" class="popup-menu" popover>
+              <button id="btn-edit-project" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">edit</span><span>Modifier le projet</span></button>
+              <button id="btn-mark-project-done" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">task_alt</span><span>Marquer comme réalisé</span></button>
+              <button id="btn-email-project-status" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">mail</span><span>Envoyer l’état du projet par e-mail</span></button>
+              <button id="btn-email-project-complete" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">mark_email_read</span><span>Annoncer la fin du projet par e-mail</span></button>
+              <button id="btn-read-project" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">visibility</span><span>Lire en grand</span></button>
+              <hr>
+              <button id="btn-archive-project" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">archive</span><span>Archiver pour moi</span></button>
+              <button id="btn-archive-project-all" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span><span>Archiver pour tous</span></button>
+              <button id="btn-delete-project" type="button" class="is-danger" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">delete</span><span>Supprimer</span></button>
+            </div>
+          </header>
+          <div class="project-summary">
+            <span id="project-summary-status" class="project-badge"></span>
+            <span class="project-progress"><progress id="project-progress" max="1" value="0" aria-label="Avancement du projet"></progress><span><span id="project-kpi-done">0</span> <span id="project-progress-label">tâches réalisées</span> sur <span id="project-kpi-tasks">0</span></span></span>
+            <span id="project-deadline"></span>
+            <span id="project-summary-priority"></span>
+            <span id="project-sharing"></span>
+          </div>
+          <div id="project-archive-notice" class="project-notice hidden" role="status">
+            <p><span id="project-readonly-banner" class="hidden"></span> <span id="project-overview-badges"></span></p>
+            <button id="btn-restore-project" type="button" class="btn-primary project-main-btn hidden" data-action-utility="excluded">Restaurer</button>
+          </div>
+          <div id="project-lock-warning" class="project-notice hidden"></div>
+
+          <div id="project-tabs" class="project-tabs" role="tablist" aria-label="Rubriques du projet">
+            <button id="view-overview" type="button" role="tab" data-project-view="overview" aria-controls="project-panel-overview" aria-selected="false" data-action-utility="excluded">Aperçu</button>
+            <button id="view-tasks" type="button" role="tab" data-project-view="tasks" aria-controls="project-panel-tasks" aria-selected="false" data-action-utility="excluded">Tâches <span class="project-tab-count" id="project-tasks-count">0</span></button>
+            <button id="view-library" type="button" role="tab" data-project-view="library" aria-controls="project-panel-library" aria-selected="false" data-action-utility="excluded">Documents et notes</button>
+            <button id="view-chat" type="button" role="tab" data-project-view="chat" aria-controls="project-panel-chat" aria-selected="false" data-action-utility="excluded">Discussion</button>
+            <button id="view-team" type="button" role="tab" data-project-view="team" aria-controls="project-panel-team" aria-selected="false" data-action-utility="excluded"><span id="project-team-label">Équipe et réglages</span></button>
+          </div>
+
+          <section id="project-panel-overview" class="project-overview hidden" role="tabpanel" aria-labelledby="view-overview">
+            <div class="project-stack">
+              <section class="panel home-block">
+                <div class="home-block-head"><h2>À faire ensuite</h2><button type="button" class="home-link" data-project-view="tasks" data-action-utility="excluded">Toutes les tâches</button></div>
+                <div id="project-next-tasks"></div>
+              </section>
+              <section class="panel home-block">
+                <div class="home-block-head"><h2>Description</h2></div>
+                <div id="project-description-display" class="project-description markdown-content"></div>
+              </section>
+              <div id="project-rgpd-impact"></div>
+            </div>
+            <div class="project-stack">
+              <section class="panel home-block">
+                <div class="home-block-head"><h2>Équipe</h2><button type="button" class="home-link" data-project-view="team" data-action-utility="excluded">Voir l’équipe</button></div>
+                <ul id="project-overview-team"></ul>
+                <p id="project-created" class="home-row-text"></p>
+              </section>
+              <section class="panel home-block">
+                <div class="home-block-head"><h2>Derniers documents</h2><button type="button" class="home-link" data-project-view="library" data-action-utility="excluded">Tout voir</button></div>
+                <ul id="project-latest-documents"></ul>
+              </section>
+              <section id="project-overview-journal" class="panel home-block">
+                <div class="home-block-head"><h2>Activité</h2><button id="view-activity" type="button" class="home-link" data-project-view="activity" data-action-utility="excluded">Tout le journal</button></div>
+                <ul id="project-latest-activity"></ul>
+              </section>
+            </div>
+          </section>
+
+          <section id="project-panel-tasks" class="project-stack hidden" role="tabpanel" aria-labelledby="view-tasks">
+            <div data-quick-entry="project" class="hidden"></div>
+            <div class="project-tools">
+              <div class="project-segment" role="group" aria-label="Présentation des tâches">
+                <button id="view-kanban" type="button" data-project-view="kanban" aria-pressed="false" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">view_kanban</span>Tableau</button>
+                <button id="view-list" type="button" data-project-view="list" aria-pressed="false" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">view_list</span>Liste</button>
+                <button id="view-cards" type="button" data-project-view="cards" aria-pressed="false" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">grid_view</span>Cartes</button>
+                <button id="view-gantt" type="button" data-project-view="gantt" aria-pressed="false" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">view_timeline</span>Planning</button>
+                <button id="view-timeline" type="button" data-project-view="timeline" aria-pressed="false" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>Calendrier</button>
+              </div>
+              <span class="project-tools-end">
+                <button id="btn-project-compact" type="button" class="project-icon-btn" aria-pressed="false" aria-label="Affichage compact" title="Affichage compact" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">density_small</span></button>
+                <button id="btn-project-work-focus" type="button" class="project-icon-btn" aria-pressed="false" aria-label="Plein écran" title="Plein écran" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
+              </span>
+            </div>
+            <div class="project-tools">
+              <input id="project-task-search" type="search" class="project-input is-search" placeholder="Rechercher une tâche" aria-label="Rechercher une tâche">
+              <button type="button" class="project-chip" data-quick-filter="mine" aria-pressed="false" data-action-utility="excluded">Mes tâches</button>
+              <button type="button" class="project-chip" data-quick-filter="late" aria-pressed="false" data-action-utility="excluded">En retard</button>
+              <button type="button" class="project-chip" data-quick-filter="urgent" aria-pressed="false" data-action-utility="excluded">Urgentes</button>
+              <button type="button" class="project-chip" data-quick-filter="done" aria-pressed="false" data-action-utility="excluded">Terminées</button>
+              <button id="btn-project-filters" type="button" class="project-chip" popovertarget="project-filters-menu" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">tune</span><span>Filtrer</span></button>
+              <div id="project-filters-menu" class="popup-menu" popover>
+                <label class="project-field">Responsable<select id="project-task-assignee-kind" class="project-input"><option value="all">Tout le monde</option></select></label>
+                <label class="project-field">Statut<select id="project-task-status" class="project-input"><option value="all">Tous</option><option value="todo">À faire</option><option value="en-cours">En cours</option><option value="suspendu">Suspendu</option><option value="termine">Terminé</option></select></label>
+                <label class="project-field">Thématique<select id="project-task-theme-filter" class="project-input"><option value="all">Toutes</option></select></label>
+                <label class="project-field">Réalisation<select id="project-task-third-party" class="project-input"><option value="all">Toutes</option><option value="own">Par l’équipe</option><option value="third-party">Par un tiers</option></select></label>
+                <label class="project-field">Chantier<select id="project-task-filter-epic" class="project-input"><option value="all">Tous</option></select></label>
+                <label class="project-field">Lot<select id="project-task-filter-feature" class="project-input"><option value="all">Tous</option></select></label>
+              </div>
+              <button type="button" class="home-link hidden" data-clear-filters data-action-utility="excluded">Effacer les filtres</button>
+            </div>
+            <div id="project-tasks-view" class="project-stack"></div>
+            <button id="view-archives" type="button" class="home-link project-archives-toggle hidden" aria-expanded="false" aria-controls="archives-section" data-action-utility="excluded"></button>
+            <section id="archives-section" class="panel home-block hidden">
+              <div class="home-block-head"><h2>Tâches archivées</h2></div>
+              <div id="archived-tasks-container"></div>
+            </section>
+          </section>
+
+          <section id="project-panel-library" class="project-stack hidden" role="tabpanel" aria-labelledby="view-library">
+            <div class="project-tools">
+              <div class="project-segment" role="group" aria-label="Contenu affiché">
+                <button type="button" data-project-view="library" aria-pressed="false" data-action-utility="excluded">Tout</button>
+                <button id="view-docs" type="button" data-project-view="docs" aria-pressed="false" data-action-utility="excluded">Documents</button>
+                <button id="view-notes" type="button" data-project-view="notes" aria-pressed="false" data-action-utility="excluded">Notes</button>
+              </div>
+              <span class="project-tools-end">
+                <button id="btn-project-docs-trash" type="button" class="document-removal-btn hidden" data-action-utility="excluded"></button>
+                <button id="btn-project-note-new" type="button" class="project-chip" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">add</span><span>Nouvelle note</span></button>
+                <button id="btn-open-project-doc-upload-modal" type="button" class="btn-primary project-main-btn" data-action-utility="excluded">Ajouter un document</button>
+              </span>
+            </div>
+            <section class="panel home-block">
+              <div class="project-tools">
+                <input id="docs-search-input" type="search" class="project-input is-search" placeholder="Rechercher" aria-label="Rechercher un document ou une note">
+                <select id="docs-type-filter" class="project-input" aria-label="Type"><option value="all">Tous les types</option><option value="note">Notes</option><option value="pdf">PDF</option><option value="office">Office</option><option value="image">Images</option><option value="other">Autres fichiers</option></select>
+                <select id="project-notes-filter" class="project-input" aria-label="Notes affichées"><option value="all">Toutes les notes</option><option value="pinned">Épinglées</option><option value="mine">Mes notes</option><option value="linked">Avec tâches liées</option><option value="published">Publiées au fil d’info</option><option value="archived">Archivées</option></select>
+                <select id="docs-theme-filter" class="project-input" aria-label="Thématique"><option value="all">Toutes les thématiques</option></select>
+                <select id="docs-sort" class="project-input" aria-label="Trier"><option value="recent">Plus récents</option><option value="oldest">Plus anciens</option><option value="name">Nom de A à Z</option><option value="size-desc">Taille décroissante</option><option value="size-asc">Taille croissante</option></select>
+              </div>
+              <ul id="documents-container"></ul>
+            </section>
+            <p class="home-row-text">Les fichiers sont chiffrés dans le dossier partagé : ils s’ouvrent ici, pas depuis l’Explorateur Windows.</p>
+          </section>
+
+          <section id="project-panel-chat" class="panel home-block project-stack hidden" role="tabpanel" aria-labelledby="view-chat">
+            <div class="project-tools">
+              <input id="chat-search-input" type="search" class="project-input is-search" placeholder="Rechercher dans les messages" aria-label="Rechercher dans les messages">
+              <label class="project-chip"><input id="chat-filter-mine" type="checkbox"> Mes messages</label>
+              <span class="project-tools-end">
+                <span class="home-row-text">Messages : <span id="project-kpi-messages">0</span></span>
+                <button id="btn-project-chat-menu" type="button" class="project-icon-btn" popovertarget="project-chat-menu" aria-label="Autres actions de la discussion" title="Autres actions" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+              </span>
+              <div id="project-chat-menu" class="popup-menu" popover>
+                <button id="btn-delete-project-conversation" type="button" class="is-danger" popovertarget="project-chat-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">delete</span><span>Supprimer la conversation</span></button>
+              </div>
+            </div>
+            <div id="messages-container" class="discussion-messages"></div>
+            <div id="project-discussion-composer" class="discussion-composer">
+              <div id="project-message-reply-context" class="discussion-reply-composer hidden">
+                <div class="discussion-reply-composer-text">
+                  <p class="discussion-reply-composer-label">Réponse à</p>
+                  <p id="project-message-reply-context-text" class="discussion-reply-composer-value"></p>
                 </div>
-            </div>
-            <div class="flex items-center gap-4 text-sm text-slate-500 mb-3">
-              <span class="flex items-center gap-1"><span class="material-symbols-outlined text-base">calendar_today</span><span id="project-date"></span></span>
-              <span class="flex items-center gap-1"><span id="project-members-icon" class="material-symbols-outlined text-base">group</span><span id="project-members-count">0 membres</span></span>
-            </div>
-            <div id="project-overview-badges" class="project-overview-badges mb-3"></div>
-            <div class="mb-4">
-              <button id="btn-toggle-project-description" type="button" class="project-description-toggle hidden mb-2">Afficher la description</button>
-              <div id="project-description-display" class="project-description markdown-content text-slate-700"></div>
-            </div>
-            <div id="project-kpis" class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-2">
-              <div class="rounded-xl bg-slate-50 px-3 py-2">
-                <p class="text-[11px] font-semibold text-slate-500 uppercase">Tâches</p>
-                <p id="project-kpi-tasks" class="text-lg font-extrabold text-primary">0</p>
-              </div>
-              <div class="rounded-xl bg-slate-50 px-3 py-2">
-                <p class="text-[11px] font-semibold text-slate-500 uppercase">Terminées</p>
-                <p id="project-kpi-done" class="text-lg font-extrabold text-emerald-700">0</p>
-              </div>
-              <div class="rounded-xl bg-slate-50 px-3 py-2">
-                <p class="text-[11px] font-semibold text-slate-500 uppercase">Messages</p>
-                <p id="project-kpi-messages" class="text-lg font-extrabold text-primary">0</p>
-              </div>
-            </div>
-            <div id="project-rgpd-impact" class="mt-4"></div>
-            <div id="project-lock-warning" class="hidden mt-3 text-xs px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-800"></div>
-          </div> <!-- end project-overview-panel -->
-          <div id="project-readonly-banner" class="hidden mb-3 text-sm px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-800" role="status"></div>
-
-          <div id="project-settings-panel" class="hidden panel p-3 mb-3">
-            <div id="project-settings-tabs-wrap" class="global-settings-tabs-wrap mb-4">
-              <div id="project-settings-tabs-list" class="project-view-tabs flex items-center gap-2 overflow-x-auto" role="tablist" aria-label="Sous-onglets paramètres projet">
-                <button id="project-settings-tab-overview" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap hidden">
-                  <span class="material-symbols-outlined text-[18px]">visibility</span>
-                  <span>Aperçu projet</span>
-                </button>
-                <button id="project-settings-tab-members" role="tab" aria-selected="true" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap view-tab-active">
-                  <span class="material-symbols-outlined text-[18px]">group</span>
-                  <span>Membres</span>
-                </button>
-                <button id="project-settings-tab-collab" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap">
-                  <span class="material-symbols-outlined text-[18px]">handshake</span>
-                  <span>Collaboration</span>
-                </button>
-                <button id="project-settings-tab-themes" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap">
-                  <span class="material-symbols-outlined text-[18px]">topic</span>
-                  <span>Thématiques</span>
-                </button>
-                <button id="project-settings-tab-permissions" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap">
-                  <span class="material-symbols-outlined text-[18px]">shield_person</span>
-                  <span>Permissions</span>
-                </button>
-                <button id="project-settings-tab-structure" role="tab" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap">
-                  <span class="material-symbols-outlined text-[18px]">account_tree</span>
-                  <span>Structure</span>
+                <button id="btn-clear-project-message-reply" type="button" class="discussion-reply-composer-close" aria-label="Annuler la réponse" title="Annuler la réponse">
+                  <span class="material-symbols-outlined" aria-hidden="true">close</span>
                 </button>
               </div>
-              <div class="project-settings-nav-controls">
-                <button id="btn-project-open-work" type="button" class="project-mode-switch-btn project-mode-switch-btn-icon-only" title="Revenir à l'espace de travail" aria-label="Espace de travail">
-                  <span class="material-symbols-outlined">work</span>
-                  <span>Espace de travail</span>
-                </button>
-                <div class="project-subnav-layout-group flex bg-slate-100/80 p-1 rounded-lg" role="group" aria-label="Disposition des sous-onglets">
-                  <button id="btn-project-settings-subnav-horizontal" type="button" class="project-subnav-layout-btn" title="Disposition horizontale" aria-label="Disposition horizontale">
-                    <span class="material-symbols-outlined">top_panel_open</span>
+              <div class="discussion-composer-input-row">
+                <div id="message-input" class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary discussion-rich-input" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Taper un message..."></div>
+                <div class="discussion-composer-actions">
+                  <button id="btn-toggle-emoji-picker" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="default" aria-label="Ouvrir le sélecteur d'émojis" title="Émojis">
+                    <span class="material-symbols-outlined">sentiment_satisfied</span>
                   </button>
-                  <button id="btn-project-settings-subnav-vertical" type="button" class="project-subnav-layout-btn is-active" title="Disposition verticale" aria-label="Disposition verticale" aria-pressed="true">
-                    <span class="material-symbols-outlined">left_panel_open</span>
+                  <button id="btn-toggle-message-files" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="default" aria-label="Ajouter des fichiers" title="Fichiers">
+                    <span class="material-symbols-outlined">add</span>
                   </button>
-                  <button id="btn-project-settings-work-focus" type="button" class="project-subnav-focus-btn" title="Plein écran" aria-label="Plein écran">
-                    <span class="material-symbols-outlined">fullscreen</span>
-                    <span class="project-subnav-focus-text">Plein écran</span>
+                  <button id="btn-send-message" class="btn-primary discussion-send-btn text-white font-semibold rounded-lg" data-action-kind="submit" data-action-label="Envoyer" data-ui-tooltip="Envoyer" aria-label="Envoyer le message" title="Envoyer">
+                    <span class="material-symbols-outlined taskmda-action-icon">send</span>
                   </button>
                 </div>
               </div>
-            </div>
-            <div class="project-settings-card-members project-collab-block">
-              <div class="flex items-center justify-between gap-3 mb-3">
-                <h3 class="font-bold text-slate-800">Membres du projet</h3>
-                <span class="text-xs text-slate-500">Collaboration</span>
+              <div id="emoji-picker-panel" class="hidden emoji-picker-panel" aria-label="Sélecteur d'émojis"></div>
+              <div id="message-files-panel" class="discussion-files-panel hidden">
+                <div class="discussion-files-dropzone">
+                  <input id="message-files" type="file" multiple class="js-file-drop-input w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-sm" data-drop-host=".discussion-files-dropzone" data-drop-label="Deposez des fichiers pour ce message">
+                </div>
+                <div id="message-files-list" class="text-xs text-slate-500 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">Aucun fichier sélectionné</div>
               </div>
-              <div id="project-members-list" class="space-y-2 mb-4"></div>
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-                <input id="member-name-input" type="text" list="member-name-options" placeholder="Nom du membre" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+            </div>
+          </section>
+
+          <section id="project-panel-team" class="project-stack project-team hidden" role="tabpanel" aria-labelledby="view-team">
+            <section class="panel home-block">
+              <div class="home-block-head"><h2>Membres</h2></div>
+              <div id="project-members-list" class="space-y-2"></div>
+              <div class="project-form" data-manage>
+                <input id="member-name-input" type="text" list="member-name-options" class="project-input" placeholder="Nom du membre" aria-label="Nom du membre">
                 <datalist id="member-name-options"></datalist>
-                <select id="member-role-input" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <option value="member">Membre</option>
-                  <option value="manager">Manager</option>
-                  <option value="owner">Propriétaire</option>
-                </select>
-                <button id="btn-add-member" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold">Ajouter membre</button>
+                <select id="member-role-input" class="project-input" aria-label="Rôle"><option value="member">Membre</option><option value="manager">Manager</option><option value="owner">Propriétaire</option></select>
+                <button id="btn-add-member" type="button" class="btn-primary project-main-btn" data-action-utility="excluded">Ajouter</button>
               </div>
               <div class="mt-4 rounded-xl border border-slate-200 bg-white p-3 hidden">
                 <div class="flex items-center justify-between gap-2 mb-2">
@@ -1880,468 +1716,204 @@
                 </div>
                 <div id="project-user-groups-list" class="space-y-2"></div>
               </div>
-            </div>
-            <div class="project-settings-card-collab mt-4 project-admin-block">
-              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 lg:order-2">
-                  <h4 class="font-bold text-slate-800 mb-3">Contacts invités par e-mail</h4>
-                  <div class="grid grid-cols-1 gap-2 mb-3">
-                    <input id="invite-name-input" type="text" placeholder="Nom invité" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <input id="invite-email-input" type="email" placeholder="Email professionnel" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <select id="invite-type-input" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                        <option value="user">Utilisateur</option>
-                        <option value="agent">Agent</option>
-                      </select>
-                      <select id="invite-role-input" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                        <option value="member">Membre</option>
-                        <option value="manager">Manager</option>
-                        <option value="owner">Propriétaire</option>
-                      </select>
-                      <button id="btn-send-invite" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold">Inviter</button>
-                    </div>
-                    <div class="mt-1 p-2 rounded-lg border border-slate-200 bg-white">
-                      <label class="inline-flex items-center gap-2 text-xs text-slate-600 mb-2">
-                        <input id="project-attach-email-include-passphrase" type="checkbox" class="w-4 h-4">
-                        <span>Inclure la phrase secrète dans l’e-mail (moins sûr)</span>
-                      </label>
-                      <button id="btn-email-shared-attach" class="w-full px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Préparer l’e-mail d’invitation (membres en copie cachée)</button>
-                    </div>
-                  </div>
-                  <div id="project-invites-list" class="space-y-2"></div>
-                </div>
-                <div class="space-y-4 lg:order-1">
-                  <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                    <h4 class="font-bold text-slate-800 mb-3">Groupes sur-mesure</h4>
-                    <div class="grid grid-cols-1 gap-2 mb-3">
-                      <input id="group-name-input" type="text" placeholder="Nom du groupe" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <input id="group-description-input" type="text" placeholder="Description courte" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <select id="group-members-input" multiple class="px-3 py-2 border border-slate-300 rounded-lg text-sm min-h-[96px]"></select>
-                      <button id="btn-create-group" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold">Créer groupe</button>
-                    </div>
-                    <div id="project-groups-list" class="space-y-2"></div>
-                  </div>
-                </div>
+            </section>
+            <details data-manage id="project-setting-invites" class="panel home-block project-setting">
+              <summary><span><strong>Inviter par e-mail</strong><span class="home-row-text">Pour une personne qui n’utilise pas encore l’application</span></span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
+              <div class="project-form">
+                <input id="invite-name-input" type="text" class="project-input" placeholder="Nom" aria-label="Nom de la personne invitée">
+                <input id="invite-email-input" type="email" class="project-input" placeholder="Adresse e-mail professionnelle" aria-label="Adresse e-mail professionnelle">
+                <select id="invite-type-input" class="project-input" aria-label="Type"><option value="user">Utilisateur</option><option value="agent">Agent</option></select>
+                <select id="invite-role-input" class="project-input" aria-label="Rôle"><option value="member">Membre</option><option value="manager">Manager</option><option value="owner">Propriétaire</option></select>
+                <button id="btn-send-invite" type="button" class="btn-primary project-main-btn" data-action-utility="excluded">Inviter</button>
               </div>
-            </div>
-            <div class="project-settings-card-themes mt-4">
-              <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <h3 class="font-bold text-slate-800 mb-3">Thématiques</h3>
-                <p class="text-xs text-slate-500 mb-3">Portée projet: activez ici les thématiques utiles au projet (issues du référentiel transverse ou spécifiques au contexte local).</p>
-                <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 mb-3">
-                  <input id="theme-name-input" type="text" placeholder="Ex: Juridique, RH, Budget" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <button id="btn-add-theme" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold">Ajouter</button>
-                </div>
-                <div id="project-themes-list" class="flex flex-wrap gap-2"></div>
+              <div id="project-invites-list" class="space-y-2"></div>
+              <div class="project-form">
+                <label class="project-check-label"><input id="project-attach-email-include-passphrase" type="checkbox"> Inclure la phrase secrète dans l’e-mail (moins sûr)</label>
+                <button id="btn-email-shared-attach" type="button" class="project-chip" data-action-utility="excluded">Préparer l’e-mail d’invitation</button>
               </div>
-            </div>
-            <div class="project-settings-card-permissions mt-4">
-              <div class="rounded-xl border border-slate-200 bg-white p-4">
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <h3 class="font-bold text-slate-800">Matrice des permissions</h3>
-                  <div id="project-permission-role-badge" class="text-xs font-semibold px-2 py-1 rounded-full bg-slate-100 text-slate-700">Rôle: -</div>
-                </div>
-                <p class="text-xs text-slate-500 mb-3">Audit rapide des droits par action: Propriétaire, Manager, Membre.</p>
-                <div id="project-permission-summary" class="grid grid-cols-1 md:grid-cols-3 gap-2 mb-3"></div>
-                <button id="btn-toggle-permissions-details" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold mb-3">Voir le détail des droits</button>
-                <div id="project-permissions-details" class="hidden overflow-x-auto">
-                  <table class="min-w-full text-sm">
-                    <thead>
-                      <tr class="text-left text-slate-500 border-b border-slate-200">
-                        <th class="py-2 pr-3 font-semibold">Action</th>
-                        <th class="py-2 px-2 font-semibold">Propriétaire</th>
-                        <th class="py-2 px-2 font-semibold">Manager</th>
-                        <th class="py-2 px-2 font-semibold">Membre</th>
-                      </tr>
-                    </thead>
-                    <tbody id="project-permissions-matrix"></tbody>
-                  </table>
-                </div>
-                <p class="text-[11px] text-slate-500 mt-3">Note: certaines actions manager sont limitées aux membres (pas d’escalade Propriétaire/Manager).</p>
+            </details>
+            <details id="project-setting-groups" class="panel home-block project-setting">
+              <summary><span><strong>Groupes</strong><span id="project-groups-summary" class="home-row-text"></span></span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
+              <div id="project-groups-list" class="space-y-2"></div>
+              <div class="project-form" data-manage>
+                <input id="group-name-input" type="text" class="project-input" placeholder="Nom du groupe" aria-label="Nom du groupe">
+                <input id="group-description-input" type="text" class="project-input" placeholder="Description courte" aria-label="Description du groupe">
+                <select id="group-members-input" multiple class="project-input is-multiple" aria-label="Membres du groupe"></select>
+                <button id="btn-create-group" type="button" class="btn-primary project-main-btn" data-action-utility="excluded">Créer le groupe</button>
               </div>
-            </div>
-            <div class="project-settings-card-structure mt-4">
+            </details>
+            <details id="project-setting-themes" class="panel home-block project-setting">
+              <summary><span><strong>Thématiques</strong><span id="project-themes-summary" class="home-row-text"></span></span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
+              <div id="project-themes-list" class="flex flex-wrap gap-2"></div>
+              <div class="project-form" data-manage>
+                <input id="theme-name-input" type="text" class="project-input" placeholder="Ex. : Juridique, RH, Budget" aria-label="Nouvelle thématique">
+                <button id="btn-add-theme" type="button" class="btn-primary project-main-btn" data-action-utility="excluded">Ajouter</button>
+              </div>
+            </details>
+            <details id="project-setting-structure" class="panel home-block project-setting">
+              <summary><span><strong>Chantiers et lots</strong><span id="project-structure-summary" class="home-row-text"></span></span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
               <div id="project-hierarchy-panel" class="space-y-3"></div>
-            </div>
-          </div>
-          
-          <div id="project-work-panel" class="panel p-3 mb-3">
-            <div id="project-work-layout" class="project-work-layout">
-              <aside id="project-work-nav" class="project-work-nav">
-                <div id="project-view-tabs-wrap" class="project-view-tabs flex items-center gap-2 overflow-x-auto" role="tablist" aria-label="Vues du projet">
-                  <button id="view-overview" role="tab" aria-controls="project-overview-panel" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">dashboard</span> Aperçu projet</button>
-                  <button id="view-kanban" role="tab" aria-controls="kanban-section" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">view_kanban</span> Kanban</button>
-                  <button id="view-cards" role="tab" aria-controls="task-list-section" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">grid_view</span> Cartes</button>
-                  <button id="view-list" role="tab" aria-controls="task-list-section" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">view_list</span> Liste</button>
-                  <button id="view-gantt" role="tab" aria-controls="gantt-section" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">view_timeline</span> Gantt</button>
-                  <button id="view-timeline" role="tab" aria-controls="timeline-section" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">calendar_month</span> Timeline</button>
-                  <button id="view-notes" role="tab" aria-controls="notes-section" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">sticky_note_2</span> Notes</button>
-                  <button id="view-chat" role="tab" aria-controls="discussion-section" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">forum</span> Discussion</button>
-                  <button id="view-docs" role="tab" aria-controls="documents-section" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">description</span> Documents</button>
-                  <button id="view-activity" role="tab" aria-controls="activity-section" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">history</span> Activité</button>
-                  <button id="view-archives" role="tab" aria-controls="archives-section" aria-selected="false" class="project-view-tab px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"><span class="material-symbols-outlined tab-icon">archive</span> Archives <span id="archived-tasks-count" class="text-xs opacity-80">(0)</span></button>
-                </div>
-                <div class="project-work-nav-controls">
-                  <button id="btn-project-open-settings" type="button" class="project-mode-switch-btn project-mode-switch-btn-icon-only" title="Ouvrir la configuration du projet" aria-label="Configuration">
-                    <span class="material-symbols-outlined">settings</span>
-                    <span>Configuration</span>
-                  </button>
-                  <div class="project-subnav-layout-group" role="group" aria-label="Disposition des sous-onglets">
-                    <button id="btn-project-subnav-horizontal" type="button" class="project-subnav-layout-btn" title="Disposition horizontale" aria-label="Disposition horizontale">
-                      <span class="material-symbols-outlined">top_panel_open</span>
-                    </button>
-                    <button id="btn-project-subnav-vertical" type="button" class="project-subnav-layout-btn" title="Disposition verticale" aria-label="Disposition verticale">
-                      <span class="material-symbols-outlined">left_panel_open</span>
-                    </button>
-                    <button id="btn-project-work-focus" type="button" class="project-subnav-focus-btn" title="Plein écran" aria-label="Plein écran">
-                      <span class="material-symbols-outlined">fullscreen</span>
-                      <span class="project-subnav-focus-text">Plein écran</span>
-                    </button>
-                  </div>
-                  <button id="btn-add-task" class="btn-primary px-4 py-2 text-white font-semibold rounded-lg transition-all flex items-center justify-center gap-2 taskmda-create-cta" data-action-kind="create" data-action-label="Nouvelle tâche" aria-label="Nouvelle tâche">
-                    <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
-                    <span class="taskmda-action-label" id="btn-add-task-text" style="font-size: 0.875rem; line-height: 1.25;">Nouvelle Tâche</span>
-                  </button>
-                </div>
-              </aside>
+            </details>
+            <details id="project-setting-permissions" class="panel home-block project-setting">
+              <summary><span><strong>Qui peut faire quoi</strong><span id="project-permission-role" class="home-row-text"></span></span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
+              <div class="overflow-x-auto">
+                <table class="project-permissions">
+                  <thead><tr><th>Action</th><th>Propriétaire</th><th>Manager</th><th>Membre</th></tr></thead>
+                  <tbody id="project-permissions-matrix"></tbody>
+                </table>
+              </div>
+              <p class="home-row-text">Un manager ne peut agir que sur les membres, pas sur les propriétaires ni les autres managers.</p>
+            </details>
+          </section>
 
-              <div id="project-work-main" class="project-work-main">
-                <div data-quick-entry="project" class="hidden"></div>
-                <div id="task-list-section" class="project-view-section">
-              <div id="project-work-commandbar" class="project-work-commandbar">
-                <div class="project-task-layout-toolbar mb-3">
-                  <span id="project-task-layout-label" class="project-task-layout-label">Affichage cartes</span>
-                  <label class="project-task-closed-toggle" title="Par défaut, les tâches suspendues et terminées sont masquées dans les cartes (sauf filtre de statut explicite)">
-                    <input id="project-cards-show-closed" type="checkbox">
-                    <span>Afficher suspendues et terminées</span>
-                    <span id="project-cards-hidden-count" class="project-task-closed-count"></span>
-                  </label>
-                  <div class="project-task-layout-buttons" role="group" aria-label="Densité d'affichage des tâches">
-                    <button id="project-task-view-1" type="button" class="project-task-layout-btn view-tab-active" title="Vue détaillée 1 colonne" aria-label="Vue 1 colonne"><span class="material-symbols-outlined">view_agenda</span></button>
-                    <button id="project-task-view-2" type="button" class="project-task-layout-btn" title="Vue 2 colonnes" aria-label="Vue 2 colonnes"><span class="material-symbols-outlined">view_column_2</span></button>
-                    <button id="project-task-view-3" type="button" class="project-task-layout-btn" title="Vue 3 colonnes simplifiée" aria-label="Vue 3 colonnes"><span class="material-symbols-outlined">dashboard</span></button>
-                    <button id="project-task-view-4" type="button" class="project-task-layout-btn" title="Vue 4 colonnes ultra compacte" aria-label="Vue 4 colonnes"><span class="material-symbols-outlined">grid_view</span></button>
-                  </div>
-                </div>
-                <div id="project-task-filter-row" class="mb-4 grid grid-cols-1 md:grid-cols-4 xl:grid-cols-8 gap-2">
-                  <input id="project-task-search" type="text" placeholder="Recherche tâches (titre, assigné, groupe, thème)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <select id="project-task-status" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <option value="all">Tous statuts</option>
-                    <option value="todo">À faire</option>
-                    <option value="en-cours">En cours</option>
-                    <option value="suspendu">Suspendu</option>
-                    <option value="termine">Terminé</option>
-                  </select>
-                  <select id="project-task-assignee-kind" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Filtrer par type d'affectation">
-                    <option value="all">Tous responsables</option>
-                    <option value="members">Membres uniquement</option>
-                    <option value="agents">Agents uniquement</option>
-                    <option value="mixed">Mixte agent+membre</option>
-                  </select>
-                  <select id="project-task-third-party" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Filtrer les tâches réalisées par un tiers">
-                    <option value="all">Toutes réalisations</option>
-                    <option value="own">Hors tiers</option>
-                    <option value="third-party">Réalisées par un tiers</option>
-                  </select>
-                  <select id="project-task-filter-epic" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Filtrer par epic">
-                    <option value="all">Tous epics</option>
-                  </select>
-                  <select id="project-task-filter-feature" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Filtrer par feature">
-                    <option value="all">Toutes features</option>
-                  </select>
-                  <input id="project-task-theme-filter" type="text" placeholder="Filtre thématique" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <select id="project-task-theme-known" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Choisir parmi les thématiques du projet et du référentiel transverse">
-                    <option value="">Thématiques projet + référentiel...</option>
-                  </select>
-                </div>
-              </div>
-              <div id="tasks-container" class="space-y-4"><p class="text-slate-500 text-center py-8">Aucune tâche pour le moment</p></div>
-              <div id="tasks-pagination" class="mt-4 flex items-center justify-between gap-3 text-sm text-slate-600"></div>
-                </div>
-                <div id="kanban-section" class="project-view-section hidden"><div id="kanban-board" class="grid grid-cols-1 lg:grid-cols-4 gap-4"></div></div>
-                <div id="gantt-section" class="project-view-section hidden">
-              <div id="gantt-container" class="gantt-container"></div>
-                </div>
-                <div id="timeline-section" class="project-view-section hidden">
-              <div class="mb-3 flex flex-wrap items-center gap-2 text-xs">
-                <button id="timeline-filter-all" class="px-2 py-1 rounded bg-slate-100 font-semibold">Toutes</button>
-                <button id="timeline-filter-milestone" class="px-2 py-1 rounded bg-slate-100 font-semibold">Jalons</button>
-                <button id="timeline-filter-urgent" class="px-2 py-1 rounded bg-slate-100 font-semibold">Urgentes</button>
-                <button id="timeline-filter-overdue" class="px-2 py-1 rounded bg-slate-100 font-semibold">En retard</button>
-              </div>
-              <div class="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <button id="calendar-view-month" class="px-3 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold">Mensuelle</button>
-                    <button id="calendar-view-year" class="px-3 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold">Annuelle</button>
-                    <button id="calendar-prev-month" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold" aria-label="Mois précédent">
-                      <span class="material-symbols-outlined text-[18px]">chevron_left</span>
-                    </button>
-                    <button id="calendar-next-month" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold" aria-label="Mois suivant">
-                      <span class="material-symbols-outlined text-[18px]">chevron_right</span>
-                    </button>
-                    <button id="calendar-today" class="px-3 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold">Aujourd'hui</button>
-                  </div>
-                  <p id="calendar-month-label" class="text-sm font-bold text-slate-800"></p>
-                </div>
-                <div id="calendar-grid" class="grid grid-cols-7 gap-1 text-xs"></div>
-                <div id="calendar-year-grid" class="hidden grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 text-xs"></div>
-              </div>
-              <div id="calendar-day-agenda" class="mb-4"></div>
-              <div id="calendar-year-agenda" class="mb-4 hidden"></div>
-              <div id="timeline-container" class="space-y-3"></div>
-                </div>
-                <div id="documents-section" class="project-view-section hidden">
-              <div class="docs-upload-card mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                  <div class="flex items-center gap-3">
-                    <div class="docs-icon-circle">
-                      <span class="material-symbols-outlined text-white">folder</span>
-                    </div>
-                    <h3 class="text-lg font-bold text-slate-800">Documents projet</h3>
-                    <button id="btn-project-docs-trash" type="button" class="document-removal-btn hidden" data-action-utility="excluded"></button>
-                  </div>
-                  <button id="btn-open-project-doc-upload-modal" type="button" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap justify-center taskmda-create-cta" data-action-kind="create" data-action-label="Ajouter un document">
-                    <span class="material-symbols-outlined text-[18px]">add_circle</span>
-                    <span>Ajouter un document</span>
-                  </button>
-                </div>
-              </div>
-              <div id="modal-project-doc-upload" class="hidden fixed inset-0 bg-black/55 flex items-start md:items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-                <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-4xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
-                  <div class="flex items-center justify-between gap-3 mb-3">
-                    <h3 class="section-title text-2xl font-extrabold">Ajouter des documents au projet</h3>
-                    <button id="btn-close-project-doc-upload-modal" type="button" class="taskmda-modal-close-btn" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
-                      <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
-                    </button>
-                  </div>
-                <div class="project-doc-upload-grid grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
-                  <div class="space-y-1 project-doc-drop-col">
-                    <label for="project-doc-files" class="project-doc-step-label text-xs font-semibold text-slate-600"><span class="project-doc-step-badge">1</span><span>Déposer des documents</span></label>
-                    <div class="project-doc-dropzone">
-                      <span class="material-symbols-outlined project-doc-drop-icon">cloud_upload</span>
-                      <p class="project-doc-drop-title">Glissez-déposez vos fichiers ici</p>
-                      <p class="project-doc-drop-meta">Taille max: 50 Mo par fichier. Formats: PDF, DOCX, XLSX, PNG, JPG.</p>
-                      <button id="btn-project-doc-link" type="button" class="task-action-btn task-action-btn-subtle px-3 py-2 text-sm font-semibold inline-flex items-center gap-2 mb-2" data-action-kind="link" data-action-label="Lier des fichiers"><span class="material-symbols-outlined text-[18px]">link</span><span>Lier fichiers</span></button>
-                      <input id="project-doc-files" type="file" multiple class="js-file-drop-input project-doc-files-input px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm" data-drop-label="Déposez vos documents ici (ou cliquez pour sélectionner)" data-drop-host=".project-doc-dropzone" data-drop-decor="false">
-                      <p id="project-doc-selected-files" class="project-doc-selected-files">Aucun fichier sélectionné</p>
-                    </div>
-                  </div>
-                  <div class="space-y-1">
-                    <label for="project-doc-theme" class="project-doc-step-label text-xs font-semibold text-slate-600"><span class="project-doc-step-badge">2</span><span>Thématique du document (optionnel)</span></label>
-                    <div class="project-doc-links-card">
-                      <input id="project-doc-theme" type="text" placeholder="Ex: Budget, RH, Juridique..." class="project-doc-task-filter px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <select id="project-doc-theme-known" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Choisir parmi les thématiques du projet et du référentiel transverse">
-                        <option value="">Thématiques existantes...</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div class="space-y-1">
-                    <label for="project-doc-mode" class="project-doc-step-label text-xs font-semibold text-slate-600"><span class="project-doc-step-badge">3</span><span>Visibilité du document</span></label>
-                    <div class="project-doc-links-card">
-                      <select id="project-doc-mode" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                        <option value="private">Privée</option>
-                        <option value="shared">Collaborative</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div class="space-y-1">
-                    <label for="project-doc-task-links" class="project-doc-step-label text-xs font-semibold text-slate-600"><span class="project-doc-step-badge">4</span><span>Associer à des tâches (optionnel)</span></label>
-                    <div class="project-doc-links-card">
-                      <input id="project-doc-task-filter" type="text" placeholder="Filtrer les tâches..." class="project-doc-task-filter px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                      <select id="project-doc-task-links" multiple class="hidden px-3 py-2 border border-slate-300 rounded-lg text-sm min-h-[96px]"></select>
-                      <div id="project-doc-task-options" class="project-doc-task-options"></div>
-                      <p id="project-doc-task-selection-count" class="project-doc-task-selection-count">0 tâche sélectionnée</p>
-                    </div>
-                    <div class="flex gap-2">
-                      <button id="btn-project-doc-select-all" type="button" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Tout sélectionner</button>
-                      <button id="btn-project-doc-clear-selection" type="button" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Tout désélectionner</button>
-                    </div>
-                    <div class="project-doc-tip">
-                      <p class="project-doc-tip-title">Astuce</p>
-                      <p class="project-doc-tip-text">Cliquez sur une tâche pour la sélectionner ou la désélectionner.</p>
-                    </div>
-                  </div>
-                </div>
-                <div class="project-doc-action-row mt-3">
-                  <button id="btn-add-project-documents" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold project-doc-submit taskmda-create-cta" data-action-kind="create" data-action-label="Ajouter document(s)" aria-label="Ajouter document(s)">
-                    <span class="project-doc-step-badge">5</span>
-                    <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
-                    <span class="taskmda-action-label">Ajouter document(s)</span>
-                  </button>
-                </div>
-                <p class="text-xs text-slate-500 mt-2">Optionnel: associez le(s) document(s) à une ou plusieurs tâches. Sans sélection, le document reste indépendant.</p>
-                </div>
-              </div>
-              <div class="mb-4 grid grid-cols-1 md:grid-cols-4 gap-2">
-                <input id="docs-search-input" type="text" placeholder="Rechercher un document" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                <select id="docs-type-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <option value="all">Tous les types</option>
-                  <option value="image">Images</option>
-                  <option value="pdf">PDF</option>
-                  <option value="office">Office</option>
-                  <option value="other">Autres</option>
-                </select>
-                <select id="docs-sort" class="taskmda-sort-select px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <option value="recent">Plus récents</option>
-                  <option value="oldest">Plus anciens</option>
-                  <option value="name">Nom A-Z</option>
-                  <option value="size-desc">Taille décroissante</option>
-                  <option value="size-asc">Taille croissante</option>
-                </select>
-                <button id="docs-filter-reset" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Réinitialiser</button>
-              </div>
-              <div id="documents-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
-                </div>
-
-                <div id="notes-section" class="project-view-section hidden">
-              <div class="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
-                  <input id="project-notes-search" type="text" placeholder="Rechercher une note (titre, contenu, tags)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <select id="project-notes-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <option value="all">Toutes les notes</option>
-                    <option value="pinned">Épinglées</option>
-                    <option value="mine">Mes notes</option>
-                    <option value="linked">Avec tâches liées</option>
-                    <option value="published">Publiées au fil transverse</option>
-                    <option value="archived">Archives</option>
-                  </select>
-                  <div id="project-notes-count" class="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-600">0 note</div>
-                  <button id="btn-project-note-new" type="button" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold taskmda-create-cta" data-action-kind="create" data-action-label="Nouvelle note">
-                    <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
-                    <span class="taskmda-action-label">Nouvelle note</span>
-                  </button>
-                </div>
-                <div id="project-notes-theme-tabs" class="project-notes-theme-tabs mt-3"></div>
-                <p class="mt-2 text-xs text-slate-500">Astuce: utilisez "Nouvelle note" pour ouvrir l’éditeur confortable en modale.</p>
-              </div>
-              <div id="project-notes-list" class="space-y-3"></div>
-                </div>
-
-                <div id="discussion-section" class="project-view-section hidden">
-              <div class="mb-4 grid grid-cols-1 md:grid-cols-3 gap-2">
-                <input id="chat-search-input" type="text" placeholder="Rechercher dans les messages" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                <label class="inline-flex items-center gap-2 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
-                  <input id="chat-filter-mine" type="checkbox">
-                  <span>Mes messages uniquement</span>
-                </label>
-                <button id="chat-filter-reset" class="task-action-btn task-action-btn-subtle" data-action-kind="default" aria-label="Réinitialiser les filtres" title="Réinitialiser les filtres">
-                  <span class="material-symbols-outlined taskmda-action-icon">restart_alt</span>
+          <div id="project-item-menu" class="popup-menu" popover></div>
+          <div id="modal-project-doc-upload" class="hidden fixed inset-0 bg-black/55 flex items-start md:items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
+            <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-4xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
+              <div class="flex items-center justify-between gap-3 mb-3">
+                <h3 class="section-title text-2xl font-extrabold">Ajouter des documents au projet</h3>
+                <button id="btn-close-project-doc-upload-modal" type="button" class="taskmda-modal-close-btn" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
+                  <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
                 </button>
               </div>
-              <div class="discussion-layout">
-                <section class="discussion-main">
-                  <div class="discussion-day-separator"><span>Aujourd'hui</span></div>
-                  <div id="messages-container" class="discussion-messages"><p class="text-slate-500 text-center py-8">Aucun message</p></div>
-                  <div id="project-discussion-composer" class="discussion-composer">
-                    <div class="discussion-composer-strip">
-                      <div class="discussion-composer-strip-target">
-                        <p class="text-sm text-slate-500">Réponse aux participants du projet.</p>
-                      </div>
-                      <button id="btn-delete-project-conversation" type="button" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer la conversation</button>
-                    </div>
-                    <div id="project-message-reply-context" class="discussion-reply-composer hidden">
-                      <div class="discussion-reply-composer-text">
-                        <p class="discussion-reply-composer-label">Réponse à</p>
-                        <p id="project-message-reply-context-text" class="discussion-reply-composer-value"></p>
-                      </div>
-                      <button id="btn-clear-project-message-reply" type="button" class="discussion-reply-composer-close" aria-label="Annuler la réponse" title="Annuler la réponse">
-                        <span class="material-symbols-outlined" aria-hidden="true">close</span>
-                      </button>
-                    </div>
-                    <div class="discussion-composer-input-row">
-                      <div id="message-input" class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary discussion-rich-input" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Taper un message..."></div>
-                      <div class="discussion-composer-actions">
-                        <button id="btn-toggle-emoji-picker" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="default" aria-label="Ouvrir le sélecteur d'émojis" title="Émojis">
-                          <span class="material-symbols-outlined">sentiment_satisfied</span>
-                        </button>
-                        <button id="btn-toggle-message-files" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="default" aria-label="Ajouter des fichiers" title="Fichiers">
-                          <span class="material-symbols-outlined">add</span>
-                        </button>
-                        <button id="btn-send-message" class="btn-primary discussion-send-btn text-white font-semibold rounded-lg" data-action-kind="submit" data-action-label="Envoyer" data-ui-tooltip="Envoyer" aria-label="Envoyer le message" title="Envoyer">
-                          <span class="material-symbols-outlined taskmda-action-icon">send</span>
-                        </button>
-                      </div>
-                    </div>
-                    <div id="emoji-picker-panel" class="hidden emoji-picker-panel" aria-label="Sélecteur d'émojis"></div>
-                    <div id="message-files-panel" class="discussion-files-panel hidden">
-                      <div class="discussion-files-dropzone">
-                        <input id="message-files" type="file" multiple class="js-file-drop-input w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-sm" data-drop-host=".discussion-files-dropzone" data-drop-label="Deposez des fichiers pour ce message">
-                      </div>
-                      <div id="message-files-list" class="text-xs text-slate-500 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">Aucun fichier sélectionné</div>
-                    </div>
-                  </div>
-                </section>
-                <aside class="discussion-side">
-                  <h4 class="discussion-side-title">
-                    <span class="material-symbols-outlined text-sm">group</span>
-                    Membres du projet (<span id="discussion-members-count">0</span>)
-                  </h4>
-                  <div id="discussion-members-list" class="discussion-members-list">
-                    <p class="text-xs text-slate-500">Aucun membre</p>
-                  </div>
-                </aside>
-              </div>
-                </div>
-
-                <div id="activity-section" class="project-view-section hidden">
-              <h3 class="section-title text-2xl font-extrabold mb-4">Journal d'activité</h3>
-              <div class="mb-4 grid grid-cols-1 md:grid-cols-4 gap-2">
-                <select id="activity-filter-type" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <option value="all">Tous les types</option>
-                  <option value="CREATE_TASK">Création tâche</option>
-                  <option value="UPDATE_TASK">Modification tâche</option>
-                  <option value="DELETE_TASK">Suppression tâche</option>
-                  <option value="SEND_MESSAGE">Nouveau message</option>
-                  <option value="UPDATE_MESSAGE">Message modifié</option>
-                  <option value="DELETE_MESSAGE">Message supprimé</option>
-                  <option value="CREATE_PROJECT">Création projet</option>
-                  <option value="UPDATE_PROJECT">Modification projet</option>
-                  <option value="DELETE_PROJECT">Suppression projet</option>
-                  <option value="ADD_MEMBER">Ajout membre</option>
-                  <option value="REMOVE_MEMBER">Retrait membre</option>
-                  <option value="CREATE_INVITE">Invitation créée</option>
-                  <option value="UPDATE_INVITE">Mise à jour invitation</option>
-                  <option value="CREATE_USER_GROUP">Création groupe utilisateurs</option>
-                  <option value="UPDATE_USER_GROUP">Mise à jour groupe utilisateurs</option>
-                  <option value="DELETE_USER_GROUP">Suppression groupe utilisateurs</option>
-                  <option value="CREATE_GROUP">Création groupe</option>
-                  <option value="DELETE_GROUP">Suppression groupe</option>
-                  <option value="ADD_THEME">Ajout thématique</option>
-                  <option value="REMOVE_THEME">Retrait thématique</option>
-                  <option value="CREATE_DOCUMENT">Ajout document</option>
-                  <option value="DELETE_DOCUMENT">Suppression document</option>
-                  <option value="CREATE_NOTE">Création note</option>
-                  <option value="UPDATE_NOTE">Modification note</option>
-                  <option value="DELETE_NOTE">Suppression note</option>
-                </select>
-                <input id="activity-filter-author" type="text" placeholder="Filtrer par auteur" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                <select id="activity-filter-period" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                  <option value="all">Toute période</option>
-                  <option value="24h">Dernières 24h</option>
-                  <option value="7d">Derniers 7 jours</option>
-                  <option value="30d">Derniers 30 jours</option>
-                </select>
-                <button id="activity-filter-reset" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Réinitialiser</button>
-              </div>
-              <div id="activity-container" class="space-y-3"></div>
-              <div id="activity-pagination" class="mt-3 flex items-center justify-between gap-3 text-xs text-slate-500"></div>
-                </div>
-                <div id="archives-section" class="project-view-section hidden">
-              <div id="archived-tasks-section" class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <h4 class="font-bold text-slate-800 mb-3">Tâches archivées</h4>
-                <div id="archived-tasks-container" class="space-y-2">
-                  <p class="text-sm text-slate-500">Aucune tâche archivée.</p>
-                </div>
-                <div id="archived-tasks-pagination" class="mt-3 flex items-center justify-between gap-3 text-xs text-slate-500"></div>
-              </div>
+            <div class="project-doc-upload-grid grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+              <div class="space-y-1 project-doc-drop-col">
+                <label for="project-doc-files" class="project-doc-step-label text-xs font-semibold text-slate-600"><span class="project-doc-step-badge">1</span><span>Déposer des documents</span></label>
+                <div class="project-doc-dropzone">
+                  <span class="material-symbols-outlined project-doc-drop-icon">cloud_upload</span>
+                  <p class="project-doc-drop-title">Glissez-déposez vos fichiers ici</p>
+                  <p class="project-doc-drop-meta">Taille max: 50 Mo par fichier. Formats: PDF, DOCX, XLSX, PNG, JPG.</p>
+                  <button id="btn-project-doc-link" type="button" class="task-action-btn task-action-btn-subtle px-3 py-2 text-sm font-semibold inline-flex items-center gap-2 mb-2" data-action-kind="link" data-action-label="Lier des fichiers"><span class="material-symbols-outlined text-[18px]">link</span><span>Lier fichiers</span></button>
+                  <input id="project-doc-files" type="file" multiple class="js-file-drop-input project-doc-files-input px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm" data-drop-label="Déposez vos documents ici (ou cliquez pour sélectionner)" data-drop-host=".project-doc-dropzone" data-drop-decor="false">
+                  <p id="project-doc-selected-files" class="project-doc-selected-files">Aucun fichier sélectionné</p>
                 </div>
               </div>
+              <div class="space-y-1">
+                <label for="project-doc-theme" class="project-doc-step-label text-xs font-semibold text-slate-600"><span class="project-doc-step-badge">2</span><span>Thématique du document (optionnel)</span></label>
+                <div class="project-doc-links-card">
+                  <input id="project-doc-theme" type="text" placeholder="Ex: Budget, RH, Juridique..." class="project-doc-task-filter px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                  <select id="project-doc-theme-known" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" title="Choisir parmi les thématiques du projet et du référentiel transverse">
+                    <option value="">Thématiques existantes...</option>
+                  </select>
+                </div>
+              </div>
+              <div class="space-y-1">
+                <label for="project-doc-mode" class="project-doc-step-label text-xs font-semibold text-slate-600"><span class="project-doc-step-badge">3</span><span>Visibilité du document</span></label>
+                <div class="project-doc-links-card">
+                  <select id="project-doc-mode" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <option value="private">Privée</option>
+                    <option value="shared">Collaborative</option>
+                  </select>
+                </div>
+              </div>
+              <div class="space-y-1">
+                <label for="project-doc-task-links" class="project-doc-step-label text-xs font-semibold text-slate-600"><span class="project-doc-step-badge">4</span><span>Associer à des tâches (optionnel)</span></label>
+                <div class="project-doc-links-card">
+                  <input id="project-doc-task-filter" type="text" placeholder="Filtrer les tâches..." class="project-doc-task-filter px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                  <select id="project-doc-task-links" multiple class="hidden px-3 py-2 border border-slate-300 rounded-lg text-sm min-h-[96px]"></select>
+                  <div id="project-doc-task-options" class="project-doc-task-options"></div>
+                  <p id="project-doc-task-selection-count" class="project-doc-task-selection-count">0 tâche sélectionnée</p>
+                </div>
+                <div class="flex gap-2">
+                  <button id="btn-project-doc-select-all" type="button" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Tout sélectionner</button>
+                  <button id="btn-project-doc-clear-selection" type="button" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Tout désélectionner</button>
+                </div>
+                <div class="project-doc-tip">
+                  <p class="project-doc-tip-title">Astuce</p>
+                  <p class="project-doc-tip-text">Cliquez sur une tâche pour la sélectionner ou la désélectionner.</p>
+                </div>
+              </div>
+            </div>
+            <div class="project-doc-action-row mt-3">
+              <button id="btn-add-project-documents" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold project-doc-submit taskmda-create-cta" data-action-kind="create" data-action-label="Ajouter document(s)" aria-label="Ajouter document(s)">
+                <span class="project-doc-step-badge">5</span>
+                <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
+                <span class="taskmda-action-label">Ajouter document(s)</span>
+              </button>
+            </div>
+            <p class="text-xs text-slate-500 mt-2">Optionnel: associez le(s) document(s) à une ou plusieurs tâches. Sans sélection, le document reste indépendant.</p>
             </div>
           </div>
         </div>
+        <dialog id="project-journal" class="task-export project-journal" aria-labelledby="project-journal-title">
+          <div class="home-block-head"><h2 id="project-journal-title">Journal du projet</h2><button type="button" class="project-icon-btn" data-close aria-label="Fermer" title="Fermer" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div>
+          <div class="project-tools">
+            <select id="activity-filter-type" class="project-input" aria-label="Type d’activité"><option value="all">Toutes les activités</option><option value="task">Tâches</option><option value="document">Documents</option><option value="note">Notes</option><option value="message">Messages</option><option value="member">Membres</option><option value="structure">Groupes, thématiques, chantiers</option><option value="project">Projet</option></select>
+            <select id="activity-filter-author" class="project-input" aria-label="Auteur"><option value="all">Tous les auteurs</option></select>
+            <select id="activity-filter-period" class="project-input" aria-label="Période"><option value="0">Toute la période</option><option value="1">Dernières 24 heures</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option></select>
+          </div>
+          <ul id="activity-container"></ul>
+        </dialog>
       </div>
     </section>
+    <aside id="task-sheet" class="task-sheet hidden" tabindex="-1" aria-label="Fiche de tâche">
+      <header class="task-sheet-head">
+        <div class="task-sheet-bar">
+          <button id="task-sheet-project" type="button" class="project-back" data-sheet="project" data-action-utility="excluded"></button>
+          <span id="task-sheet-state" class="task-sheet-state" role="status"></span>
+          <button id="task-sheet-previous" type="button" class="project-icon-btn" data-sheet="open" data-action-utility="excluded" aria-label="Tâche précédente" title="Tâche précédente"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</span></button>
+          <button id="task-sheet-next" type="button" class="project-icon-btn" data-sheet="open" data-action-utility="excluded" aria-label="Tâche suivante" title="Tâche suivante"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span></button>
+          <button id="task-sheet-expand" type="button" class="project-icon-btn" data-sheet="expand" data-action-utility="excluded" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
+          <button id="task-sheet-actions-button" type="button" class="project-icon-btn" popovertarget="task-sheet-actions" data-action-utility="excluded" aria-label="Autres actions sur la tâche" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+          <div id="task-sheet-actions" class="popup-menu" popover></div>
+          <button type="button" class="project-icon-btn" data-sheet="close" data-action-utility="excluded" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+        </div>
+        <div class="task-sheet-title-row">
+          <input id="task-sheet-done" type="checkbox" class="project-check" aria-label="Tâche réalisée">
+          <textarea id="task-sheet-title" rows="1" aria-label="Titre de la tâche" placeholder="Que faut-il faire ?"></textarea>
+        </div>
+      </header>
+      <div id="task-sheet-body" class="task-sheet-body">
+        <div id="task-sheet-notice" class="project-notice hidden"></div>
+        <div class="task-sheet-stack">
+          <section id="task-sheet-text-block" class="home-block" aria-labelledby="task-sheet-text-title">
+            <div class="home-block-head">
+              <h2 id="task-sheet-text-title">Description</h2>
+              <button id="task-sheet-text-edit" type="button" class="home-link" data-sheet="edit-text" data-action-utility="excluded">Modifier</button>
+            </div>
+            <p id="task-sheet-text-busy" class="task-sheet-busy hidden" role="status"></p>
+            <div id="task-sheet-text" class="task-sheet-text markdown-content"></div>
+            <div id="task-sheet-editor" class="project-editor-wrap hidden">
+              <input id="task-description-image-input" type="file" accept="image/*" class="hidden">
+              <div class="project-editor-toolbar project-editor-toolbar-fallback">
+                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
+                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="task-description-editor" data-editor-action="h1" title="Titre 1">H1</button>
+                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="task-description-editor" data-editor-action="h2" title="Titre 2">H2</button>
+                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="task-description-editor" data-editor-action="h3" title="Titre 3">H3</button>
+                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="ol" title="Liste numérotée"><span class="material-symbols-outlined">format_list_numbered</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="emoji" title="Emoji"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-file-input="task-description-image-input" data-editor-action="image" title="Insérer image"><span class="material-symbols-outlined">image</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="video" title="Insérer vidéo"><span class="material-symbols-outlined">smart_display</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="align-left" title="Aligner à gauche"><span class="material-symbols-outlined">format_align_left</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="align-center" title="Centrer"><span class="material-symbols-outlined">format_align_center</span></button>
+                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="align-right" title="Aligner à droite"><span class="material-symbols-outlined">format_align_right</span></button>
+              </div>
+              <div id="task-description-editor" class="project-description-editor task-description-editor" contenteditable="true" aria-label="Description tâche (éditeur riche)"></div>
+              <textarea id="task-description" rows="3" class="hidden"></textarea>
+            </div>
+          </section>
+          <section id="task-sheet-subtasks" class="home-block" aria-label="Sous-tâches"></section>
+          <section id="task-sheet-files" class="home-block" aria-label="Documents"></section>
+        </div>
+        <div class="task-sheet-stack">
+          <section id="task-sheet-follow" class="home-block task-sheet-infos" aria-label="Suivi"></section>
+          <section id="task-sheet-details" class="home-block task-sheet-infos" aria-label="Classement"></section>
+        </div>
+      </div>
+      <footer id="task-sheet-foot" class="task-sheet-foot hidden">
+        <p>Le titre suffit. Le reste peut attendre.</p>
+        <button type="button" class="home-link" data-sheet="close" data-action-utility="excluded">Annuler</button>
+        <button id="task-sheet-create" type="button" class="btn-primary project-main-btn" data-sheet="create" data-action-utility="excluded">Créer la tâche</button>
+      </footer>
+      <div id="task-sheet-dates" class="popup-menu task-sheet-dates" popover></div>
+      <div id="task-sheet-more" class="popup-menu" popover></div>
+      <div id="task-sheet-link" class="popup-menu" popover></div>
+      <datalist id="task-sheet-people-options"></datalist>
+      <datalist id="task-sheet-theme-options"></datalist>
+      <datalist id="task-sheet-software-options"></datalist>
+      <datalist id="task-sheet-third-party-options"></datalist>
+    </aside>
   </main>
 
   <div id="modal-new-project" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
@@ -2882,246 +2454,6 @@
     </div>
   </div>
 
-  <div id="modal-new-task" class="task-modal hidden fixed inset-0 bg-black/50 flex items-start md:items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-    <div class="task-modal-panel task-modal-panel-neo bg-white rounded-2xl p-6 sm:p-8 max-w-4xl w-full mx-auto my-2 sm:my-4 md:my-0 max-h-[92vh] overflow-y-auto overscroll-contain">
-      <h3 class="section-title text-2xl font-extrabold mb-3">Nouvelle tâche</h3>
-      <div id="task-edit-lock-badge" class="hidden mb-4 text-xs px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800"></div>
-      <div class="space-y-4">
-        <div><label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">title</span><span>Titre</span></label><input id="task-title" type="text" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"></div>
-        <div class="task-form-row">
-          <div id="task-due-date-wrap" class="space-y-3">
-            <label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">event</span><span>Échéance</span></label>
-            <select id="task-deadline-mode" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-              <option value="date">Date précise</option>
-              <option value="month">Mois</option>
-              <option value="year">Année</option>
-              <option value="period">Période (début / fin)</option>
-            </select>
-            <div id="task-deadline-date-wrap">
-              <input id="task-due-date" type="date" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-            </div>
-            <div id="task-deadline-month-wrap" class="hidden">
-              <input id="task-deadline-month" type="month" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-            </div>
-            <div id="task-deadline-year-wrap" class="hidden">
-              <input id="task-deadline-year" type="number" min="1900" max="2200" step="1" placeholder="Ex: 2027" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-            </div>
-            <div id="task-deadline-period-wrap" class="hidden grid grid-cols-1 md:grid-cols-2 gap-2">
-              <div>
-                <label class="block text-xs text-slate-500 mb-1">Début</label>
-                <input id="task-deadline-period-start" type="date" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-              </div>
-              <div>
-                <label class="block text-xs text-slate-500 mb-1">Fin</label>
-                <input id="task-deadline-period-end" type="date" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-              </div>
-            </div>
-          </div>
-          <div><label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">priority_high</span><span>Urgence</span></label><select id="task-urgency" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"><option value="low">Basse</option><option value="medium">Moyenne</option><option value="high">Haute</option></select></div>
-        </div>
-        <div id="task-project-metadata-wrap">
-          <label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">sell</span><span>Thématique</span></label>
-          <div class="flex gap-2">
-            <input id="task-theme" type="text" class="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Thématique principale de la tâche">
-            <button id="btn-open-task-theme-manager" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="manage" title="Gérer les thématiques">
-              <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">tune</span>
-              <span class="taskmda-action-label">Thématiques</span>
-            </button>
-          </div>
-          <select id="task-theme-known" class="w-full mt-2 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" title="Choisir parmi les thématiques existantes">
-            <option value="">Thématiques existantes...</option>
-          </select>
-          <p class="text-[11px] text-slate-500 mt-1">Les thématiques proviennent du référentiel transverse et peuvent être contextualisées dans chaque projet.</p>
-        </div>
-        <div class="task-form-row">
-          <div>
-            <label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">group</span><span>Responsables (agents et membres)</span></label>
-            <select id="task-assignee" multiple class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary min-h-[64px]"></select>
-          </div>
-          <div id="task-standalone-mode-wrap" class="hidden">
-            <label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">handshake</span><span>Visibilité hors projet</span></label>
-            <select id="task-standalone-mode" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-              <option value="private">Privée</option>
-              <option value="shared">Collaborative</option>
-            </select>
-          </div>
-          <!-- Logiciel concerné (rubrique État du SI) -->
-        </div>
-        <div>
-          <label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">description</span><span>Description</span></label>
-          <div class="project-editor-wrap">
-            <input id="task-description-image-input" type="file" accept="image/*" class="hidden">
-            <div class="project-editor-toolbar project-editor-toolbar-fallback">
-              <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
-              <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="task-description-editor" data-editor-action="h1" title="Titre 1">H1</button>
-              <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="task-description-editor" data-editor-action="h2" title="Titre 2">H2</button>
-              <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="task-description-editor" data-editor-action="h3" title="Titre 3">H3</button>
-              <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="ol" title="Liste numérotée"><span class="material-symbols-outlined">format_list_numbered</span></button>
-            <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="emoji" title="Emoji"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
-            <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-file-input="task-description-image-input" data-editor-action="image" title="Insérer image"><span class="material-symbols-outlined">image</span></button>
-            <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="video" title="Insérer vidéo"><span class="material-symbols-outlined">smart_display</span></button>
-            <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="align-left" title="Aligner à gauche"><span class="material-symbols-outlined">format_align_left</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="align-center" title="Centrer"><span class="material-symbols-outlined">format_align_center</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="align-right" title="Aligner à droite"><span class="material-symbols-outlined">format_align_right</span></button>
-            </div>
-            <div id="task-description-editor" class="project-description-editor task-description-editor" contenteditable="true" aria-label="Description tâche (éditeur riche)"></div>
-            <textarea id="task-description" rows="3" class="hidden"></textarea>
-          </div>
-        </div>
-        <details id="task-more-details" class="task-more-details">
-          <summary>Plus de détails<span>référence, statut, groupe, tiers, récurrence, sous-tâches, pièces jointes…</span></summary>
-          <div class="space-y-4">
-            <div><label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">flag</span><span>Statut</span></label><select id="task-status" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"><option value="todo">À faire</option><option value="en-cours">En cours</option><option value="suspendu">Suspendu</option><option value="termine">Terminé</option></select></div>
-            <div>
-              <div id="task-group-assignment-wrap" class="mt-3">
-                <label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">groups</span><span>Groupe</span></label>
-                <select id="task-group" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                  <option value="">Aucun groupe</option>
-                </select>
-                <div id="task-group-pending-members" class="task-group-pending-members hidden"></div>
-              </div>
-              <div id="task-feature-assignment-wrap" class="mt-3">
-                <label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">account_tree</span><span>Feature</span></label>
-                <select id="task-feature" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                  <option value="">Aucune feature</option>
-                </select>
-              </div>
-              <label class="modal-field-label block text-sm font-semibold mt-3 mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">person_add</span><span>Ajout manuel (hors membres)</span></label>
-              <textarea id="task-assignee-manual" rows="2" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Une ligne par nom ou email (ex: Jean Dupont <jean@orga.fr>)"></textarea>
-              <div class="mt-2 task-assignee-quick-row">
-                <input id="task-assignee-quick-input" type="text" list="task-assignee-quick-options" class="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Ajouter un agent à la volée">
-                <button id="btn-task-assignee-quick-add" type="button" class="btn-primary px-3 py-2 rounded-lg text-white text-sm font-semibold">Ajouter</button>
-              </div>
-              <datalist id="task-assignee-quick-options"></datalist>
-              <p class="text-[11px] text-slate-500 mt-1">Astuce: un nom reconnu est relié automatiquement au membre correspondant.</p>
-            </div>
-            <div><label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">calendar_clock</span><span>Date de demande</span></label><input id="task-request-date" type="date" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"></div>
-        
-            <!-- Date limite (masquée si récurrence) -->
-            <div><label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">tag</span><span>Référence interne</span></label><input id="task-internal-reference" type="text" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Ex: TSK-OPS-A17"></div>
-            <div class="border-t pt-4 mt-4">
-              <label for="task-software" class="block text-sm font-semibold mb-2" title="Rattache la tâche à un logiciel : elle apparaît dans la rubrique État du SI tant qu'elle est ouverte">Logiciel concerné (optionnel)</label>
-              <input id="task-software" type="text" maxlength="120" list="task-software-options" placeholder="Ex : GED, logiciel métier..." class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-              <datalist id="task-software-options"></datalist>
-            </div>
-            <!-- Réalisation par un tiers -->
-            <div class="border-t pt-4 mt-4">
-              <label class="flex items-center gap-2 text-sm font-semibold" title="Action réalisée par une autre personne ou structure, dont vous suivez l'avancement et l'échéance">
-                <input id="task-third-party" type="checkbox" class="w-4 h-4 rounded">
-                <span>Réalisée par un tiers</span>
-              </label>
-              <div id="task-third-party-name-wrap" class="hidden mt-3">
-                <label for="task-third-party-name" class="block text-sm font-semibold mb-2">Tiers (optionnel)</label>
-                <input id="task-third-party-name" type="text" maxlength="120" list="task-third-party-options" placeholder="Ex : Conseil départemental, prestataire, établissement..." class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                <datalist id="task-third-party-options"></datalist>
-              </div>
-            </div>
-            <!-- Récurrence -->
-            <div class="border-t pt-4 mt-4">
-              <label class="flex items-center gap-2 text-sm font-semibold mb-4">
-                <input id="task-recurrence-enabled" type="checkbox" class="w-4 h-4 rounded">
-                <span>Tâche récurrente</span>
-              </label>
-              <div id="task-recurrence-config" class="hidden space-y-4">
-                <!-- Type de récurrence -->
-                <div>
-                  <label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">event_repeat</span><span>Type de récurrence</span></label>
-                  <select id="task-recurrence-type" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                    <option value="weekly">Hebdomadaire</option>
-                    <option value="monthly">Mensuelle</option>
-                    <option value="yearly">Annuelle</option>
-                  </select>
-                </div>
-                <!-- Intervalle -->
-                <div>
-                  <label class="modal-field-label block text-sm font-semibold mb-2"><span class="material-symbols-outlined modal-field-icon" aria-hidden="true">tune</span><span>Intervalle (tous les N périodes)</span></label>
-                  <input id="task-recurrence-interval" type="number" min="1" value="1" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                </div>
-                <!-- Configuration hebdomadaire -->
-                <div id="task-recurrence-weekly-config">
-                  <label class="block text-sm font-semibold mb-2">Jours de la semaine</label>
-                  <div class="grid grid-cols-4 gap-2">
-                    <label class="flex items-center gap-2"><input type="checkbox" name="task-recurrence-weekday" value="0"> <span>Dim</span></label>
-                    <label class="flex items-center gap-2"><input type="checkbox" name="task-recurrence-weekday" value="1" checked> <span>Lun</span></label>
-                    <label class="flex items-center gap-2"><input type="checkbox" name="task-recurrence-weekday" value="2"> <span>Mar</span></label>
-                    <label class="flex items-center gap-2"><input type="checkbox" name="task-recurrence-weekday" value="3"> <span>Mer</span></label>
-                    <label class="flex items-center gap-2"><input type="checkbox" name="task-recurrence-weekday" value="4"> <span>Jeu</span></label>
-                    <label class="flex items-center gap-2"><input type="checkbox" name="task-recurrence-weekday" value="5"> <span>Ven</span></label>
-                    <label class="flex items-center gap-2"><input type="checkbox" name="task-recurrence-weekday" value="6"> <span>Sam</span></label>
-                  </div>
-                </div>
-                <!-- Configuration mensuelle -->
-                <div id="task-recurrence-monthly-config" class="hidden">
-                  <label class="block text-sm font-semibold mb-2">Jours du mois (ex: 1,15,28)</label>
-                  <input id="task-recurrence-month-days" type="text" placeholder="Ex: 1,15,28" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                  <p class="text-xs text-slate-500 mt-1">Saisissez les jours 1 à 31, séparés par des virgules.</p>
-                </div>
-                <!-- Configuration annuelle -->
-                <div id="task-recurrence-yearly-config" class="hidden">
-                  <label class="block text-sm font-semibold mb-2">Dates annuelles (MM-JJ, ex: 03-15,09-01)</label>
-                  <input id="task-recurrence-year-dates" type="text" placeholder="Ex: 01-01,06-15" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                  <p class="text-xs text-slate-500 mt-1">Entrez les dates au format MM-DD (exemple: 01-01 pour le 1er janvier)</p>
-                </div>
-                <!-- Date de début / première occurrence -->
-                <div>
-                  <label id="task-recurrence-start-date-label" class="block text-sm font-semibold mb-2">Date de départ</label>
-                  <input id="task-recurrence-start-date" type="date" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                  <p id="task-recurrence-start-date-hint" class="text-xs text-slate-500 mt-1">Date de la première occurrence</p>
-                </div>
-                <!-- Type de fin -->
-                <div>
-                  <label class="block text-sm font-semibold mb-2">Fin de la récurrence</label>
-                  <select id="task-recurrence-end-type" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                    <option value="infinite">Infini</option>
-                    <option value="count">Nombre d'occurrences</option>
-                    <option value="until">Jusqu'à une date</option>
-                  </select>
-                </div>
-                <!-- Nombre d'occurrences -->
-                <div id="task-recurrence-count-config" class="hidden">
-                  <label class="block text-sm font-semibold mb-2">Nombre d'occurrences</label>
-                  <input id="task-recurrence-end-count" type="number" min="1" value="10" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                </div>
-                <!-- Date de fin -->
-                <div id="task-recurrence-until-config" class="hidden">
-                  <label class="block text-sm font-semibold mb-2">Date de fin</label>
-                  <input id="task-recurrence-end-date" type="date" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                </div>
-                <!-- Résumé -->
-                <div id="task-recurrence-summary" class="px-4 py-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-900">
-                  <!-- Résumé de la récurrence -->
-                </div>
-              </div>
-            </div>
-            <div>
-              <label class="block text-sm font-semibold mb-2">Plan d'exécution (1 ligne = 1 sous-tâche)</label>
-              <textarea id="task-subtasks" rows="3" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Ex: Rédiger note&#10;Valider avec service juridique"></textarea>
-            </div>
-            <div>
-              <label class="block text-sm font-semibold mb-2">Pièces jointes de travail</label>
-              <div id="task-existing-attachments" class="hidden mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"></div>
-              <button id="btn-task-files-link" type="button" class="task-action-btn task-action-btn-subtle px-3 py-2 text-sm font-semibold inline-flex items-center gap-2 mb-2"><span class="material-symbols-outlined text-[18px]">link</span><span>Lier fichiers</span></button>
-              <input id="task-files" type="file" multiple class="js-file-drop-input w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50" data-drop-label="Deposez des pieces jointes pour la tache">
-              <label class="mt-2 inline-flex items-center gap-2 text-sm text-slate-700"><input id="task-share-docs" type="checkbox" checked> <span>Publier aussi dans Documents</span></label>
-            </div>
-          </div>
-        </details>
-      </div>
-      <div class="flex items-center justify-end gap-3 mt-6">
-        <button id="btn-cancel-task" type="button" class="task-action-btn task-action-btn-subtle px-4 py-3 font-semibold inline-flex items-center justify-center gap-2" data-action-kind="close" data-action-label="Annuler" aria-label="Annuler">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">undo</span>
-          <span class="taskmda-action-label">Annuler</span>
-        </button>
-        <button id="btn-save-task" type="button" class="btn-primary taskmda-create-cta px-4 py-3 text-white font-semibold rounded-lg inline-flex items-center justify-center gap-2" data-action-kind="create" data-action-label="Créer" aria-label="Créer">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
-          <span class="taskmda-action-label">Créer</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
   <div id="modal-doc-preview" class="hidden fixed inset-0 bg-black/60 z-50 p-3 sm:p-6 overflow-y-auto">
     <div class="max-w-5xl mx-auto bg-white rounded-2xl p-4 sm:p-6">
       <div class="flex items-center justify-between mb-3">
@@ -3307,89 +2639,6 @@
 
       <div class="flex justify-end gap-2 mt-4">
         <button id="btn-save-doc-editor" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold">Enregistrer</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="modal-global-task-details" class="hidden fixed inset-0 bg-black/55 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-    <div class="task-detail-modal-panel task-detail-modal-panel-neo bg-white rounded-2xl p-5 sm:p-6 max-w-2xl w-full mx-auto max-h-[92vh] overflow-y-auto overscroll-contain">
-      <div class="modal-header-neo flex items-start justify-between gap-3 mb-3">
-        <div class="min-w-0">
-          <h3 class="section-title text-2xl font-extrabold modal-title-neo">
-            <span class="material-symbols-outlined modal-title-icon" aria-hidden="true">task</span>
-            <span id="global-task-detail-title">Détail tâche</span>
-          </h3>
-          <p id="global-task-detail-subtitle" class="text-sm text-slate-500 mt-1"></p>
-        </div>
-        <button id="btn-close-global-task-details" class="taskmda-modal-close-btn" type="button" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
-          <span class="taskmda-action-label">Fermer</span>
-        </button>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 mb-3" id="global-task-detail-badges"></div>
-      <div class="modal-section-neo rounded-xl border border-slate-200 bg-slate-50 p-3 mb-3">
-        <p class="modal-section-title text-sm font-semibold text-slate-700 mb-1">
-          <span class="material-symbols-outlined" aria-hidden="true">description</span>
-          <span>Description</span>
-        </p>
-        <p id="global-task-detail-description" class="text-sm text-slate-700 whitespace-pre-wrap break-words"></p>
-      </div>
-      <div class="modal-info-grid grid grid-cols-1 md:grid-cols-2 gap-2 text-sm mb-3">
-        <div class="modal-info-card rounded-lg border border-slate-200 bg-white px-3 py-2">
-          <span class="material-symbols-outlined modal-info-icon" aria-hidden="true">calendar_clock</span>
-          <div><p class="modal-info-label">Demande</p><p id="global-task-detail-request-date" class="font-medium text-slate-800"></p></div>
-        </div>
-        <div class="modal-info-card rounded-lg border border-slate-200 bg-white px-3 py-2">
-          <span class="material-symbols-outlined modal-info-icon" aria-hidden="true">event</span>
-          <div><p class="modal-info-label">Date limite</p><p id="global-task-detail-due-date" class="font-medium text-slate-800"></p></div>
-        </div>
-        <div class="modal-info-card rounded-lg border border-slate-200 bg-white px-3 py-2">
-          <span class="material-symbols-outlined modal-info-icon" aria-hidden="true">group</span>
-          <div><p class="modal-info-label">Responsable(s)</p><p id="global-task-detail-assignees" class="font-medium text-slate-800"></p></div>
-        </div>
-        <div class="modal-info-card rounded-lg border border-slate-200 bg-white px-3 py-2">
-          <span class="material-symbols-outlined modal-info-icon" aria-hidden="true">groups</span>
-          <div><p class="modal-info-label">Groupe</p><p id="global-task-detail-group" class="font-medium text-slate-800"></p></div>
-        </div>
-      </div>
-      <div id="global-task-detail-recurrence-wrap" class="hidden modal-section-neo rounded-xl border border-slate-200 bg-white p-3 mb-3">
-        <p class="modal-section-title text-sm font-semibold text-slate-700 mb-2">
-          <span class="material-symbols-outlined" aria-hidden="true">event_repeat</span>
-          <span>Récurrence</span>
-        </p>
-        <div id="global-task-detail-recurrence" class="text-sm text-slate-700"></div>
-      </div>
-      <div class="modal-section-neo rounded-xl border border-slate-200 bg-white p-3 mb-3">
-        <p class="modal-section-title text-sm font-semibold text-slate-700 mb-2">
-          <span class="material-symbols-outlined" aria-hidden="true">checklist</span>
-          <span>Sous-tâches</span>
-        </p>
-        <div id="global-task-detail-subtasks" class="space-y-1 text-sm text-slate-700"></div>
-      </div>
-      <div class="modal-section-neo rounded-xl border border-slate-200 bg-white p-3 mb-4">
-        <p class="modal-section-title text-sm font-semibold text-slate-700 mb-2">
-          <span class="material-symbols-outlined" aria-hidden="true">folder_open</span>
-          <span>Documents liés</span>
-        </p>
-        <div id="global-task-detail-attachments" class="space-y-1 text-sm text-slate-700"></div>
-      </div>
-      <div id="global-task-detail-rgpd" class="mb-4"></div>
-      <div class="modal-action-bar-neo flex flex-wrap items-center justify-end gap-2">
-        <label for="global-task-detail-email-template" class="sr-only">Template email tâche</label>
-        <select id="global-task-detail-email-template" class="px-2 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm">
-          <option value="auto">Auto mail</option>
-          <option value="demande">Demande</option>
-          <option value="relance">Relance</option>
-          <option value="conclusion">Conclusion</option>
-        </select>
-        <button id="btn-global-task-detail-email" class="task-action-btn task-action-btn-subtle" data-action-kind="notify">
-          <span class="material-symbols-outlined">mail</span>
-          <span>Email</span>
-        </button>
-        <button id="btn-global-task-detail-convert" class="task-action-btn">Convertir en projet</button>
-        <button id="btn-global-task-detail-edit" class="task-action-btn">Modifier</button>
-        <button id="btn-global-task-detail-archive" class="task-action-btn task-action-btn-warn">Archiver</button>
-        <button id="btn-global-task-detail-delete" class="task-action-btn task-action-btn-danger">Supprimer</button>
       </div>
     </div>
   </div>
@@ -3729,96 +2978,6 @@
     </div>
   </div>
 
-  <div id="modal-edit-user-name" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-4xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
-      <h3 class="section-title text-2xl font-extrabold mb-4">Profil & sauvegarde</h3>
-      <div class="space-y-4">
-        <div>
-          <label class="block text-sm font-semibold mb-2">Nom affiché</label>
-          <input id="edit-user-name-input" type="text" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-        </div>
-        <div>
-          <label class="block text-sm font-semibold mb-2">Email professionnel (optionnel)</label>
-          <input id="edit-user-email-input" type="email" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="prenom.nom@organisation.fr">
-        </div>
-        <div>
-          <label class="block text-sm font-semibold mb-2">Rôle dans Workflow (agent)</label>
-          <input id="edit-user-workflow-role-input" type="text" list="workflow-job-title-options" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Ex: Responsable parcours, Coordinateur, Évaluateur">
-          <datalist id="workflow-job-title-options"></datalist>
-          <p class="text-[11px] text-slate-500 mt-1">Ce rôle permet de vous référencer automatiquement comme agent Workflow lié à votre compte. Un poste choisi dans les suggestions (référentiel des postes) est rattaché à votre fiche agent.</p>
-        </div>
-        <div>
-          <label class="block text-sm font-semibold mb-2">Photo de profil (optionnel)</label>
-          <div class="flex items-center gap-3">
-            <input id="profile-photo-input" type="file" accept="image/*" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-sm">
-            <button id="btn-remove-profile-photo" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Retirer</button>
-          </div>
-          <p class="text-[11px] text-slate-500 mt-1">PNG/JPG, max 2 Mo.</p>
-        </div>
-        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <p class="text-sm font-semibold text-slate-700 mb-2">Sauvegarde et restauration</p>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button id="btn-export-user-json" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Exporter JSON</button>
-            <button id="btn-import-user-json" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Importer JSON</button>
-            <button id="btn-export-excel" class="sm:col-span-2 px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Exporter projets et tâches (CSV Excel)</button>
-          </div>
-          <input id="import-user-json-input" type="file" accept="application/json" class="hidden">
-          <div class="mt-3 pt-3 border-t border-slate-200">
-            <p class="text-sm font-semibold text-slate-700">Sauvegarde automatique</p>
-            <p id="auto-backup-status" class="text-[11px] text-slate-500 mt-1 mb-2" aria-live="polite"></p>
-            <button id="btn-auto-backup-enable" class="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Activer la sauvegarde automatique</button>
-            <div id="auto-backup-actions" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button id="btn-auto-backup-now" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Sauvegarder maintenant</button>
-              <button id="btn-auto-backup-folder" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Changer de dossier</button>
-              <button id="btn-auto-backup-password" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Changer le mot de passe</button>
-              <button id="btn-auto-backup-disable" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Désactiver</button>
-            </div>
-          </div>
-        </div>
-        <div id="profile-identities" class="hidden rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <p class="text-sm font-semibold text-slate-700 mb-1">Identités reconnues comme les vôtres</p>
-          <p class="text-[11px] text-slate-500 mb-2">Une version précédente pouvait confondre avec vous un collègue ajouté à un projet. Retirez les identités qui ne sont pas les vôtres : vous n'accéderez plus aux projets réservés à ces personnes.</p>
-          <ul id="profile-identities-list" class="space-y-2"></ul>
-        </div>
-        <div id="profile-hard-sync-global-wrap" class="hidden rounded-xl border border-amber-200 bg-amber-50 p-3">
-          <p class="text-sm font-semibold text-amber-900 mb-1">Administration - Hard sync global des identités</p>
-          <p class="text-[11px] text-amber-800 mb-2">Recalcule tous les snapshots noms/emails (membres, tâches, agents workflow) pour tous les utilisateurs. Recommandé après un import massif.</p>
-          <button id="btn-hard-sync-global-identities" class="px-3 py-2 rounded-lg bg-white border border-amber-300 text-amber-900 text-sm font-semibold">Lancer le hard sync global</button>
-          <div class="mt-3 pt-3 border-t border-amber-200">
-            <p class="text-xs font-semibold text-amber-900 mb-2">Journal d'audit hard sync global</p>
-            <div id="profile-hard-sync-global-audit-list" class="space-y-2 text-[11px] text-amber-900">
-              <p class="text-amber-800">Aucune exécution enregistrée.</p>
-            </div>
-          </div>
-        </div>
-        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <p class="text-sm font-semibold text-slate-700 mb-2">Sécurité</p>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
-            <input id="profile-current-password" type="password" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Mot de passe actuel">
-            <input id="profile-new-password" type="password" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Nouveau mot de passe">
-            <input id="profile-confirm-password" type="password" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Confirmer le nouveau">
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button id="btn-change-password" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Changer le mot de passe</button>
-            <button id="btn-show-recovery-key" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Afficher la clé de récupération</button>
-            <button id="btn-regenerate-recovery-key" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Régénérer la clé</button>
-          </div>
-          <p class="text-[11px] text-slate-500 mt-2">Conservez votre clé de récupération hors ligne. Sans mot de passe ni clé, les données chiffrées ne pourront pas être restaurées.</p>
-        </div>
-      </div>
-      <div class="flex items-center justify-end gap-3 mt-6">
-        <button id="btn-cancel-user-name" type="button" class="task-action-btn task-action-btn-subtle px-4 py-3 font-semibold inline-flex items-center justify-center gap-2" data-action-kind="close" data-action-label="Annuler" aria-label="Annuler">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">undo</span>
-          <span class="taskmda-action-label">Annuler</span>
-        </button>
-        <button id="btn-save-user-name" type="button" class="task-action-btn px-4 py-3 font-semibold inline-flex items-center justify-center gap-2" data-action-kind="save" data-action-label="Enregistrer" aria-label="Enregistrer">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">save</span>
-          <span class="taskmda-action-label">Enregistrer</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
   <div id="modal-edit-project" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-4xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
       <h3 class="section-title text-2xl font-extrabold mb-3">Modifier le projet</h3>
@@ -4010,11 +3169,11 @@
     </div>
   </div>
 
-  <!-- Modal: Créer/Éditer observateur de fichiers -->
+  <!-- Modal: Créer/Éditer un dossier surveillé -->
   <div id="modal-file-watcher-edit" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-2xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
       <div class="flex items-center justify-between gap-3 mb-4">
-        <h3 id="file-watcher-edit-title" class="section-title text-2xl font-extrabold">Créer un observateur</h3>
+        <h3 id="file-watcher-edit-title" class="section-title text-2xl font-extrabold">Surveiller un dossier</h3>
         <button id="btn-close-file-watcher-edit" class="taskmda-modal-close-btn" type="button" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
           <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
           <span class="taskmda-action-label">Fermer</span>
@@ -4024,12 +3183,12 @@
         <input type="hidden" id="file-watcher-edit-id">
 
         <div>
-          <label for="file-watcher-name" class="block text-sm font-semibold text-slate-800 mb-1">Nom de l'observateur</label>
+          <label for="file-watcher-name" class="block text-sm font-semibold text-slate-800 mb-1">Nom</label>
           <input type="text" id="file-watcher-name" required maxlength="100" placeholder="Ex: Suivi budgets" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
         </div>
 
         <div>
-          <label class="block text-sm font-semibold text-slate-800 mb-1">Dossier à observer</label>
+          <label class="block text-sm font-semibold text-slate-800 mb-1">Dossier à surveiller</label>
           <div class="flex gap-2">
             <input type="text" id="file-watcher-folder-name" readonly placeholder="Aucun dossier sélectionné" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-slate-50">
             <button type="button" id="btn-select-watcher-folder" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50">
@@ -4080,7 +3239,7 @@
         <div>
           <label class="flex items-center gap-2 text-sm text-slate-700">
             <input type="checkbox" id="file-watcher-recursive" class="w-4 h-4">
-            <span>Observer aussi les sous-dossiers</span>
+            <span>Surveiller aussi les sous-dossiers</span>
           </label>
         </div>
 
@@ -4121,7 +3280,7 @@
     </div>
   </div>
 
-  <!-- Modal: Détail observateur de fichiers -->
+  <!-- Modal: Détail d'un dossier surveillé -->
   <div id="modal-file-watcher-detail" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-4xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
       <div class="flex items-center justify-between gap-3 mb-4">
@@ -4214,21 +3373,23 @@
   <script src="js/taskmda-ui.js?v=20261224-10"></script>
   <script src="js/taskmda-theme.js?v=20261224-01"></script>
   <script src="js/taskmda-notifications.js?v=20260325-02"></script>
-  <script src="js/taskmda-recurrence.js"></script>
-  <script src="js/taskmda-tasks.js?v=20261224-01"></script>
+  <script src="js/taskmda-recurrence.js?v=20261224-01"></script>
+  <script src="js/taskmda-tasks.js?v=20261224-02"></script>
   <script src="js/taskmda-social.js?v=20260328-06"></script>
   <script src="js/taskmda-editor.js?v=20261223-02"></script>
   <script src="js/taskmda-editor-interop.js?v=20261223-02"></script>
-  <script src="js/taskmda-workflow.js?v=20261224-03"></script>
-  <script src="js/taskmda-shell.js?v=20261224-01"></script>
-  <script src="js/taskmda-project.js?v=20261224-01"></script>
-  <script src="js/taskmda-project-members-domain.js?v=20261224-04"></script>
-  <script src="js/taskmda-task-lifecycle-domain.js?v=20261224-03"></script>
-  <script src="js/taskmda-doc.js?v=20261223-10"></script>
-  <script src="js/taskmda-app-init.js?v=20261223-05"></script>
-  <script src="js/taskmda-comms-ui.js?v=20261223-01"></script>
-  <script src="js/taskmda-admin-ui.js?v=20260406-01"></script>
-  <script src="js/taskmda-hierarchy.js?v=20261223-02"></script>
+  <script src="js/taskmda-workflow.js?v=20261224-04"></script>
+  <script src="js/taskmda-shell.js?v=20261225-01"></script>
+  <script src="js/taskmda-project.js?v=20261225-01"></script>
+  <script src="js/taskmda-project-screen.js?v=20261224-02"></script>
+  <script src="js/taskmda-task-sheet.js?v=20261224-01"></script>
+  <script src="js/taskmda-project-members-domain.js?v=20261225-01"></script>
+  <script src="js/taskmda-task-lifecycle-domain.js?v=20261224-05"></script>
+  <script src="js/taskmda-doc.js?v=20261224-02"></script>
+  <script src="js/taskmda-app-init.js?v=20261225-01"></script>
+  <script src="js/taskmda-comms-ui.js?v=20261225-01"></script>
+  <script src="js/taskmda-admin-ui.js?v=20261225-01"></script>
+  <script src="js/taskmda-hierarchy.js?v=20261224-01"></script>
   <script src="js/taskmda-notes-shared.js?v=20260429-01"></script>
   <script src="js/taskmda-global-notes-ref.js?v=20260524-01"></script>
   <script src="js/taskmda-global-read-actions-ui.js?v=20260524-01"></script>
@@ -4240,17 +3401,17 @@
   <script src="js/taskmda-global-notes-export-menu.js?v=20260524-01"></script>
   <script src="js/taskmda-global-notes-card-builder.js?v=20261223-02"></script>
   <script src="js/taskmda-global-notes-renderer.js?v=20261223-08"></script>
-  <script src="js/taskmda-document-storage.js?v=20260424-01"></script>
-  <script src="js/taskmda-calendar.js?v=20261223-02"></script>
-  <script src="js/taskmda-global.js?v=20261224-01"></script>
-  <script src="js/taskmda-email-generator.js?v=20261223-03"></script>
-  <script src="js/taskmda-file-watcher.js"></script>
-  <script src="js/taskmda-core-utils.js?v=20261223-04"></script>
+  <script src="js/taskmda-document-storage.js?v=20261224-02"></script>
+  <script src="js/taskmda-calendar.js?v=20261225-01"></script>
+  <script src="js/taskmda-global.js?v=20261225-01"></script>
+  <script src="js/taskmda-email-generator.js?v=20261225-01"></script>
+  <script src="js/taskmda-file-watcher.js?v=20261225-01"></script>
+  <script src="js/taskmda-core-utils.js?v=20261225-01"></script>
   <script src="js/taskmda-runtime-contract.js?v=20260501-01"></script>
-  <script src="js/taskmda-via-annuaire.js?v=20261223-02"></script>
+  <script src="js/taskmda-via-annuaire.js?v=20261225-01"></script>
   <script src="js/taskmda-cartography.js?v=20261223-12"></script>
   <script src="js/taskmda-read-modal-zoom.js?v=20260505-01"></script>
-  <script src="js/taskmda-action-ui-harmonizer.js?v=20260510-01"></script>
+  <script src="js/taskmda-action-ui-harmonizer.js?v=20261225-01"></script>
   <script src="js/taskmda-modal-ui-harmonizer.js?v=20260510-01"></script>
   <script src="js/taskmda-global-doc-ref-utils.js?v=20260530-01"></script>
   <script src="js/taskmda-feed-digest-ui.js?v=20261223-01"></script>
@@ -4258,18 +3419,20 @@
   <script src="js/taskmda-feed-digest-mime.js?v=20260530-01"></script>
   <script src="js/taskmda-feed-digest-pdf.js?v=20261223-01"></script>
   <script src="js/taskmda-feed-digest-content.js?v=20261223-02"></script>
-  <script src="js/taskmda-backup.js?v=20261223-02"></script>
+  <script src="js/taskmda-backup.js?v=20261225-01"></script>
   <script src="js/taskmda-outbox.js?v=20261224-01"></script>
-  <script src="js/taskmda-team-exchange.js?v=20261224-02"></script>
-  <script src="js/taskmda-invitations.js?v=20261224-02"></script>
-  <script src="js/taskmda-list-merge.js?v=20261224-01"></script>
-  <script src="js/taskmda-api.js?v=20261224-13"></script>
+  <script src="js/taskmda-team-exchange.js?v=20261224-03"></script>
+  <script src="js/taskmda-invitations.js?v=20261224-03"></script>
+  <script src="js/taskmda-list-merge.js?v=20261224-02"></script>
+  <script src="js/taskmda-record-merge.js?v=20261224-01"></script>
+  <script src="js/taskmda-api.js?v=20261224-15"></script>
   <script src="js/taskmda-quick-entry.js?v=20261223-04"></script>
   <script src="js/taskmda-command-palette.js?v=20261223-01"></script>
-  <script src="js/taskmda-my-day.js?v=20261224-02"></script>
+  <script src="js/taskmda-my-day.js?v=20261224-03"></script>
   <script src="js/taskmda-home.js?v=20261224-01"></script>
   <script src="js/taskmda-task-export.js?v=20261223-01"></script>
   <script src="js/taskmda-document-trash.js?v=20261223-03"></script>
-  <script src="js/taskmda-team.js?v=20261224-23"></script>
+  <script src="js/taskmda-settings.js?v=20261225-01"></script>
+  <script src="js/taskmda-team.js?v=20261225-01"></script>
 </body>
 </html>

@@ -1,5 +1,83 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (Réglages en onze pages)
+
+- Un sommaire de onze pages (pour moi, pour l'équipe, outils) remplace les neuf onglets et la fenêtre « Profil et sauvegarde ». Une recherche mène directement à un réglage, avec des mots courants et sans tenir compte des accents.
+- Chaque changement est enregistré aussitôt, avec « Annuler ». Les boutons « Enregistrer » disparaissent.
+- Accès rapides, menu et durée d'archivage choisis par l'administrateur sont envoyés à toute l'équipe par le dossier partagé. Ceux déjà réglés sur son poste partent une fois, à la première connexion.
+- Tout le monde voit qui est l'administrateur. Les réglages d'équipe sont visibles par tous, modifiables par lui seul.
+- Thème, largeur des pages, boutons d'action, résumés et filtre des mots grossiers deviennent un choix de chacun. Une seule largeur vaut pour toutes les rubriques, accueil compris.
+- Menu : trois points de départ (Essentiel, Encadrement, Tout), puis chaque rubrique se place dans le menu, par la recherche ou se masque. « S'ouvre sur » vaut tant que la personne n'a pas choisi elle-même sa présentation.
+- Couleur du menu distincte de celle du bandeau. Modèles d'e-mails enregistrés pendant la saisie.
+- Correction : la modification d'un dossier surveillé n'était pas gardée.
+- Retirés, avec accord : fenêtre de profil, 13 cases « plein écran », « Verrou admin », interrupteurs des infobulles, des icônes d'onglets et de la forme des boutons, seuils de 520 caractères et de 300 mots, choix « Crypter », compteurs « KPI locaux », boutons « Aide » et « Conseils d'usage », boutons « Enregistrer » par onglet.
+- Retirés aussi : filtre par catégorie des accès rapides, seconde confirmation avant de supprimer une thématique.
+- Limites : l'auteur d'un réglage d'équipe n'est pas vérifié à la réception. « Annuler » une durée d'archivage ne ressort pas les tâches déjà archivées. La clé de récupération ne peut pas être affichée une seconde fois, seulement renouvelée.
+- Technique : nouveau module `taskmda-settings.js`. Il remplace les anciens formulaires, leurs écouteurs et leurs styles (environ 4 000 lignes retirées, 2 500 ajoutées).
+- Tests : nouveau fichier `reglages.test.js` ; cinq autres adaptés aux nouveaux écrans. `archivage` lisait l'accueil trop tôt après une écriture.
+- Tests automatisés : 35 contrôles OK sans navigateur. Contrôles d'écran lancés dans une page simulée, sans Chrome : 267 OK, dont 15 pour les Réglages. Les 25 échecs déjà connus de cette simulation, qui n'a ni styles, ni mesures, ni rechargement, ni second onglet, sont inchangés : à confirmer dans Chrome, comme `lisibilite` et `hors-connexion`, non lancés. Rendu des Réglages jamais vu dans un navigateur. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (une seule fiche de tâche)
+
+- Une fiche à droite de la liste remplace les fenêtres de lecture, de création et de modification d'une tâche, dans les projets et hors projet. Un champ changé est enregistré aussitôt, avec « Annuler » pour les changements importants.
+- Création : le titre suffit, puis Entrée. Le projet se choisit dans la fiche. Une création abandonnée se récupère avec « Annuler », avec tout ce qui était saisi ; la question « Fermer sans enregistrer ? » disparaît.
+- Responsables : un seul champ au lieu de quatre, pour un membre, un agent, un groupe, un e-mail ou un nom libre.
+- Répétition, tiers, logiciel, référence interne et fiche RGPD n'apparaissent que s'ils sont remplis, sinon sous « Ajouter une information ». La répétition s'écrit en une phrase (« Tous les mois, le 1er et le 15 »).
+- Tâche précédente et suivante, dans l'ordre de la liste affichée.
+- À plusieurs : seule la description est réservée pendant qu'un collègue l'écrit, et non plus toute la tâche. Une modification reçue s'affiche sans effacer la saisie en cours.
+- Retirés, avec accord : la fenêtre de modification, le blocage de toute la tâche, les lignes vides comme « Non récurrente ».
+- Limite : un poste resté sur une ancienne version réserve encore toute la tâche ; vos changements y sont refusés tant qu'il la modifie.
+- Technique : nouveau module `taskmda-task-sheet.js`. L'ancien formulaire, l'édition sur place et leurs styles sont supprimés (environ 4 300 lignes retirées, 2 400 ajoutées).
+- Tests adaptés à la nouvelle fiche. Deux étaient fragiles ou périmés sans lien avec elle : lecture de l'accueil mesurée trop tôt après une écriture, fenêtre qui n'existait plus.
+- Tests automatisés : 35 contrôles OK sans navigateur. Contrôles d'écran lancés dans une page simulée, sans Chrome : 253 OK, dont 22 pour la fiche. 25 autres échouent dans cette simulation, qui n'a ni styles, ni mesures, ni rechargement, ni second onglet : à confirmer dans Chrome, comme `lisibilite` (deux écrans ajoutés pour la fiche) et `hors-connexion`, non lancés. Rendu de la fiche jamais vu dans un navigateur. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (nouvel écran projet)
+
+- Cinq onglets au lieu de 17 : Aperçu, Tâches, Documents et notes, Discussion, Équipe et réglages. L'avancement, l'échéance et « Nouvelle tâche » restent visibles ; les autres actions sont réunies dans un menu.
+- Aperçu : prochaines tâches, description, équipe, derniers documents et dernière activité.
+- Tâches : tableau, liste, cartes, planning et calendrier (mois ou année). Une case termine la tâche et une liste change son statut. Filtres rapides (mes tâches, en retard, urgentes, terminées), les autres sous « Filtrer ». Affichage compact et plein écran.
+- Hors du tableau, les tâches terminées sont masquées ; le filtre « Terminées » les affiche. Les tâches archivées s'ouvrent en bas de l'onglet.
+- Documents et notes dans une seule liste. Le journal s'ouvre depuis l'aperçu et s'écrit en phrases.
+- Changer de projet remet les filtres à zéro.
+- « Epic » devient « chantier » et « feature » devient « lot » dans les écrans. Les données et l'export CSV ne changent pas.
+- Retirés, avec accord : disposition des onglets en ligne ou en colonne, deux des quatre tailles de cartes, repli de l'en-tête, filtre « Jalons ».
+- Blocs blancs et bordés sur une page teintée, comme l'accueil, en clair et en sombre. Environ 2 000 lignes de styles devenues inutiles sont supprimées.
+- Technique : nouveau module `taskmda-project-screen.js`, qui remplace environ 80 fonctions.
+- Tests adaptés : deux attentes dépassées depuis le changement de clé d'un projet sont corrigées (message après un retrait, projet à lire avant d'accepter une clé).
+- Tests automatisés : 35 contrôles OK sans navigateur. Contrôles d'écran lancés dans une page simulée, sans Chrome : 229 OK, dont 13 pour le nouvel écran et tous ceux du changement de clé et des invitations. 27 autres échouent dans cette simulation, qui n'a ni styles, ni mesures, ni rechargement, ni second onglet : à confirmer dans Chrome, comme les fichiers `lisibilite` et `hors-connexion`, non lancés. Rendu du nouvel écran jamais vu dans Chrome. Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (fichiers des projets privés et hors projet)
+
+- Projets privés : leurs fichiers sont chiffrés dans le dossier partagé avec une clé propre au projet. Elle reste sur le poste et dans ses sauvegardes. Un fichier de projet n'est plus jamais écrit en clair.
+- Hors projet (documents, messages, notes, versions logicielles) : les fichiers sont chiffrés avec la clé d'équipe dès qu'un mot de passe d'équipe est choisi. Tant qu'il n'est pas saisi sur un poste, l'ajout y est refusé, avec l'explication.
+- Un projet privé qui devient partagé : ses fichiers passent à la clé que ses membres reçoivent. Un projet qui redevient privé : ses anciens membres ne lisent pas les fichiers ajoutés ensuite.
+- « Chiffrer les anciens fichiers » traite aussi les projets privés et, avec un mot de passe d'équipe, les fichiers hors projet. Un fichier utilisé à deux endroits est laissé tel quel.
+- Convertir une tâche en projet recopie toujours ses pièces jointes : supprimer l'une ne touche plus l'autre.
+- Limites : un document hors projet marqué privé est chiffré avec la clé de toute l'équipe. Sans sauvegarde, réinitialiser le poste rend illisibles les fichiers de ses projets privés.
+- Tests automatisés : 28 contrôles OK sans navigateur, dont 10 pour les fichiers. Non lancés : contrôles d'écran et suite complète (tests Chrome suspendus : poste en surchauffe). Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (fichiers joints chiffrés)
+
+- Les fichiers ajoutés à un projet partagé (documents, pièces jointes des tâches, messages et notes) sont chiffrés dans le dossier avec la clé du projet. Leur nom et leur thématique n'y apparaissent plus. Ils s'ouvrent, se modifient et se téléchargent comme avant dans l'application, mais plus depuis l'Explorateur Windows.
+- Après le départ d'un membre, les fichiers ajoutés ensuite lui sont illisibles ; les autres membres ouvrent aussi les anciens.
+- Réglages › Identité, « Chiffrer les anciens fichiers » : un responsable chiffre sur place les fichiers déjà joints à ses projets partagés, après confirmation. Les liens ne changent pas. Chaque fichier est relu avant d'être remplacé, et reste intact en cas d'échec. Un fichier utilisé aussi hors du projet est laissé tel quel.
+- Un projet privé qui devient partagé voit ses fichiers chiffrés à ce moment-là.
+- Déplacer un document vers un autre projet partagé, ou convertir une tâche en projet partagé, rechiffre le fichier avec la clé du nouveau projet. Si le fichier n'est pas accessible, le déplacement est refusé.
+- Sans la clé du projet, l'ajout est refusé plutôt que d'écrire le fichier en clair.
+- Limites : 300 Mo par fichier dans un projet partagé. Les anciens fichiers gardent leur nom visible. Les fichiers des projets privés et ceux hors projet restent lisibles par toute personne ayant accès au dossier ; un document de projet déplacé hors projet le redevient. Une version plus ancienne de l'application ne sait pas ouvrir un fichier chiffré. Si tous les membres perdent la clé du projet et leur sauvegarde, ses fichiers sont irrécupérables.
+- Tests automatisés : 7 contrôles OK sans navigateur (vrai chiffrement, dossier simulé). Non lancés : contrôles d'écran et suite complète (tests Chrome suspendus : poste en surchauffe). Non testés : dossier partagé réel, plusieurs postes.
+
+## Mise à jour incrémentale - Décembre 2026 (Workflow à plusieurs, postes à mettre à jour)
+
+- Deux personnes qui modifient la même fiche Workflow gardent toutes les deux leurs changements : ils sont réunis champ par champ, et élément par élément pour les listes (étiquettes, membres, cases à cocher). Pour un même champ, le changement le plus récent l'emporte sur tous les postes. Avant, la dernière fiche enregistrée effaçait l'autre. Même règle pour les versions logicielles et les thématiques.
+- Une fiche ouverte n'est plus redessinée pendant une saisie quand un collègue modifie quelque chose. L'enregistrer garde ce que le collègue a changé entre-temps.
+- « Annuler » un changement de statut ne retire que ce changement.
+- Correction : un élément Workflow supprimé pouvait réapparaître après un redémarrage, selon l'ordre de lecture des fichiers du dossier partagé.
+- Correction : les cases à cocher d'une tâche Workflow gardent leur identifiant d'un enregistrement à l'autre.
+- Un poste resté sur une ancienne version est signalé : étiquette « Application à mettre à jour » dans les membres d'un projet, question avant un retrait qui priverait un membre de la suite du projet, et notification sur le poste en retard. Demande un mot de passe d'équipe.
+- Limites : un poste resté sur l'ancienne version remplace encore la fiche entière. Le formulaire des versions logicielles enregistre tous ses champs, même s'il est resté ouvert pendant le changement d'un collègue. Les droits de l'auteur ne sont pas vérifiés à la réception.
+- Tests automatisés : 18 contrôles OK sans navigateur, dont deux postes simulés avec les fonctions de l'application. Non lancés : les 2 contrôles d'écran ajoutés et la suite complète (tests Chrome suspendus : poste en surchauffe). Non testés : dossier partagé réel, plusieurs postes.
+
 ## Mise à jour incrémentale - Décembre 2026 (clé d'un projet au départ d'un membre)
 
 - Retirer un membre d'un projet partagé change la clé du projet : cette personne ne peut plus lire ce qui est ajouté ensuite dans le dossier partagé. Elle est d'abord prévenue de son départ.
@@ -9,7 +87,7 @@
 - Sans mot de passe d'équipe, le changement est mémorisé et se fait dès qu'il est choisi. L'ancienne phrase secrète du projet n'ouvre plus rien et n'est plus affichée.
 - Un seul fichier illisible ne bloque plus la lecture automatique de tout le projet.
 - Limites : un poste resté sur l'ancienne version ne lit plus la suite du projet tant qu'il n'est pas à jour. Les fichiers joints ne sont pas chiffrés. Une personne retirée qui garde l'ancienne clé et l'accès au dossier Windows pourrait encore y déposer un événement. La clé ne change pas pour un projet ouvert à tous en lecture, ni si le retrait est fait par un administrateur qui n'en est pas membre.
-- @@TESTS@@
+- Tests automatisés : 8 contrôles OK sur 10. Un contrôle a échoué sur un libellé, corrigé depuis ; il reste à relancer, ainsi qu'un contrôle ajouté ensuite. Suite complète à relancer (tests suspendus : poste en surchauffe). Non testés : dossier partagé réel, plusieurs postes.
 
 ## Mise à jour incrémentale - Décembre 2026 (accueil et menu)
 
@@ -19,8 +97,8 @@
 - En-tête allégé : état du dossier partagé et compte ouvrent chacun leur menu. Sur téléphone, il tient sur deux lignes.
 - Les messages non lus sont comptés dans le menu.
 - L'accueil ne relit plus la base pour les tâches et les projets déjà en mémoire.
-- Tests : Chrome est lancé sans carte graphique, en basse priorité et sans services annexes, après plusieurs blocages du poste.
-- @@TESTS@@
+- Tests : Chrome est lancé sans carte graphique, en basse priorité et sans services annexes, pour limiter la chauffe du poste.
+- Tests automatisés : 13 contrôles OK. Suite complète à relancer. Non testés : dossier partagé réel, plusieurs postes.
 
 ## Mise à jour incrémentale - Décembre 2026 (invitations aux projets partagés)
 

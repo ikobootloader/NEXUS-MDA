@@ -68,7 +68,7 @@
 
 - **Création** de projets solo ou collaboratifs
 - **Épinglage** d'un projet en tête de la page d'accueil (personnel)
-- **Vues multiples** : liste, kanban, timeline, calendrier
+- **Cinq présentations des tâches** : tableau, liste, cartes, planning, calendrier
 - **Éditeur enrichi** : insertion d'images, titres hiérarchiques (H1/H2/H3)
 - **Gestion documentaire** : versionnement et association aux tâches
 - **Discussion** et fil d'activité par projet
@@ -80,7 +80,7 @@
 - **Archivage** et restauration avec historique
 - **Conversion** tâche → projet en un clic
 - **Vues transverses** : consolidation multi-projets
-- **Réalisée par un tiers** : case dans l'édition d'une tâche avec nom du tiers optionnel (suggestions des tiers déjà utilisés), badge `Tiers : Nom` et filtre dédié pour suivre les actions portées par d'autres (échéances suivies normalement)
+- **Réalisée par un tiers** : dans la fiche de tâche, « Ajouter une information », avec nom du tiers optionnel (suggestions des tiers déjà utilisés), badge `Tiers : Nom` et filtre dédié pour suivre les actions portées par d'autres (échéances suivies normalement)
 - **Sous-vue Cartes** : tâches suspendues et terminées masquées par défaut (option `Afficher suspendues et terminées`, ou filtre de statut explicite)
 
 ### 🗂️ Organisation
@@ -115,6 +115,7 @@ Carte interactive des structures d'accompagnement par département :
 
 #### Réglages
 
+- **Onze pages** en trois groupes : pour moi, pour l'équipe, outils ; une **recherche** mène directement à un réglage
 - **Thématiques** réutilisables, partagées entre postes (création ouverte à tous, modification et suppression réservées à l'Admin application) ; les **groupes** sont ceux de Workflow › Structure (communautés, services, groupes), partagés entre postes et utilisés pour les tâches, la messagerie et les groupes de projet
 - **Versions logicielles** : registre centralisé (environnement et date d'effectivité)
 - **État du SI** : rubrique dédiée présentant, pour chaque logiciel, la version en vigueur en production, recette et test, les prochaines mises en production et les évolutions en validation, les tâches ouvertes rattachées à chaque logiciel, les documents de chaque version (fichiers, liens, notes de travail), avec export PDF
@@ -136,13 +137,13 @@ Carte interactive des structures d'accompagnement par département :
 - **Groupes** métier et utilisateurs
 - **RBAC** : owner, manager, member
 - **Rôles globaux** : admin application, manager workflow
-- **Super-administrateur** : le compte désigné par un Admin application dans `Réglages > Identité application` (reconnu par son compte, plus par son nom affiché) dispose de tous les droits sur toutes les données présentes sur son poste, y compris celles des autres utilisateurs
+- **Super-administrateur** : le compte désigné par un Admin application dans `Réglages › Personnes et droits` (reconnu par son compte, plus par son nom affiché) dispose de tous les droits sur toutes les données présentes sur son poste, y compris celles des autres utilisateurs
 - **Messagerie** directe inter-agents
 - **Fil d'info** : posts collaboratifs avec mentions ; diffusion ciblée vers des unités du Workflow (communautés, services, groupes), onglet `Mes unités`, transmission d'une information d'un service à un autre avec trace de l'origine
 
 ### 📄 Gestion documentaire
 
-- **Stockage hybride** : local (IndexedDB) ou disque partagé
+- **Stockage hybride** : local (IndexedDB) ou disque partagé, chiffré pour les projets et, avec un mot de passe d'équipe, hors projet
 - **Éditeur intégré** : texte, HTML, Markdown, tableur
 - **Aperçu** : images, PDF, Office, texte
 - **Versionnement** et métadonnées enrichies
@@ -175,6 +176,8 @@ L'application est structurée en modules spécialisés :
 #### Modules métier
 - `taskmda-project.js` - Domaine projets
   - Projet notes: wrappers `escapeHtml`/`normalizeSearch` harmonises avec `taskmda-core-utils.js` (Lot 2)
+- `taskmda-project-screen.js` - Écran projet : onglets, présentations des tâches, documents et notes, journal
+- `taskmda-task-sheet.js` - Fiche de tâche : lecture, création et modification, à côté de la liste
 - `taskmda-project-members-domain.js` - Domaine membres projet et RBAC projet
 - `taskmda-task-lifecycle-domain.js` - Cycle de vie des tâches
 - `taskmda-workflow.js` - Orchestration workflow
@@ -186,7 +189,7 @@ L'application est structurée en modules spécialisés :
 - `taskmda-feed-digest-pdf.js` - Structuration/rendu digest PDF (pages, liens, markdown, extraction pdf2md)
 - `taskmda-feed-digest-content.js` - Construction du rendu digest (email/pdf/autres)
 - `taskmda-doc.js` - Gestion documentaire complète
-- `taskmda-hierarchy.js` - Epic/Feature
+- `taskmda-hierarchy.js` - Chantiers et lots d’un projet
 
 #### Modules fonctionnels
 - `taskmda-crypto.js` - Chiffrement et sécurité
@@ -217,6 +220,7 @@ L'application est structurée en modules spécialisés :
 - `taskmda-team-exchange.js` - Messages, fil d'info et Workflow dans le dossier partagé : lecture, écriture, mot de passe d'équipe
 - `taskmda-invitations.js` - Invitations aux projets partagés : clés personnelles, envoi, réponse
 - `taskmda-list-merge.js` - Fusion des listes élément par élément
+- `taskmda-record-merge.js` - Fusion champ par champ des fiches Workflow, des versions logicielles et des thématiques
 - `taskmda-api.js` - **NexusAPI**, point d'accès unique aux données (projets, calendrier, et tâches, notes, documents et messages, de projet et hors projet) : droits, verrous, validation, enregistrement, partage et lecture en mémoire
   - `NexusAPI.tasks` : `list`, `create`, `update`, `setStatus`, `archive`, `restore`, `remove`, `removeLater` (suppression annulable) ; `NexusAPI.subscribe` signale les changements, y compris ceux d'un autre onglet
   - `NexusAPI.notes` : `list`, `get`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater`
@@ -235,6 +239,7 @@ L'application est structurée en modules spécialisés :
 - `taskmda-runtime-contract.js` - Contrat d'orchestration
 - `taskmda-shell.js` - Shell transverse
 - `taskmda-app-init.js` - Initialisation
+- `taskmda-settings.js` - Écran des Réglages : pages, recherche, enregistrement immédiat
 - `taskmda-backup.js` - Sauvegarde automatique chiffrée
 - `taskmda-read-modal-zoom.js` - Accessibilité zoom de lecture
 - `taskmda-ui.js` - Composants UI : messages, bandeau « Annuler », fenêtre de question (`ask`, `askConfirm`, `askDelete`, `tell`)
@@ -271,7 +276,7 @@ L'application est structurée en modules spécialisés :
 1. **Écriture locale immédiate** (IndexedDB)
 2. **Réplication asynchrone** vers dossier partagé, par une file d'attente chiffrée conservée sur le poste : une modification n'en sort qu'une fois écrite dans le dossier. L'indicateur affiche le nombre de modifications en attente.
 3. **Détection des changements** à l'ouverture
-4. **Fusion champ par champ** : dans un projet, le changement le plus récent l'emporte sur tous les postes. Les listes (sous-tâches, pièces jointes, responsables) se fusionnent élément par élément.
+4. **Fusion champ par champ** : dans un projet ou une fiche Workflow, le changement le plus récent l'emporte sur tous les postes. Les listes (sous-tâches, pièces jointes, responsables, étiquettes) se fusionnent élément par élément.
 5. **Projets créés avant la liaison** : l'application propose de les partager au moment de relier un dossier
 
 #### Structure du dossier partagé
@@ -295,8 +300,10 @@ config/
 #### Sécurité
 
 - Clé partagée AES-256 par projet
-- Mot de passe d'équipe facultatif (Réglages › Identité, administrateur) : messages hors projet, fil d'info et Workflow chiffrés en AES-256, clé protégée par PBKDF2 (600 000 itérations). Sans lui, ces échanges sont en clair.
-- Fichiers joints : non chiffrés dans le dossier partagé
+- Mot de passe d'équipe facultatif (Réglages › Dossier partagé, administrateur) : messages hors projet, fil d'info et Workflow chiffrés en AES-256, clé protégée par PBKDF2 (600 000 itérations). Sans lui, ces échanges sont en clair.
+- Fichiers joints des projets partagés : contenu, nom et thématique chiffrés avec la clé du projet (AES-256, 300 Mo maximum par fichier). Ils s'ouvrent depuis l'application, pas depuis l'Explorateur Windows. Ceux ajoutés avant décembre 2026 se chiffrent depuis Réglages › Dossier partagé, « Chiffrer les anciens fichiers », et gardent leur nom visible
+- Fichiers des projets privés : chiffrés de la même façon, avec une clé propre au projet qui ne quitte pas le poste, sauf dans ses sauvegardes
+- Fichiers hors projet : chiffrés avec la clé d'équipe si un mot de passe d'équipe est choisi, en clair sinon
 - Double chiffrement : local + transport
 - Format `v1-e2e-encrypted`
 - Événements en JSON clair acceptés uniquement pour les anciens projets sans clé partagée ; refusés dans un projet chiffré (un ancien événement clair déjà accepté par un poste y est re-chiffré automatiquement)
@@ -306,13 +313,35 @@ config/
 - Action utilisateur disponible dans les notifications: `Marquer comme traité` pour mémoriser localement les projets legacy déjà audités
 - Invitations : la clé d'un projet est chiffrée pour la seule personne invitée (échange de clés ECDH P-256, puis AES-256), à l'intérieur des échanges déjà protégés par le mot de passe d'équipe, sans lequel elles sont indisponibles. Une clé de collègue qui change demande une confirmation
 - Départ d'un membre : le projet passe à une nouvelle clé, transmise aux seuls membres restants ; l'ancienne ne sert plus qu'à relire l'historique. Conditions : mot de passe d'équipe choisi, projet non ouvert à tous en lecture
-- Phrase secrète de projet facultative, pour rejoindre un projet sans invitation (Réglages › Identité, « Rejoindre avec une phrase secrète »)
+- Phrase secrète de projet facultative, pour rejoindre un projet sans invitation (Réglages › Dossier partagé, « Rejoindre avec une phrase secrète »)
 
 ---
 
 ## 🆕 Nouveautés récentes
 
 ### Décembre 2026
+
+#### ✅ Réglages en onze pages
+- **Pour moi** : profil, affichage, mot de passe et sauvegarde. **Pour l'équipe** : nom et couleurs, personnes et droits, dossier partagé, listes et règles, menu et rubriques. **Outils** : e-mails types, dossiers surveillés, établissements et adresses.
+- **Recherche** : un mot courant suffit (« sombre », « excel », « clé »).
+- Chaque changement est enregistré aussitôt, avec « Annuler » ; il n'y a plus de bouton « Enregistrer » à chercher.
+- Les accès rapides, le menu et la durée d'archivage choisis par l'administrateur arrivent sur tous les postes reliés au dossier partagé. Les autres personnes les voient sans pouvoir les modifier, avec le nom de l'administrateur.
+- Thème, largeur des pages, boutons d'action, résumés et filtre des mots grossiers sont propres à chacun.
+
+#### ✅ Une seule fiche de tâche
+- La fiche s'ouvre à droite de la liste, qui reste visible, et sert à lire, créer et modifier. Un champ changé est enregistré aussitôt ; « Annuler » suit les changements importants.
+- **Créer** : le titre suffit, puis Entrée. Le projet se choisit dans la fiche. Une création abandonnée se récupère avec « Annuler ».
+- **Responsables** : un seul champ accepte un membre, un agent, un groupe, un e-mail ou un nom libre.
+- **Ajouter une information** : répétition, tiers, logiciel, référence interne et fiche RGPD n'apparaissent que s'ils sont remplis.
+- Les flèches de la fiche passent à la tâche précédente ou suivante de la liste. Échap ferme la fiche.
+- À plusieurs, seule la description est réservée pendant qu'un collègue l'écrit ; le reste de la tâche se modifie en même temps.
+
+#### ✅ Nouvel écran projet
+- Cinq onglets : Aperçu, Tâches, Documents et notes, Discussion, Équipe et réglages. L'avancement, l'échéance et « Nouvelle tâche » restent en haut ; les autres actions sont dans le menu « … ».
+- **Tâches** : tableau, liste, cartes, planning ou calendrier. Une case termine la tâche, une liste change son statut, et les cartes se glissent d'une colonne à l'autre du tableau. Quatre filtres rapides, les autres sous « Filtrer ».
+- **Documents et notes** : une seule liste, avec recherche, type, thématique et tri.
+- **Journal** : depuis l'aperçu, l'activité du projet en phrases, par type, auteur ou période.
+- Les « epics » et « features » s'appellent maintenant « chantiers » et « lots ».
 
 #### ✅ Nouvel accueil et menu plus court
 - Le menu compte huit entrées. Documents, Échanges et Organisation regroupent les autres rubriques sous des onglets et rouvrent le dernier utilisé.
@@ -323,20 +352,19 @@ config/
 #### ✅ Départ d'un membre : la clé du projet change
 - Une personne retirée d'un projet partagé ne peut plus lire ce qui y est ajouté ensuite. Les autres membres reçoivent la nouvelle clé sans rien faire.
 - Un poste absent à ce moment-là demande la clé à son retour ; elle lui est envoyée dès qu'un responsable du projet est connecté.
-- À prévoir : mettre tous les postes à jour avant de retirer un membre. Un poste ancien ne sait pas recevoir la nouvelle clé.
-- Les fichiers joints ne sont pas chiffrés : retirez aussi à cette personne l'accès au dossier Windows si nécessaire.
+- À prévoir : mettre tous les postes à jour avant de retirer un membre. Un poste ancien ne sait pas recevoir la nouvelle clé : l'étiquette « Application à mettre à jour » le signale dans la liste des membres, et l'application pose la question avant le retrait.
+- Les fichiers ajoutés ensuite lui sont illisibles aussi. Les anciens restent à sa portée tant qu'elle a accès au dossier Windows : retirez-lui cet accès si nécessaire.
 
 #### ✅ Rejoindre un projet partagé en un clic
 - Ajouter un collègue dans les membres d'un projet partagé lui envoie une invitation, affichée en haut de tous ses écrans : « Rejoindre » ou « Décliner ». Le responsable est prévenu de la réponse.
-- Condition : l'administrateur a choisi un mot de passe d'équipe (Réglages › Identité).
+- Condition : l'administrateur a choisi un mot de passe d'équipe (Réglages › Dossier partagé).
 
 #### ✅ Créer une tâche en une ligne
-- Barre de saisie dans la vue Tâches (tâche privée hors projet) et dans les vues kanban, cartes, liste, Gantt et timeline d'un projet : `Appeler la CAF demain #droits`, puis Entrée.
+- Barre de saisie dans la vue Tâches (tâche privée hors projet) et dans l'onglet Tâches d'un projet : `Appeler la CAF demain #droits`, puis Entrée.
 - Reconnus, avec aperçu pendant la frappe ; le reste forme le titre :
   - échéance, en début ou en fin de phrase : `aujourd'hui`, `demain`, `vendredi`, `dans 3 jours`, `12/01`, `12 janvier 2027` ;
   - `#thématique` (`_` pour une espace), `@responsable`, `!urgent`, `!basse`.
-- **Détails** ouvre le formulaire complet, prérempli.
-- Formulaire de tâche raccourci : les champs moins courants sont repliés sous **Plus de détails** à la création, et affichés en modification.
+- **Détails** ouvre la fiche de tâche, préremplie.
 
 #### ✅ Tâches : retour immédiat et bouton « Annuler »
 - Une tâche déplacée, réalisée, archivée ou supprimée change à l'écran sans attendre la fin de l'enregistrement. Si l'enregistrement échoue, elle revient à sa place et un message l'indique.
@@ -355,7 +383,7 @@ config/
 - **Effacer définitivement** le supprime pour tous avec son fichier. Une copie déjà téléchargée par un collègue n'est pas effacée.
 
 #### ✅ Membres d'un projet
-- Un propriétaire change le rôle des autres membres dans Paramètres du projet › Membres. Un manager peut retirer un simple membre. Le projet garde toujours au moins un propriétaire.
+- Un propriétaire change le rôle des autres membres dans l'onglet Équipe et réglages. Un manager peut retirer un simple membre. Le projet garde toujours au moins un propriétaire.
 - Une personne retirée est prévenue et ne voit plus le projet dans l'application. Ce qu'elle a déjà téléchargé lui reste.
 - Si elle a des tâches en cours dans le projet, l'application propose de les confier à un autre membre.
 - Une habilitation personnalisée (Réglages) s'attribue comme un rôle. Ses droits sont ceux qu'elle avait au moment de l'attribution.
@@ -372,38 +400,38 @@ config/
 
 #### ✅ Sauvegarde automatique restaurable
 
-- À activer dans le profil, `Sauvegarde automatique` : choisir un mot de passe et un dossier, de préférence un lecteur réseau lui-même sauvegardé, distinct du dossier partagé.
+- À activer dans `Réglages › Mot de passe et sauvegarde` : choisir un mot de passe et un dossier, de préférence un lecteur réseau lui-même sauvegardé, distinct du dossier partagé.
 - Une copie chiffrée par jour, mise à jour environ toutes les heures ; les 7 dernières sont conservées, puis 1 par semaine sur 4 semaines.
 - Une alerte s'affiche dans l'en-tête si la copie n'a pas pu être faite ; un clic relance la sauvegarde ou l'autorisation.
 - Sur un poste neuf ou un navigateur vidé : `Restaurer une sauvegarde` dès l'écran de création du mot de passe, puis choisir le fichier `nexus-mda_AAAA-MM-JJ.enc.json` le plus récent.
 
 #### ✅ Ergonomie : clavier, menu et indicateurs
 
-- Toutes les rubriques sont visibles dans le menu d'un poste neuf ; l'Admin peut en détacher dans `Réglages > Options de vues`.
+- Toutes les rubriques sont visibles dans le menu d'un poste neuf ; l'Admin peut en retirer dans `Réglages › Menu et rubriques`.
 - Ctrl + K, depuis n'importe quel écran : chercher (projets, tâches, documents, notes, messages, calendrier, fil d'info), ouvrir une rubrique ou créer. Une phrase comme `Appeler la CAF demain #droits` propose directement la tâche ; Ctrl + Entrée la crée dans tous les cas. Dans un éditeur de texte, Ctrl + K garde sa fonction de lien, et Tab permet d'en sortir.
-- Le profil liste les identités que le poste reconnaît comme les vôtres, s'il y en a plusieurs : retirez celles d'un collègue avec « Ce n'est pas moi ».
+- `Réglages › Mon profil` liste les identités que le poste reconnaît comme les vôtres, s'il y en a plusieurs : retirez celles d'un collègue.
 - L'accueil affiche « Mes tâches » : celles en retard, du jour, des 7 prochains jours et sans échéance, à cocher ou à ouvrir sur place. Une tâche de projet sans responsable y figure chez son auteur ; les tâches suspendues n'y figurent pas.
 - Un seul rappel par jour résume mes tâches en retard, du jour et du lendemain, dans les notifications ; il ouvre l'accueil.
 - Rubrique Tâches, bouton « Exporter » : les tâches affichées ou les miennes, vers un agenda (`.ics`), un tableur (`.csv`) ou un autre logiciel (`.json`). Le fichier n'est pas chiffré.
-- Fermer une fenêtre de tâche avec Échap ou un clic à côté demande confirmation si une saisie est en cours.
-- L'avancement d'un projet correspond à la part de ses tâches terminées ; la Timeline sépare les tâches terminées des retards.
+- L'avancement d'un projet correspond à la part de ses tâches terminées ; le planning et le calendrier du projet distinguent les tâches terminées des retards.
 
 #### ✅ Rubrique « Cartographie »
 
 - L'application autonome `carto-structures-mda` est intégrée nativement : entrée `Cartographie` dans la navigation, mêmes fonctionnalités, thème clair/sombre et affichage mobile de NEXUS.
 - Les structures importées par CSV sont conservées dans la base chiffrée du poste et incluses dans l'export JSON. Elles ne sont pas partagées entre postes.
 - Les imports déjà présents dans l'ancienne application sont repris à la première ouverture, si le navigateur est le même.
-- Rubrique activable, épinglable et réglable en largeur dans `Réglages > Options de vues`.
+- Rubrique à placer dans le menu, ou à masquer, dans `Réglages › Menu et rubriques`.
 
 #### ✅ Workflow : droits, liens et rapidité
 
 - Toute écriture est vérifiée au même endroit : sans droit d'édition, rien n'est modifié. Exception prévue : un approbateur désigné peut valider un processus.
 - Le droit de modifier Workflow et l'État du SI se donne par la case « Peut modifier Workflow et l'État du SI » de la fiche agent (rubrique Droits), cochée par une personne qui a déjà ce droit. L'intitulé du poste ne donne aucun droit. Les fiches plus anciennes gardent celui qu'elles avaient, à retirer en décochant la case. Dans la liste des agents, l'étiquette « Peut modifier Workflow » signale les fiches concernées.
 - Supprimer un élément demande confirmation, annonce ce qui sera supprimé en même temps et retire les liens vers lui.
+- Deux personnes peuvent modifier la même fiche : leurs changements sont réunis, même si la fiche était restée ouverte.
 - Un changement de statut (tâche, modèle, processus) s'affiche aussitôt et peut être annulé pendant 8 secondes, sauf si l'élément a été modifié entre-temps.
 - Déclencher ou clore une crise est inscrit au journal du plan de contingence.
 - Une demande d'habilitation se crée en brouillon ou soumise ; le bénéficiaire se choisit par son nom.
-- Les données Workflow partagées, dont les coordonnées des agents, sont écrites non chiffrées dans le dossier partagé.
+- Les données Workflow partagées, dont les coordonnées des agents, sont écrites non chiffrées dans le dossier partagé, sauf si un mot de passe d'équipe est choisi.
 
 #### ✅ Workflow : statuts en français, Journal lisible
 
@@ -415,7 +443,7 @@ config/
 #### ✅ Sécurité : export chiffré, super-admin par compte, projets chiffrés protégés
 
 - L'export JSON est chiffré par un mot de passe d'export (fichier `…enc.json`) ; l'import le demande et ne modifie rien en cas d'erreur ou d'annulation.
-- Le super-admin est désigné par compte dans `Réglages > Identité application` (liste d'utilisateurs) ; se renommer ne donne plus aucun droit. Migration automatique pour l'Admin application qui portait le nom de super-admin configuré.
+- Le super-admin est désigné par compte dans `Réglages › Personnes et droits` (liste d'utilisateurs) ; se renommer ne donne plus aucun droit. Migration automatique pour l'Admin application qui portait le nom de super-admin configuré.
 - Un événement en JSON clair déposé dans le dossier d'un projet chiffré est ignoré.
 
 #### ✅ Fil d'info : diffusion ciblée par unité et transmission entre services
@@ -432,7 +460,7 @@ config/
 - Indicateurs clés (logiciels suivis, en production, mises en production sous 30 jours, évolutions en validation) et tableau `Logiciel × Production / Recette / Test` avec version en vigueur, date d'effectivité et version à venir.
 - Saisie (modale `Nouvelle version`) réservée aux Admins application et managers Workflow ; consultation pour tous.
 - Mêmes données que Workflow > Logiciels métiers, désormais enrichies de l'environnement et de la date d'effectivité.
-- Tâches rattachées : champ `Logiciel concerné` (optionnel, avec suggestions) dans la fenêtre de tâche, pour les tâches projet comme hors projet. Chaque ligne logiciel affiche ses tâches ouvertes (ni suspendues, ni terminées, ni archivées), cliquables, et un bouton `+ Tâche` qui crée une tâche hors projet déjà rattachée.
+- Tâches rattachées : information `Logiciel concerné` (optionnelle, avec suggestions) dans la fiche de tâche, pour les tâches projet comme hors projet. Chaque ligne logiciel affiche ses tâches ouvertes (ni suspendues, ni terminées, ni archivées), cliquables, et un bouton `+ Tâche` qui crée une tâche hors projet déjà rattachée.
 - Documents de version : chaque version (case Production / Recette / Test ou ligne de l'historique) peut recevoir des fichiers (versés dans la rubrique `Documents`, thème `État du SI`), des liens web et des notes de travail datées. Ajout et retrait par les mêmes profils que la saisie des versions ; consultation et téléchargement pour tous. Retirer un fichier ou supprimer une version ne supprime pas le fichier de `Documents`.
 - Bouton `Export PDF` : document A4 paysage de l'état global (indicateurs, tous les logiciels quels que soient la recherche et le filtre, versions par environnement, versions à venir, tâches ouvertes), via la fenêtre d'impression du navigateur (`Enregistrer en PDF`).
 
@@ -445,14 +473,14 @@ config/
 #### ✅ Fichiers glissés-déposés dans le texte d'une tâche
 
 - Un fichier déposé dans la description d'une tâche devient une pièce jointe de la tâche et reste visible dans le texte après réouverture : image affichée, autre document sous forme de lien `📎 nom`.
-- Le lien ouvre le fichier depuis la modale de modification comme depuis la lecture.
-- En modification, la section `Pièces jointes de travail` liste aussi toutes les pièces jointes enregistrées (liens d'ouverture), même si leur lien a été retiré du texte.
+- Le lien ouvre le fichier, et le bloc « Documents » de la fiche liste toutes les pièces jointes, même si leur lien a été retiré du texte.
+- Un fichier déposé ailleurs sur la fiche est joint sans modifier le texte.
 - Nécessite un dossier partagé lié pour les documents (sans dossier, seules les images sont insérées dans le texte).
 
 #### ✅ Calendrier : tâches étalées sur toute leur période
 
 - Une tâche dont l'échéance est une période (début → fin) apparaît sur chaque case du calendrier entre ces deux dates, avec les mêmes informations et couleurs que le jour d'échéance.
-- S'applique au calendrier transverse (vues Mois, Liste, Année) et au calendrier des projets (onglet Timeline, y compris le filtre par jour).
+- S'applique au calendrier transverse (vues Mois, Liste, Année) et au calendrier des projets (Tâches › Calendrier, y compris le filtre par jour).
 - Les échéances au mois/à l'année et les tâches récurrentes restent affichées sur leur date d'échéance.
 
 #### ✅ Projet épinglé en tête de l'accueil
@@ -477,7 +505,7 @@ config/
 
 #### ✅ Identité du super-admin configurable
 
-- `Réglages > Identité application` : champ `Nom affiché du super-admin` + bouton `Definir Super-admin` (réservé aux Admins application).
+- Le super-administrateur se choisit dans `Réglages › Personnes et droits` (réservé aux Admins application).
 - Le nom est enregistré dans la configuration applicative : poste local, export JSON et dossier partagé (appliqué à tous les postes connectés).
 - Repli sur `Frédérick MURAT` si aucune configuration n'est disponible.
 - Correctif : sur un poste neuf, la configuration partagée existante n'est plus écrasée par la configuration générée par défaut.
@@ -879,7 +907,7 @@ Vue synthétique de pilotage :
 
 ### Tests automatisés
 
-`node --experimental-websocket --test --test-concurrency=1 tests/` (un seul Chrome à la fois, sans carte graphique et en basse priorité, pour ménager le poste ; Node 20 ou plus récent, Google Chrome installé ; chemin modifiable par la variable `CHROME_PATH`).
+Sans navigateur, en moins de deux secondes : `node --test tests/equipe.test.js tests/fusion.test.js tests/fichiers.test.js`. Suite complète : `node --experimental-websocket --test --test-concurrency=1 tests/` (un seul Chrome à la fois, sans carte graphique et en basse priorité, pour ménager le poste ; Node 20 ou plus récent, Google Chrome installé ; chemin modifiable par la variable `CHROME_PATH`).
 Les tests ouvrent l'application dans un Chrome sans fenêtre, avec un profil temporaire et des données fictives, réseau coupé : les données du poste ne sont pas touchées.
 
 ---
@@ -892,7 +920,7 @@ Les tests ouvrent l'application dans un Chrome sans fenêtre, avec un profil tem
 | **Authentification** | Pas d'authentification centralisée (application locale) |
 | **Collaboration** | Dépendante du dossier partagé et permissions poste |
 | **Navigateur** | Optimisé pour Chrome/Edge (File System Access API) |
-| **Sauvegarde automatique** | Seulement quand l'application est ouverte ; fichiers joints du dossier partagé non inclus |
+| **Sauvegarde automatique** | Seulement quand l'application est ouverte ; fichiers joints du dossier partagé non inclus. Elle contient les clés des projets : sans elles, les fichiers chiffrés sont irrécupérables |
 
 ---
 
