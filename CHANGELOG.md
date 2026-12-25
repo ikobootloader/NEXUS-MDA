@@ -1,5 +1,20 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (Workflow)
+
+- Workflow passe de dix-sept vues à cinq parties : Organisation, Processus, Tâches, Référentiels et Suivi. Il reprend la barre des autres rubriques : chercher, filtres rapides, « Filtrer », présentations, grouper et trier.
+- Une seule fiche, à droite, pour un service, un agent, un processus, une tâche, un logiciel ou un plan : lecture, création et modification, enregistrées aussitôt, avec « Annuler ». Elle dit ce qui cite l'élément, garde son historique et mène d'une fiche à l'autre, avec retour.
+- Processus : tout se fait sur le schéma. Une étape s'ajoute après celle choisie, déjà reliée ; une étape se glisse sur une autre pour les relier.
+- Tâches : échéance, calendrier, retards, groupes ; statut et échéance modifiables dans la liste ; ajout en une ligne ; statut de plusieurs tâches à la fois.
+- Suivi : « À traiter » réunit les validations, les accès et les fiches incomplètes, avec le geste à faire. Chaque chiffre ouvre la liste correspondante.
+- Recherche dans tout Workflow ; liens d'un élément avec les autres ; liste des rôles.
+- Retirés, avec accord : bouton « Enregistrer » ; règles de validation écrites en JSON ; vue « Timeline » triée par date de modification ; modes du concepteur ; changement ou suppression de plusieurs flux à la fois ; mini-carte, auto-layout et export en image de la Carte ; mode « seed » et mots à recopier ; numéros de pages ; question avant de supprimer un élément que rien ne cite ; saisies séparées par des virgules.
+- Retirés aussi : la réservation d'une fiche ouverte, qui ne protégeait que le poste lui-même, et l'alerte quotidienne sur les points graves, remplacée par le nombre affiché sur « Suivi ».
+- Limites : le statut d'un processus et le droit de modifier Workflow ne se rétablissent pas depuis l'historique. Supprimer un agent garde ses accès aux logiciels ; supprimer un rôle le retire aussi des règles de validation. Un accès conservé après revue est à revoir 90 jours plus tard.
+- Technique : `taskmda-workflow.js` ne garde que les règles ; nouveaux modules `taskmda-workflow-screen.js`, `taskmda-workflow-sheet.js`, `taskmda-workflow-exports.js` et `taskmda-workflow-sample.js` ; nouveau domaine `NexusAPI.workflow`, versions de logiciels comprises quand elles sont saisies dans Workflow. L'ancien écran, ses fenêtres et ses styles sont supprimés. Restent hors de `NexusAPI` : RGPD, saisie des versions dans l'État du SI, groupes, chantiers et lots, invitations par e-mail.
+- Tests : `workflow.test.js` adapté au nouvel écran, avec huit contrôles de plus (29) ; trois autres fichiers adaptés, dont un contrôle de plus pour la recherche Ctrl + K.
+- Tests automatisés : 35 contrôles OK sans navigateur. Contrôles d'écran lancés par fichier dans une page simulée, sans Chrome : 371 OK. Les 21 échecs sont ceux que cette simulation donnait déjà avant (accès 2, accueil-menu 4, affichage 4, ecran-projet 1, lecture 1, messages-calendrier 1, notes 1, palette 1, partage 2, questions 3, reactif 1) ; les trois du Workflow ont disparu avec l'ancien écran. `lisibilite` et `hors-connexion` non lancés ; ni vrai dossier partagé, ni plusieurs postes.
+
 ## Mise à jour incrémentale - Décembre 2026 (Messagerie et Fil d'info)
 
 - Messagerie : conversations à gauche avec le dernier message, l'heure et les non lus ; les discussions de projets y figurent aussi.

@@ -54,8 +54,8 @@
     };
   </script>
   <link rel="stylesheet" href="css/taskmda-palette.css?v=20261223-01">
-  <link rel="stylesheet" href="css/taskmda-team.css?v=20261225-05">
-  <link rel="stylesheet" href="css/taskmda-workflow.css?v=20261223-02">
+  <link rel="stylesheet" href="css/taskmda-team.css?v=20261225-07">
+  <link rel="stylesheet" href="css/taskmda-workflow.css?v=20261225-07">
   <script src="js/taskmda-crypto.js?v=20261224-02"></script>
 </head>
 <body>
@@ -146,25 +146,18 @@
           <li>Messagerie : personnes, groupes, toute l'équipe et discussions de projets au même endroit ; Entrée envoie, Maj + Entrée va à la ligne ; recherche dans tous les messages, brouillons, tâche créée depuis un message.</li>
           <li>Notifications, mentions et recherche globale.</li>
           <li>Fil d'info : publications de l'équipe et activité automatique regroupée ; une fiche pour lire, écrire et modifier ; brouillon gardé sur le poste ; contenu d'un fichier ou d'un e-mail repris dans le texte ; destinataires par unité.</li>
-          <li>Workflow complet: Carte, Organisation, Organigramme, Agents, Processus, Modèles de processus, Tâches, Kanban, Timeline, KPI, Procédures, Logiciels, Analyse, Gouvernance, Journal.</li>
-          <li>Carte métier enrichie: zoom/pan, auto-layout, mini-carte interactive, export PNG et export PDF.</li>
-          <li>Concepteur de processus: bibliothèque de blocs d'étapes, ajout rapide, duplication, réordonnancement et reliage automatique des flux.</li>
-          <li>Concepteur de flux (graphe): création de branches non-linéaires (décision, parallèle, exception), branche oui/non et bascule mode linéaire.</li>
-          <li>Visualisation graphe: mini-graphe SVG des étapes/liaisons et édition inline des flux (source, cible, type, condition, libellé).</li>
-          <li>Édition visuelle rapide: clic nœud pour composer source/cible, clic arête pour charger un flux dans le formulaire d'édition.</li>
-          <li>Sélection multiple de flux: multi-select, sélection Ctrl/Shift/Cmd, suppression groupée et application groupée du type de flux.</li>
-          <li>Mode drag-link: activer le mode liaison puis glisser d'un nœud source vers un nœud cible pour créer un flux.</li>
-          <li>Pilotage KPI (Workflow): cartes de synthèse + répartitions par statut/priorité + charge par agent.</li>
-          <li>Gouvernance workflow: validations multi-niveaux (mode standard ou séquentiel), quorum par niveau, alertes bloquantes et exports JSON/CSV.</li>
-          <li>Gouvernance des droits: séparation soumission/édition et validation, avec contrôles par rôles approbateurs sur les niveaux de validation.</li>
-          <li>Modèles de processus: création depuis processus, instanciation, publication/archivage, versioning et variantes de modèle.</li>
-          <li>Analyse workflow enrichie: matrices processus x services, processus x logiciels, agents x responsabilités, dépendances critiques et listes d'anomalies (étapes sans responsable, logiciels sans procédure, processus incomplets).</li>
-          <li>Exports d'échange: export du modèle workflow complet en JSON et export de synthèse processus en CSV.</li>
-          <li>Restitution PDF: export fiche processus, fiche service, fiche agent et fiche logiciel métier.</li>
-          <li>Bouton d'injection d'un jeu d'exemple complet pour modéliser une organisation (communautés, services, groupes, agents, rôles, processus, étapes, flux, modèles, tâches, procédures, logiciels).</li>
+          <li>Workflow en cinq parties : Organisation (organigramme, arbre, agents, liens), Processus, Tâches, Référentiels (procédures, logiciels, postes, rôles, plans de contingence) et Suivi. La recherche porte sur toute la rubrique.</li>
+          <li>Fiche Workflow, à droite : la même pour un service, un agent, un processus, une tâche ou un logiciel ; chaque champ est enregistré aussitôt, avec « Annuler » ; elle dit ce qui cite l'élément et garde son historique.</li>
+          <li>Schéma d'un processus : une étape s'ajoute après celle choisie, déjà reliée ; une étape se glisse sur une autre pour les relier ; branche oui / non, texte et condition sur chaque liaison.</li>
+          <li>Tâches Workflow : liste groupée, tableau et calendrier ; statut et échéance modifiables dans la liste ; ajout en une ligne ; statut de plusieurs tâches à la fois.</li>
+          <li>Suivi › À traiter : validations à donner, accès aux logiciels à revoir et fiches incomplètes. Les chiffres du Suivi ouvrent la liste de ce qu'ils comptent.</li>
+          <li>Validation des processus : plusieurs niveaux, rôles et nombre d'accords par niveau, l'un après l'autre ou non.</li>
+          <li>Modèles de processus : créés depuis un processus ou vides, publiés, archivés, avec versions et variantes.</li>
+          <li>Logiciels : versions par environnement, profils, accès, demandes et revues dans leur fiche.</li>
+          <li>Plans de contingence : actions, exercices et revues ; « Déclencher » crée une tâche urgente par action.</li>
+          <li>Exports Workflow : fiches, organigramme et liens en PDF ; processus, validations et accès pour tableur ; données en JSON. L'administrateur peut ajouter un jeu d'exemple.</li>
           <li>Réglages : onze pages avec recherche ; chaque changement est enregistré aussitôt, avec « Annuler ». Les pages de l'équipe sont modifiables par l'administrateur.</li>
           <li>Cartographie: structures d'accompagnement par département (guichets publics, établissements FINESS, import de fichiers), fiches détaillées et export GeoJSON ; recherche d'adresses dans la Base Adresse Nationale.</li>
-          <li>Workflow: les logiciels métiers intègrent directement le suivi des versions dans leur fiche.</li>
           <li>Réglages › Mon profil, et Réglages › Mot de passe et sauvegarde : photo, mot de passe, clé de récupération, sauvegarde, export et restauration.</li>
           <li>Mode sombre, responsive design, synchronisation collaborative sans serveur (FSA) et chiffrement local.</li>
           <li>Onglet "Plus (x)": menu complémentaire épinglé au clic (toggle), sans ouverture au survol.</li>
@@ -309,155 +302,7 @@
             <input type="file" id="global-import-tasks-file" accept="application/json,.json" class="hidden" aria-label="Sélectionner fichier JSON à importer" />
           </section>
 
-          <div id="global-workflow-section" class="panel p-3 hidden">
-            <div class="workflow-head mb-3">
-              <div class="workflow-quick-actions">
-                <div class="workflow-quick-add">
-                  <button id="workflow-quick-add-toggle" type="button" class="btn-primary taskmda-create-cta px-3 py-2 text-white text-sm font-semibold" data-action-kind="create" data-action-label="Ajouter" aria-label="Ajouter">
-                    <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">add_circle</span>
-                    <span class="taskmda-action-label">Ajouter</span>
-                  </button>
-                  <div id="workflow-quick-add-menu" class="workflow-quick-add-menu hidden" role="menu" aria-label="Ajouter un élément workflow">
-                    <div class="workflow-quick-add-column" data-wf-add-column="structure">
-                      <div class="workflow-quick-add-group-label">Organisation</div>
-                      <button id="btn-workflow-add-community" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="structure"><span class="material-symbols-outlined">account_tree</span>Nouvelle communauté</button>
-                      <button id="btn-workflow-add-service" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="structure"><span class="material-symbols-outlined">corporate_fare</span>Nouveau service</button>
-                      <button id="btn-workflow-add-group" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="structure"><span class="material-symbols-outlined">groups</span>Nouveau groupe</button>
-                      <button id="btn-workflow-add-agent" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="structure"><span class="material-symbols-outlined">person_add</span>Nouvel agent</button>
-                      <button id="btn-workflow-add-role" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="structure"><span class="material-symbols-outlined">badge</span>Nouveau rôle</button>
-                    </div>
-                    
-                    <div class="workflow-quick-add-column" data-wf-add-column="processes,pilotage">
-                      <div class="workflow-quick-add-group-label">Opérations</div>
-                      <button id="btn-workflow-add-process" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="processes"><span class="material-symbols-outlined">hub</span>Nouveau processus</button>
-                      <button id="btn-workflow-add-template" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="processes"><span class="material-symbols-outlined">description</span>Modèle de processus</button>
-                      <button id="btn-workflow-add-step" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="processes"><span class="material-symbols-outlined">ads_click</span>Nouvelle étape</button>
-                      <button id="btn-workflow-add-flow" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="processes"><span class="material-symbols-outlined">alt_route</span>Nouveau flux</button>
-                      <button id="btn-workflow-add-task" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="pilotage"><span class="material-symbols-outlined">assignment_add</span>Nouvelle tâche</button>
-                    </div>
-                    
-                    <div class="workflow-quick-add-column" data-wf-add-column="referentiels">
-                      <div class="workflow-quick-add-group-label">Référentiel</div>
-                      <button id="btn-workflow-add-procedure" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="referentiels"><span class="material-symbols-outlined">article</span>Nouvelle procédure</button>
-                      <button id="btn-workflow-add-software" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="referentiels"><span class="material-symbols-outlined">computer</span>Nouveau logiciel</button>
-                      <button id="btn-workflow-add-job-title" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="referentiels"><span class="material-symbols-outlined">badge</span>Nouveau titre de poste</button>
-                      <button id="btn-workflow-add-contingency-plan" type="button" class="workflow-quick-add-item" role="menuitem" data-wf-add-group="referentiels"><span class="material-symbols-outlined">emergency_home</span>Plan de contingence</button>
-                    </div>
-                  </div>
-                </div>
-                <button id="btn-workflow-migrate-agent-users" class="workflow-btn-light px-3 py-2 text-sm font-semibold" data-action-kind="sync" data-action-label="Auto-lier comptes agents">
-                  <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">sync</span>
-                  <span class="taskmda-action-label">Auto-lier comptes agents</span>
-                </button>
-                <button id="btn-workflow-seed-flag-toggle" class="workflow-btn-light px-3 py-2 text-sm font-semibold hidden" data-action-kind="manage" data-action-label="Activer mode seed exemple" aria-label="Activer mode seed exemple">
-                  <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">admin_panel_settings</span>
-                  <span class="taskmda-action-label">Activer mode seed</span>
-                </button>
-                <button id="btn-workflow-inject-org-model" class="workflow-btn-light px-3 py-2 text-sm font-semibold hidden" data-action-kind="template" data-action-label="Injecter jeu d exemple">
-                  <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">content_copy</span>
-                  <span class="taskmda-action-label">Injecter jeu d'exemple</span>
-                </button>
-                <button id="workflow-filters-toggle" class="workflow-btn-light px-3 py-2 text-sm font-semibold" type="button" data-action-kind="manage" data-action-label="Filtres">
-                  <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">tune</span>
-                  <span class="taskmda-action-label">Filtres</span>
-                </button>
-                <button id="btn-workflow-bulk-select-toggle" class="workflow-btn-light px-3 py-2 text-sm font-semibold hidden" type="button" data-action-kind="manage" data-action-label="Sélection multiple" aria-label="Activer la sélection multiple workflow">
-                  <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">select_check_box</span>
-                  <span class="taskmda-action-label">Sélection multiple</span>
-                </button>
-                <button id="btn-workflow-bulk-select-all" class="workflow-btn-light px-3 py-2 text-sm font-semibold hidden" type="button" data-action-kind="manage" data-action-label="Tout sélectionner" aria-label="Tout sélectionner workflow">
-                  <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">done_all</span>
-                  <span class="taskmda-action-label">Tout sélectionner</span>
-                </button>
-                <button id="btn-workflow-bulk-delete" class="workflow-btn-danger px-3 py-2 text-sm font-semibold hidden" type="button" data-action-kind="danger" data-action-label="Supprimer la sélection" aria-label="Supprimer la sélection workflow" disabled>
-                  <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">delete_sweep</span>
-                  <span class="taskmda-action-label">Supprimer sélection (0)</span>
-                </button>
-              </div>
-            </div>
-            <div class="workflow-toolbar mb-3">
-              <div class="workflow-toolbar-main">
-                <div id="workflow-view-tabs-list" class="workflow-view-tabs workflow-nav-2level" role="tablist" aria-label="Vues workflow">
-                <div class="workflow-group-tabs" role="tablist" aria-label="Groupes workflow">
-                  <button id="workflow-group-structure" class="workflow-group-tab is-active" type="button" data-wf-group="structure"><span class="material-symbols-outlined tab-icon">apartment</span> Structure</button>
-                  <button id="workflow-group-processes" class="workflow-group-tab" type="button" data-wf-group="processes"><span class="material-symbols-outlined tab-icon">hub</span> Processus</button>
-                  <button id="workflow-group-pilotage" class="workflow-group-tab" type="button" data-wf-group="pilotage"><span class="material-symbols-outlined tab-icon">assignment</span> Pilotage</button>
-                  <button id="workflow-group-referentiels" class="workflow-group-tab" type="button" data-wf-group="referentiels"><span class="material-symbols-outlined tab-icon">library_books</span> Référentiels</button>
-                  <button id="workflow-group-supervision" class="workflow-group-tab" type="button" data-wf-group="supervision"><span class="material-symbols-outlined tab-icon">monitoring</span> Supervision</button>
-                </div>
-                <div class="workflow-sub-tabs">
-                  <button id="workflow-view-map" class="workflow-view-tab" type="button" data-wf-group="structure"><span class="material-symbols-outlined tab-icon">map</span> Carte</button>
-                  <button id="workflow-view-organization" class="workflow-view-tab" type="button" data-wf-group="structure"><span class="material-symbols-outlined tab-icon">corporate_fare</span> Organisation</button>
-                  <button id="workflow-view-organigram" class="workflow-view-tab is-active" type="button" data-wf-group="structure"><span class="material-symbols-outlined tab-icon">account_tree</span> Organigramme</button>
-                  <button id="workflow-view-agents" class="workflow-view-tab" type="button" data-wf-group="structure"><span class="material-symbols-outlined tab-icon">manage_accounts</span> Agents</button>
-                  <button id="workflow-view-processes" class="workflow-view-tab" type="button" data-wf-group="processes"><span class="material-symbols-outlined tab-icon">hub</span> Processus</button>
-                  <button id="workflow-view-templates" class="workflow-view-tab" type="button" data-wf-group="processes"><span class="material-symbols-outlined tab-icon">description</span> Modèles</button>
-                  <button id="workflow-view-tasks" class="workflow-view-tab" type="button" data-wf-group="pilotage"><span class="material-symbols-outlined tab-icon">assignment</span> Tâches</button>
-                  <button id="workflow-view-kanban" class="workflow-view-tab" type="button" data-wf-group="pilotage"><span class="material-symbols-outlined tab-icon">view_kanban</span> Kanban</button>
-                  <button id="workflow-view-timeline" class="workflow-view-tab" type="button" data-wf-group="pilotage"><span class="material-symbols-outlined tab-icon">calendar_month</span> Timeline</button>
-                  <button id="workflow-view-kpi" class="workflow-view-tab" type="button" data-wf-group="pilotage"><span class="material-symbols-outlined tab-icon">monitoring</span> KPI</button>
-                  <button id="workflow-view-procedures" class="workflow-view-tab" type="button" data-wf-group="referentiels"><span class="material-symbols-outlined tab-icon">article</span> Procédures</button>
-                  <button id="workflow-view-software" class="workflow-view-tab" type="button" data-wf-group="referentiels"><span class="material-symbols-outlined tab-icon">computer</span> Logiciels métiers</button>
-                  <button id="workflow-view-jobtitles" class="workflow-view-tab" type="button" data-wf-group="referentiels"><span class="material-symbols-outlined tab-icon">badge</span> Postes</button>
-                  <button id="workflow-view-contingency" class="workflow-view-tab" type="button" data-wf-group="referentiels"><span class="material-symbols-outlined tab-icon">emergency_home</span> Contingence</button>
-                  <button id="workflow-view-analytics" class="workflow-view-tab" type="button" data-wf-group="supervision"><span class="material-symbols-outlined tab-icon">bar_chart</span> Analyse</button>
-                  <button id="workflow-view-governance" class="workflow-view-tab" type="button" data-wf-group="supervision"><span class="material-symbols-outlined tab-icon">verified</span> Gouvernance</button>
-                  <button id="workflow-view-journal" class="workflow-view-tab" type="button" data-wf-group="supervision"><span class="material-symbols-outlined tab-icon">history</span> Journal</button>
-                </div>
-                </div>
-              </div>
-              <div id="workflow-filters-panel" class="workflow-filters hidden">
-                <input id="workflow-search" type="text" placeholder="Recherche workflow..." class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                <label class="workflow-filter-select-wrap" for="workflow-service-filter">
-                  <span class="material-symbols-outlined workflow-filter-select-icon" aria-hidden="true">apartment</span>
-                  <select id="workflow-service-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <option value="all">Tous services</option>
-                  </select>
-                </label>
-                <label class="workflow-filter-select-wrap" for="workflow-group-filter">
-                  <span class="material-symbols-outlined workflow-filter-select-icon" aria-hidden="true">groups</span>
-                  <select id="workflow-group-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <option value="all">Tous groupes</option>
-                  </select>
-                </label>
-                <label class="workflow-filter-select-wrap" for="workflow-agent-filter">
-                  <span class="material-symbols-outlined workflow-filter-select-icon" aria-hidden="true">manage_accounts</span>
-                  <select id="workflow-agent-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <option value="all">Tous agents</option>
-                  </select>
-                </label>
-                <label class="workflow-filter-select-wrap" for="workflow-status-filter">
-                  <span class="material-symbols-outlined workflow-filter-select-icon" aria-hidden="true">pending_actions</span>
-                  <select id="workflow-status-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <option value="all">Tous statuts</option>
-                    <option value="todo">À faire</option>
-                    <option value="in_progress">En cours</option>
-                    <option value="blocked">Bloquées</option>
-                    <option value="ready_for_review">À valider</option>
-                    <option value="done">Terminées</option>
-                    <option value="approved">Approuvees</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-            <div id="workflow-breadcrumbs" class="workflow-breadcrumbs mb-3"></div>
-            <div class="workflow-layout">
-              <div id="workflow-content" class="workflow-content">
-                <p class="text-sm text-slate-500">Chargement du workflow...</p>
-              </div>
-            </div>
-            <div id="workflow-detail-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-              <aside id="workflow-detail" class="workflow-detail workflow-detail-modal-panel hidden" aria-live="polite">
-                <div class="workflow-detail-head">
-                  <h5 id="workflow-detail-title" class="workflow-detail-title">Détail</h5>
-                  <button id="btn-workflow-detail-close" class="workflow-detail-close" type="button" aria-label="Fermer le panneau de détail">
-                    <span class="material-symbols-outlined">close</span>
-                  </button>
-                </div>
-                <div id="workflow-detail-body" class="workflow-detail-body"></div>
-              </aside>
-            </div>
-          </div>
+          <section id="global-workflow-section" class="project-screen list-screen hidden" aria-label="Workflow"></section>
 
           <section id="global-calendar-section" class="project-screen list-screen hidden" aria-label="Calendrier"></section>
 
@@ -1334,6 +1179,57 @@
       <datalist id="item-sheet-tag-options"></datalist>
     </aside>
 
+    <aside id="workflow-sheet" class="task-sheet hidden" tabindex="-1" aria-labelledby="workflow-sheet-kind">
+      <header class="task-sheet-head">
+        <div class="task-sheet-bar">
+          <button id="workflow-sheet-back" type="button" class="project-icon-btn hidden" data-act="back" data-action-utility="excluded" aria-label="Revenir à la fiche précédente"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
+          <h2 id="workflow-sheet-kind" class="sheet-kind">Fiche</h2>
+          <span id="workflow-sheet-state" class="task-sheet-state" role="status"></span>
+          <button id="workflow-sheet-large" type="button" class="project-icon-btn" data-act="large" data-action-utility="excluded" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
+          <button id="workflow-sheet-menu-button" type="button" class="project-icon-btn" data-menu="item" popovertarget="workflow-sheet-menu" data-action-utility="excluded" aria-label="Autres actions" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+          <div id="workflow-sheet-menu" class="popup-menu list-menu" popover></div>
+          <button id="workflow-sheet-close" type="button" class="project-icon-btn" data-act="close" data-action-utility="excluded" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+        </div>
+        <div class="task-sheet-title-row">
+          <textarea id="workflow-sheet-name" class="sheet-name" rows="1" aria-label="Nom" placeholder="Nom"></textarea>
+        </div>
+      </header>
+      <div id="workflow-sheet-body" class="task-sheet-body is-single">
+        <section id="workflow-sheet-notice" class="home-block item-sheet-notice hidden"></section>
+        <div id="workflow-sheet-main" class="task-sheet-stack hidden"></div>
+        <section id="workflow-sheet-infos" class="home-block task-sheet-infos" aria-label="Informations"></section>
+        <section id="workflow-sheet-text-block" class="home-block hidden" aria-label="Mode opératoire">
+          <div class="home-block-head"><h2>Mode opératoire</h2><span id="workflow-sheet-version" class="task-sheet-empty"></span></div>
+          <div id="workflow-sheet-text-tools" class="project-tools">
+            <button id="workflow-sheet-reading" type="button" class="home-link" data-act="reading" data-action-utility="excluded">Lire</button>
+            <button id="workflow-sheet-procedures" type="button" class="home-link" data-menu="procedures" popovertarget="workflow-sheet-menu" data-action-utility="excluded">Lien vers une procédure</button>
+          </div>
+          <nav id="workflow-sheet-contents" class="flow-contents hidden" aria-label="Sommaire"></nav>
+          <div id="workflow-sheet-text" class="task-sheet-text markdown-content hidden"></div>
+          <div id="workflow-sheet-editor" class="project-editor-wrap">
+            <input id="workflow-procedure-image-input" type="file" accept="image/*" multiple class="hidden">
+            <div class="project-editor-toolbar project-editor-toolbar-fallback">
+              <button type="button" class="project-editor-btn" data-editor-target="workflow-procedure-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
+              <button type="button" class="project-editor-btn" data-editor-target="workflow-procedure-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
+              <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="workflow-procedure-editor" data-editor-action="h2" title="Titre de partie">H2</button>
+              <button type="button" class="project-editor-btn" data-editor-target="workflow-procedure-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
+            </div>
+            <div id="workflow-procedure-editor" class="project-description-editor task-description-editor" contenteditable="true" aria-label="Mode opératoire"></div>
+            <textarea id="workflow-procedure-text" rows="5" class="hidden"></textarea>
+          </div>
+        </section>
+        <div id="workflow-sheet-parts" class="task-sheet-stack hidden"></div>
+        <section id="workflow-sheet-more" class="home-block" aria-label="Ajouter une information"></section>
+        <div id="workflow-sheet-links" class="task-sheet-stack hidden"></div>
+        <section id="workflow-sheet-rgpd" class="home-block hidden" aria-label="Fiche RGPD"></section>
+      </div>
+      <footer id="workflow-sheet-foot" class="task-sheet-foot hidden">
+        <p id="workflow-sheet-foot-text"></p>
+        <button type="button" class="home-link" data-act="close" data-action-utility="excluded">Annuler</button>
+        <button type="button" class="btn-primary project-main-btn" data-act="create" data-action-utility="excluded">Créer</button>
+      </footer>
+    </aside>
+
     <aside id="feed-sheet" class="task-sheet hidden" tabindex="-1" aria-labelledby="feed-sheet-kind">
       <header class="task-sheet-head">
         <div class="task-sheet-bar">
@@ -1989,29 +1885,6 @@
     </div>
   </div>
 
-  <div id="modal-workflow-entity" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl p-5 max-w-2xl w-full mx-auto my-2 max-h-[92vh] overflow-y-auto">
-      <div class="flex items-center justify-between gap-3 mb-3">
-        <h3 id="workflow-modal-title" class="section-title text-xl font-extrabold">Nouveau workflow</h3>
-        <button id="btn-close-workflow-modal" class="taskmda-modal-close-btn" type="button" data-action-kind="close" data-action-label="Fermer" aria-label="Fermer">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">close</span>
-          <span class="taskmda-action-label">Fermer</span>
-        </button>
-      </div>
-      <div id="workflow-modal-body" class="space-y-3"></div>
-      <div class="mt-4 flex items-center justify-end gap-2">
-        <button id="btn-cancel-workflow-modal" type="button" class="task-action-btn task-action-btn-subtle px-3 py-2 text-sm font-semibold inline-flex items-center justify-center gap-2" data-action-kind="close" data-action-label="Annuler" aria-label="Annuler">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">undo</span>
-          <span class="taskmda-action-label">Annuler</span>
-        </button>
-        <button id="btn-save-workflow-modal" type="button" class="task-action-btn px-3 py-2 text-sm font-semibold inline-flex items-center justify-center gap-2" data-action-kind="save" data-action-label="Enregistrer" aria-label="Enregistrer">
-          <span class="material-symbols-outlined taskmda-action-icon" aria-hidden="true">save</span>
-          <span class="taskmda-action-label">Enregistrer</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
   <!-- Modal: Créer/Éditer un dossier surveillé -->
   <div id="modal-file-watcher-edit" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-2xl w-full mx-auto my-2 sm:my-4 max-h-[92vh] overflow-y-auto overscroll-contain">
@@ -2218,10 +2091,14 @@
   <script src="js/taskmda-notifications.js?v=20260325-02"></script>
   <script src="js/taskmda-recurrence.js?v=20261224-01"></script>
   <script src="js/taskmda-tasks.js?v=20261225-02"></script>
-  <script src="js/taskmda-editor.js?v=20261225-02"></script>
+  <script src="js/taskmda-editor.js?v=20261225-07"></script>
   <script src="js/taskmda-editor-interop.js?v=20261225-05"></script>
-  <script src="js/taskmda-workflow.js?v=20261224-04"></script>
-  <script src="js/taskmda-shell.js?v=20261225-05"></script>
+  <script src="js/taskmda-workflow.js?v=20261225-07"></script>
+  <script src="js/taskmda-workflow-sample.js?v=20261225-07"></script>
+  <script src="js/taskmda-workflow-screen.js?v=20261225-07"></script>
+  <script src="js/taskmda-workflow-sheet.js?v=20261225-07"></script>
+  <script src="js/taskmda-workflow-exports.js?v=20261225-07"></script>
+  <script src="js/taskmda-shell.js?v=20261225-07"></script>
   <script src="js/taskmda-project.js?v=20261225-05"></script>
   <script src="js/taskmda-project-screen.js?v=20261225-02"></script>
   <script src="js/taskmda-task-sheet.js?v=20261225-02"></script>
@@ -2230,8 +2107,8 @@
   <script src="js/taskmda-agenda.js?v=20261225-04"></script>
   <script src="js/taskmda-library.js?v=20261225-04"></script>
   <script src="js/taskmda-item-sheet.js?v=20261225-04"></script>
-  <script src="js/taskmda-feed-sheet.js?v=20261225-05"></script>
-  <script src="js/taskmda-feed.js?v=20261225-05"></script>
+  <script src="js/taskmda-feed-sheet.js?v=20261225-07"></script>
+  <script src="js/taskmda-feed.js?v=20261225-07"></script>
   <script src="js/taskmda-messenger.js?v=20261225-05"></script>
   <script src="js/taskmda-note-export.js?v=20261225-05"></script>
   <script src="js/taskmda-items.js?v=20261225-04"></script>
@@ -2240,7 +2117,7 @@
   <script src="js/taskmda-doc.js?v=20261225-02"></script>
   <script src="js/taskmda-app-init.js?v=20261225-01"></script>
   <script src="js/taskmda-comms-ui.js?v=20261225-05"></script>
-  <script src="js/taskmda-admin-ui.js?v=20261225-01"></script>
+  <script src="js/taskmda-admin-ui.js?v=20261225-07"></script>
   <script src="js/taskmda-hierarchy.js?v=20261224-01"></script>
   <script src="js/taskmda-notes-shared.js?v=20260429-01"></script>
   <script src="js/taskmda-document-storage.js?v=20261224-02"></script>
@@ -2252,8 +2129,8 @@
   <script src="js/taskmda-via-annuaire.js?v=20261225-01"></script>
   <script src="js/taskmda-cartography.js?v=20261223-12"></script>
   <script src="js/taskmda-read-modal-zoom.js?v=20261225-05"></script>
-  <script src="js/taskmda-action-ui-harmonizer.js?v=20261225-05"></script>
-  <script src="js/taskmda-modal-ui-harmonizer.js?v=20261225-04"></script>
+  <script src="js/taskmda-action-ui-harmonizer.js?v=20261225-07"></script>
+  <script src="js/taskmda-modal-ui-harmonizer.js?v=20261225-07"></script>
   <script src="js/taskmda-global-doc-ref-utils.js?v=20261225-05"></script>
   <script src="js/taskmda-feed-digest-ui.js?v=20261223-01"></script>
   <script src="js/taskmda-feed-digest-editor.js?v=20261223-01"></script>
@@ -2267,7 +2144,7 @@
   <script src="js/taskmda-shared-items.js?v=20261225-04"></script>
   <script src="js/taskmda-list-merge.js?v=20261224-02"></script>
   <script src="js/taskmda-record-merge.js?v=20261224-01"></script>
-  <script src="js/taskmda-api.js?v=20261225-05"></script>
+  <script src="js/taskmda-api.js?v=20261225-07"></script>
   <script src="js/taskmda-quick-entry.js?v=20261223-04"></script>
   <script src="js/taskmda-command-palette.js?v=20261223-01"></script>
   <script src="js/taskmda-my-day.js?v=20261224-03"></script>
@@ -2275,6 +2152,6 @@
   <script src="js/taskmda-task-export.js?v=20261225-02"></script>
   <script src="js/taskmda-document-trash.js?v=20261225-04"></script>
   <script src="js/taskmda-settings.js?v=20261225-04"></script>
-  <script src="js/taskmda-team.js?v=20261225-05"></script>
+  <script src="js/taskmda-team.js?v=20261225-07"></script>
 </body>
 </html>

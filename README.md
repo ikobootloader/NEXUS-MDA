@@ -88,13 +88,13 @@
 #### Workflow organisationnel
 
 Vue complète de l'organisation avec :
-- **Cartographie métier** : services, groupes, processus
-- **Organigramme** interactif avec hiérarchies
-- **Modélisation de processus** : concepteur visuel par blocs
-- **Flux non-linéaires** : branches conditionnelles, parallélisme
-- **Gouvernance** : validation multi-niveaux, quorum
-- **Plans de contingence** : gestion de crise et exercices
-- **Analyses avancées** : matrices croisées, détection d'anomalies
+- **Organisation** : organigramme, arbre, agents et liens d'un élément avec les autres
+- **Processus** : schéma où l'on ajoute, relie et modifie les étapes ; branches, conditions, modèles et variantes
+- **Tâches** : liste groupée, tableau et calendrier, avec échéances ; ajout en une ligne
+- **Référentiels** : procédures, logiciels, postes, rôles et plans de contingence (gestion de crise, exercices, revues)
+- **Suivi** : « À traiter » (validations, accès, fiches incomplètes), chiffres cliquables, accès aux logiciels et journal
+- **Validation** : plusieurs niveaux, rôles et nombre d'accords par niveau
+- **Une fiche unique**, à droite, enregistrée au fil de la saisie, avec « Annuler »
 
 #### Cartographie
 
@@ -116,7 +116,7 @@ Carte interactive des structures d'accompagnement par département :
 #### Réglages
 
 - **Onze pages** en trois groupes : pour moi, pour l'équipe, outils ; une **recherche** mène directement à un réglage
-- **Thématiques** réutilisables, partagées entre postes (création ouverte à tous, modification et suppression réservées à l'Admin application) ; les **groupes** sont ceux de Workflow › Structure (communautés, services, groupes), partagés entre postes et utilisés pour les tâches, la messagerie et les groupes de projet
+- **Thématiques** réutilisables, partagées entre postes (création ouverte à tous, modification et suppression réservées à l'Admin application) ; les **groupes** sont ceux de Workflow › Organisation (communautés, services, groupes), partagés entre postes et utilisés pour les tâches, la messagerie et les groupes de projet
 - **Versions logicielles** : registre centralisé (environnement et date d'effectivité)
 - **État du SI** : rubrique dédiée présentant, pour chaque logiciel, la version en vigueur en production, recette et test, les prochaines mises en production et les évolutions en validation, les tâches ouvertes rattachées à chaque logiciel, les documents de chaque version (fichiers, liens, notes de travail), avec export PDF
 - **Annuaire ESMS** : recherche PA/PH via FINESS
@@ -187,7 +187,11 @@ L'application est structurée en modules spécialisés :
 - `taskmda-task-sheet.js` - Fiche de tâche : lecture, création et modification, à côté de la liste
 - `taskmda-project-members-domain.js` - Domaine membres projet et RBAC projet
 - `taskmda-task-lifecycle-domain.js` - Cycle de vie des tâches
-- `taskmda-workflow.js` - Orchestration workflow
+- `taskmda-workflow.js` - Workflow : règles, liens, validation, accès et plans de contingence
+- `taskmda-workflow-screen.js` - Rubrique Workflow : cinq parties, listes, organigramme, tâches et suivi
+- `taskmda-workflow-sheet.js` - Fiche Workflow : lecture, création et modification, schéma d'un processus
+- `taskmda-workflow-exports.js` - Exports Workflow : PDF, tableur et JSON
+- `taskmda-workflow-sample.js` - Jeu d'exemple de Workflow
 - `taskmda-messenger.js` - Messagerie : conversations, messages, recherche et brouillons
 - `taskmda-feed.js` - Rubrique Fil d'info : publications, activité regroupée et filtres
 - `taskmda-feed-sheet.js` - Fiche d'une information : lecture, rédaction et modification
@@ -482,7 +486,7 @@ config/
 
 #### ✅ Fil d'info : diffusion ciblée par unité et transmission entre services
 
-- Les unités de diffusion sont les communautés, services et groupes de `Workflow › Structure` ; un utilisateur en est membre via sa fiche agent (lien utilisateur ou nom identique au handle).
+- Les unités de diffusion sont les communautés, services et groupes de `Workflow › Organisation` ; un utilisateur en est membre via sa fiche agent (lien utilisateur ou nom identique au handle).
 - Champ `Destinataires` dans l'éditeur du fil : sans unité, l'information est publique ; avec des unités, elle n'apparaît qu'à leurs membres (unités incluses comprises : cibler une communauté touche tous ses services et groupes), à l'auteur, aux personnes mentionnées et au super-admin.
 - Filtre « Pour mon unité » ; notification à la réception d'une information adressée à l'une de ses unités.
 - Bouton `Transmettre` : republie l'information vers d'autres unités, avec un commentaire facultatif et la mention « Transmis par … — information d'origine : … ».
@@ -493,7 +497,7 @@ config/
 - Nouvelle entrée `État du SI` dans la navigation : vue synthétique des versions logicielles pour un public non technique.
 - Indicateurs clés (logiciels suivis, en production, mises en production sous 30 jours, évolutions en validation) et tableau `Logiciel × Production / Recette / Test` avec version en vigueur, date d'effectivité et version à venir.
 - Saisie (modale `Nouvelle version`) réservée aux Admins application et managers Workflow ; consultation pour tous.
-- Mêmes données que Workflow > Logiciels métiers, désormais enrichies de l'environnement et de la date d'effectivité.
+- Mêmes données que Workflow › Référentiels › Logiciels, désormais enrichies de l'environnement et de la date d'effectivité.
 - Tâches rattachées : information `Logiciel concerné` (optionnelle, avec suggestions) dans la fiche de tâche, pour les tâches projet comme hors projet. Chaque ligne logiciel affiche ses tâches ouvertes (ni suspendues, ni terminées, ni archivées), cliquables, et un bouton `+ Tâche` qui crée une tâche hors projet déjà rattachée.
 - Documents de version : chaque version (case Production / Recette / Test ou ligne de l'historique) peut recevoir des fichiers (versés dans la rubrique `Documents`, thème `État du SI`), des liens web et des notes de travail datées. Ajout et retrait par les mêmes profils que la saisie des versions ; consultation et téléchargement pour tous. Retirer un fichier ou supprimer une version ne supprime pas le fichier de `Documents`.
 - Bouton `Export PDF` : document A4 paysage de l'état global (indicateurs, tous les logiciels quels que soient la recherche et le filtre, versions par environnement, versions à venir, tâches ouvertes), via la fenêtre d'impression du navigateur (`Enregistrer en PDF`).
@@ -854,13 +858,12 @@ Rubrique dédiée avec :
 - Publication dans le fil d'info
 - Sélection multiple et actions groupées
 
-#### 📊 Workflow KPI
+#### 📊 Suivi du Workflow
 
-Vue synthétique de pilotage :
-- Volumétrie et complétion
-- Répartitions statut/priorité
-- Charge par agent (top 8)
-- Exports PDF/CSV
+- Tâches, processus et plans de contingence en chiffres ; un clic ouvre la liste correspondante
+- Répartitions par statut, priorité, service et personne (8 premières)
+- Passages à surveiller entre les étapes, évolution sur une semaine
+- Export des validations, des accès et de la synthèse des processus pour tableur
 
 #### 🎨 Harmonisation UX
 
@@ -929,7 +932,7 @@ Vue synthétique de pilotage :
 - ✅ Navigation : dashboard, projets, tâches, calendrier, documents
 - ✅ CRUD : projet, tâche, document, calendrier
 - ✅ Récurrence : création et affichage des tâches récurrentes
-- ✅ Workflow : CRUD entités, modèles, gouvernance, kanban
+- ✅ Workflow : fiches, schéma d'un processus, modèles, tâches, validations
 - ✅ Collaboration : membres, invitations, groupes, permissions
 - ✅ Communication : notifications, emails, fil d'info
 - ✅ Responsive : mobile, tablette, desktop
