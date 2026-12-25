@@ -785,6 +785,19 @@
     return JSON.parse(new TextDecoder().decode(decrypted));
   }
 
+  /**
+   * Chiffre les octets d'un fichier avec une clé partagée : vecteur d'initialisation, puis contenu.
+   */
+  async function encryptBytesWithSharedKey(bytes, sharedKey) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    return new Blob([iv, await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, sharedKey, bytes)]);
+  }
+
+  async function decryptBytesWithSharedKey(bytes, sharedKey) {
+    const data = new Uint8Array(bytes);
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12) }, sharedKey, data.subarray(12));
+  }
+
   const ECDH_CURVE = { name: 'ECDH', namedCurve: 'P-256' };
 
   /**
@@ -891,6 +904,8 @@
     deriveSharedKeyFromPassphrase,
     encryptWithSharedKey,
     decryptWithSharedKey,
+    encryptBytesWithSharedKey,
+    decryptBytesWithSharedKey,
     generateIdentityKeys,
     derivePairKey
   };

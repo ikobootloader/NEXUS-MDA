@@ -23,10 +23,20 @@
       banSearchState: initialState.banSearchState && typeof initialState.banSearchState === 'object'
         ? initialState.banSearchState
         : {},
-      annuaireSubtab: String(initialState.annuaireSubtab || 'esms') === 'addresses' ? 'addresses' : 'esms',
-      viaAnnuaireConfigExpanded: typeof initialState.viaAnnuaireConfigExpanded === 'boolean'
-        ? initialState.viaAnnuaireConfigExpanded
-        : true
+      annuaireSubtab: String(initialState.annuaireSubtab || 'esms') === 'addresses' ? 'addresses' : 'esms'
+    };
+    // Lignes déjà lues du dernier département : chercher un autre mot ne rappelle pas la source.
+    let departmentRows = { code: '', rows: [], isPartial: false };
+    let liveTurn = 0;
+    let banTurn = 0;
+    /** N'écrase pas ce que la personne est en train de saisir. */
+    const fill = (input, value) => { if (document.activeElement !== input) input.value = value; };
+    const whenTypingStops = (action) => {
+      let timer = 0;
+      return () => {
+        clearTimeout(timer);
+        timer = setTimeout(action, 400);
+      };
     };
     const state = {
       getLiveSearchState: opts.state?.getLiveSearchState || (() => internalState.liveSearchState),
@@ -72,8 +82,7 @@
       getAnnuaireSubtab: opts.state?.getAnnuaireSubtab || (() => internalState.annuaireSubtab),
       setAnnuaireSubtab: opts.state?.setAnnuaireSubtab || ((value) => {
         internalState.annuaireSubtab = String(value || '') === 'addresses' ? 'addresses' : 'esms';
-      }),
-      getViaAnnuaireConfigExpanded: opts.state?.getViaAnnuaireConfigExpanded || (() => internalState.viaAnnuaireConfigExpanded)
+      })
     };
     const actions = opts.actions || {};
     const helpers = opts.helpers || {};
@@ -118,34 +127,21 @@
       const postcodeInput = document.getElementById('via-annuaire-ban-postcode');
       const cityInput = document.getElementById('via-annuaire-ban-city');
       const typeInput = document.getElementById('via-annuaire-ban-type');
-      const searchBtn = document.getElementById('btn-via-annuaire-ban-search');
-      const clearBtn = document.getElementById('btn-via-annuaire-ban-clear');
       const meta = document.getElementById('via-annuaire-ban-meta');
       const results = document.getElementById('via-annuaire-ban-results');
-      if (!queryInput || !postcodeInput || !cityInput || !typeInput || !searchBtn || !clearBtn || !meta || !results) return;
+      if (!queryInput || !postcodeInput || !cityInput || !typeInput || !meta || !results) return;
 
       const currentState = state.getBanSearchState?.() || {};
-      queryInput.value = String(currentState.query || '');
-      postcodeInput.value = String(currentState.postcode || '');
-      cityInput.value = String(currentState.city || '');
-      typeInput.value = String(currentState.type || '');
-
-      searchBtn.disabled = !!currentState.loading;
-      clearBtn.disabled = !!currentState.loading;
-      meta.textContent = currentState.loading
-        ? 'Interrogation BAN en cours...'
-        : (currentState.lastQueryLabel
-          ? `Dernière recherche BAN: ${currentState.lastQueryLabel}`
-          : 'Aucune recherche BAN effectuée.');
+      fill(queryInput, String(currentState.query || ''));
+      fill(postcodeInput, String(currentState.postcode || ''));
+      fill(cityInput, String(currentState.city || ''));
+      fill(typeInput, String(currentState.type || ''));
 
       const rows = Array.isArray(currentState.results) ? currentState.results : [];
-      if (!rows.length) {
-        const emptyMessage = currentState.lastError
-          ? `Erreur BAN: ${currentState.lastError}`
-          : 'Lancez une recherche d\'adresse pour afficher des résultats BAN.';
-        results.innerHTML = `<p class="text-xs text-slate-500 p-3">${helpers.escapeHtml?.(emptyMessage) || emptyMessage}</p>`;
-        return;
-      }
+      if (currentState.loading) meta.textContent = 'Recherche…';
+      else if (currentState.lastError) meta.textContent = `La recherche n’a pas abouti : ${currentState.lastError}`;
+      else if (String(currentState.query || '').length < 3) meta.textContent = '';
+      else meta.textContent = rows.length ? `${rows.length} adresse${rows.length > 1 ? 's' : ''}` : 'Aucune adresse ne correspond.';
 
       results.innerHTML = rows.map((row) => {
         const line1 = helpers.escapeHtml?.(String(row.label || '').trim()) || '';
@@ -186,21 +182,18 @@
     }
 
     async function runViaAnnuaireBanSearch() {
+      const turn = ++banTurn;
       const input = readViaAnnuaireBanSearchInputs();
-      if (!input.query) {
-        helpers.showToast?.('Saisissez une adresse à rechercher');
-        return;
-      }
-      const currentState = state.getBanSearchState?.() || {};
-      const lastQueryLabel = `${input.query}${input.postcode ? ` • CP ${input.postcode}` : ''}${input.city ? ` • ${input.city}` : ''}${input.type ? ` • ${input.type}` : ''}`;
+      const isTooShort = input.query.length < 3; // refusé par la source
       state.setBanSearchState?.({
-        ...currentState,
+        ...state.getBanSearchState?.(),
         ...input,
-        loading: true,
+        loading: !isTooShort,
         lastError: '',
-        lastQueryLabel
+        ...(isTooShort ? { results: [], total: 0 } : {})
       });
       renderViaAnnuaireBanSearchPanel();
+      if (isTooShort) return;
       try {
         const params = new URLSearchParams();
         params.set('q', input.query);
@@ -211,6 +204,7 @@
         if (input.type) params.set('type', input.type);
         const url = `https://data.geopf.fr/geocodage/search?${params.toString()}`;
         const payload = await actions.fetchJsonWithTimeout?.(url, { method: 'GET' }, 15000);
+        if (turn !== banTurn) return; // une recherche plus récente est en cours
         const features = Array.isArray(payload?.features) ? payload.features : [];
         const rows = features.map((feature) => {
           const props = feature?.properties || {};
@@ -237,7 +231,8 @@
         });
         renderViaAnnuaireBanSearchPanel();
       } catch (error) {
-        const errorMessage = String(error?.message || 'erreur BAN');
+        if (turn !== banTurn) return;
+        const errorMessage = String(error?.message || 'erreur');
         state.setBanSearchState?.({
           ...state.getBanSearchState?.(),
           loading: false,
@@ -246,7 +241,6 @@
           lastError: errorMessage
         });
         renderViaAnnuaireBanSearchPanel();
-        helpers.showToast?.(`Recherche BAN impossible: ${errorMessage}`);
       }
     }
 
@@ -255,131 +249,33 @@
       const addressesBtn = document.getElementById('btn-annuaire-subtab-addresses');
       const esmsPanel = document.getElementById('annuaire-subpanel-esms');
       const addressesPanel = document.getElementById('annuaire-subpanel-addresses');
-      const panelTitle = document.getElementById('annuaire-panel-title');
-      const panelDescription = document.getElementById('annuaire-panel-description');
       if (!esmsBtn || !addressesBtn || !esmsPanel || !addressesPanel) return;
       const active = state.getAnnuaireSubtab?.() || 'esms';
       const showAddresses = active === 'addresses';
       esmsPanel.classList.toggle('hidden', showAddresses);
       addressesPanel.classList.toggle('hidden', !showAddresses);
-      esmsBtn.classList.toggle('view-tab-active', !showAddresses);
-      addressesBtn.classList.toggle('view-tab-active', showAddresses);
-      esmsBtn.setAttribute('aria-selected', showAddresses ? 'false' : 'true');
-      addressesBtn.setAttribute('aria-selected', showAddresses ? 'true' : 'false');
-      if (panelTitle) {
-        panelTitle.textContent = showAddresses
-          ? 'Annuaire adresses (BAN)'
-          : 'Annuaire établissements (lecture seule)';
-      }
-      if (panelDescription) {
-        panelDescription.textContent = showAddresses
-          ? 'Recherche d\'adresses via la Base Adresse Nationale (adresse.data.gouv.fr).'
-          : 'Recherche live basée sur la source publique FINESS (sans stockage local des ESMS), puis ouverture de la fiche ViaTrajectoire via FINESS.';
-      }
+      esmsBtn.setAttribute('aria-pressed', String(!showAddresses));
+      addressesBtn.setAttribute('aria-pressed', String(showAddresses));
     }
 
-    async function renderViaAnnuaireSettingsPanel(options = {}) {
-      const canManageBranding = options.canManageBranding !== false;
-      const viaAnnuaireStatus = document.getElementById('via-annuaire-status');
-      const viaAnnuaireRorEndpointInput = document.getElementById('via-annuaire-ror-endpoint-input');
-      const viaAnnuaireRorApiKeyInput = document.getElementById('via-annuaire-ror-apikey-input');
-      const viaAnnuaireRorSaveBtn = document.getElementById('btn-via-annuaire-ror-save');
-      const viaAnnuaireRorTestBtn = document.getElementById('btn-via-annuaire-ror-test');
-      const viaAnnuaireRorHint = document.getElementById('via-annuaire-ror-hint');
-      const viaAnnuaireLastSync = document.getElementById('via-annuaire-last-sync');
-      const viaAnnuaireSummary = document.getElementById('via-annuaire-summary');
-      const viaAnnuaireConfigToggleBtn = document.getElementById('btn-via-annuaire-config-toggle');
-      const viaAnnuaireLiveDomain = document.getElementById('via-annuaire-live-domain');
-      const viaAnnuaireLiveDepartment = document.getElementById('via-annuaire-live-departement');
-      const viaAnnuaireLiveKeyword = document.getElementById('via-annuaire-live-keyword');
-      const viaAnnuaireLiveSort = document.getElementById('via-annuaire-live-sort');
-      const viaAnnuaireLiveSearchBtn = document.getElementById('btn-via-annuaire-live-search');
-      const viaAnnuaireLivePrevBtn = document.getElementById('btn-via-annuaire-live-prev');
-      const viaAnnuaireLiveNextBtn = document.getElementById('btn-via-annuaire-live-next');
-      const viaAnnuaireBanSearchBtn = document.getElementById('btn-via-annuaire-ban-search');
-      const viaAnnuaireBanClearBtn = document.getElementById('btn-via-annuaire-ban-clear');
-
-      await ensureViaAnnuaireRorSettingsLoaded();
-      await syncViaAnnuaireDepartmentsFromApi({ silent: true });
-      const rorEndpoint = getViaAnnuaireRorFhirEndpoint();
-      const rorHasApiKey = hasViaAnnuaireRorApiKey();
-      let endpointInputValue = rorEndpoint;
-      const prefillOnceKey = String(actions.getViaAnnuaireRorPrefillOnceKey?.() || '');
-      if (!endpointInputValue && prefillOnceKey && !localStorage.getItem(prefillOnceKey)) {
-        endpointInputValue = String(actions.getDefaultViaAnnuaireRorEndpoint?.() || '');
-        if (endpointInputValue) {
-          localStorage.setItem(prefillOnceKey, '1');
-        }
-      }
-      if (viaAnnuaireRorEndpointInput) {
-        viaAnnuaireRorEndpointInput.value = endpointInputValue;
-        viaAnnuaireRorEndpointInput.disabled = !canManageBranding;
-      }
-      if (viaAnnuaireRorApiKeyInput) {
-        viaAnnuaireRorApiKeyInput.value = String((state.getRorSettingsCache?.() || {})?.apiKey || '');
-        viaAnnuaireRorApiKeyInput.disabled = !canManageBranding;
-      }
-      if (viaAnnuaireRorSaveBtn) viaAnnuaireRorSaveBtn.disabled = !canManageBranding;
-      if (viaAnnuaireRorTestBtn) viaAnnuaireRorTestBtn.disabled = !canManageBranding;
-      if (viaAnnuaireConfigToggleBtn) viaAnnuaireConfigToggleBtn.disabled = false;
-      actions.setViaAnnuaireConfigExpanded?.(!!state.getViaAnnuaireConfigExpanded?.(), { skipPersist: true });
-
-      if (viaAnnuaireRorHint) {
-        const endpointConfiguredOrPrefilled = !!String(rorEndpoint || endpointInputValue || '').trim();
-        const prefillPendingSave = !rorEndpoint && !!endpointInputValue;
-        viaAnnuaireRorHint.textContent = hasViaAnnuaireRorCredentials()
-          ? (rorHasApiKey
-            ? 'Endpoint Annuaire Santé configuré (avec clé API).'
-            : 'Endpoint Annuaire Santé configuré (mode sans clé API, si autorisé par le plan).')
-          : (prefillPendingSave
-            ? 'Endpoint pré-rempli. Cliquez sur Enregistrer (clé API optionnelle selon le plan).'
-            : `Configuration incomplète: endpoint ${endpointConfiguredOrPrefilled ? 'OK' : 'manquant'}.`);
-      }
-
-      if (viaAnnuaireLiveDomain) viaAnnuaireLiveDomain.disabled = false;
-      if (viaAnnuaireLiveDepartment) viaAnnuaireLiveDepartment.disabled = false;
-      if (viaAnnuaireLiveKeyword) viaAnnuaireLiveKeyword.disabled = false;
-      if (viaAnnuaireLiveSort) viaAnnuaireLiveSort.disabled = false;
-      const liveState = state.getLiveSearchState?.() || {};
-      if (viaAnnuaireLiveSearchBtn) viaAnnuaireLiveSearchBtn.disabled = !!liveState.loading;
-      if (viaAnnuaireLivePrevBtn) viaAnnuaireLivePrevBtn.disabled = true;
-      if (viaAnnuaireLiveNextBtn) viaAnnuaireLiveNextBtn.disabled = true;
-      const banState = state.getBanSearchState?.() || {};
-      if (viaAnnuaireBanSearchBtn) viaAnnuaireBanSearchBtn.disabled = !!banState.loading;
-      if (viaAnnuaireBanClearBtn) viaAnnuaireBanClearBtn.disabled = !!banState.loading;
-
-      if (viaAnnuaireStatus) {
-        const hasRorConfig = hasViaAnnuaireRorCredentials();
-        const isRorUnavailable = !!state.getRorUnavailable?.();
-        const rorUnavailableReason = String(state.getRorUnavailableReason?.() || '');
-        viaAnnuaireStatus.textContent = !hasRorConfig
-          ? 'Source: FINESS public (Annuaire Santé non configuré)'
-          : (isRorUnavailable
-            ? `Source: FINESS public (Annuaire Santé indisponible${rorUnavailableReason ? `: ${rorUnavailableReason}` : ''})`
-            : (rorHasApiKey
-              ? 'Source: FINESS public + Annuaire Santé (best effort, avec clé API)'
-              : 'Source: FINESS public + Annuaire Santé (best effort, mode sans clé API)'));
-        viaAnnuaireStatus.className = !hasRorConfig
-          ? 'text-[11px] font-semibold px-2 py-1 rounded-full bg-slate-100 text-slate-700'
-          : (isRorUnavailable
-            ? 'text-[11px] font-semibold px-2 py-1 rounded-full bg-amber-100 text-amber-800'
-            : 'text-[11px] font-semibold px-2 py-1 rounded-full bg-emerald-100 text-emerald-700');
-      }
-
-      const runtimeCache = state.getRuntimeCache?.() || {};
-      if (viaAnnuaireLastSync) {
-        viaAnnuaireLastSync.textContent = Number(runtimeCache.lastDepartmentsSyncAt || 0) > 0
-          ? `Dernière mise à jour des départements: ${new Date(runtimeCache.lastDepartmentsSyncAt).toLocaleString('fr-FR')}`
-          : 'Dernière mise à jour des départements: jamais';
-      }
-      if (viaAnnuaireSummary) {
-        viaAnnuaireSummary.textContent = liveState.lastQueryLabel
-          ? `Dernière recherche: ${liveState.lastQueryLabel}`
-          : 'Aucune recherche annuaire lancée.';
-      }
+    async function renderViaAnnuaireSettingsPanel() {
+      const endpointInput = document.getElementById('via-annuaire-ror-endpoint-input');
+      const apiKeyInput = document.getElementById('via-annuaire-ror-apikey-input');
+      document.getElementById('via-annuaire-access').classList.toggle('hidden', !actions.isAppAdmin?.());
       renderAnnuaireSubtabs();
       renderViaAnnuaireLiveSearchPanel({ keepSelection: true });
       renderViaAnnuaireBanSearchPanel();
+      await ensureViaAnnuaireRorSettingsLoaded();
+      await syncViaAnnuaireDepartmentsFromApi({ silent: true });
+      let endpoint = getViaAnnuaireRorFhirEndpoint();
+      const prefillOnceKey = String(actions.getViaAnnuaireRorPrefillOnceKey?.() || '');
+      if (!endpoint && prefillOnceKey && !localStorage.getItem(prefillOnceKey)) {
+        endpoint = String(actions.getDefaultViaAnnuaireRorEndpoint?.() || '');
+        if (endpoint) localStorage.setItem(prefillOnceKey, '1');
+      }
+      fill(endpointInput, endpoint);
+      fill(apiKeyInput, String((state.getRorSettingsCache?.() || {})?.apiKey || ''));
+      renderViaAnnuaireLiveSearchPanel({ keepSelection: true });
     }
 
     async function syncViaAnnuaireDepartmentsFromApi(options = {}) {
@@ -413,8 +309,7 @@
           });
           state.setRuntimeCache?.({
             ...runtimeCache,
-            departements: [...uniqueById.values()],
-            lastDepartmentsSyncAt: Date.now()
+            departements: [...uniqueById.values()]
           });
           return (state.getRuntimeCache?.() || {}).departements || [];
         }
@@ -437,47 +332,20 @@
       const departmentInput = document.getElementById('via-annuaire-live-departement');
       const keywordInput = document.getElementById('via-annuaire-live-keyword');
       const sortInput = document.getElementById('via-annuaire-live-sort');
-      const summary = document.getElementById('via-annuaire-summary');
-      const lastSync = document.getElementById('via-annuaire-last-sync');
-      const searchBtn = document.getElementById('btn-via-annuaire-live-search');
       const prevBtn = document.getElementById('btn-via-annuaire-live-prev');
       const nextBtn = document.getElementById('btn-via-annuaire-live-next');
-      const auditToggleBtn = document.getElementById('btn-via-annuaire-live-audit-toggle');
       const meta = document.getElementById('via-annuaire-live-meta');
       const results = document.getElementById('via-annuaire-live-results');
-      if (!domainInput || !departmentInput || !keywordInput || !sortInput || !searchBtn || !prevBtn || !nextBtn || !meta || !results) return;
+      if (!domainInput || !departmentInput || !keywordInput || !sortInput || !prevBtn || !nextBtn || !meta || !results) return;
 
       const currentState = state.getLiveSearchState?.() || {};
-      const runtimeCache = state.getRuntimeCache?.() || {};
       const isRorUnavailable = !!state.getRorUnavailable?.();
       const rorUnavailableReason = String(state.getRorUnavailableReason?.() || '');
       const status = document.getElementById('via-annuaire-status');
-      if (summary) {
-        summary.textContent = currentState.lastQueryLabel
-          ? `Dernière recherche: ${currentState.lastQueryLabel}`
-          : 'Aucune recherche annuaire lancée.';
-      }
       if (status) {
-        const hasRorConfig = hasViaAnnuaireRorCredentials();
-        const rorHasApiKey = hasViaAnnuaireRorApiKey();
-        status.textContent = !hasRorConfig
-          ? 'Source: FINESS public (Annuaire Santé non configuré)'
-          : (isRorUnavailable
-            ? `Source: FINESS public (Annuaire Santé indisponible${rorUnavailableReason ? `: ${rorUnavailableReason}` : ''})`
-            : (rorHasApiKey
-              ? 'Source: FINESS public + Annuaire Santé (best effort, avec clé API)'
-              : 'Source: FINESS public + Annuaire Santé (best effort, mode sans clé API)'));
-        status.className = !hasRorConfig
-          ? 'text-[11px] font-semibold px-2 py-1 rounded-full bg-slate-100 text-slate-700'
-          : (isRorUnavailable
-            ? 'text-[11px] font-semibold px-2 py-1 rounded-full bg-amber-100 text-amber-800'
-            : 'text-[11px] font-semibold px-2 py-1 rounded-full bg-emerald-100 text-emerald-700');
-      }
-      if (lastSync) {
-        const ts = Number(runtimeCache.lastDepartmentsSyncAt || 0);
-        lastSync.textContent = ts > 0
-          ? `Dernière mise à jour des départements: ${new Date(ts).toLocaleString('fr-FR')}`
-          : 'Dernière mise à jour des départements: jamais';
+        status.textContent = !hasViaAnnuaireRorCredentials()
+          ? 'Pas encore réglés.'
+          : (isRorUnavailable ? `Indisponibles pour le moment${rorUnavailableReason ? ` : ${rorUnavailableReason}` : ''}.` : '');
       }
       const departments = getViaAnnuaireLiveDepartments();
       const previousDepartment = actions.normalizeViaAnnuaireDepartmentCode?.(options.keepSelection
@@ -491,7 +359,7 @@
           const label = String(dep?.nom || dep?.id || '').trim() || id;
           return `<option value="${helpers.escapeHtml?.(id)}">${helpers.escapeHtml?.(label)}</option>`;
         });
-      departmentInput.innerHTML = `<option value="">Département...</option>${departmentOptions.join('')}`;
+      departmentInput.innerHTML = `<option value="">Choisir un département</option>${departmentOptions.join('')}`;
       if (previousDepartment && departments.some((dep) => actions.normalizeViaAnnuaireDepartmentCode?.(dep?.id) === previousDepartment)) {
         departmentInput.value = previousDepartment;
       } else if (departments.some((dep) => actions.normalizeViaAnnuaireDepartmentCode?.(dep?.id) === '61')) {
@@ -499,7 +367,7 @@
       }
 
       domainInput.value = actions.normalizeViaAnnuaireLiveDomain?.(currentState.domain);
-      keywordInput.value = String(currentState.keyword || '');
+      fill(keywordInput, String(currentState.keyword || ''));
       sortInput.value = actions.normalizeViaAnnuaireLiveSortKey?.(currentState.sortKey);
 
       const sortedRows = actions.sortViaAnnuaireLiveResults?.(currentState.results, currentState.sortKey) || [];
@@ -524,40 +392,12 @@
       const canNext = end < total && !currentState.loading;
       prevBtn.disabled = !canPrev;
       nextBtn.disabled = !canNext;
-      searchBtn.disabled = !!currentState.loading;
-      const searchBtnLabelText = currentState.loading ? 'Recherche...' : 'Rechercher';
-      const searchBtnIcon = searchBtn.querySelector('.taskmda-action-icon, .material-symbols-outlined');
-      if (searchBtnIcon) {
-        searchBtnIcon.textContent = currentState.loading ? 'progress_activity' : 'search';
-      }
-      searchBtn.setAttribute('data-action-kind', 'open');
-      searchBtn.setAttribute('data-action-label', searchBtnLabelText);
-      searchBtn.setAttribute('aria-label', searchBtnLabelText);
-      searchBtn.setAttribute('data-ui-tooltip', searchBtnLabelText);
-      let searchBtnLabel = searchBtn.querySelector('.taskmda-action-label');
-      if (!searchBtnLabel) {
-        searchBtnLabel = document.createElement('span');
-        searchBtnLabel.className = 'taskmda-action-label';
-        searchBtn.appendChild(searchBtnLabel);
-      }
-      searchBtnLabel.textContent = searchBtnLabelText;
-      Array.from(searchBtn.childNodes).forEach((node) => {
-        if (node.nodeType === Node.TEXT_NODE && String(node.textContent || '').trim()) {
-          searchBtn.removeChild(node);
-        }
-      });
-      if (auditToggleBtn) {
-        const modeOn = !!currentState.auditMode;
-        auditToggleBtn.textContent = modeOn ? 'Audit: ON' : 'Audit: OFF';
-        auditToggleBtn.className = modeOn
-          ? 'px-2 py-1 rounded border border-blue-300 bg-blue-50 text-blue-800 text-[11px] font-semibold'
-          : 'px-2 py-1 rounded border border-slate-300 text-slate-700 text-[11px] font-semibold';
-      }
+      document.getElementById('via-annuaire-live-audit').checked = !!currentState.auditMode;
 
       if (currentState.loading) {
-        meta.textContent = 'Recherche en cours...';
+        meta.textContent = 'Recherche…';
       } else if (currentState.lastError) {
-        meta.textContent = `Erreur: ${currentState.lastError}`;
+        meta.textContent = `La recherche n’a pas abouti : ${currentState.lastError}`;
       } else if (total > 0) {
         const audited = currentState.auditMode
           ? Object.keys(currentState.auditByRef || {}).length
@@ -566,19 +406,11 @@
           ? `${currentState.lastQueryLabel || 'Résultats'} • ${start}-${end} / ${total} • audit ${audited} ligne(s) • OK ${auditCounts.ok} • Proche ${auditCounts.close} • Incomplet ${auditCounts.incomplete}${auditCounts.pending ? ` • En attente ${auditCounts.pending}` : ''}`
           : `${currentState.lastQueryLabel || 'Résultats'} • ${start}-${end} / ${total}`;
       } else {
-        meta.textContent = 'Aucune recherche effectuée.';
+        meta.textContent = currentState.lastQueryLabel ? 'Aucun établissement ne correspond.' : 'Choisissez un département, ou tapez un mot.';
       }
 
-      if (currentState.loading) {
-        results.innerHTML = '<p class="text-xs text-slate-500 p-3">Interrogation de l\'annuaire en cours...</p>';
-        return;
-      }
-      if (currentState.lastError) {
-        results.innerHTML = `<p class="text-xs text-red-600 p-3">${helpers.escapeHtml?.(currentState.lastError)}</p>`;
-        return;
-      }
       if (!hasResults) {
-        results.innerHTML = '<p class="text-xs text-slate-500 p-3">Aucun établissement trouvé pour cette recherche.</p>';
+        results.innerHTML = '';
         return;
       }
 
@@ -816,10 +648,8 @@
         keyword: String(currentState.keyword || '').trim(),
         sortKey: actions.normalizeViaAnnuaireLiveSortKey?.(currentState.sortKey)
       };
-      if (!input.departmentCode) {
-        helpers.showToast?.('Sélectionnez un département');
-        return null;
-      }
+      if (!input.departmentCode) return null;
+      const turn = ++liveTurn;
       if (!fromUi && Array.isArray(currentState.allResults) && currentState.allResults.length > 0) {
         const sortedAll = actions.sortViaAnnuaireLiveResults?.(currentState.allResults, input.sortKey) || [];
         const pageSize = Math.max(1, Number(currentState.pageSize || 12));
@@ -846,6 +676,7 @@
       const runtimeCache = state.getRuntimeCache?.() || {};
       if (!Array.isArray(runtimeCache?.departements) || runtimeCache.departements.length === 0) {
         await syncViaAnnuaireDepartmentsFromApi({ silent: true });
+        if (turn !== liveTurn) return null; // une recherche plus récente est en cours
       }
 
       const nextState = {
@@ -873,7 +704,7 @@
         let offset = 0;
         let scannedCount = 0;
         const rawRows = [];
-        while (offset < scanTarget) {
+        while (departmentRows.code !== input.departmentCode && offset < scanTarget) {
           const payload = await actions.fetchViaAnnuairePublicApiRecords?.({
             limit: pageSizeFetch,
             offset,
@@ -881,6 +712,7 @@
             select: 'nofinesset,nofinessej,rs,rslongue,address,telephone,dep_code,dep_name,com_name,libmft,libcategetab,categetab,libsph,siret',
             where: `dep_code = "${escapeOdsWhereValue(input.departmentCode)}"`
           }, 25000);
+          if (turn !== liveTurn) return null;
           const batch = Array.isArray(payload?.results) ? payload.results : [];
           rawRows.push(...batch);
           scannedCount += batch.length;
@@ -888,12 +720,16 @@
           if (scannedCount >= scanTarget) break;
           offset += pageSizeFetch;
         }
-        const mappedAll = rawRows.map(mapViaAnnuaireLiveResultItem).filter((item) => item.name);
-        const filtered = filterViaAnnuaireRecordsBySearchInput(mappedAll, input);
+        if (departmentRows.code !== input.departmentCode) {
+          const rows = rawRows.map(mapViaAnnuaireLiveResultItem).filter((item) => item.name);
+          departmentRows = { code: input.departmentCode, rows, isPartial: scannedCount >= scanTarget };
+        }
+        const filtered = filterViaAnnuaireRecordsBySearchInput(departmentRows.rows, input);
         const finessKeyword = extractViaAnnuaireFinessKeyword(input.keyword);
         let merged = filtered;
         if (finessKeyword) {
           const finessRows = await fetchViaAnnuaireRowsByFinessKeyword(finessKeyword);
+          if (turn !== liveTurn) return null;
           merged = dedupeViaAnnuaireRows([...(filtered || []), ...(finessRows || [])]);
         }
         const sortedAll = actions.sortViaAnnuaireLiveResults?.(merged, input.sortKey) || [];
@@ -909,7 +745,7 @@
         const departmentLabel = getViaAnnuaireLiveDepartments().find((dep) => (
           actions.normalizeViaAnnuaireDepartmentCode?.(dep?.id) === input.departmentCode
         ))?.nom || input.departmentCode;
-        const scanNotice = scannedCount >= scanTarget ? ` (échantillon ${scanTarget})` : '';
+        const scanNotice = departmentRows.isPartial ? ` (échantillon ${scanTarget})` : '';
         const finalState = {
           ...nextState,
           loading: false,
@@ -926,7 +762,8 @@
         void runViaAnnuaireAuditForRows(paged);
         return paged;
       } catch (error) {
-        const errorMessage = String(error?.message || 'Erreur de recherche');
+        if (turn !== liveTurn) return null;
+        const errorMessage = String(error?.message || 'erreur');
         state.setLiveSearchState?.({
           ...nextState,
           loading: false,
@@ -936,7 +773,6 @@
           lastError: errorMessage
         });
         renderViaAnnuaireLiveSearchPanel({ keepSelection: true });
-        helpers.showToast?.(`Recherche annuaire impossible: ${errorMessage}`);
         return null;
       }
     }
@@ -988,11 +824,6 @@
     function hasViaAnnuaireRorCredentials() {
       const endpoint = getViaAnnuaireRorFhirEndpoint();
       return !!endpoint;
-    }
-
-    function hasViaAnnuaireRorApiKey() {
-      const cache = state.getRorSettingsCache?.() || {};
-      return !!String(cache?.apiKey || '').trim();
     }
 
     async function testViaAnnuaireRorEndpointReachability(endpoint, apiKey = '') {
@@ -1373,23 +1204,15 @@
     }
 
     function bindViaAnnuaireEventHandlers() {
-      document.getElementById('btn-via-annuaire-ror-save')?.addEventListener('click', async () => {
-        if (!actions.isAppAdmin?.()) {
-          helpers.showToast?.('Action réservée à l\'admin application');
-          await actions.renderGlobalSettings?.();
-          return;
-        }
-        const endpointInput = document.getElementById('via-annuaire-ror-endpoint-input');
-        const apiKeyInput = document.getElementById('via-annuaire-ror-apikey-input');
-        const endpoint = actions.normalizeViaAnnuaireRorEndpoint?.(endpointInput?.value || '');
-        const apiKey = String(apiKeyInput?.value || '').trim();
-        await saveViaAnnuaireRorSettings({ endpoint, apiKey });
-        helpers.showToast?.(endpoint
-          ? (apiKey
-            ? 'Configuration Annuaire Santé enregistrée (avec clé API)'
-            : 'Configuration Annuaire Santé enregistrée (mode sans clé API)')
-          : 'Configuration Annuaire Santé incomplète (endpoint manquant)');
-        await actions.renderGlobalSettings?.();
+      ['via-annuaire-ror-endpoint-input', 'via-annuaire-ror-apikey-input'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('change', async () => {
+          if (!actions.isAppAdmin?.()) return;
+          const endpoint = actions.normalizeViaAnnuaireRorEndpoint?.(document.getElementById('via-annuaire-ror-endpoint-input').value);
+          const apiKey = document.getElementById('via-annuaire-ror-apikey-input').value.trim();
+          await saveViaAnnuaireRorSettings({ endpoint, apiKey });
+          renderViaAnnuaireLiveSearchPanel({ keepSelection: true });
+          helpers.showToast?.('Accès enregistré');
+        });
       });
 
       document.getElementById('btn-via-annuaire-ror-test')?.addEventListener('click', async () => {
@@ -1398,38 +1221,22 @@
         const endpoint = actions.normalizeViaAnnuaireRorEndpoint?.(endpointInput?.value || '');
         const apiKey = String(apiKeyInput?.value || '').trim();
         if (!endpoint) {
-          helpers.showToast?.('Renseignez un endpoint Annuaire Santé FHIR');
+          helpers.showToast?.('Indiquez l’adresse du service');
           return;
         }
         try {
           actions.showLoading?.(true);
           const result = await testViaAnnuaireRorEndpointReachability(endpoint, apiKey);
           if (result.authRequired) {
-            helpers.showToast?.(`Endpoint Annuaire Santé joignable (HTTP ${result.status}, authentification requise)`);
+            helpers.showToast?.('Le service répond, mais il demande une clé d’accès valable');
           } else {
-            helpers.showToast?.(`Endpoint Annuaire Santé joignable (HTTP ${result.status})`);
+            helpers.showToast?.('Le service répond');
           }
         } catch (error) {
-          helpers.showToast?.(`Test endpoint Annuaire Santé impossible: ${String(error?.message || 'erreur')}`);
+          helpers.showToast?.(`Le service ne répond pas : ${String(error?.message || 'erreur')}`);
         } finally {
           actions.showLoading?.(false);
         }
-      });
-
-      document.getElementById('via-annuaire-ror-endpoint-input')?.addEventListener('keydown', async (event) => {
-        if (event?.key !== 'Enter') return;
-        event.preventDefault();
-        document.getElementById('btn-via-annuaire-ror-save')?.click();
-      });
-
-      document.getElementById('via-annuaire-ror-apikey-input')?.addEventListener('keydown', async (event) => {
-        if (event?.key !== 'Enter') return;
-        event.preventDefault();
-        document.getElementById('btn-via-annuaire-ror-save')?.click();
-      });
-
-      document.getElementById('btn-via-annuaire-live-search')?.addEventListener('click', async () => {
-        await runViaAnnuaireLiveSearch({ fromUi: true, pageIndex: 0 });
       });
 
       document.getElementById('btn-via-annuaire-live-prev')?.addEventListener('click', async () => {
@@ -1444,14 +1251,9 @@
         await runViaAnnuaireLiveSearch({ fromUi: false, pageIndex: nextPage });
       });
 
-      document.getElementById('btn-via-annuaire-config-toggle')?.addEventListener('click', () => {
-        const currentExpanded = !!state.getViaAnnuaireConfigExpanded?.();
-        actions.setViaAnnuaireConfigExpanded?.(!currentExpanded);
-      });
-
-      document.getElementById('btn-via-annuaire-live-audit-toggle')?.addEventListener('click', async () => {
+      document.getElementById('via-annuaire-live-audit')?.addEventListener('change', (event) => {
         const currentState = state.getLiveSearchState?.() || {};
-        const nextMode = !Boolean(currentState.auditMode);
+        const nextMode = event.target.checked;
         state.setLiveSearchState?.({
           ...currentState,
           auditMode: nextMode,
@@ -1465,40 +1267,9 @@
         }
       });
 
-      document.getElementById('via-annuaire-live-domain')?.addEventListener('change', () => {
-        const input = readViaAnnuaireLiveSearchInputs();
-        const currentState = state.getLiveSearchState?.() || {};
-        state.setLiveSearchState?.({
-          ...currentState,
-          domain: input.domain,
-          pageIndex: 0,
-          total: 0,
-          allResults: [],
-          results: [],
-          auditByRef: {},
-          openAuditRef: '',
-          selectedResultRef: '',
-          lastQueryLabel: ''
-        });
-        renderViaAnnuaireLiveSearchPanel({ keepSelection: true });
-      });
-
-      document.getElementById('via-annuaire-live-departement')?.addEventListener('change', () => {
-        const input = readViaAnnuaireLiveSearchInputs();
-        const currentState = state.getLiveSearchState?.() || {};
-        state.setLiveSearchState?.({
-          ...currentState,
-          departmentCode: input.departmentCode,
-          pageIndex: 0,
-          total: 0,
-          allResults: [],
-          results: [],
-          auditByRef: {},
-          openAuditRef: '',
-          selectedResultRef: '',
-          lastQueryLabel: ''
-        });
-        renderViaAnnuaireLiveSearchPanel({ keepSelection: true });
+      const searchLive = () => runViaAnnuaireLiveSearch({ fromUi: true, pageIndex: 0 });
+      ['via-annuaire-live-domain', 'via-annuaire-live-departement'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('change', searchLive);
       });
 
       document.getElementById('via-annuaire-live-sort')?.addEventListener('change', () => {
@@ -1522,46 +1293,11 @@
         void runViaAnnuaireAuditForRows(paged);
       });
 
-      document.getElementById('via-annuaire-live-keyword')?.addEventListener('keydown', async (event) => {
-        if (event?.key !== 'Enter') return;
-        event.preventDefault();
-        await runViaAnnuaireLiveSearch({ fromUi: true, pageIndex: 0 });
-      });
+      document.getElementById('via-annuaire-live-keyword')?.addEventListener('input', whenTypingStops(searchLive));
 
-      document.getElementById('btn-via-annuaire-ban-search')?.addEventListener('click', async () => {
-        await runViaAnnuaireBanSearch();
-      });
-
-      document.getElementById('btn-via-annuaire-ban-clear')?.addEventListener('click', () => {
-        state.setBanSearchState?.({
-          query: '',
-          postcode: '',
-          city: '',
-          type: '',
-          loading: false,
-          results: [],
-          total: 0,
-          lastError: '',
-          lastQueryLabel: ''
-        });
-        renderViaAnnuaireBanSearchPanel();
-      });
-
-      ['via-annuaire-ban-query', 'via-annuaire-ban-postcode', 'via-annuaire-ban-city'].forEach((id) => {
-        document.getElementById(id)?.addEventListener('keydown', async (event) => {
-          if (event?.key !== 'Enter') return;
-          event.preventDefault();
-          await runViaAnnuaireBanSearch();
-        });
-      });
-
-      document.getElementById('via-annuaire-ban-type')?.addEventListener('change', () => {
-        const currentState = state.getBanSearchState?.() || {};
-        const input = readViaAnnuaireBanSearchInputs();
-        state.setBanSearchState?.({
-          ...currentState,
-          ...input
-        });
+      const searchAddress = whenTypingStops(runViaAnnuaireBanSearch);
+      ['via-annuaire-ban-query', 'via-annuaire-ban-postcode', 'via-annuaire-ban-city', 'via-annuaire-ban-type'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', searchAddress);
       });
 
       document.getElementById('btn-annuaire-subtab-esms')?.addEventListener('click', () => {
@@ -1591,7 +1327,6 @@
       saveViaAnnuaireRorSettings,
       getViaAnnuaireRorFhirEndpoint,
       hasViaAnnuaireRorCredentials,
-      hasViaAnnuaireRorApiKey,
       testViaAnnuaireRorEndpointReachability,
       fetchViaAnnuaireRorEmailByFiness,
       fetchViaAnnuaireRorOrganizationByFiness,

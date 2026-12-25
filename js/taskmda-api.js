@@ -646,15 +646,18 @@
     async function moveDocument(target, projectId, changes = {}, options = {}) {
       const found = await checkDocument(target, options);
       if (!found.ok) return found;
-      if (projectId) {
-        const state = await opts.getProjectState(projectId);
-        if (!state?.project || !opts.canCreateDocument(state)) return refuse('forbidden', options, 'Action non autorisée sur le projet cible');
-      }
+      const state = projectId ? await opts.getProjectState(projectId) : null;
+      if (projectId && (!state?.project || !opts.canCreateDocument(state))) return refuse('forbidden', options, 'Action non autorisée sur le projet cible');
       const { id, docId, createdAt, createdBy, updatedAt, linkedTaskIds, ...content } = found.document;
+      const stored = await opts.relocateDocument(found.document, changes, projectId || null, true);
+      // Resté à sa place, le fichier garde la clé de son projet d'origine, que les membres de l'autre n'ont pas.
+      if (content.storageMode === 'fs' && !stored.storagePath && found.projectId && state?.project.sharingMode === 'shared') {
+        return refuse('offline', options, 'Déplacement impossible : le fichier n’est pas accessible dans le dossier partagé');
+      }
       const created = await createDocument({
         ...content,
         ...changes,
-        ...await opts.relocateDocument(found.document, changes, projectId || null, true)
+        ...stored
       }, { ...options, projectId: projectId || null });
       if (!created.ok) return created;
       const removed = await removeDocument(found, { ...options, system: true });

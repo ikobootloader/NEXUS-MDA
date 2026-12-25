@@ -687,6 +687,7 @@
       bulkSelectionMode: false,
       bulkSelectedKeys: new Set(),
       selectedType: null,
+      shownItem: null, // version affichée par la fiche ouverte
       selectedId: null,
       collections: {
         communities: [],
@@ -1046,7 +1047,7 @@
             return;
           }
           const payload = type === 'task' ? { from: next.status, to: current.status } : { status: current.status };
-          await saveStatus(type, next, { ...current, updatedAt: now() }, { action: 'undo', keys: options.keys, payload });
+          await saveStatus(type, next, { ...current, fieldTimes: current.fieldTimes || {}, updatedAt: now() }, { action: 'undo', keys: options.keys, payload });
         }
       });
     }
@@ -3216,7 +3217,9 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         .join('\n');
     }
 
-    function parseChecklistText(value) {
+    /** Une ligne au même libellé garde l'identifiant de `known` : elle reste le même élément pour les collègues. */
+    function parseChecklistText(value, known = []) {
+      const kept = new Set();
       return String(value || '')
         .split('\n')
         .map((line) => line.trim())
@@ -3224,8 +3227,10 @@ ${reviews.map((row)=>`<tr><td>${esc(row.reviewDate || '-')}</td><td>${esc(row.ne
         .map((line, index) => {
           const done = /^\[(x|X)\]\s+/.test(line);
           const label = line.replace(/^\[(x|X| )\]\s+/, '').trim();
+          const same = known.find((entry) => entry.id && entry.label === label && !kept.has(entry.id));
+          if (same) kept.add(same.id);
           return {
-            id: `chk-${Date.now()}-${index + 1}`,
+            id: same?.id || `chk-${Date.now()}-${index + 1}`,
             label,
             done
           };
@@ -8609,6 +8614,7 @@ ${clone.outerHTML}
 
       state.selectedType = type;
       state.selectedId = id;
+      state.shownItem = item;
       renderBreadcrumbs();
       openDetailModal();
       refs.detailTitle.textContent = `${ENTITY_META[type]?.label || 'Élément'} - ${item.name || item.displayName || item.title || id}`;
@@ -10860,7 +10866,7 @@ ${clone.outerHTML}
       const item = getItem(type, id);
       if (!item) return;
 
-      const updated = { ...item, updatedAt: now() };
+      const updated = { ...item, fieldTimes: state.shownItem.fieldTimes || {}, updatedAt: now() };
       let procedureVersionBumped = false;
       const queuedNotifications = [];
 
@@ -11061,7 +11067,7 @@ ${clone.outerHTML}
         updated.priority = String(fields.priority || '').trim() || 'medium';
         const nextApproval = String(fields.approvalStatus || '').trim() || 'pending';
         updated.approvalStatus = TASK_APPROVAL_OPTIONS.includes(nextApproval) ? nextApproval : 'pending';
-        updated.checklist = parseChecklistText(fields.checklist);
+        updated.checklist = parseChecklistText(fields.checklist, [...(state.shownItem.checklist || []), ...(item.checklist || [])]);
         updated.linkedProcedureId = String(fields.linkedProcedureId || '').trim() || null;
         updated.linkedSoftwareIds = parseCsv(fields.linkedSoftwareIds);
         updated.prerequisiteTaskIds = parseCsv(fields.prerequisiteTaskIds).filter((id) => id !== updated.id);
@@ -11151,29 +11157,29 @@ ${clone.outerHTML}
         updated.linkedTaskIds = parseUniqueCsv(fields.linkedTaskIds);
       }
 
-      await api.put(meta.store, updated, STORE_KEY_FIELDS[meta.store]);
-      if (type === 'group' || type === 'agent') await syncGroupMembership(type, updated);
-      await logHistory('update', type, updated.id, item, updated, 'detail_save', Object.keys(fields));
+      const saved = await api.put(meta.store, updated, STORE_KEY_FIELDS[meta.store]);
+      if (type === 'group' || type === 'agent') await syncGroupMembership(type, saved);
+      await logHistory('update', type, saved.id, item, saved, 'detail_save', Object.keys(fields));
       if (type === 'task') {
-        await syncTaskDependencyGraph(updated.id, updated.prerequisiteTaskIds, updated.dependentTaskIds);
+        await syncTaskDependencyGraph(saved.id, saved.prerequisiteTaskIds, saved.dependentTaskIds);
       }
       if (type === 'task' || type === 'procedure') {
         await syncBidirectionalExternalLinks();
       }
-      await logAudit('update', type, updated.id, { fields: Object.keys(fields) });
+      await logAudit('update', type, saved.id, { fields: Object.keys(fields) });
       if (!options.inlineAutosave) {
         await loadCollections();
         renderServiceFilter();
         renderContent();
-        openDetail(type, updated.id);
+        openDetail(type, saved.id);
       } else {
         const list = getByType(type);
-        const idx = list.findIndex((row) => String(row.id) === String(updated.id));
-        if (idx >= 0) list[idx] = updated;
+        const idx = list.findIndex((row) => String(row.id) === String(saved.id));
+        if (idx >= 0) list[idx] = saved;
       }
       if (!options.silent) toast('Workflow mis à jour');
       if (type === 'procedure' && procedureVersionBumped) {
-        queuedNotifications.push(`Procédure versionnée: ${updated.title || updated.id} v${updated.version}`);
+        queuedNotifications.push(`Procédure versionnée: ${saved.title || saved.id} v${saved.version}`);
       }
       if (!options.skipNotify) {
         queuedNotifications.forEach((message) => notifyInternal(message));
@@ -13560,7 +13566,8 @@ ${clone.outerHTML}
       if (state.selectedType && state.selectedId) {
         const existing = getItem(state.selectedType, state.selectedId);
         if (existing) {
-          openDetail(state.selectedType, state.selectedId);
+          // Pendant une saisie, la fiche n'est pas redessinée : l'enregistrement garde ce que le collègue a changé.
+          if (!refs.detailBody.contains(document.activeElement)) openDetail(state.selectedType, state.selectedId);
         } else {
           state.selectedType = null;
           state.selectedId = null;

@@ -92,7 +92,6 @@
         }
         await opts.loadAppBrandingConfig?.({ ensureRemote: false });
         await opts.loadViewOptions?.();
-        await opts.loadUxMetrics?.();
         opts.updateUserInfo?.();
         opts.loadNotifications?.();
         setNotifiedCollaboratorEventIds(opts.loadNotifiedEventIds?.() || new Set());
@@ -151,6 +150,7 @@
     async function handleLogout() {
       if (!await global.TaskMDAUI.askConfirm("Se déconnecter de l'application maintenant ?", { confirmLabel: 'Se déconnecter' })) return;
       try {
+        await opts.closeTaskSheet();
         await global.TaskMDAUI.settleUndo();
         opts.closeMobileSidebar?.();
         opts.toggleNotificationsPanel?.(false);

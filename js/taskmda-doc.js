@@ -292,12 +292,19 @@
         if (DOCUMENT_UPLOAD_POLICY.enforceSizeLimit) {
           // Intentionally unused for now (no import size cap).
         }
-        const fsMeta = await global.TaskMDADocumentStorage.writeFile(getSharedFolderHandle(), normalized.raw, {
-          rubric: fileRubric,
-          scope: fileScope,
-          projectId: fileProjectId,
-          theme: fileTheme
-        });
+        let fsMeta;
+        try {
+          fsMeta = await global.TaskMDADocumentStorage.writeFile(getSharedFolderHandle(), normalized.raw, {
+            rubric: fileRubric,
+            scope: fileScope,
+            projectId: fileProjectId,
+            theme: fileTheme
+          });
+        } catch (error) {
+          if (error.name !== 'FileRefusedError') throw error;
+          await global.TaskMDAUI.tell('Fichier non ajouté', error.message);
+          continue;
+        }
         const thumbnailDataUrl = await createDocumentThumbnailDataUrl(normalized.raw);
         docs.push({
           ...baseDoc,

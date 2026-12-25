@@ -142,6 +142,12 @@
       return status.state === 'ready';
     }
 
+    /** État du dossier et clé d'équipe, pour les fichiers hors projet. */
+    async function getKey() {
+      if (Date.now() - checkedAt > RECHECK_MS) await refresh();
+      return { state: status.state, key: status.key || null };
+    }
+
     async function convertFile(name, entry) {
       const { type } = channels[name];
       for (;;) {
@@ -240,7 +246,7 @@
       }
     }
 
-    return { getState: () => status.state, refresh, reset, protect, unlock, convert, write, readNew };
+    return { getState: () => status.state, refresh, reset, protect, unlock, getKey, convert, write, readNew };
   }
 
   global.TaskMDATeamExchange = { createModule };

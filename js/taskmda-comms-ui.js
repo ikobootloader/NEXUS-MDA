@@ -122,8 +122,7 @@
 
     function bindFeedFilter(buttonId, filterMode) {
       document.getElementById(buttonId)?.addEventListener('click', () => {
-        const next = opts.resolveViewWithLock?.('globalFeed', filterMode, 'all') || filterMode;
-        setFeedFilterMode(next);
+        setFeedFilterMode(filterMode);
         opts.setGlobalFeedPage?.(1);
         opts.renderGlobalFeed?.();
       });
@@ -164,7 +163,6 @@
       opts.renderGlobalDocs?.();
     });
     document.getElementById('btn-global-doc-add')?.addEventListener('click', () => {
-      opts.trackUxMetric?.('openNewDocGlobal');
       opts.addStandaloneDocuments?.();
     });
 

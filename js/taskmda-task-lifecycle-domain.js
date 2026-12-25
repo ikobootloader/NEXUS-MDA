@@ -11,52 +11,9 @@
     const getCurrentProjectId = stateAccessors
       ? stateAccessors.getCurrentProjectId
       : () => (typeof state.getCurrentProjectId === 'function' ? state.getCurrentProjectId() : null);
-    const getCurrentProjectState = stateAccessors
-      ? stateAccessors.getCurrentProjectState
-      : () => (typeof state.getCurrentProjectState === 'function' ? state.getCurrentProjectState() : null);
     const getCurrentUser = stateAccessors
       ? stateAccessors.getCurrentUser
       : () => (typeof state.getCurrentUser === 'function' ? state.getCurrentUser() : null);
-
-    function getStandaloneTaskMode() {
-      return typeof state.getStandaloneTaskMode === 'function' ? !!state.getStandaloneTaskMode() : false;
-    }
-
-    function setStandaloneTaskMode(value) {
-      if (typeof state.setStandaloneTaskMode === 'function') state.setStandaloneTaskMode(!!value);
-    }
-
-    function getPendingTaskStatusPrefill() {
-      return typeof state.getPendingTaskStatusPrefill === 'function' ? state.getPendingTaskStatusPrefill() : null;
-    }
-
-    function setPendingTaskStatusPrefill(value) {
-      if (typeof state.setPendingTaskStatusPrefill === 'function') state.setPendingTaskStatusPrefill(value || null);
-    }
-
-    function getEditingTaskId() {
-      return typeof state.getEditingTaskId === 'function' ? state.getEditingTaskId() : null;
-    }
-
-    function setEditingTaskId(value) {
-      if (typeof state.setEditingTaskId === 'function') state.setEditingTaskId(value || null);
-    }
-
-    function getEditingStandaloneTaskId() {
-      return typeof state.getEditingStandaloneTaskId === 'function' ? state.getEditingStandaloneTaskId() : null;
-    }
-
-    function setEditingStandaloneTaskId(value) {
-      if (typeof state.setEditingStandaloneTaskId === 'function') state.setEditingStandaloneTaskId(value || null);
-    }
-
-    function getCurrentGlobalTaskDetailResolved() {
-      return typeof state.getCurrentGlobalTaskDetailResolved === 'function' ? state.getCurrentGlobalTaskDetailResolved() : null;
-    }
-
-    function getCurrentGlobalTaskDetailRef() {
-      return typeof state.getCurrentGlobalTaskDetailRef === 'function' ? state.getCurrentGlobalTaskDetailRef() : '';
-    }
 
     function getPendingTaskConvertRef() {
       return typeof state.getPendingTaskConvertRef === 'function' ? state.getPendingTaskConvertRef() : null;
@@ -81,213 +38,100 @@
       return unique.join('; ');
     }
 
-    async function openProjectTaskCreateModalWithStatus(status) {
-      opts.trackUxMetric?.('openNewTaskProject');
-      setStandaloneTaskMode(false);
-      setPendingTaskStatusPrefill(opts.normalizeTaskStatusForCreate?.(status || 'todo') || 'todo');
-      openTaskModal();
-    }
-
-    async function openGlobalTaskCreateModalWithStatus(status) {
-      opts.trackUxMetric?.('openNewTaskGlobal');
-      setStandaloneTaskMode(true);
-      setPendingTaskStatusPrefill(opts.normalizeTaskStatusForCreate?.(status || 'todo') || 'todo');
-      openTaskModal();
-    }
-
-    /** `prefill` : valeurs proposées pour une nouvelle tâche (saisie en une ligne). */
-    function openTaskModal(task, prefill = null) {
-      const standaloneTaskMode = getStandaloneTaskMode();
-      const modal = document.getElementById('modal-new-task');
-      if (!modal) return;
-      modal.classList.remove('hidden');
-      delete modal.dataset.dirty;
-      opts.updateEditLockBadges?.();
-      const titleEl = modal.querySelector('h3');
-      const standaloneModeWrap = document.getElementById('task-standalone-mode-wrap');
-      const standaloneModeInput = document.getElementById('task-standalone-mode');
-      const metadataWrap = document.getElementById('task-project-metadata-wrap');
-      const groupAssignWrap = document.getElementById('task-group-assignment-wrap');
-      const featureAssignWrap = document.getElementById('task-feature-assignment-wrap');
-      const groupPendingBox = document.getElementById('task-group-pending-members');
-      const taskThemeInput = document.getElementById('task-theme');
-      const taskGroupInput = document.getElementById('task-group');
-      const taskFeatureInput = document.getElementById('task-feature');
-      if (standaloneModeWrap) standaloneModeWrap.classList.toggle('hidden', !standaloneTaskMode);
-      if (metadataWrap) metadataWrap.classList.remove('hidden');
-      if (groupAssignWrap) groupAssignWrap.classList.toggle('hidden', standaloneTaskMode);
-      if (featureAssignWrap) featureAssignWrap.classList.toggle('hidden', standaloneTaskMode);
-      if (groupPendingBox) {
-        groupPendingBox.classList.add('hidden');
-        groupPendingBox.innerHTML = '';
+    /**
+     * Crée la tâche préparée dans la fiche.
+     * @returns {Promise<object|null>} résultat de l'API, ou `null` si la création est refusée.
+     */
+    async function createTask(draft, projectId) {
+      const { linkedDocIds, groupChoice, workflowTaskId, attachments, sharingMode, ...fields } = draft;
+      const stateSnapshot = projectId ? await opts.getProjectState(projectId) : null;
+      if (projectId && !opts.canCreateTaskInProject(stateSnapshot)) {
+        opts.showToast('Action non autorisée');
+        return null;
       }
-      opts.setTaskPendingGroupMemberUserIds?.([]);
-      opts.refreshTaskMetadataOptions?.(standaloneTaskMode ? null : getCurrentProjectState(), { skipGroups: standaloneTaskMode });
-      const currentAssignees = opts.getTaskAssigneeEntries?.(task || null, standaloneTaskMode ? null : getCurrentProjectState()) || [];
-      const selectedAssigneeValues = currentAssignees.map((entry) => opts.buildTaskAssigneeSelectValue?.(entry)).filter(Boolean);
-      const defaultCreatorAssigneeValue = !task ? String(getCurrentUser()?.userId || '').trim() : '';
-      const prefilledAssigneeValues = (prefill?.assignees || []).map((entry) => opts.buildTaskAssigneeSelectValue?.(entry)).filter(Boolean);
-      const effectiveSelectedAssigneeValues = (!task && !selectedAssigneeValues.length && defaultCreatorAssigneeValue)
-        ? (prefilledAssigneeValues.length ? prefilledAssigneeValues : [defaultCreatorAssigneeValue])
-        : selectedAssigneeValues;
-      // Replié à la création ; ouvert en modification, pour ne masquer aucune valeur déjà saisie.
-      document.getElementById('task-more-details').open = !!task;
-      opts.refreshTaskAssigneeOptionsMulti?.(standaloneTaskMode ? null : getCurrentProjectState(), effectiveSelectedAssigneeValues);
-      opts.refreshTaskQuickAssigneeSuggestions?.(standaloneTaskMode ? null : getCurrentProjectState());
-      opts.refreshTaskThirdPartySuggestions?.();
-      opts.refreshTaskSoftwareSuggestions?.();
-      if (titleEl) titleEl.textContent = standaloneTaskMode ? 'Nouvelle tâche hors projet' : 'Nouvelle tâche';
-
-      if (task) {
-        setPendingTaskStatusPrefill(null);
-        setEditingTaskId(task.taskId || null);
-        setEditingStandaloneTaskId(standaloneTaskMode ? (task.id || getEditingStandaloneTaskId() || null) : null);
-        document.getElementById('task-title').value = task.title || '';
-        document.getElementById('task-internal-reference').value = String(task.internalReference || '').trim();
-        opts.setProjectDescriptionEditorContent?.('task-description-editor', 'task-description', task.descriptionHtml || task.description || '');
-        const manualAssignees = currentAssignees
-          .filter((a) => !a.userId && !a.agentId && a.name)
-          .map((a) => (a.email && opts.normalizeSearch?.(a.email) !== opts.normalizeSearch?.(a.name || '')) ? (a.name + ' <' + a.email + '>') : a.name);
-        document.getElementById('task-assignee-manual').value = manualAssignees.join('\n');
-        document.getElementById('task-request-date').value = task.requestDate || (task.createdAt ? opts.toYmd?.(new Date(task.createdAt)) : '');
-        opts.populateTaskDeadlineForm?.(task);
-        document.getElementById('task-status').value = task.status || 'todo';
-        document.getElementById('task-urgency').value = task.urgency || 'medium';
-        syncTaskThirdPartyFields(task.thirdParty === true, task.thirdPartyName);
-        const taskSoftwareInput = document.getElementById('task-software');
-        if (taskSoftwareInput) taskSoftwareInput.value = String(task.softwareName || '').trim();
-        document.getElementById('task-subtasks').value = (task.subtasks || []).map((st) => st.label || st.text).join('\n');
-        document.getElementById('task-files').value = '';
-        opts.renderTaskEditAttachments?.(task);
-        const taskEditorImageInput = document.getElementById('task-description-image-input');
-        if (taskEditorImageInput) taskEditorImageInput.value = '';
-        document.getElementById('task-share-docs').checked = true;
-        const saveTaskBtn = document.getElementById('btn-save-task');
-        if (saveTaskBtn) {
-          saveTaskBtn.setAttribute('data-action-kind', 'save');
-          saveTaskBtn.setAttribute('data-action-label', 'Mettre à jour');
-          saveTaskBtn.setAttribute('aria-label', 'Mettre à jour');
-          saveTaskBtn.setAttribute('data-ui-tooltip', 'Mettre à jour');
-          const saveTaskIcon = saveTaskBtn.querySelector('.taskmda-action-icon, .material-symbols-outlined');
-          if (saveTaskIcon) saveTaskIcon.textContent = 'save';
-          const saveTaskLabel = saveTaskBtn.querySelector('.taskmda-action-label');
-          if (saveTaskLabel) saveTaskLabel.textContent = 'Mettre à jour';
+      fields.theme = normalizeTaskThemeValue(fields.theme, 'General');
+      const saved = await opts.runWithLoading(async () => {
+        if (groupChoice) {
+          const joined = await opts.joinTaskGroup(projectId, groupChoice);
+          if (!joined) return null;
+          Object.assign(fields, joined);
         }
-        if (standaloneModeInput) standaloneModeInput.value = opts.normalizeSharingMode?.(task.sharingMode, 'private') || 'private';
-        if (taskThemeInput) taskThemeInput.value = task.theme || '';
-        opts.syncThemePickerSelectionFromInput?.('task-theme-known', 'task-theme');
-        if (taskGroupInput) {
-          if (task.groupId) {
-            taskGroupInput.value = task.groupId;
-          } else if (task.groupName) {
-            const wanted = opts.normalizeCatalogKey?.(task.groupName);
-            const option = Array.from(taskGroupInput.options || [])
-              .find((opt) => String(opt.value || '').startsWith('global:') && opts.normalizeCatalogKey?.(opt.dataset.groupName || '') === wanted);
-            taskGroupInput.value = option ? option.value : '';
-          } else {
-            taskGroupInput.value = '';
-          }
+        try {
+          fields.attachments = await opts.storeTaskFiles(attachments, { projectId, theme: fields.theme });
+        } catch (error) {
+          opts.showToast(`Fichier non joint : ${error.message}`);
+          return null;
         }
-        if (taskFeatureInput) taskFeatureInput.value = String(task.featureId || '').trim();
-        if (global.TaskMDARecurrenceUI?.populateRecurrenceForm) global.TaskMDARecurrenceUI.populateRecurrenceForm(task.recurring);
-        if (!standaloneTaskMode) opts.refreshTaskGroupSelectionPreview?.(getCurrentProjectState(), effectiveSelectedAssigneeValues);
-        return;
-      }
+        return projectId
+          ? opts.tasksApi.create(fields, { projectId })
+          : opts.tasksApi.create({ ...fields, sharingMode, archivedAt: null });
+      });
+      if (!saved?.ok) return null;
 
-      setEditingTaskId(null);
-      setEditingStandaloneTaskId(null);
-      const defaultStatus = opts.normalizeTaskStatusForCreate?.(getPendingTaskStatusPrefill() || 'todo') || 'todo';
-      setPendingTaskStatusPrefill(null);
-      document.getElementById('task-title').value = '';
-      document.getElementById('task-internal-reference').value = '';
-      opts.setProjectDescriptionEditorContent?.('task-description-editor', 'task-description', '');
-      document.getElementById('task-assignee-manual').value = '';
-      document.getElementById('task-request-date').value = opts.toYmd?.(new Date()) || '';
-      opts.populateTaskDeadlineForm?.(null);
-      document.getElementById('task-status').value = defaultStatus;
-      document.getElementById('task-urgency').value = 'medium';
-      syncTaskThirdPartyFields(false, '');
-      const taskSoftwareInput = document.getElementById('task-software');
-      if (taskSoftwareInput) taskSoftwareInput.value = '';
-      document.getElementById('task-subtasks').value = '';
-      document.getElementById('task-files').value = '';
-      opts.renderTaskEditAttachments?.(null);
-      const taskEditorImageInput = document.getElementById('task-description-image-input');
-      if (taskEditorImageInput) taskEditorImageInput.value = '';
-      document.getElementById('task-share-docs').checked = true;
-      const saveTaskBtn = document.getElementById('btn-save-task');
-      if (saveTaskBtn) {
-        saveTaskBtn.setAttribute('data-action-kind', 'create');
-        saveTaskBtn.setAttribute('data-action-label', 'Créer');
-        saveTaskBtn.setAttribute('aria-label', 'Créer');
-        saveTaskBtn.setAttribute('data-ui-tooltip', 'Créer');
-        const saveTaskIcon = saveTaskBtn.querySelector('.taskmda-action-icon, .material-symbols-outlined');
-        if (saveTaskIcon) saveTaskIcon.textContent = 'add_circle';
-        const saveTaskLabel = saveTaskBtn.querySelector('.taskmda-action-label');
-        if (saveTaskLabel) saveTaskLabel.textContent = 'Créer';
+      const { task } = saved;
+      if (projectId) {
+        for (const docId of linkedDocIds) {
+          const linkedTaskIds = stateSnapshot.documents.find((doc) => doc.docId === docId)?.linkedTaskIds || [];
+          await opts.linkTaskDocument(projectId, docId, [...linkedTaskIds, task.taskId]);
+        }
+        opts.addNotification('Tâche', 'Nouvelle tâche créée', projectId, {
+          targetType: 'task',
+          targetId: task.taskId,
+          targetView: 'list',
+          linkLabel: 'Ouvrir la tâche'
+        });
+        return saved;
       }
-      if (standaloneModeInput) standaloneModeInput.value = 'private';
-      if (taskThemeInput) taskThemeInput.value = (getCurrentProjectState()?.themes || [])[0] || '';
-      opts.syncThemePickerSelectionFromInput?.('task-theme-known', 'task-theme');
-      if (taskGroupInput) taskGroupInput.value = '';
-      if (taskFeatureInput) taskFeatureInput.value = '';
-      if (global.TaskMDARecurrenceUI?.resetRecurrenceForm) global.TaskMDARecurrenceUI.resetRecurrenceForm();
-      if (!standaloneTaskMode) opts.refreshTaskGroupSelectionPreview?.(getCurrentProjectState(), effectiveSelectedAssigneeValues);
-      if (prefill) {
-        document.getElementById('task-title').value = prefill.title;
-        if (prefill.dueDate) opts.populateTaskDeadlineForm?.({ dueDate: prefill.dueDate });
-        if (prefill.urgency) document.getElementById('task-urgency').value = prefill.urgency;
-        if (prefill.theme) taskThemeInput.value = prefill.theme;
-        if (prefill.title) modal.dataset.dirty = '1';
+      if (workflowTaskId) await opts.linkWorkflowTask(task, workflowTaskId);
+      await announceStandaloneTask(saved);
+      if (sharingMode === 'shared' && !opts.isLinkedToSharedFolder()) {
+        opts.showToast('L’équipe la verra dès qu’un dossier partagé sera relié');
       }
-      document.getElementById('task-title').focus();
+      opts.addNotification('Tâche', 'Nouvelle tâche hors projet créée', null, {
+        targetType: 'task',
+        targetId: task.id,
+        targetView: 'global-tasks',
+        linkLabel: 'Ouvrir les tâches'
+      });
+      return saved;
     }
 
-    async function changeProjectTaskStatus(taskId, getNextStatus, doneMessage) {
+    /** Annonce la tâche dans le Fil d'info ; une tâche privée n'est annoncée que sur ce poste. */
+    async function announceStandaloneTask({ task, ref }) {
+      const me = getCurrentUser();
+      const announce = opts.isLinkedToSharedFolder() && task.sharingMode === 'shared';
+      const post = {
+        postId: `auto-standalone-task-${task.id}`,
+        authorUserId: me.userId,
+        authorName: me.name || opts.fallbackDirectoryName(me.userId),
+        content: `Nouvelle tâche créée: ${task.title}\nProjet: Hors projet`,
+        mentions: [],
+        refs: [{ type: 'task', id: ref, label: `${task.title} • Hors projet` }],
+        createdAt: task.createdAt,
+        source: announce ? 'shared' : 'local',
+        isAuto: true,
+        autoKind: 'task-created',
+        sourceEventId: `standalone:${task.id}`
+      };
+      await opts.putEncrypted('globalPosts', post, 'postId');
+      opts.addKnownGlobalPostId(post.postId);
+      if (announce) await opts.shareGlobalFeedPost(post);
+      if (opts.getWorkspaceMode() === 'global' && opts.getGlobalWorkspaceView() === 'feed') await opts.renderGlobalFeed();
+    }
+
+    /** Renvoie `false` si le changement est refusé. */
+    async function setProjectTaskStatus(taskId, status) {
       const projectId = getCurrentProjectId();
-      if (!projectId) return;
-      const stateSnapshot = await opts.getProjectState?.(projectId);
-      const task = stateSnapshot?.tasks?.find((t) => t.taskId === taskId);
-      if (!task) return;
-      const updated = await opts.tasksApi.setStatus({ projectId, taskId }, getNextStatus(task));
-      if (!updated.ok || updated.unchanged) return;
+      const updated = await opts.tasksApi.setStatus({ projectId, taskId }, status);
+      if (!updated.ok || updated.unchanged) return updated.ok;
       const { transition } = updated;
       if (transition.recurringRolloverApplied && transition.nextDueDate) {
         opts.offerTaskUndo('🔁 Tâche récurrente replanifiée au ' + (opts.formatDate?.(transition.nextDueDate) || ''), updated);
       } else {
-        opts.offerTaskUndo(doneMessage, updated);
+        opts.offerTaskUndo(status === 'termine' ? '✅ Tâche marquée comme réalisée' : '✅ Statut mis à jour', updated);
       }
       await opts.refreshTaskViews(updated);
-    }
-
-    async function toggleTaskStatus(taskId) {
-      const statuses = ['todo', 'en-cours', 'suspendu', 'termine'];
-      await changeProjectTaskStatus(taskId, (task) => statuses[(statuses.indexOf(task.status) + 1) % statuses.length], '✅ Statut mis à jour');
-    }
-
-    async function markProjectTaskDone(taskId) {
-      await changeProjectTaskStatus(taskId, () => 'termine', '✅ Tâche marquée comme réalisée');
-    }
-
-    async function editTask(taskId) {
-      const currentProjectId = getCurrentProjectId();
-      if (!currentProjectId) return;
-      const stateSnapshot = await opts.getProjectState?.(currentProjectId);
-      const task = stateSnapshot?.tasks?.find((t) => t.taskId === taskId);
-      if (!task) return;
-      if (!opts.canEditTaskInProject?.(task, stateSnapshot)) return opts.showToast?.('Action non autorisée');
-      const lockResult = await opts.acquireProjectResourceLock?.(currentProjectId, opts.LOCK_SCOPE_TASK, task.taskId, { scope: 'task-edit' });
-      if (!lockResult?.ok) {
-        opts.showToast?.(opts.buildLockBlockedMessage?.(lockResult?.lock, 'Tâche en cours de modification') || 'Action non autorisée');
-        return;
-      }
-      opts.setActiveTaskEditLock?.({
-        projectId: currentProjectId,
-        resourceType: opts.LOCK_SCOPE_TASK,
-        resourceId: task.taskId,
-        lockId: lockResult.lockId
-      });
-      openTaskModal(task);
+      return true;
     }
 
     async function deleteTask(taskId) {
@@ -321,327 +165,12 @@
       await opts.refreshTaskViews(saved);
     }
 
-    async function saveTaskFromModal() {
-      const currentProjectId = getCurrentProjectId();
-      const standaloneTaskMode = getStandaloneTaskMode();
-      if (!currentProjectId && !standaloneTaskMode) return;
-
-      const title = String(document.getElementById('task-title')?.value || '').trim();
-      if (!title) {
-        opts.showToast?.('Le titre est requis');
-        return;
-      }
-
-      let attachments = [];
-      try {
-        attachments = await opts.runWithLoading?.(async () => opts.readTaskFiles?.()) || [];
-      } catch (error) {
-        opts.showToast?.(error?.message || 'Erreur lecture fichiers');
-        return;
-      }
-
-      const subtasksText = String(document.getElementById('task-subtasks')?.value || '');
-      const subtasksParsed = opts.parseSubtasks?.(subtasksText) || [];
-      const stateSnapshot = standaloneTaskMode ? null : await opts.getProjectState?.(currentProjectId);
-      if (!standaloneTaskMode && !stateSnapshot?.project) {
-        opts.showToast?.('Action non autorisée');
-        return;
-      }
-
-      const editingTaskId = getEditingTaskId();
-      const existingTask = (!standaloneTaskMode && editingTaskId)
-        ? (stateSnapshot.tasks || []).find((t) => t.taskId === editingTaskId)
-        : null;
-      if (!standaloneTaskMode) {
-        if (existingTask) {
-          if (!opts.canEditTaskInProject?.(existingTask, stateSnapshot)) return opts.showToast?.('Action non autorisée');
-        } else if (!opts.canCreateTaskInProject?.(stateSnapshot)) {
-          return opts.showToast?.('Action non autorisée');
-        }
-      }
-
-      const groupSelectEl = document.getElementById('task-group');
-      const selectedGroupOption = groupSelectEl?.options?.[groupSelectEl.selectedIndex] || null;
-      const selectedGroupScope = String(selectedGroupOption?.dataset?.groupScope || '');
-      const selectedGroupName = String(selectedGroupOption?.dataset?.groupName || '').trim();
-      const rawGroupValue = String(groupSelectEl?.value || '');
-      let effectiveState = stateSnapshot;
-      let resolvedGroupId = selectedGroupScope === 'project' ? rawGroupValue || null : null;
-      let resolvedGroupName = rawGroupValue ? (selectedGroupName || null) : null;
-      let autoAddedMembersCount = 0;
-
-      if (!standaloneTaskMode && rawGroupValue) {
-        const groupContext = await opts.resolveTaskSelectedGroupContext?.(stateSnapshot, rawGroupValue);
-        if (!groupContext) {
-          opts.showToast?.('Groupe sélectionné introuvable. Rechargez et réessayez.');
-          return;
-        }
-        try {
-          const ensured = await opts.runWithLoading?.(async () => opts.ensureTaskGroupAssociationInProject?.(stateSnapshot, groupContext));
-          effectiveState = ensured?.state || stateSnapshot;
-          resolvedGroupId = ensured?.groupId || null;
-          resolvedGroupName = ensured?.groupName || groupContext.groupName || resolvedGroupName;
-          autoAddedMembersCount = Number(ensured?.addedMembersCount || 0);
-        } catch (error) {
-          opts.showToast?.(error?.message || 'Association du groupe impossible');
-          return;
-        }
-      }
-
-      const assigneeSelectEl = document.getElementById('task-assignee');
-      const manualAssigneeInput = document.getElementById('task-assignee-manual');
-      const selectedAssigneeValues = Array.from(assigneeSelectEl?.selectedOptions || [])
-        .map((opt) => String(opt.value || '').trim())
-        .filter(Boolean);
-      const selectedAssigneesFromMembers = selectedAssigneeValues.map((assigneeValue) => {
-        const parsed = opts.parseTaskAssigneeSelectValue?.(assigneeValue) || { kind: 'user', id: assigneeValue };
-        const option = Array.from(assigneeSelectEl?.options || []).find((opt) => String(opt.value || '').trim() === assigneeValue);
-        if (parsed.kind === 'agent') {
-          const agentId = parsed.id;
-          const linkedUserId = String(option?.dataset?.userId || '').trim();
-          const name = String(option?.dataset?.assigneeName || option?.textContent || '').trim();
-          return { agentId: agentId || null, userId: linkedUserId || null, name };
-        }
-        const userId = parsed.id;
-        let name = '';
-        if (!standaloneTaskMode) {
-          const member = (effectiveState?.members || []).find((m) => m.userId === userId);
-          name = member?.displayName || '';
-        } else if (userId === getCurrentUser()?.userId) {
-          name = getCurrentUser()?.name || '';
-        }
-        if (!name) name = String(option?.dataset?.assigneeName || option?.textContent || '').trim();
-        return { userId, name };
-      });
-      const manualAssigneeEntries = opts.parseManualAssigneeEntries?.(manualAssigneeInput?.value || '') || [];
-      const seenAssignees = new Set();
-      const assignees = [...selectedAssigneesFromMembers, ...manualAssigneeEntries.map((entry) => ({
-        userId: null,
-        name: entry.name,
-        email: entry.email || ''
-      }))]
-        .filter((entry) => entry.userId || entry.name)
-        .filter((entry) => {
-          const key = `${entry.agentId || ''}|${entry.userId || ''}|${opts.normalizeSearch?.(entry.name || '')}|${String(entry.email || '').toLowerCase()}`;
-          if (seenAssignees.has(key)) return false;
-          seenAssignees.add(key);
-          return true;
-        });
-      const primaryAssignee = assignees[0] || { userId: null, name: '' };
-
-      const taskDescriptionHtml = opts.getProjectDescriptionHtmlForStorage?.('task-description-editor', 'task-description') || '';
-      const taskDescriptionText = String(opts.getProjectDescriptionPlainText?.(taskDescriptionHtml) || '').trim();
-      const taskDeadline = opts.readTaskDeadlineFromForm?.() || {};
-
-      const normalizedTheme = normalizeTaskThemeValue(document.getElementById('task-theme')?.value || '', 'General');
-      const thirdParty = document.getElementById('task-third-party')?.checked === true;
-      const payload = {
-        title,
-        internalReference: String(document.getElementById('task-internal-reference')?.value || '').trim() || null,
-        assignee: primaryAssignee.name || '',
-        assigneeUserId: primaryAssignee.userId || null,
-        assignees,
-        description: taskDescriptionText,
-        descriptionHtml: taskDescriptionHtml || '',
-        requestDate: document.getElementById('task-request-date')?.value || null,
-        dueDate: taskDeadline.dueDate,
-        deadlineMode: taskDeadline.deadlineMode,
-        deadlineDate: taskDeadline.deadlineDate,
-        deadlineMonth: taskDeadline.deadlineMonth,
-        deadlineYear: taskDeadline.deadlineYear,
-        deadlineStart: taskDeadline.deadlineStart,
-        deadlineEnd: taskDeadline.deadlineEnd,
-        status: document.getElementById('task-status')?.value || 'todo',
-        urgency: document.getElementById('task-urgency')?.value || 'medium',
-        thirdParty,
-        thirdPartyName: thirdParty ? (String(document.getElementById('task-third-party-name')?.value || '').trim() || null) : null,
-        softwareName: String(document.getElementById('task-software')?.value || '').trim() || null,
-        theme: normalizedTheme,
-        groupId: resolvedGroupId || null,
-        groupName: resolvedGroupName || null,
-        featureId: standaloneTaskMode ? null : (String(document.getElementById('task-feature')?.value || '').trim() || null),
-        subtasks: existingTask
-          ? opts.mergeSubtasksWithExisting?.(existingTask.subtasks || [], subtasksParsed) || subtasksParsed
-          : subtasksParsed
-      };
-
-      let recurring = null;
-      if (global.TaskMDARecurrenceUI?.extractRecurrenceConfig) {
-        try {
-          recurring = global.TaskMDARecurrenceUI.extractRecurrenceConfig();
-        } catch (error) {
-          opts.showToast?.(`Erreur de récurrence: ${error.message}`);
-          return;
-        }
-      }
-      if (recurring) payload.recurring = recurring;
-
-      if (existingTask) {
-        payload.subtasks = opts.mergeSubtasksWithExisting?.(existingTask.subtasks || [], subtasksParsed) || subtasksParsed;
-        if (attachments.length > 0) payload.attachments = [...(existingTask.attachments || []), ...attachments];
-      } else {
-        payload.attachments = attachments;
-      }
-
-      if (standaloneTaskMode) {
-        const standaloneSharingMode = opts.normalizeSharingMode?.(document.getElementById('task-standalone-mode')?.value || 'private', 'private') || 'private';
-        const editingStandaloneTaskId = getEditingStandaloneTaskId();
-        const isEditStandalone = Boolean(editingStandaloneTaskId);
-        const existingStandalone = isEditStandalone
-          ? await opts.getDecrypted?.('globalTasks', editingStandaloneTaskId, 'id')
-          : null;
-        const mergedStandaloneSubtasks = isEditStandalone
-          ? (opts.mergeSubtasksWithExisting?.(existingStandalone?.subtasks || [], subtasksParsed) || subtasksParsed)
-          : subtasksParsed;
-        const standaloneFields = {
-          title: payload.title,
-          internalReference: payload.internalReference || null,
-          assignee: payload.assignee,
-          assigneeUserId: payload.assigneeUserId,
-          assignees: payload.assignees || [],
-          description: payload.description,
-          descriptionHtml: payload.descriptionHtml || '',
-          requestDate: payload.requestDate,
-          dueDate: payload.dueDate,
-          deadlineMode: payload.deadlineMode || 'date',
-          deadlineDate: payload.deadlineDate || null,
-          deadlineMonth: payload.deadlineMonth || null,
-          deadlineYear: payload.deadlineYear || null,
-          deadlineStart: payload.deadlineStart || null,
-          deadlineEnd: payload.deadlineEnd || null,
-          status: payload.status,
-          urgency: payload.urgency,
-          thirdParty: payload.thirdParty,
-          thirdPartyName: payload.thirdPartyName,
-          softwareName: payload.softwareName,
-          subtasks: mergedStandaloneSubtasks,
-          attachments: attachments.length > 0
-            ? ([...(existingStandalone?.attachments || []), ...attachments])
-            : (existingStandalone?.attachments || payload.attachments || []),
-          theme: normalizeTaskThemeValue(payload.theme || document.getElementById('global-task-theme-known')?.value || '', 'General'),
-          groupId: payload.groupId || null,
-          groupName: payload.groupName || null,
-          featureId: null,
-          sharingMode: standaloneSharingMode,
-          recurring: recurring || null,
-          archivedAt: existingStandalone?.archivedAt || null
-        };
-        const saved = await opts.runWithLoading?.(() => (isEditStandalone
-          ? opts.tasksApi.update({ id: editingStandaloneTaskId }, standaloneFields)
-          : opts.tasksApi.create(standaloneFields)));
-        if (!saved.ok) return;
-        const standaloneTask = saved.task;
-        if (!isEditStandalone) {
-          await opts.onStandaloneTaskCreated?.(standaloneTask);
-          const standaloneFeedPostId = `auto-standalone-task-${standaloneTask.id}`;
-          const existingStandalonePost = await opts.getDecrypted?.('globalPosts', standaloneFeedPostId, 'postId');
-          if (!existingStandalonePost) {
-            const standaloneTaskRef = opts.buildGlobalTaskRef?.({ sourceType: 'standalone', sourceProjectId: null, taskId: null, id: standaloneTask.id });
-            const me = getCurrentUser();
-            // Le fil du dossier partagé n'est pas chiffré : une tâche privée n'y est jamais annoncée.
-            const announce = Boolean(opts.isLinkedToSharedFolder?.()) && standaloneSharingMode === 'shared';
-            const standaloneAutoPost = {
-              postId: standaloneFeedPostId,
-              authorUserId: String(me?.userId || ''),
-              authorName: String(me?.name || opts.fallbackDirectoryName?.(me?.userId || '')),
-              content: `Nouvelle tâche créée: ${standaloneTask.title || 'Tâche'}\nProjet: Hors projet`,
-              mentions: [],
-              refs: [{ type: 'task', id: standaloneTaskRef, label: `${standaloneTask.title || 'Tâche'} • Hors projet` }],
-              createdAt: Number(standaloneTask.createdAt || Date.now()),
-              source: announce ? 'shared' : 'local',
-              isAuto: true,
-              autoKind: 'task-created',
-              sourceEventId: `standalone:${standaloneTask.id}`
-            };
-            await opts.putEncrypted?.('globalPosts', standaloneAutoPost, 'postId');
-            opts.addKnownGlobalPostId?.(standaloneAutoPost.postId);
-            if (announce) await opts.shareGlobalFeedPost?.(standaloneAutoPost);
-            if (opts.getWorkspaceMode?.() === 'global' && opts.getGlobalWorkspaceView?.() === 'feed') {
-              await opts.renderGlobalFeed?.();
-            }
-          }
-        }
-        document.getElementById('modal-new-task')?.classList.add('hidden');
-        if (standaloneSharingMode === 'shared' && !opts.getSharedFolderHandle?.()) {
-          opts.showToast?.('Visibilité collaborative active: connectez un dossier partagé pour synchroniser.');
-        }
-        opts.showToast?.(isEditStandalone ? 'Tâche hors projet mise à jour' : 'Tâche hors projet créée');
-        opts.addNotification?.('Tâche', isEditStandalone ? 'Tâche hors projet mise à jour' : 'Nouvelle tâche hors projet créée', null, {
-          targetType: 'task',
-          targetId: standaloneTask.id,
-          targetView: 'global-tasks',
-          linkLabel: 'Ouvrir les tâches'
-        });
-        setStandaloneTaskMode(false);
-        setEditingStandaloneTaskId(null);
-        await opts.renderGlobalTasks?.();
-        await opts.refreshHome?.();
-        return;
-      }
-
-      const saved = await opts.runWithLoading?.(() => (editingTaskId
-        ? opts.tasksApi.update({ projectId: currentProjectId, taskId: editingTaskId }, payload)
-        : opts.tasksApi.create(payload, { projectId: currentProjectId })));
-      if (!saved.ok) return;
-
-      await opts.releaseActiveTaskEditLock?.();
-      document.getElementById('modal-new-task')?.classList.add('hidden');
-      opts.showToast?.(editingTaskId ? 'Tâche mise à jour' : 'Tâche créée');
-      if (autoAddedMembersCount > 0) opts.showToast?.(`${autoAddedMembersCount} membre(s) du groupe ajouté(s) au projet`);
-      setEditingTaskId(null);
-      opts.addNotification?.('Tâche', editingTaskId ? 'Tâche mise à jour' : 'Nouvelle tâche créée', currentProjectId, {
-        targetType: 'task',
-        targetId: saved.task.taskId || null,
-        targetView: 'list',
-        linkLabel: 'Ouvrir la tâche'
-      });
-      await opts.showProjectDetail?.(currentProjectId);
-    }
-
-    async function closeTaskModalAndReset() {
-      opts.clearPendingWorkflowTaskLink?.();
-      await opts.releaseActiveTaskEditLock?.();
-      const modal = document.getElementById('modal-new-task');
-      if (modal) modal.classList.add('hidden');
-      setEditingTaskId(null);
-      setEditingStandaloneTaskId(null);
-      setPendingTaskStatusPrefill(null);
-      setStandaloneTaskMode(false);
-      const standaloneModeInput = document.getElementById('task-standalone-mode');
-      if (standaloneModeInput) standaloneModeInput.value = 'private';
-      const taskThemeInput = document.getElementById('task-theme');
-      const taskInternalReferenceInput = document.getElementById('task-internal-reference');
-      const taskGroupInput = document.getElementById('task-group');
-      const taskGroupPendingBox = document.getElementById('task-group-pending-members');
-      const taskAssigneeManualInput = document.getElementById('task-assignee-manual');
-      const taskAssigneeQuickInput = document.getElementById('task-assignee-quick-input');
-      if (taskThemeInput) taskThemeInput.value = '';
-      if (taskInternalReferenceInput) taskInternalReferenceInput.value = '';
-      if (taskGroupInput) taskGroupInput.value = '';
-      if (taskGroupPendingBox) {
-        taskGroupPendingBox.classList.add('hidden');
-        taskGroupPendingBox.innerHTML = '';
-      }
-      opts.setTaskPendingGroupMemberUserIds?.([]);
-      if (taskAssigneeManualInput) taskAssigneeManualInput.value = '';
-      if (taskAssigneeQuickInput) taskAssigneeQuickInput.value = '';
-      opts.populateTaskDeadlineForm?.(null);
-      if (global.TaskMDARecurrenceUI?.resetRecurrenceForm) global.TaskMDARecurrenceUI.resetRecurrenceForm();
-    }
-
     async function removeAttachment(taskId, attachmentIndex) {
       const normalizedTaskId = String(taskId || '').trim();
       const normalizedIndex = Number.parseInt(String(attachmentIndex), 10);
       if (!normalizedTaskId || !Number.isFinite(normalizedIndex) || normalizedIndex < 0) return;
 
-      let projectId = String(getCurrentProjectId() || '').trim();
-      const detailResolved = getCurrentGlobalTaskDetailResolved();
-      if (!projectId && detailResolved?.sourceType === 'project') {
-        const ctxTaskId = String(detailResolved?.task?.taskId || '').trim();
-        if (ctxTaskId && ctxTaskId === normalizedTaskId) {
-          projectId = String(detailResolved?.projectId || '').trim();
-        }
-      }
+      const projectId = getCurrentProjectId();
       if (!projectId) return;
 
       const stateSnapshot = await opts.getProjectState?.(projectId);
@@ -659,49 +188,7 @@
       const saved = await opts.tasksApi.update({ projectId, taskId: normalizedTaskId }, { attachments });
       if (!saved.ok) return;
       opts.showToast?.('Document supprimé');
-      if (opts.getWorkspaceMode?.() === 'project' && String(getCurrentProjectId() || '').trim() === projectId) {
-        await opts.showProjectDetail?.(projectId);
-      } else if (getCurrentGlobalTaskDetailRef()) {
-        await opts.openGlobalTaskDetails?.(getCurrentGlobalTaskDetailRef());
-      }
-    }
-
-    function handleQuickAssigneeAdd() {
-      const value = document.getElementById('task-assignee-quick-input')?.value || '';
-      opts.addQuickTaskAssignee?.(value);
-    }
-
-    function handleQuickAssigneeKeydown(event) {
-      if (String(event?.key || '') !== 'Enter') return;
-      event.preventDefault();
-      opts.addQuickTaskAssignee?.(event?.target?.value || '');
-    }
-
-    async function handleTaskGroupChange() {
-      if (getStandaloneTaskMode() || !getCurrentProjectState()?.project) return;
-      await opts.refreshTaskGroupSelectionPreview?.(getCurrentProjectState());
-    }
-
-    function syncTaskThirdPartyFields(checked, name) {
-      const checkbox = document.getElementById('task-third-party');
-      const nameInput = document.getElementById('task-third-party-name');
-      if (checkbox) checkbox.checked = checked;
-      if (nameInput && name !== undefined) nameInput.value = String(name || '').trim();
-      document.getElementById('task-third-party-name-wrap')?.classList.toggle('hidden', !checked);
-    }
-
-    function handleTaskThirdPartyChange(event) {
-      const checked = event?.target?.checked === true;
-      syncTaskThirdPartyFields(checked);
-      if (checked) document.getElementById('task-third-party-name')?.focus();
-    }
-
-    function handleTaskDeadlineModeChange(event) {
-      opts.setTaskDeadlineModeUi?.(event?.target?.value || 'date');
-    }
-
-    async function openTaskThemeManager() {
-      await opts.showGlobalThemeManagementModal?.();
+      await opts.showProjectDetail?.(projectId);
     }
 
     async function confirmTaskConvertFromModal() {
@@ -804,23 +291,11 @@
     }
 
     return {
-      openProjectTaskCreateModalWithStatus,
-      openGlobalTaskCreateModalWithStatus,
-      openTaskModal,
-      toggleTaskStatus,
-      markProjectTaskDone,
-      editTask,
+      createTask,
+      setProjectTaskStatus,
       deleteTask,
       archiveTask,
       toggleSubtask,
-      saveTaskFromModal,
-      closeTaskModalAndReset,
-      handleQuickAssigneeAdd,
-      handleQuickAssigneeKeydown,
-      handleTaskGroupChange,
-      handleTaskDeadlineModeChange,
-      handleTaskThirdPartyChange,
-      openTaskThemeManager,
       removeAttachment,
       confirmTaskConvertFromModal,
       handleTaskConvertNameKeydown,

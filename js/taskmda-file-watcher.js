@@ -296,7 +296,7 @@
     };
 
     const title = `${icons[event.eventType] || '[Alerte]'} ${labels[event.eventType] || 'Changement fichier'}`;
-    const body = `${event.fileName} - ${formatEventDateLabel(event)} - Observateur : ${watcher.name}`;
+    const body = `${event.fileName} - ${formatEventDateLabel(event)} - Dossier surveillé : ${watcher.name}`;
 
     // Injection dans le panneau Notifications (cloche) via le bridge
     window.dispatchEvent(new CustomEvent('taskmda:inject-notification', {
@@ -641,6 +641,19 @@
       .replace(/'/g, '&#039;');
   }
 
+  function formatPace(ms) {
+    if (ms < 60000) return `toutes les ${ms / 1000} secondes`;
+    if (ms === 60000) return 'toutes les minutes';
+    if (ms < 3600000) return `toutes les ${ms / 60000} minutes`;
+    return 'toutes les heures';
+  }
+
+  function describePatterns(patterns) {
+    const labels = { excel: 'Excel', word: 'Word', pdf: 'PDF', csv: 'CSV', text: 'Texte', image: 'Images', all: 'tous les fichiers' };
+    const kinds = Object.entries(window.TaskMdaFileWatcher.FILE_PATTERNS);
+    return [...new Set(patterns.map((pattern) => labels[kinds.find(([, items]) => items.includes(pattern))?.[0]] || pattern))].join(', ');
+  }
+
   function formatInterval(ms) {
     if (ms < 60000) return `${ms / 1000}s`;
     if (ms < 3600000) return `${ms / 60000}min`;
@@ -737,60 +750,24 @@
       const db = await getDatabase();
       const watchers = await db.getAll('fileWatchers');
 
-      if (watchers.length === 0) {
-        listContainer.classList.add('hidden');
-        emptyContainer.classList.remove('hidden');
-        return;
-      }
-
-      listContainer.classList.remove('hidden');
-      emptyContainer.classList.add('hidden');
-
-      listContainer.innerHTML = watchers.map(watcher => `
-        <div class="panel p-4 cursor-pointer hover:shadow-lg transition-shadow" data-watcher-id="${watcher.id}">
-          <div class="flex items-start justify-between gap-2 mb-2">
-            <div class="flex items-center gap-2">
-              <span class="material-symbols-outlined text-2xl ${watcher.enabled ? 'text-emerald-600' : 'text-slate-400'}">
-                ${watcher.enabled ? 'folder_supervised' : 'folder_off'}
-              </span>
-              <div>
-                <h5 class="font-bold text-slate-800">${escapeHtml(watcher.name)}</h5>
-                <p class="text-xs text-slate-500">${formatInterval(watcher.pollInterval || 60000)}</p>
-              </div>
-            </div>
-            <span class="text-xs px-2 py-1 rounded-full ${watcher.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
-              ${watcher.enabled ? 'Actif' : 'Pausé'}
-            </span>
-          </div>
-          <div class="text-xs text-slate-600 space-y-1">
-            <div class="flex flex-col gap-0.5">
-              <div class="flex items-center gap-1 font-semibold mb-0.5">
-                <span class="material-symbols-outlined text-sm">schedule</span>
-                <span>Dernières vérifications:</span>
-              </div>
-              ${(watcher.checkHistory || [watcher.lastCheckAt]).filter(Boolean).slice(0, 3).map(ts => `
-                <div class="flex items-center gap-1 pl-5 text-[10px] text-slate-500">
-                  <span class="w-1 h-1 rounded-full bg-slate-300"></span>
-                  <span>${formatDate(ts)}</span>
-                </div>
-              `).join('')}
-              ${!(watcher.checkHistory?.length) && !watcher.lastCheckAt ? '<span class="pl-5 text-slate-400 italic">Aucune vérification</span>' : ''}
-            </div>
-            <div class="flex items-center gap-1 pt-1 border-t border-slate-100 mt-1">
-              <span class="material-symbols-outlined text-sm">filter_alt</span>
-              <span>${(watcher.patterns || ['*.*']).length} pattern(s)</span>
-            </div>
-          </div>
-        </div>
-      `).join('');
-
-      // Événements clic
-      listContainer.querySelectorAll('[data-watcher-id]').forEach(card => {
-        card.addEventListener('click', () => {
-          const watcherId = card.dataset.watcherId;
-          openWatcherDetail(watcherId);
-        });
-      });
+      const focusedId = listContainer.contains(document.activeElement) ? document.activeElement.id : '';
+      emptyContainer.classList.toggle('hidden', watchers.length > 0);
+      listContainer.innerHTML = watchers.map((watcher) => {
+        const id = escapeHtml(watcher.id);
+        const name = escapeHtml(watcher.name);
+        const details = [
+          `${watcher.folderHandle?.name || 'Dossier'}${watcher.recursive ? ' et ses sous-dossiers' : ''}`,
+          describePatterns(watcher.patterns || ['*.*']),
+          watcher.enabled ? `vérifié ${formatPace(watcher.pollInterval || 60000)}` : 'en pause'
+        ].join(' · ');
+        return `<li>
+          <input type="checkbox" role="switch" class="settings-switch" id="watcher-toggle-${id}" data-watcher-toggle="${id}" aria-label="Surveiller ${name}"${watcher.enabled ? ' checked' : ''}>
+          <div><button type="button" class="settings-name" id="watcher-open-${id}" data-watcher-open="${id}" data-action-utility="excluded" title="Voir les fichiers et les changements">${name}</button><p>${escapeHtml(details)}</p></div>
+          <button type="button" class="home-link" id="watcher-edit-${id}" data-watcher-edit="${id}" data-action-utility="excluded" aria-label="Modifier ${name}">Modifier</button>
+          <button type="button" class="settings-remove" id="watcher-delete-${id}" data-watcher-delete="${id}" data-action-utility="excluded" aria-label="Retirer ${name}" title="Retirer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+        </li>`;
+      }).join('');
+      if (focusedId) document.getElementById(focusedId)?.focus();
 
     } catch (error) {
       console.error('Error rendering file watchers:', error);
@@ -811,7 +788,7 @@
 
     if (!modal || !title || !form) return;
 
-    title.textContent = 'Créer un observateur';
+    title.textContent = 'Surveiller un dossier';
     form.reset();
     document.getElementById('file-watcher-edit-id').value = '';
     document.getElementById('file-watcher-folder-name').value = '';
@@ -831,7 +808,7 @@
   async function openEditWatcherModal(watcherId) {
     if (!watcherId) {
       console.error('openEditWatcherModal: watcherId is required');
-      showToast('Erreur: ID observateur manquant', 'error');
+      showToast('Ce dossier n’est plus surveillé', 'error');
       return;
     }
 
@@ -840,7 +817,7 @@
       const watcher = await db.get('fileWatchers', watcherId);
 
       if (!watcher) {
-        showToast('Observateur introuvable', 'error');
+        showToast('Ce dossier n’est plus surveillé', 'error');
         return;
       }
 
@@ -852,7 +829,7 @@
 
       if (!modal || !title) return;
 
-      title.textContent = 'Modifier l\'observateur';
+      title.textContent = 'Modifier la surveillance';
 
       document.getElementById('file-watcher-edit-id').value = watcher.id;
       document.getElementById('file-watcher-name').value = watcher.name || '';
@@ -899,15 +876,16 @@
         notifyOnModify: formData.notifyOnModify,
         notifyOnDelete: formData.notifyOnDelete,
         realtimeNotify: formData.realtimeNotify || false,
-        createdAt: isNew ? Date.now() : undefined,
+        createdAt: Date.now(),
         createdBy: getCurrentUserId(),
         updatedAt: Date.now()
       };
 
-      // Merge avec l'existant si édition
+      // En modification : une pause, la date et l'auteur d'origine sont gardés.
       if (!isNew) {
         const existing = await db.get('fileWatchers', watcherId);
-        Object.assign(watcher, existing, watcher);
+        const { enabled, createdAt, createdBy } = existing;
+        Object.assign(watcher, { ...existing, ...watcher, enabled, createdAt, createdBy });
       }
 
       await db.put('fileWatchers', watcher);
@@ -917,7 +895,7 @@
         window.TaskMdaFileWatcher.startPolling(watcher);
       }
 
-      showToast(isNew ? 'Observateur créé avec succès' : 'Observateur mis à jour', 'success');
+      showToast(isNew ? 'Dossier surveillé' : 'Modification enregistrée', 'success');
       closeFileWatcherEditModal();
       await renderFileWatchersList();
 
@@ -941,7 +919,7 @@
   async function openWatcherDetail(watcherId) {
     if (!watcherId) {
       console.error('openWatcherDetail: watcherId is required');
-      showToast('Erreur: ID observateur manquant', 'error');
+      showToast('Ce dossier n’est plus surveillé', 'error');
       return;
     }
 
@@ -950,7 +928,7 @@
       const watcher = await db.get('fileWatchers', watcherId);
 
       if (!watcher) {
-        showToast('Observateur introuvable', 'error');
+        showToast('Ce dossier n’est plus surveillé', 'error');
         return;
       }
 
@@ -1102,7 +1080,7 @@
   async function toggleWatcher(watcherId) {
     if (!watcherId) {
       console.error('toggleWatcher: watcherId is required');
-      showToast('Erreur: ID observateur manquant', 'error');
+      showToast('Ce dossier n’est plus surveillé', 'error');
       return;
     }
 
@@ -1123,10 +1101,10 @@
         window.TaskMdaFileWatcher.stopPolling(watcherId);
       }
 
-      showToast(watcher.enabled ? 'Observateur activé' : 'Observateur mis en pause', 'success');
+      showToast(watcher.enabled ? 'Surveillance reprise' : 'Surveillance en pause', 'success');
 
       // Rafraîchir
-      await openWatcherDetail(watcherId);
+      if (currentDetailWatcherId) await openWatcherDetail(watcherId);
       await renderFileWatchersList();
 
     } catch (error) {
@@ -1162,11 +1140,11 @@
   async function deleteWatcher(watcherId) {
     if (!watcherId) {
       console.error('deleteWatcher: watcherId is required');
-      showToast('Erreur: ID observateur manquant', 'error');
+      showToast('Ce dossier n’est plus surveillé', 'error');
       return;
     }
 
-    if (!await window.TaskMDAUI.askDelete('Supprimer cet observateur ?')) return;
+    if (!await window.TaskMDAUI.askDelete('Ne plus surveiller ce dossier ?', 'Retirer')) return;
 
     try {
       const db = await getDatabase();
@@ -1189,7 +1167,7 @@
       }
       await tx.done;
 
-      showToast('Observateur supprimé', 'success');
+      showToast('Dossier retiré de la surveillance', 'success');
 
       // Fermer la modale et rafraîchir
       closeWatcherDetailModal();
@@ -1238,47 +1216,6 @@
   }
 
   // ============================================================================
-  // GESTION DES ONGLETS RÉFÉRENTIELS
-  // ============================================================================
-
-  function initSettingsTabs() {
-    const tabs = document.querySelectorAll('[id^="global-settings-tab-"]');
-    const cards = document.querySelectorAll('[class*="global-settings-card-"]');
-
-    if (tabs.length === 0 || cards.length === 0) return;
-
-    tabs.forEach(tab => {
-      tab.addEventListener('click', () => {
-        // Activer l'onglet
-        tabs.forEach(t => t.setAttribute('aria-selected', 'false'));
-        tab.setAttribute('aria-selected', 'true');
-
-        // Afficher la carte correspondante
-        const tabId = tab.id.replace('global-settings-tab-', '');
-        cards.forEach(card => {
-          if (card.classList.contains(`global-settings-card-${tabId}`)) {
-            card.classList.remove('hidden');
-          } else {
-            card.classList.add('hidden');
-          }
-        });
-
-        // Si onglet file-watcher, charger la liste
-        if (tabId === 'file-watcher') {
-          renderFileWatchersList();
-        }
-      });
-    });
-
-    // Cacher toutes les cartes sauf branding par défaut
-    cards.forEach(card => {
-      if (!card.classList.contains('global-settings-card-branding')) {
-        card.classList.add('hidden');
-      }
-    });
-  }
-
-  // ============================================================================
   // INITIALISATION
   // ============================================================================
 
@@ -1289,14 +1226,21 @@
       return;
     }
 
-    // Gestion des onglets
-    initSettingsTabs();
-
     // Bouton créer
     const btnCreate = document.getElementById('btn-create-file-watcher');
     if (btnCreate) {
       btnCreate.addEventListener('click', openCreateWatcherModal);
     }
+
+    // Liste : ouvrir, modifier, retirer, mettre en pause
+    const list = document.getElementById('file-watchers-list');
+    list?.addEventListener('click', (event) => {
+      const { watcherOpen, watcherEdit, watcherDelete } = event.target.closest('button')?.dataset || {};
+      if (watcherOpen) void openWatcherDetail(watcherOpen);
+      if (watcherEdit) void openEditWatcherModal(watcherEdit);
+      if (watcherDelete) void deleteWatcher(watcherDelete);
+    });
+    list?.addEventListener('change', (event) => { void toggleWatcher(event.target.dataset.watcherToggle); });
 
     // Sélection dossier
     const btnSelectFolder = document.getElementById('btn-select-watcher-folder');
@@ -1359,7 +1303,7 @@
           openEditWatcherModal(watcherIdToEdit);
         } else {
           console.warn('Cannot edit: no watcher selected');
-          showToast('Aucun observateur sélectionné', 'error');
+          showToast('Aucun dossier choisi', 'error');
         }
       });
     }
@@ -1393,11 +1337,8 @@
 
     // Écouter les mises à jour en temps réel
     window.addEventListener('taskmda:file-watcher-updated', async (e) => {
-      // Rafraîchir la liste si l'onglet est actif
-      const tab = document.getElementById('global-settings-tab-file-watcher');
-      if (tab && tab.getAttribute('aria-selected') === 'true') {
-        await renderFileWatchersList();
-      }
+      // Rafraîchir la liste si elle est à l'écran
+      if (!document.getElementById('file-watchers-list')?.closest('.hidden')) await renderFileWatchersList();
 
       // Rafraîchir le détail si c'est le watcher ouvert
       if (currentDetailWatcherId && currentDetailWatcherId === e.detail.watcherId) {

@@ -72,21 +72,12 @@
     }
 
     function render() {
-      const active = !!config;
-      el('btn-auto-backup-enable')?.classList.toggle('hidden', active);
-      el('auto-backup-actions')?.classList.toggle('hidden', !active);
       const last = folder?.lastSuccessAt
         ? `Dernière sauvegarde : ${new Date(folder.lastSuccessAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}, dossier « ${folder.handle.name} ».`
         : 'Aucune sauvegarde sur ce poste pour le moment.';
-      const status = el('auto-backup-status');
-      if (status) {
-        status.textContent = active
-          ? `${problem ? `${ALERTS[problem]}. ` : ''}${last}`
-          : 'Inactive. Une copie chiffrée par jour dans le dossier de votre choix : 7 dernières copies, puis 1 par semaine sur 4 semaines.';
-      }
       const alertBtn = el('btn-backup-alert');
       if (alertBtn) {
-        const visible = active && !!problem;
+        const visible = !!config && !!problem;
         alertBtn.classList.toggle('hidden', !visible);
         if (visible) {
           alertBtn.querySelector('[data-backup-alert-label]').textContent = ALERTS[problem];
@@ -99,6 +90,12 @@
     function setProblem(next) {
       problem = next;
       render();
+      deps.onChange?.();
+    }
+
+    /** Ce que les Réglages affichent. */
+    function getState() {
+      return { active: !!config, problem: ALERTS[problem] || '', folder: folder?.handle.name || '', lastSuccessAt: folder?.lastSuccessAt || 0 };
     }
 
     async function writeBackup() {
@@ -164,7 +161,7 @@
               actorName: 'Système',
               allowSelf: true,
               targetView: 'profile',
-              linkLabel: 'Ouvrir profil (sauvegarde)'
+              linkLabel: 'Ouvrir la sauvegarde'
             });
           }
           setProblem('error');
@@ -278,23 +275,14 @@
       timers = [];
     }
 
-    function bind(id, action) {
-      el(id)?.addEventListener('click', () => {
-        action().catch((error) => {
-          console.error('Auto backup action failed:', error);
-          deps.showToast(`Sauvegarde automatique : ${error?.message || 'erreur'}`);
-        });
+    el('btn-backup-alert')?.addEventListener('click', () => {
+      (folder ? runNow() : changeFolder()).catch((error) => {
+        console.error('Auto backup action failed:', error);
+        deps.showToast(`Sauvegarde automatique : ${error?.message || 'erreur'}`);
       });
-    }
+    });
 
-    bind('btn-auto-backup-enable', enable);
-    bind('btn-auto-backup-now', () => (folder ? runNow() : changeFolder()));
-    bind('btn-auto-backup-folder', changeFolder);
-    bind('btn-auto-backup-password', changePassword);
-    bind('btn-auto-backup-disable', disable);
-    bind('btn-backup-alert', () => (folder ? runNow() : changeFolder()));
-
-    return { start, stop, load, isEnabled: () => !!config };
+    return { start, stop, load, enable, disable, changeFolder, changePassword, runNow, getState, isEnabled: () => !!config };
   }
 
   global.TaskMDABackup = { createModule, selectBackupsToDelete };

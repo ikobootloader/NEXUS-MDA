@@ -141,8 +141,8 @@
         return;
       }
       const reason = {
-        none: 'Pour envoyer des invitations, l’administrateur doit d’abord choisir un mot de passe d’équipe (Réglages › Identité)',
-        locked: 'L’invitation partira quand vous aurez saisi le mot de passe d’équipe (Réglages › Identité)',
+        none: 'Pour envoyer des invitations, l’administrateur doit d’abord choisir un mot de passe d’équipe (Réglages › Dossier partagé)',
+        locked: 'L’invitation partira quand vous aurez saisi le mot de passe d’équipe (Réglages › Dossier partagé)',
         unreachable: 'L’invitation partira dès sa première connexion au dossier partagé',
         cancelled: 'L’invitation n’a pas été envoyée'
       }[result] || 'L’invitation partira dès que le dossier partagé répondra';
@@ -197,11 +197,24 @@
       return { reassignTo: choice === 'none' ? null : choice.slice('user:'.length) };
     }
 
+    /** Le retrait change la clé du projet : un poste qui n'est pas à jour ne lirait plus la suite. */
+    async function confirmDespiteMissingUpdates(projectId, userId, name) {
+      const late = await opts.listMembersMissingUpdate(projectId, userId);
+      if (!late.length) return true;
+      const names = new Intl.ListFormat('fr').format(late);
+      return global.TaskMDAUI.askConfirm(
+        `Retirer « ${name} » maintenant ?\n\n${names} ${late.length > 1 ? 'n’ont' : 'n’a'} pas encore ouvert la version à jour de l’application, `
+        + `et ne ${late.length > 1 ? 'verront' : 'verra'} plus les nouveautés du projet avant de l’avoir fait.`,
+        { confirmLabel: 'Retirer', cancelLabel: 'Attendre' }
+      );
+    }
+
     async function removeProjectMember(userId) {
       const projectId = getCurrentProjectId();
       const member = (getCurrentProjectState()?.members || []).find((item) => item.userId === userId);
       if (!member) return;
       const name = member.displayName || opts.fallbackDirectoryName(userId);
+      if (!await confirmDespiteMissingUpdates(projectId, userId, name)) return;
       const tasks = await opts.members.listOpenTasks(projectId, userId);
       const options = tasks.length ? await askHandover(name, tasks.length, userId) : {};
       if (!options) return;
@@ -415,6 +428,9 @@
         const invitationState = invitationLabels[invitation]
           ? `<span class="member-invitation" data-status="${invitation}">${invitationLabels[invitation]}</span>`
           : '';
+        const updateState = invitation && invitation !== 'unreachable' && !opts.invitations.isUpToDate(member.userId)
+          ? '<span class="member-invitation">Application à mettre à jour</span>'
+          : '';
         const inviteBtn = ['none', 'declined', 'withdrawn'].includes(invitation)
           ? `<button onclick="inviteProjectMember(${global.TaskMDACoreUtils.jsArg(member.userId)})" class="document-removal-btn" data-action-utility="excluded">Inviter</button>`
           : '';
@@ -427,7 +443,7 @@
               <p class="text-sm font-semibold text-slate-800 truncate">${displayName}</p>
               ${roleControl}
             </div>
-            <div class="member-actions">${invitationState}${inviteBtn}${removeBtn}</div>
+            <div class="member-actions">${invitationState}${updateState}${inviteBtn}${removeBtn}</div>
           </div>
         `;
       }).join('');
@@ -1052,29 +1068,11 @@
 
     function renderProjectPermissionMatrix(state) {
       const tbody = document.getElementById('project-permissions-matrix');
-      const roleBadge = document.getElementById('project-permission-role-badge');
-      const summary = document.getElementById('project-permission-summary');
-      const details = document.getElementById('project-permissions-details');
-      const toggle = document.getElementById('btn-toggle-permissions-details');
-      if (!tbody) return;
-
       const roleRaw = opts.getMyProjectRole?.(state);
       const role = opts.normalizeProjectRole?.(roleRaw);
       const me = (state?.members || []).find((member) => member.userId === getCurrentUser()?.userId);
       const myRoleLabel = me?.role === roleRaw ? getMemberRoleLabel(me) : opts.getProjectRoleLabel?.(roleRaw);
-      const roleLabel = roleRaw ? myRoleLabel : 'Aucun';
-      if (roleBadge) {
-        roleBadge.textContent = `Rôle: ${roleLabel}`;
-        roleBadge.className = `text-xs font-semibold px-2 py-1 rounded-full ${
-          role === 'owner'
-            ? 'bg-amber-100 text-amber-800'
-            : role === 'manager'
-              ? 'bg-blue-100 text-blue-800'
-              : role === 'member'
-                ? 'bg-emerald-100 text-emerald-800'
-                : 'bg-slate-100 text-slate-700'
-        }`;
-      }
+      document.getElementById('project-permission-role').textContent = roleRaw ? `Votre rôle : ${myRoleLabel}` : 'Vous n’êtes pas membre du projet';
 
       const rows = [
         { action: 'Lire le projet (tâches, docs, discussion)', owner: true, manager: true, member: true },
@@ -1090,27 +1088,6 @@
         { action: 'Invitations / Groupes sur-mesure (avec membres) / Thématiques', owner: true, manager: true, member: false },
         { action: 'Gérer les membres du projet*', owner: true, manager: true, member: false }
       ];
-
-      const roleRules = {
-        owner: { label: opts.getProjectRoleLabel?.('owner'), description: 'Pilotage complet du projet', allowed: rows.filter((r) => r.owner).length, total: rows.length, chip: 'bg-amber-100 text-amber-800' },
-        manager: { label: 'Manager', description: 'Gestion opérationnelle avancée', allowed: rows.filter((r) => r.manager).length, total: rows.length, chip: 'bg-blue-100 text-blue-800' },
-        member: { label: 'Membre', description: 'Exécution et contribution', allowed: rows.filter((r) => r.member).length, total: rows.length, chip: 'bg-emerald-100 text-emerald-800' }
-      };
-      if (summary) {
-        summary.innerHTML = ['owner', 'manager', 'member'].map((key) => {
-          const rr = roleRules[key];
-          const active = role === key ? ' ring-2 ring-indigo-200' : '';
-          return `
-            <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2${active}">
-              <div class="flex items-center justify-between gap-2">
-                <p class="text-sm font-semibold text-slate-800">${rr.label}</p>
-                <span class="text-[11px] px-2 py-0.5 rounded-full font-semibold ${rr.chip}">${rr.allowed}/${rr.total}</span>
-              </div>
-              <p class="text-xs text-slate-500 mt-1">${rr.description}</p>
-            </div>
-          `;
-        }).join('');
-      }
 
       const renderCell = (allowed, isCurrentCol) => {
         const base = 'py-2 px-2 border-b border-slate-100';
@@ -1129,27 +1106,6 @@
           ${renderCell(row.member, role === 'member')}
         </tr>
       `).join('');
-
-      const detailsOpen = opts.getProjectPermissionDetailsOpen?.() === true;
-      if (details) {
-        details.classList.toggle('hidden', !detailsOpen);
-      }
-      if (toggle) {
-        toggle.textContent = detailsOpen ? 'Masquer le détail des droits' : 'Voir le détail des droits';
-      }
-    }
-
-    function toggleProjectPermissionDetails() {
-      const current = opts.getProjectPermissionDetailsOpen?.() === true;
-      opts.setProjectPermissionDetailsOpen?.(!current);
-      renderProjectPermissionMatrix(getCurrentProjectState());
-    }
-
-    function setProjectSettingsTab(tabKey) {
-      const allowed = new Set(['overview', 'members', 'collab', 'themes', 'permissions', 'structure']);
-      const next = allowed.has(String(tabKey || '')) ? String(tabKey) : 'members';
-      opts.setProjectSettingsTabState?.(next);
-      opts.applyProjectSettingsTabView?.();
     }
 
     function bindDom() {
@@ -1178,17 +1134,6 @@
 
       document.getElementById('btn-add-theme')?.addEventListener('click', addProjectTheme);
       bindEnterSubmit('theme-name-input', addProjectTheme);
-
-      document.getElementById('btn-toggle-permissions-details')?.addEventListener('click', () => {
-        toggleProjectPermissionDetails();
-      });
-
-      document.getElementById('project-settings-tab-overview')?.addEventListener('click', () => setProjectSettingsTab('overview'));
-      document.getElementById('project-settings-tab-members')?.addEventListener('click', () => setProjectSettingsTab('members'));
-      document.getElementById('project-settings-tab-collab')?.addEventListener('click', () => setProjectSettingsTab('collab'));
-      document.getElementById('project-settings-tab-themes')?.addEventListener('click', () => setProjectSettingsTab('themes'));
-      document.getElementById('project-settings-tab-permissions')?.addEventListener('click', () => setProjectSettingsTab('permissions'));
-      document.getElementById('project-settings-tab-structure')?.addEventListener('click', () => setProjectSettingsTab('structure'));
     }
 
     return {
@@ -1218,8 +1163,6 @@
       removeProjectTheme,
       renderProjectThemes,
       renderProjectPermissionMatrix,
-      toggleProjectPermissionDetails,
-      setProjectSettingsTab,
       bindDom
     };
   }

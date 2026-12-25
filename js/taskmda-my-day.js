@@ -24,7 +24,7 @@
       const ref = opts.buildGlobalTaskRef(task);
       const title = opts.escapeHtml(task.title || 'Tâche');
       const meta = [task.sourceProjectName, task.dueDate && opts.formatTaskDeadline(task)].filter(Boolean).join(' · ');
-      return `<li class="my-day-task" data-task-entity-id="${opts.escapeHtml(task.taskId || task.id)}">
+      return `<li class="my-day-task" data-task-entity-id="${opts.escapeHtml(task.taskId || task.id)}" data-task-project-id="${opts.escapeHtml(task.sourceProjectId || '')}">
         <button type="button" class="my-day-check" data-my-day-done="${ref}" aria-label="Marquer « ${title} » comme réalisée"></button>
         <button type="button" class="my-day-open" data-my-day-open="${ref}">
           <span class="my-day-title">${title}${task.urgency === 'high' ? '<span class="my-day-urgent">Urgent</span>' : ''}</span>

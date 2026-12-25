@@ -9,7 +9,7 @@
   }
 
   /** Éléments par clé stable ; les doublons sont numérotés, pour n'en perdre aucun. */
-  function indexItems(list) {
+  function getItems(list) {
     const items = new Map();
     (Array.isArray(list) ? list : []).forEach((item) => {
       const base = getItemKey(item);
@@ -20,11 +20,11 @@
     return items;
   }
 
-  const getKeys = (list) => [...indexItems(list).keys()];
+  const getKeys = (list) => [...getItems(list).keys()];
 
   /** Clés des éléments ajoutés, modifiés ou retirés entre deux versions d'une liste. */
   function getChangedKeys(before, after) {
-    const [a, b] = [indexItems(before), indexItems(after)];
+    const [a, b] = [getItems(before), getItems(after)];
     return [...new Set([...a.keys(), ...b.keys()])].filter((key) => JSON.stringify(a.get(key)) !== JSON.stringify(b.get(key)));
   }
 
@@ -33,8 +33,8 @@
    * L'ordre est celui de `order` ; les autres éléments suivent, par date (`timeOf`) si elle est connue.
    */
   function mergeItems(list, source, keys, { order = getKeys(source), timeOf } = {}) {
-    const items = indexItems(list);
-    const from = indexItems(source);
+    const items = getItems(list);
+    const from = getItems(source);
     keys.forEach((key) => (from.has(key) ? items.set(key, from.get(key)) : items.delete(key)));
     const rank = (key) => (order.includes(key) ? order.indexOf(key) : order.length);
     const byTime = (a, b) => (timeOf ? timeOf(a) - timeOf(b) || (a < b ? -1 : 1) : 0);
@@ -51,5 +51,5 @@
     ]));
   }
 
-  global.TaskMDAListMerge = { getKeys, getChangedKeys, mergeItems, keepOthersItems };
+  global.TaskMDAListMerge = { getItems, getKeys, getChangedKeys, mergeItems, keepOthersItems };
 })(window);

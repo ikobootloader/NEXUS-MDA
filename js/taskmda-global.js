@@ -1642,8 +1642,7 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
           existing.refs = refs;
           existing.audienceUnits = actions.getGlobalFeedAudienceDraft?.() || existing.audienceUnits || [];
           existing.linkedDocIds = Array.from(new Set([...existingLinkedDocIds, ...linkedDocIds]));
-          existing.summaryWordCount = actions.getFeedSummaryWordCount?.();
-          existing.summary = actions.computeGlobalFeedPostAutoSummary?.(existing, existing.summaryWordCount) || '';
+          existing.summary = actions.computeGlobalFeedPostAutoSummary?.(existing) || '';
           existing.updatedAt = Date.now();
           await actions.putGlobalPost?.(existing);
           actions.addKnownGlobalPostId?.(existing.postId);
@@ -1682,12 +1681,11 @@ ${(theme || tags.length) ? `<div class="tags">${theme ? `<span class="tag tag-th
         mentions,
         refs,
         audienceUnits: actions.getGlobalFeedAudienceDraft?.() || [],
-        summaryWordCount: actions.getFeedSummaryWordCount?.(),
         summary: '',
         createdAt: Date.now(),
         source: state.getSharedFolderHandle?.() ? 'shared' : 'local'
       };
-      post.summary = actions.computeGlobalFeedPostAutoSummary?.(post, post.summaryWordCount) || '';
+      post.summary = actions.computeGlobalFeedPostAutoSummary?.(post) || '';
       await actions.putGlobalPost?.(post);
       actions.addKnownGlobalPostId?.(post.postId);
       state.setGlobalFeedPage?.(1);

@@ -325,15 +325,15 @@
         actions.renderGlobalCalendar?.();
       });
       document.getElementById('global-calendar-view-list')?.addEventListener('click', () => {
-        state.setViewMode?.(actions.resolveViewWithLock?.('globalCalendar', 'list', 'grid') || 'list');
+        state.setViewMode?.('list');
         actions.renderGlobalCalendar?.();
       });
       document.getElementById('global-calendar-view-grid')?.addEventListener('click', () => {
-        state.setViewMode?.(actions.resolveViewWithLock?.('globalCalendar', 'grid', 'grid') || 'grid');
+        state.setViewMode?.('grid');
         actions.renderGlobalCalendar?.();
       });
       document.getElementById('global-calendar-view-year')?.addEventListener('click', () => {
-        state.setViewMode?.(actions.resolveViewWithLock?.('globalCalendar', 'year', 'grid') || 'year');
+        state.setViewMode?.('year');
         state.setSelectedMonth?.(null);
         actions.renderGlobalCalendar?.();
       });

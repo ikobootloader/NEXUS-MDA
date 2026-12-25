@@ -13,9 +13,6 @@
     const getWorkflowActionButtonsMode = typeof deps.getWorkflowActionButtonsMode === 'function'
       ? deps.getWorkflowActionButtonsMode
       : () => 'full';
-    const isIconTooltipsEnabled = typeof deps.isIconTooltipsEnabled === 'function'
-      ? deps.isIconTooltipsEnabled
-      : () => true;
 
     let actionButtonsDecorateRaf = null;
     let actionButtonsObserver = null;
@@ -335,7 +332,7 @@
     }
 
     function showIconTooltipLayer(target) {
-      if (getWorkflowActionButtonsMode() !== 'icon' || !isIconTooltipsEnabled()) return;
+      if (getWorkflowActionButtonsMode() !== 'icon') return;
       if (!(target instanceof HTMLElement)) return;
       if (!isEligibleIconTooltipElement(target)) return;
       const label = sanitizeActionButtonLabel(target.getAttribute('data-ui-tooltip') || '');
@@ -407,7 +404,7 @@
 
     function ensureGlobalIconTooltips(root = document) {
       if (!root?.querySelectorAll) return;
-      if (getWorkflowActionButtonsMode() !== 'icon' || !isIconTooltipsEnabled()) {
+      if (getWorkflowActionButtonsMode() !== 'icon') {
         root.querySelectorAll('[data-ui-tooltip]').forEach((node) => {
           if (!(node instanceof HTMLElement)) return;
           if (isEligibleIconTooltipElement(node)) node.removeAttribute('data-ui-tooltip');
@@ -440,15 +437,8 @@
       if (!root?.querySelectorAll) return;
       const createButtonCatalog = [
         ['btn-global-doc-add', 'Ajouter doc hors projet'],
-        ['btn-global-theme-add', 'Ajouter'],
-        ['btn-global-role-add', 'Ajouter'],
-        ['btn-software-add', 'Ajouter'],
-        ['btn-add-member', 'Ajouter membre'],
         ['btn-create-user-group', 'Créer groupe utilisateurs'],
-        ['btn-create-group', 'Créer groupe'],
-        ['btn-add-theme', 'Ajouter'],
         ['btn-add-project-documents', 'Ajouter document(s)'],
-        ['btn-task-assignee-quick-add', 'Ajouter'],
         ['btn-open-global-calendar-item-modal', 'Ajouter info hors projet'],
         ['rgpd-new-btn', 'Nouvelle activité'],
         ['workflow-quick-add-toggle', 'Ajouter']
@@ -471,11 +461,9 @@
     function harmonizeSemanticActionButtons(root = document) {
       if (!root?.querySelectorAll) return;
       const actionButtonCatalog = [
-        ['btn-send-invite', 'notify', 'Inviter'],
         ['btn-send-message', 'submit', 'Envoyer'],
         ['btn-global-send-message', 'submit', 'Envoyer'],
         ['global-doc-reset', 'default', 'Réinitialiser'],
-        ['docs-filter-reset', 'default', 'Réinitialiser'],
         ['btn-global-feed-post', 'submit', 'Publier'],
         ['btn-global-feed-cancel', 'close', 'Annuler'],
         ['btn-global-feed-digest', 'convert', 'Synthétiser un document'],
@@ -485,25 +473,7 @@
         ['btn-project-doc-select-all', 'manage', 'Tout sélectionner'],
         ['btn-project-doc-clear-selection', 'manage', 'Tout désélectionner'],
         ['btn-save-doc-binding', 'save', 'Enregistrer'],
-        ['btn-save-doc-editor', 'save', 'Enregistrer'],
-        ['btn-save-app-branding', 'save', 'Enregistrer'],
-        ['btn-assign-app-admin', 'manage', 'Définir admin'],
-        ['btn-save-super-admin', 'manage', 'Définir super-admin'],
-        ['btn-reset-app-branding', 'default', 'Valeurs par défaut'],
-        ['btn-reset-test-data', 'danger', 'Réinitialiser les données locales'],
-        ['btn-via-annuaire-ror-save', 'save', 'Enregistrer'],
-        ['btn-via-annuaire-ror-test', 'sync', 'Tester'],
-        ['btn-via-annuaire-live-search', 'open', 'Rechercher'],
-        ['btn-via-annuaire-live-prev', 'default', 'Page précédente'],
-        ['btn-via-annuaire-live-next', 'default', 'Page suivante'],
-        ['btn-remove-profile-photo', 'danger', 'Retirer'],
-        ['btn-export-user-json', 'export', 'Exporter JSON'],
-        ['btn-import-user-json', 'open', 'Importer JSON'],
-        ['btn-hard-sync-global-identities', 'sync', 'Lancer le hard sync global'],
-        ['btn-export-excel', 'export', 'Exporter projets et tâches (CSV Excel)'],
-        ['btn-change-password', 'manage', 'Changer le mot de passe'],
-        ['btn-show-recovery-key', 'open', 'Afficher la clé de récupération'],
-        ['btn-regenerate-recovery-key', 'sync', 'Régénérer la clé']
+        ['btn-save-doc-editor', 'save', 'Enregistrer']
       ];
       actionButtonCatalog.forEach(([id, actionKind, fallbackLabel]) => {
         const button = document.getElementById(id);
@@ -530,16 +500,7 @@
         'btn-project-next',
         'btn-toggle-global-message-sidebar',
         'btn-toggle-global-feed-composer',
-        'btn-toggle-docs-upload',
-        'btn-via-annuaire-config-toggle',
-        'btn-via-annuaire-live-audit-toggle',
-        'btn-toggle-project-description',
-        'btn-project-settings-subnav-horizontal',
-        'btn-project-settings-subnav-vertical',
-        'btn-project-settings-work-focus',
-        'btn-project-subnav-horizontal',
-        'btn-project-subnav-vertical',
-        'btn-project-work-focus'
+        'btn-toggle-docs-upload'
       ];
       utilityExclusionIds.forEach((id) => {
         const button = document.getElementById(id);

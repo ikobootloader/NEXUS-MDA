@@ -30,10 +30,6 @@
     return TASK_STATUS_ALIAS_MAP[value] || 'todo';
   }
 
-  function normalizeTaskStatusForCreate(rawStatus) {
-    return normalizeTaskStatusValue(rawStatus);
-  }
-
   function normalizeSearch(value) {
     return String(value || '')
       .normalize('NFD')
@@ -50,28 +46,6 @@
     const m = String(date.getMonth() + 1).padStart(2, '0');
     const d = String(date.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
-  }
-
-  function normalizeDashboardHeroShortContentMaxChars(rawValue) {
-    const parsed = Number.parseInt(String(rawValue ?? ''), 10);
-    if (!Number.isFinite(parsed)) return 520;
-    return Math.min(4000, Math.max(80, parsed));
-  }
-
-  function normalizeFeedSummaryWordCount(rawValue) {
-    const parsed = Number.parseInt(String(rawValue ?? ''), 10);
-    if (!Number.isFinite(parsed)) return 300;
-    return Math.min(1200, Math.max(40, parsed));
-  }
-
-  function normalizeWorkspaceWideSections(rawSections, sectionMeta) {
-    const source = rawSections && typeof rawSections === 'object' ? rawSections : {};
-    const meta = sectionMeta && typeof sectionMeta === 'object' ? sectionMeta : {};
-    const normalized = {};
-    Object.keys(meta).forEach((sectionKey) => {
-      normalized[sectionKey] = source[sectionKey] === true;
-    });
-    return normalized;
   }
 
   function normalizeTaskAutoArchiveMonths(value, defaults) {
@@ -104,12 +78,6 @@
     const mode = String(rawMode || '').trim().toLowerCase();
     if (mode === 'text' || mode === 'icon' || mode === 'icon_text') return mode;
     return 'icon';
-  }
-
-  function normalizeWorkflowActionButtonsShape(rawShape) {
-    const shape = String(rawShape || '').trim().toLowerCase();
-    if (shape === 'round' || shape === 'rect') return shape;
-    return 'rect';
   }
 
   function normalizeSharingMode(mode, fallback) {
@@ -664,13 +632,9 @@
   global.TaskMDACoreUtils = {
     createStateAccessors,
     normalizeTaskStatusValue,
-    normalizeTaskStatusForCreate,
     normalizeSearch,
     normalizeCatalogKey,
     toYmd,
-    normalizeDashboardHeroShortContentMaxChars,
-    normalizeFeedSummaryWordCount,
-    normalizeWorkspaceWideSections,
     normalizeTaskAutoArchiveMonths,
     normalizeProjectSortMode,
     normalizeSharingMode,
@@ -681,7 +645,6 @@
     getProjectPriorityLabel,
     getProjectPriorityChipClass,
     normalizeWorkflowActionButtonsMode,
-    normalizeWorkflowActionButtonsShape,
     normalizeTaskAutoArchiveSettings,
     formatFileSize,
     formatDate,

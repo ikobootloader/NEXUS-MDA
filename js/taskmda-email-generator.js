@@ -8,10 +8,11 @@
     let bound = false;
     let state = null;
     let savedEditorRange = null;
+    let saveTimer = 0;
 
     const DEFAULT_TEMPLATE = {
       id: 'default',
-      name: 'Template par défaut',
+      name: 'Modèle par défaut',
       to: '',
       cc: '',
       bcc: '',
@@ -28,7 +29,7 @@
       return {
         templates: templates.map((tpl, index) => ({
           id: String(tpl?.id || `tpl-${Date.now()}-${index}`),
-          name: String(tpl?.name || `Template ${index + 1}`),
+          name: String(tpl?.name || `Modèle ${index + 1}`),
           to: String(tpl?.to || ''),
           cc: String(tpl?.cc || ''),
           bcc: String(tpl?.bcc || ''),
@@ -45,7 +46,27 @@
     }
 
     async function saveState() {
+      clearTimeout(saveTimer);
+      saveTimer = 0;
       await actions.save?.(state);
+    }
+
+    /** Pendant la saisie : l'aperçu suit, l'enregistrement attend une pause. */
+    function onEdited() {
+      renderPreview();
+      renderTemplateSelect();
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        saveState().catch((error) => {
+          console.error('Email template not saved:', error);
+          helpers.showToast?.('Ce modèle n’a pas pu être enregistré');
+        });
+      }, 400);
+    }
+
+    /** Rien ne se perd si la page se ferme avant la pause. */
+    function saveNow() {
+      if (saveTimer) void saveState();
     }
 
     function getDom() {
@@ -97,6 +118,8 @@
       dom.bcc.value = tpl?.bcc || '';
       dom.subject.value = tpl?.subject || '';
       dom.editor.innerHTML = tpl?.bodyHtml || '<p></p>';
+      savedEditorRange = null;
+      document.getElementById('email-generator-copies').open = !!(tpl?.cc || tpl?.bcc);
     }
 
     function domToTemplate() {
@@ -118,6 +141,7 @@
         .map((tpl) => `<option value="${helpers.escapeHtml?.(tpl.id) || tpl.id}">${helpers.escapeHtml?.(tpl.name) || tpl.name}</option>`)
         .join('');
       dom.select.value = state.selectedTemplateId;
+      document.getElementById('btn-email-generator-delete-template').classList.toggle('hidden', state.templates.length < 2);
     }
 
     function renderPreview() {
@@ -128,7 +152,7 @@
       const vars = computeVars();
       const subject = applyVars(tpl?.subject || '', vars);
       const body = applyVars(tpl?.bodyHtml || '', vars);
-      dom.preview.innerHTML = `<p><strong>Objet:</strong> ${helpers.escapeHtml?.(subject) || subject}</p>${body}`;
+      dom.preview.innerHTML = `<p><strong>Objet :</strong> ${helpers.escapeHtml?.(subject) || subject}</p>${body}`;
     }
 
     async function render() {
@@ -143,7 +167,7 @@
       if (!state) await loadState();
       const next = {
         id: `tpl-${Date.now()}`,
-        name: `Template ${state.templates.length + 1}`,
+        name: `Modèle ${state.templates.length + 1}`,
         to: '',
         cc: '',
         bcc: '',
@@ -154,72 +178,68 @@
       state.selectedTemplateId = next.id;
       await saveState();
       await render();
-      helpers.showToast?.('Template créé');
-    }
-
-    async function saveTemplate() {
-      domToTemplate();
-      const tpl = currentTemplate();
-      if (tpl) tpl.name = String(getDom().name?.value || '').trim() || tpl.name;
-      await saveState();
-      renderTemplateSelect();
-      renderPreview();
-      helpers.showToast?.('Template enregistré');
     }
 
     async function deleteTemplate() {
-      if (!state || state.templates.length <= 1) {
-        helpers.showToast?.('Conservez au moins un template');
-        return;
-      }
-      const id = state.selectedTemplateId;
-      state.templates = state.templates.filter((tpl) => tpl.id !== id);
+      const removed = currentTemplate();
+      if (!removed || !await global.TaskMDAUI.askDelete(`Supprimer le modèle « ${removed.name} » ?`)) return;
+      state.templates = state.templates.filter((tpl) => tpl !== removed);
       state.selectedTemplateId = state.templates[0]?.id || DEFAULT_TEMPLATE.id;
       await saveState();
       await render();
-      helpers.showToast?.('Template supprimé');
+      helpers.showToast?.('Modèle supprimé');
+    }
+
+    /** Rend au message la place du curseur, perdue en cliquant sur un bouton. */
+    function restoreEditorRange() {
+      const editor = document.getElementById('email-generator-editor');
+      const range = savedEditorRange;
+      editor.focus();
+      if (!range) return;
+      const selection = global.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
     }
 
     async function applyEditorCommand(cmd) {
-      const editor = document.getElementById('email-generator-editor');
-      if (editor && savedEditorRange) {
-        const selection = global.getSelection?.();
-        if (selection) {
-          selection.removeAllRanges();
-          selection.addRange(savedEditorRange);
-        }
-      }
-      if (editor) editor.focus();
       if (cmd === 'createLink') {
         const answer = await global.TaskMDAUI.ask({ title: 'Insérer un lien', fields: [{ name: 'url', label: 'Adresse du lien', placeholder: 'https://…', required: true }], confirmLabel: 'Insérer' });
         if (!answer) return;
+        restoreEditorRange();
         document.execCommand('createLink', false, answer.url);
         return;
       }
+      restoreEditorRange();
       document.execCommand(cmd, false, null);
     }
 
-    async function insertVariableToken() {
-      const answer = await global.TaskMDAUI.ask({ title: 'Insérer une variable', fields: [{ name: 'token', label: 'Variable', value: '{{user_name}}', required: true }], confirmLabel: 'Insérer' });
-      if (!answer) return;
-      document.execCommand('insertText', false, answer.token);
-      renderPreview();
+    function insertVariable(name) {
+      restoreEditorRange();
+      document.execCommand('insertText', false, `{{${name}}}`);
+      onEdited();
     }
 
-    async function copyHtml() {
+    /** Avec la mise en forme là où elle est acceptée, en texte simple ailleurs. */
+    async function copyMessage() {
       domToTemplate();
-      const tpl = currentTemplate();
-      const html = applyVars(tpl?.bodyHtml || '', computeVars());
-      await navigator.clipboard.writeText(html);
-      helpers.showToast?.('HTML copié');
+      const html = applyVars(currentTemplate()?.bodyHtml || '', computeVars());
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([html], { type: 'text/html' }),
+        'text/plain': new Blob([toPlainText(html)], { type: 'text/plain' })
+      })]);
+      helpers.showToast?.('Message copié');
     }
 
-    async function copyText() {
-      domToTemplate();
-      const tmp = global.TaskMDACoreUtils.parseHtmlInert(applyVars(currentTemplate()?.bodyHtml || '', computeVars()));
-      const text = (tmp.textContent || tmp.innerText || '').trim();
-      await navigator.clipboard.writeText(text);
-      helpers.showToast?.('Texte copié');
+    function toPlainText(html) {
+      const tmp = global.TaskMDACoreUtils.parseHtmlInert(html);
+      tmp.querySelectorAll('br').forEach((node) => node.replaceWith('\n'));
+      tmp.querySelectorAll('p,div,li').forEach((node) => {
+        if (node && node.textContent && !/\n$/.test(node.textContent)) node.append('\n');
+      });
+      return String(tmp.textContent || tmp.innerText || '')
+        .replace(/\u00a0/g, ' ')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
     }
 
     function openMailto() {
@@ -227,15 +247,7 @@
       const tpl = currentTemplate();
       const vars = computeVars();
       const subject = applyVars(tpl?.subject || '', vars);
-      const tmp = global.TaskMDACoreUtils.parseHtmlInert(applyVars(tpl?.bodyHtml || '', vars));
-      tmp.querySelectorAll('br').forEach((node) => node.replaceWith('\n'));
-      tmp.querySelectorAll('p,div,li').forEach((node) => {
-        if (node && node.textContent && !/\n$/.test(node.textContent)) node.append('\n');
-      });
-      const body = String(tmp.textContent || tmp.innerText || '')
-        .replace(/\u00a0/g, ' ')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
+      const body = toPlainText(applyVars(tpl?.bodyHtml || '', vars));
       const enc = (value) => encodeURIComponent(String(value || ''));
       const pairs = [];
       if (tpl?.cc) pairs.push(`cc=${enc(applyVars(tpl.cc, vars).replace(/;/g, ','))}`);
@@ -260,9 +272,6 @@
       document.getElementById('btn-email-generator-new-template')?.addEventListener('click', async () => {
         await createTemplate();
       });
-      document.getElementById('btn-email-generator-save-template')?.addEventListener('click', async () => {
-        await saveTemplate();
-      });
       document.getElementById('btn-email-generator-delete-template')?.addEventListener('click', async () => {
         await deleteTemplate();
       });
@@ -275,20 +284,20 @@
         const cmd = String(button.getAttribute('data-email-cmd') || '').trim();
         if (!cmd) return;
         await applyEditorCommand(cmd);
-        renderPreview();
+        onEdited();
       });
-      document.getElementById('btn-email-generator-insert-var')?.addEventListener('click', () => {
-        insertVariableToken();
+      const variables = document.getElementById('email-generator-variables');
+      variables?.addEventListener('mousedown', (e) => e.preventDefault());
+      variables?.addEventListener('click', (e) => {
+        const name = e.target.closest('button')?.dataset.emailVariable;
+        if (name) insertVariable(name);
       });
+      global.addEventListener('pagehide', saveNow);
       ['email-generator-template-name', 'email-generator-to', 'email-generator-cc', 'email-generator-bcc', 'email-generator-subject']
         .forEach((id) => {
-          document.getElementById(id)?.addEventListener('input', () => {
-            renderPreview();
-          });
+          document.getElementById(id)?.addEventListener('input', onEdited);
         });
-      document.getElementById('email-generator-editor')?.addEventListener('input', () => {
-        renderPreview();
-      });
+      document.getElementById('email-generator-editor')?.addEventListener('input', onEdited);
       const persistEditorRange = () => {
         const editor = document.getElementById('email-generator-editor');
         const selection = global.getSelection?.();
@@ -297,14 +306,11 @@
         if (!editor.contains(range.commonAncestorContainer)) return;
         savedEditorRange = range.cloneRange();
       };
-      document.getElementById('email-generator-editor')?.addEventListener('keyup', persistEditorRange);
-      document.getElementById('email-generator-editor')?.addEventListener('mouseup', persistEditorRange);
-      document.getElementById('email-generator-editor')?.addEventListener('focus', persistEditorRange);
-      document.getElementById('btn-email-generator-copy-html')?.addEventListener('click', async () => {
-        await copyHtml();
+      ['keyup', 'mouseup', 'focus', 'input'].forEach((type) => {
+        document.getElementById('email-generator-editor')?.addEventListener(type, persistEditorRange);
       });
-      document.getElementById('btn-email-generator-copy-text')?.addEventListener('click', async () => {
-        await copyText();
+      document.getElementById('btn-email-generator-copy')?.addEventListener('click', () => {
+        copyMessage().catch(() => helpers.showToast?.('Copie impossible sur ce navigateur'));
       });
       document.getElementById('btn-email-generator-open-mailto')?.addEventListener('click', () => {
         openMailto();

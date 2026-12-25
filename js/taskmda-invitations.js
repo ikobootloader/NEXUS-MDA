@@ -12,6 +12,7 @@
 
   /**
    * - `exchange`, `crypto` : échanges de l'équipe et chiffrement ;
+   * - `version` : version du partage sur ce poste, `onNewerVersion(version)` : un collègue en a une plus récente ;
    * - `readRecord()`, `saveRecord(record)` : clés personnelles, clés connues des collègues et réponses attendues, sur ce poste ;
    * - `getUser()`, `isMe(userId)`, `normalizeName(name)` ;
    * - `readProjectKeys(projectId)` : `{ sharedKey, previousKeys }` ou `null` ; `joinProject(projectId, keys)`, `adoptKeys(projectId, keys)` ;
@@ -21,7 +22,7 @@
    * - `onPerson(person)`, `onProposal(proposal)`, `onAnswer(answer)`, `onKeyRequested(projectId)`, `onKeyRequest(request)`, `onChange()`.
    */
   function createModule(opts) {
-    const { exchange, crypto } = opts;
+    const { exchange, crypto, version } = opts;
     const people = new Map();
     const invitations = new Map();
     const proposals = new Map();
@@ -55,8 +56,8 @@
       const { userId, name } = opts.getUser();
       const { publicKey } = await readRecord();
       const known = people.get(userId);
-      if (known?.publicKey === publicKey && known.name === name) return;
-      const me = { userId, name, publicKey, createdAt: Date.now() };
+      if (known?.publicKey === publicKey && known.name === name && known.version === version) return;
+      const me = { userId, name, publicKey, version, createdAt: Date.now() };
       if (await exchange.write('people', me)) people.set(userId, me);
     }
 
@@ -77,6 +78,7 @@
         changed = true;
         people.set(person.userId, person);
         if (!opts.isMe(person.userId)) newcomers.add(person.userId);
+        if (person.version > version) opts.onNewerVersion(person.version);
         for (const [id, invitation] of invitations) if (invitation.fromUserId === person.userId) toReview.add(id);
       }
       await publishMe();
@@ -265,11 +267,14 @@
       return invitations.get(idOf({ projectId, toUserId: userId }))?.status || 'none';
     }
 
+    /** Faux aussi pour une personne qui n'a jamais ouvert de version capable de recevoir une invitation. */
+    const isUpToDate = (userId) => people.get(userId)?.version >= version;
+
     const findByName = (name) => [...people.values()]
       .filter((person) => !opts.isMe(person.userId) && opts.normalizeName(person.name) === opts.normalizeName(name));
 
     return {
-      reset, sync, accept, decline, send, shareKeys, withdraw, getStatus, findByName,
+      reset, sync, accept, decline, send, shareKeys, withdraw, getStatus, isUpToDate, findByName,
       checkMembers: () => { membersToCheck = true; },
       list: () => [...proposals.values()]
     };

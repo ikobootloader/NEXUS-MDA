@@ -211,11 +211,11 @@
     });
 
     const epicOptions = [
-      '<option value="">Sans epic</option>',
+      '<option value="">Sans chantier</option>',
       ...epics.map((epic) => `<option value="${escapeHtml(epic.epicId)}">${escapeHtml(epic.name)}</option>`)
     ].join('');
     const featureOptions = [
-      '<option value="">Sans feature</option>',
+      '<option value="">Sans lot</option>',
       ...features.map((feature) => `<option value="${escapeHtml(feature.featureId)}">${escapeHtml(feature.name)}</option>`)
     ].join('');
     const taskOptions = [
@@ -232,7 +232,7 @@
         const taskId = normalizeString(task.taskId);
         const taskIdEncoded = encodeURIComponent(taskId);
         const feature = featureById.get(normalizeString(task.featureId));
-        const featureLabel = feature ? String(feature.name || 'Feature') : 'Sans feature';
+        const featureLabel = feature ? String(feature.name || 'Lot') : 'Sans lot';
         return `
           <div class="hierarchy-task-drag-item rounded-lg border border-slate-200 bg-white px-2 py-1.5" draggable="true" ondragstart="startTaskDragToFeature(event, ${global.TaskMDACoreUtils.jsArg(taskIdEncoded)})">
             <p class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(task.title || 'Tâche')}</p>
@@ -249,7 +249,7 @@
       return `
         <li class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-200 bg-white" ${canManage ? `draggable="true" ondragstart="startFeatureDragToEpic(event, ${global.TaskMDACoreUtils.jsArg(featureIdEncoded)})" ondragover="allowHierarchyDrop(event)" ondrop="dropTaskOnFeature(event, ${global.TaskMDACoreUtils.jsArg(featureIdEncoded)})"` : ''}>
           <div class="min-w-0">
-            <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(feature.name || 'Feature')}</p>
+            <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(feature.name || 'Lot')}</p>
             <p class="text-xs text-slate-500 truncate">${escapeHtml(feature.description || 'Sans description')}</p>
           </div>
           <div class="flex items-center gap-2">
@@ -274,11 +274,11 @@
         <section class="rounded-xl border border-slate-200 bg-slate-50 p-3" ${canManage ? `ondragover="allowHierarchyDrop(event)" ondrop="dropFeatureOnEpic(event, ${global.TaskMDACoreUtils.jsArg(epicIdEncoded)})"` : ''}>
           <div class="flex items-center justify-between gap-2 mb-2">
             <div class="min-w-0">
-              <h4 class="text-sm font-bold text-slate-800 truncate">${escapeHtml(epic.name || 'Epic')}</h4>
+              <h4 class="text-sm font-bold text-slate-800 truncate">${escapeHtml(epic.name || 'Chantier')}</h4>
               <p class="text-xs text-slate-500 truncate">${escapeHtml(epic.description || 'Sans description')}</p>
             </div>
             <div class="flex items-center gap-2">
-              <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-700 whitespace-nowrap">${featureList.length} feature(s)</span>
+              <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-700 whitespace-nowrap">${featureList.length} lot(s)</span>
               <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 whitespace-nowrap">${epicTaskCount} tâche(s)</span>
               <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 whitespace-nowrap">${epicDoneCount} terminée(s)</span>
               ${canManage ? `
@@ -289,7 +289,7 @@
           </div>
           ${featureList.length > 0
             ? `<ul class="space-y-2">${featureList.map(renderFeatureLine).join('')}</ul>`
-            : '<p class="text-xs text-slate-500">Aucune feature rattachée.</p>'}
+            : '<p class="text-xs text-slate-500">Aucun lot rattaché.</p>'}
         </section>
       `;
     };
@@ -303,8 +303,8 @@
     return `
       <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h3 class="font-bold text-slate-800">Structure Epic / Feature</h3>
-          <span class="text-xs text-slate-500">${epics.length} epic(s) • ${features.length} feature(s)</span>
+          <h3 class="font-bold text-slate-800">Chantiers et lots</h3>
+          <span class="text-xs text-slate-500">${epics.length} chantier(s) • ${features.length} lot(s)</span>
         </div>
         <div class="grid grid-cols-2 lg:grid-cols-5 gap-2 mb-4">
           <div class="rounded-lg border border-slate-200 bg-white px-3 py-2">
@@ -312,11 +312,11 @@
             <p class="text-lg font-bold text-slate-800">${tasks.length}</p>
           </div>
           <div class="rounded-lg border border-slate-200 bg-white px-3 py-2">
-            <p class="text-[11px] uppercase tracking-wide text-slate-500">Avec feature</p>
+            <p class="text-[11px] uppercase tracking-wide text-slate-500">Avec un lot</p>
             <p class="text-lg font-bold text-indigo-700">${taskWithFeatureCount}</p>
           </div>
           <div class="rounded-lg border border-slate-200 bg-white px-3 py-2">
-            <p class="text-[11px] uppercase tracking-wide text-slate-500">Sans feature</p>
+            <p class="text-[11px] uppercase tracking-wide text-slate-500">Sans lot</p>
             <p class="text-lg font-bold text-amber-700">${taskWithoutFeatureCount}</p>
           </div>
           <div class="rounded-lg border border-slate-200 bg-white px-3 py-2">
@@ -324,22 +324,22 @@
             <p class="text-lg font-bold text-emerald-700">${taskDoneCount}</p>
           </div>
           <div class="rounded-lg border border-slate-200 bg-white px-3 py-2">
-            <p class="text-[11px] uppercase tracking-wide text-slate-500">Completion</p>
+            <p class="text-[11px] uppercase tracking-wide text-slate-500">Avancement</p>
             <p class="text-lg font-bold text-slate-800">${completionRate}%</p>
           </div>
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
           <div class="rounded-xl border border-slate-200 bg-white p-3">
-            <p class="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">Ajouter un epic</p>
+            <p class="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">Ajouter un chantier</p>
             <div class="flex gap-2">
-              <input id="project-epic-name-input" type="text" placeholder="Nom epic" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" ${canManage ? '' : 'disabled'}>
+              <input id="project-epic-name-input" type="text" placeholder="Nom du chantier" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" ${canManage ? '' : 'disabled'}>
               <button type="button" class="task-action-btn task-action-btn-subtle text-sm" onclick="createProjectEpic()" ${canManage ? '' : 'disabled'}>Créer</button>
             </div>
           </div>
           <div class="rounded-xl border border-slate-200 bg-white p-3">
-            <p class="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">Ajouter une feature</p>
+            <p class="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">Ajouter un lot</p>
             <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2">
-              <input id="project-feature-name-input" type="text" placeholder="Nom feature" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" ${canManage ? '' : 'disabled'}>
+              <input id="project-feature-name-input" type="text" placeholder="Nom du lot" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" ${canManage ? '' : 'disabled'}>
               <select id="project-feature-epic-select" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" ${canManage ? '' : 'disabled'}>${epicOptions}</select>
             </div>
             <div class="mt-2">
@@ -351,11 +351,11 @@
           <p class="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">Actions rapides</p>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
             <div class="rounded-lg border border-slate-200 bg-slate-50 p-2">
-              <p class="text-xs font-semibold text-slate-700 mb-2">Déplacer une feature vers un epic</p>
+              <p class="text-xs font-semibold text-slate-700 mb-2">Déplacer un lot vers un chantier</p>
               <div class="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2">
                 <select id="project-hierarchy-move-feature-id" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" ${canManage ? '' : 'disabled'}>
-                  <option value="">Sélectionner feature</option>
-                  ${features.map((feature) => `<option value="${escapeHtml(feature.featureId)}">${escapeHtml(feature.name || 'Feature')}</option>`).join('')}
+                  <option value="">Sélectionner un lot</option>
+                  ${features.map((feature) => `<option value="${escapeHtml(feature.featureId)}">${escapeHtml(feature.name || 'Lot')}</option>`).join('')}
                 </select>
                 <select id="project-hierarchy-move-epic-id" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" ${canManage ? '' : 'disabled'}>
                   ${epicOptions}
@@ -364,7 +364,7 @@
               </div>
             </div>
             <div class="rounded-lg border border-slate-200 bg-slate-50 p-2">
-              <p class="text-xs font-semibold text-slate-700 mb-2">Affecter une tâche à une feature</p>
+              <p class="text-xs font-semibold text-slate-700 mb-2">Affecter une tâche à un lot</p>
               <div class="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2">
                 <select id="project-hierarchy-move-task-id" class="px-3 py-2 border border-slate-300 rounded-lg text-sm" ${canManage ? '' : 'disabled'}>
                   ${taskOptions}
@@ -385,8 +385,8 @@
                 </div>
               </div>
               <div class="rounded-lg border border-dashed border-slate-300 bg-white p-2" ondragover="allowHierarchyDrop(event)" ondrop="dropTaskOnFeature(event, '')">
-                <p class="text-xs font-semibold text-slate-700 mb-1">Zone de dépôt: Sans feature</p>
-                <p class="text-[11px] text-slate-500">Déposez ici une tâche pour la détacher de sa feature.</p>
+                <p class="text-xs font-semibold text-slate-700 mb-1">Zone de dépôt : sans lot</p>
+                <p class="text-[11px] text-slate-500">Déposez ici une tâche pour la détacher de son lot.</p>
               </div>
             </div>
           ` : ''}
@@ -395,25 +395,25 @@
           ${canManage ? `
             <section id="project-feature-editor" class="hidden rounded-xl border border-indigo-200 bg-indigo-50 p-3">
               <div class="flex items-center justify-between gap-2 mb-2">
-                <h4 class="text-sm font-bold text-indigo-900">Modifier la feature</h4>
+                <h4 class="text-sm font-bold text-indigo-900">Modifier le lot</h4>
                 <button type="button" class="task-action-btn task-action-btn-subtle text-xs" onclick="cancelProjectFeatureEditor()">Fermer</button>
               </div>
               <input id="project-feature-edit-id" type="hidden" value="">
               <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-2">
-                <input id="project-feature-edit-name" type="text" placeholder="Nom feature" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <input id="project-feature-edit-name" type="text" placeholder="Nom du lot" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
                 <select id="project-feature-edit-epic" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">${epicOptions}</select>
               </div>
-              <textarea id="project-feature-edit-description" rows="2" placeholder="Description feature" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></textarea>
+              <textarea id="project-feature-edit-description" rows="2" placeholder="Description du lot" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></textarea>
               <div class="mt-2 flex items-center justify-end gap-2">
                 <button type="button" class="task-action-btn task-action-btn-subtle text-xs" onclick="cancelProjectFeatureEditor()">Annuler</button>
                 <button type="button" class="task-action-btn text-xs" onclick="saveProjectFeatureEditor()">Enregistrer</button>
               </div>
             </section>
           ` : ''}
-          ${epics.length > 0 ? epics.map(renderEpicBlock).join('') : '<p class="text-sm text-slate-500">Aucun epic défini.</p>'}
+          ${epics.length > 0 ? epics.map(renderEpicBlock).join('') : '<p class="text-sm text-slate-500">Aucun chantier défini.</p>'}
           <section class="rounded-xl border border-dashed border-slate-300 bg-white p-3" ${canManage ? 'ondragover="allowHierarchyDrop(event)" ondrop="dropFeatureOnEpic(event, \'\')"' : ''}>
             <div class="flex items-center justify-between gap-2 mb-2">
-              <h4 class="text-sm font-bold text-slate-700">Features sans epic</h4>
+              <h4 class="text-sm font-bold text-slate-700">Lots sans chantier</h4>
               <div class="flex items-center gap-2">
                 <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">${noEpicFeatures.length}</span>
                 <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">${noEpicTaskCount} tâche(s)</span>
@@ -422,7 +422,7 @@
             </div>
             ${noEpicFeatures.length > 0
               ? `<ul class="space-y-2">${noEpicFeatures.map(renderFeatureLine).join('')}</ul>`
-              : '<p class="text-xs text-slate-500">Aucune feature orpheline.</p>'}
+              : '<p class="text-xs text-slate-500">Aucun lot sans chantier.</p>'}
           </section>
         </div>
       </div>

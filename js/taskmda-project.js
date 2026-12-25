@@ -142,149 +142,6 @@
   };
 }(window));
 
-/* --- taskmda-project-views-ui.js --- */
-(function initTaskMdaProjectViewsUiModule(global) {
-  // Module role: UI/domain boundary for TaskMdaProjectViewsUiModule.
-  'use strict';
-
-  function createModule(options) {
-    // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
-    const opts = options || {};
-    let bound = false;
-
-    function bindDom() {
-      // DOM bindings are attached once; module remains idempotent across repeated init calls.
-      if (bound) return;
-      bound = true;
-
-      document.getElementById('view-overview')?.addEventListener('click', () => opts.setProjectView?.('overview'));
-      document.getElementById('view-cards')?.addEventListener('click', () => opts.setProjectTaskPresentationMode?.('cards'));
-      document.getElementById('view-list')?.addEventListener('click', () => opts.setProjectTaskPresentationMode?.('list'));
-      document.getElementById('view-kanban')?.addEventListener('click', () => opts.setProjectView?.('kanban'));
-      document.getElementById('view-gantt')?.addEventListener('click', () => opts.setProjectView?.('gantt'));
-      document.getElementById('view-timeline')?.addEventListener('click', () => opts.setProjectView?.('timeline'));
-      document.getElementById('view-docs')?.addEventListener('click', () => opts.setProjectView?.('docs'));
-      document.getElementById('view-notes')?.addEventListener('click', () => opts.setProjectView?.('notes'));
-      document.getElementById('view-chat')?.addEventListener('click', () => opts.setProjectView?.('chat'));
-      document.getElementById('view-archives')?.addEventListener('click', () => opts.setProjectView?.('archives'));
-
-      document.getElementById('project-task-view-1')?.addEventListener('click', () => opts.setProjectTaskCardsColumns?.(1));
-      document.getElementById('project-task-view-2')?.addEventListener('click', () => opts.setProjectTaskCardsColumns?.(2));
-      document.getElementById('project-task-view-3')?.addEventListener('click', () => opts.setProjectTaskCardsColumns?.(3));
-      document.getElementById('project-task-view-4')?.addEventListener('click', () => opts.setProjectTaskCardsColumns?.(4));
-      document.getElementById('project-cards-show-closed')?.addEventListener('change', (event) => {
-        opts.setProjectCardsShowClosedTasks?.(event.target.checked);
-      });
-    }
-
-    return {
-      bindDom
-    };
-  }
-
-  global.TaskMDAProjectViewsUI = {
-    createModule
-  };
-}(window));
-
-/* --- taskmda-project-filters-ui.js --- */
-(function initTaskMdaProjectFiltersUiModule(global) {
-  // Module role: UI/domain boundary for TaskMdaProjectFiltersUiModule.
-  'use strict';
-
-  function createModule(options) {
-    // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
-    const opts = options || {};
-    let bound = false;
-
-    function bindDom() {
-      // DOM bindings are attached once; module remains idempotent across repeated init calls.
-      if (bound) return;
-      bound = true;
-
-      document.getElementById('project-task-search')?.addEventListener('input', () => {
-        opts.rerenderProjectFilters?.();
-      });
-
-      document.getElementById('project-task-theme-filter')?.addEventListener('input', () => {
-        opts.syncThemePickerSelectionFromInput?.('project-task-theme-known', 'project-task-theme-filter');
-        opts.rerenderProjectFilters?.();
-      });
-
-      document.getElementById('project-task-status')?.addEventListener('change', () => {
-        opts.rerenderProjectFilters?.();
-      });
-
-      document.getElementById('project-task-filter-feature')?.addEventListener('change', () => {
-        opts.rerenderProjectFilters?.();
-      });
-
-      document.getElementById('project-task-theme-known')?.addEventListener('change', () => {
-        opts.syncThemePickerInputFromSelection?.('project-task-theme-known', 'project-task-theme-filter');
-        opts.rerenderProjectFilters?.();
-      });
-
-      document.getElementById('project-task-filter-epic')?.addEventListener('change', () => {
-        opts.refreshProjectHierarchyTaskFilters?.(opts.getCurrentProjectState?.());
-        opts.rerenderProjectFilters?.();
-      });
-    }
-
-    return {
-      bindDom
-    };
-  }
-
-  global.TaskMDAProjectFiltersUI = {
-    createModule
-  };
-}(window));
-
-/* --- taskmda-project-notes-filters-ui.js --- */
-(function initTaskMdaProjectNotesFiltersUiModule(global) {
-  // Module role: UI/domain boundary for TaskMdaProjectNotesFiltersUiModule.
-  'use strict';
-
-  function createModule(options) {
-    // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
-    const opts = options || {};
-    let bound = false;
-
-    function bindDom() {
-      // DOM bindings are attached once; module remains idempotent across repeated init calls.
-      if (bound) return;
-      bound = true;
-
-      document.getElementById('project-notes-search')?.addEventListener('input', () => {
-        const value = String(document.getElementById('project-notes-search')?.value || '').trim();
-        opts.setProjectNotesSearchQuery?.(value);
-        opts.renderProjectNotes?.(opts.getCurrentProjectState?.());
-      });
-
-      document.getElementById('project-notes-filter')?.addEventListener('change', () => {
-        const value = String(document.getElementById('project-notes-filter')?.value || 'all').trim() || 'all';
-        opts.setProjectNotesFilterMode?.(value);
-        opts.renderProjectNotes?.(opts.getCurrentProjectState?.());
-      });
-
-      document.getElementById('project-notes-theme-tabs')?.addEventListener('click', (event) => {
-        const btn = event?.target?.closest?.('[data-note-theme-tab]');
-        if (!btn) return;
-        const key = String(btn.getAttribute('data-note-theme-tab') || 'all').trim() || 'all';
-        opts.setProjectNotesThemeFilter?.(key);
-      });
-    }
-
-    return {
-      bindDom
-    };
-  }
-
-  global.TaskMDAProjectNotesFiltersUI = {
-    createModule
-  };
-}(window));
-
 /* --- taskmda-project-notes-actions-ui.js --- */
 (function initTaskMdaProjectNotesActionsUiModule(global) {
   // Module role: UI/domain boundary for TaskMdaProjectNotesActionsUiModule.
@@ -527,42 +384,9 @@
       }
     }
 
-    function toggleProjectNoteExportMenu(noteId, event) {
-      if (event) {
-        event.stopPropagation();
-        event.preventDefault();
-      }
-      const nid = String(noteId || '').trim();
-      if (!nid) return;
-      const menu = document.getElementById(`project-note-export-menu-${nid}`);
-      const btn = document.getElementById(`project-note-export-menu-btn-${nid}`);
-      if (!menu || !btn) return;
-      document.querySelectorAll('[id^="project-note-export-menu-"]').forEach((otherMenu) => {
-        if (otherMenu.id === menu.id || otherMenu.id.startsWith('project-note-export-menu-btn-')) return;
-        otherMenu.classList.add('hidden');
-        const otherId = otherMenu.id.replace('project-note-export-menu-', '');
-        const otherBtn = document.getElementById(`project-note-export-menu-btn-${otherId}`);
-        if (otherBtn) otherBtn.setAttribute('aria-expanded', 'false');
-      });
-      const willOpen = menu.classList.contains('hidden');
-      menu.classList.toggle('hidden', !willOpen);
-      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-    }
-
-    function closeProjectNoteExportMenu(noteId) {
-      const nid = String(noteId || '').trim();
-      if (!nid) return;
-      const menu = document.getElementById(`project-note-export-menu-${nid}`);
-      const btn = document.getElementById(`project-note-export-menu-btn-${nid}`);
-      if (menu) menu.classList.add('hidden');
-      if (btn) btn.setAttribute('aria-expanded', 'false');
-    }
-
     return {
       bindDom,
-      exportProjectNote,
-      toggleProjectNoteExportMenu,
-      closeProjectNoteExportMenu
+      exportProjectNote
     };
   }
 
@@ -797,26 +621,6 @@
       if (bound) return;
       bound = true;
 
-      document.getElementById('btn-project-subnav-horizontal')?.addEventListener('click', () => {
-        opts.setProjectSubnavLayout?.('horizontal');
-      });
-      document.getElementById('btn-project-subnav-vertical')?.addEventListener('click', () => {
-        opts.setProjectSubnavLayout?.('vertical');
-      });
-      document.getElementById('btn-project-settings-subnav-horizontal')?.addEventListener('click', () => {
-        opts.setProjectSubnavLayout?.('horizontal');
-      });
-      document.getElementById('btn-project-settings-subnav-vertical')?.addEventListener('click', () => {
-        opts.setProjectSubnavLayout?.('vertical');
-      });
-
-      document.getElementById('btn-project-work-focus')?.addEventListener('click', () => {
-        opts.toggleProjectWorkFocus?.();
-      });
-      document.getElementById('btn-project-settings-work-focus')?.addEventListener('click', () => {
-        opts.toggleProjectSettingsFocus?.();
-      });
-
       [1, 2, 3, 4].forEach((columns) => {
         document.getElementById('global-task-view-' + columns)?.addEventListener('click', () => {
           opts.setGlobalTaskCardsColumns?.(columns);
@@ -833,163 +637,6 @@
   }
 
   global.TaskMDALayoutTogglesUI = {
-    createModule
-  };
-}(window));
-
-/* --- taskmda-project-nav-ui.js --- */
-(function initTaskMdaProjectNavUiModule(global) {
-  // Module role: UI/domain boundary for TaskMdaProjectNavUiModule.
-  'use strict';
-
-  function createModule(options) {
-    // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
-    const opts = options || {};
-    let bound = false;
-
-    function bindDom() {
-      // DOM bindings are attached once; module remains idempotent across repeated init calls.
-      if (bound) return;
-      bound = true;
-
-      document.getElementById('view-activity')?.addEventListener('click', async () => {
-        if (!opts.canReadProjectActivity?.(opts.getCurrentProjectState?.())) {
-          opts.showToast?.('Action non autorisée');
-          opts.setProjectView?.('list');
-          return;
-        }
-        opts.setProjectView?.('activity');
-        const projectId = String(opts.getCurrentProjectId?.() || '').trim();
-        if (!projectId) return;
-        opts.setActivityPage?.(1);
-        const events = await opts.getProjectEvents?.(projectId);
-        opts.setCurrentProjectEvents?.(events);
-        await opts.renderActivity?.(events);
-      });
-
-      const orderedViews = ['overview', 'kanban', 'cards', 'list', 'gantt', 'timeline', 'notes', 'chat', 'docs', 'activity', 'archives'];
-      orderedViews.forEach((viewKey, idx) => {
-        const btn = document.getElementById('view-' + viewKey);
-        if (!btn) return;
-        btn.addEventListener('keydown', (event) => {
-          const isVertical = opts.getProjectSubnavLayout?.() === 'vertical';
-          const prevKeyPressed = event.key === 'ArrowLeft' || (isVertical && event.key === 'ArrowUp');
-          const nextKeyPressed = event.key === 'ArrowRight' || (isVertical && event.key === 'ArrowDown');
-          if (!prevKeyPressed && !nextKeyPressed) return;
-          event.preventDefault();
-          const nextIdx = nextKeyPressed
-            ? (idx + 1) % orderedViews.length
-            : (idx - 1 + orderedViews.length) % orderedViews.length;
-          let nextKey = orderedViews[nextIdx];
-          if (nextKey === 'activity' && !opts.canReadProjectActivity?.(opts.getCurrentProjectState?.())) {
-            nextKey = 'cards';
-          }
-          const nextBtn = document.getElementById('view-' + nextKey);
-          if (!nextBtn) return;
-          nextBtn.focus();
-          if (nextKey === 'cards' || nextKey === 'list') {
-            opts.setProjectTaskPresentationMode?.(nextKey);
-            return;
-          }
-          opts.setProjectView?.(nextKey);
-        });
-      });
-    }
-
-    return {
-      bindDom
-    };
-  }
-
-  global.TaskMDAProjectNavUI = {
-    createModule
-  };
-}(window));
-
-/* --- taskmda-project-calendar-timeline-ui.js --- */
-(function initTaskMdaProjectCalendarTimelineUiModule(global) {
-  // Module role: UI/domain boundary for TaskMdaProjectCalendarTimelineUiModule.
-  'use strict';
-
-  function createModule(options) {
-    // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
-    const opts = options || {};
-    let bound = false;
-
-    function rerender() {
-      const tasks = opts.getCurrentProjectTasks?.() || [];
-      opts.renderCalendar?.(tasks);
-      opts.renderTimeline?.(tasks);
-    }
-
-    function bindDom() {
-      // DOM bindings are attached once; module remains idempotent across repeated init calls.
-      if (bound) return;
-      bound = true;
-
-      document.getElementById('timeline-filter-all')?.addEventListener('click', () => {
-        opts.setTimelineFilter?.('all');
-        opts.renderTimeline?.(opts.getCurrentProjectTasks?.() || []);
-      });
-      document.getElementById('timeline-filter-milestone')?.addEventListener('click', () => {
-        opts.setTimelineFilter?.('milestone');
-        opts.renderTimeline?.(opts.getCurrentProjectTasks?.() || []);
-      });
-      document.getElementById('timeline-filter-urgent')?.addEventListener('click', () => {
-        opts.setTimelineFilter?.('urgent');
-        opts.renderTimeline?.(opts.getCurrentProjectTasks?.() || []);
-      });
-      document.getElementById('timeline-filter-overdue')?.addEventListener('click', () => {
-        opts.setTimelineFilter?.('overdue');
-        opts.renderTimeline?.(opts.getCurrentProjectTasks?.() || []);
-      });
-
-      document.getElementById('calendar-view-month')?.addEventListener('click', () => {
-        opts.setProjectCalendarViewMode?.('month');
-        opts.setCalendarDayFilterEnabled?.(false);
-        rerender();
-      });
-      document.getElementById('calendar-view-year')?.addEventListener('click', () => {
-        opts.setProjectCalendarViewMode?.('year');
-        opts.setCalendarDayFilterEnabled?.(false);
-        rerender();
-      });
-
-      document.getElementById('calendar-prev-month')?.addEventListener('click', () => {
-        const currentCursor = opts.getCalendarCursor?.() || new Date();
-        const mode = opts.getProjectCalendarViewMode?.() || 'month';
-        const nextCursor = mode === 'year'
-          ? new Date(currentCursor.getFullYear() - 1, currentCursor.getMonth(), 1)
-          : new Date(currentCursor.getFullYear(), currentCursor.getMonth() - 1, 1);
-        opts.setCalendarCursor?.(nextCursor);
-        opts.setCalendarDayFilterEnabled?.(false);
-        rerender();
-      });
-      document.getElementById('calendar-next-month')?.addEventListener('click', () => {
-        const currentCursor = opts.getCalendarCursor?.() || new Date();
-        const mode = opts.getProjectCalendarViewMode?.() || 'month';
-        const nextCursor = mode === 'year'
-          ? new Date(currentCursor.getFullYear() + 1, currentCursor.getMonth(), 1)
-          : new Date(currentCursor.getFullYear(), currentCursor.getMonth() + 1, 1);
-        opts.setCalendarCursor?.(nextCursor);
-        opts.setCalendarDayFilterEnabled?.(false);
-        rerender();
-      });
-      document.getElementById('calendar-today')?.addEventListener('click', () => {
-        const now = new Date();
-        opts.setCalendarCursor?.(now);
-        opts.setSelectedCalendarDayKey?.(opts.toYmd?.(now));
-        opts.setCalendarDayFilterEnabled?.(false);
-        rerender();
-      });
-    }
-
-    return {
-      bindDom
-    };
-  }
-
-  global.TaskMDAProjectCalendarTimelineUI = {
     createModule
   };
 }(window));
@@ -1115,33 +762,6 @@
     `;
   }
 
-  function defaultProjectActionsRenderer(note, ctx = {}) {
-    const noteIdRaw = String(note.noteId || '');
-    const noteId = escapeHtml(noteIdRaw);
-    if (ctx.isArchived) {
-      return `<button type="button" class="workspace-action-inline" onclick="restoreProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="unarchive">Restaurer</button>`;
-    }
-    return `
-      <button type="button" class="workspace-action-inline" onclick="openProjectNoteEditor(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="edit">Éditer</button>
-      <button type="button" class="workspace-action-inline" onclick="toggleProjectNotePinned(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="manage">${Number(note.pinnedAt || 0) > 0 ? 'Désépingler' : 'Épingler'}</button>
-      <button type="button" class="workspace-action-inline" onclick="toggleProjectNoteFeedPublish(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="notify">${note.shareToGlobalFeed ? 'Retirer fil' : 'Publier fil'}</button>
-      <div class="relative inline-block">
-        <button type="button" class="workspace-action-inline" onclick="toggleProjectNoteExportMenu(${global.TaskMDACoreUtils.jsArg(noteIdRaw)}, event)" data-action-kind="export" aria-haspopup="true" aria-expanded="false" id="project-note-export-menu-btn-${noteId}">
-          Exporter
-        </button>
-        <div id="project-note-export-menu-${noteId}" class="hidden absolute right-0 mt-1 w-44 bg-white rounded-lg shadow-lg border border-slate-200 z-50 overflow-hidden" role="menu" onclick="event.stopPropagation();">
-          <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)}, 'html'); closeProjectNoteExportMenu(${global.TaskMDACoreUtils.jsArg(noteIdRaw)});" role="menuitem">Exporter HTML</button>
-          <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)}, 'pdf'); closeProjectNoteExportMenu(${global.TaskMDACoreUtils.jsArg(noteIdRaw)});" role="menuitem">Exporter PDF</button>
-          <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)}, 'docx'); closeProjectNoteExportMenu(${global.TaskMDACoreUtils.jsArg(noteIdRaw)});" role="menuitem">Exporter DOCX</button>
-          <button type="button" class="export-menu-item w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onclick="exportProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)}, 'txt'); closeProjectNoteExportMenu(${global.TaskMDACoreUtils.jsArg(noteIdRaw)});" role="menuitem">Exporter TXT</button>
-        </div>
-      </div>
-      <button type="button" class="workspace-action-inline" onclick="convertProjectNoteToTask(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="convert">En tâche</button>
-      <button type="button" class="workspace-action-inline" onclick="archiveProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="archive">Archiver</button>
-      <button type="button" class="workspace-action-inline" onclick="deleteProjectNote(${global.TaskMDACoreUtils.jsArg(noteIdRaw)})" data-action-kind="danger">Supprimer</button>
-    `;
-  }
-
   function buildNoteSearchBlob(note, taskTitleById) {
     const taskTitles = (Array.isArray(note?.linkedTaskIds) ? note.linkedTaskIds : [])
       .map((id) => taskTitleById.get(String(id || '').trim()) || '');
@@ -1208,20 +828,10 @@
     return { total: notes.length, visible: visible.length };
   }
 
-  function renderProjectNotesList(container, options = {}) {
-    return renderUnifiedNotesList(container, {
-      ...options,
-      cardIdPrefix: 'project-note',
-      openFn: 'openProjectNoteReadModal',
-      actionsRenderer: typeof options.actionsRenderer === 'function' ? options.actionsRenderer : defaultProjectActionsRenderer,
-      showTaskLinks: options.showTaskLinks !== false
-    });
-  }
-
   global.TaskMDAProjectNotes = {
     parseTagsInput,
     stringifyTags,
-    renderProjectNotesList,
+    matchByMode,
     renderUnifiedNotesList
   };
 }(window));
@@ -1252,10 +862,6 @@
 
     const setGlobalTasksViewMode = (value) => {
       if (typeof opts.setGlobalTasksViewMode === 'function') opts.setGlobalTasksViewMode(value);
-    };
-
-    const setTasksPage = (value) => {
-      if (typeof opts.setTasksPage === 'function') opts.setTasksPage(value);
     };
 
     const rerenderDashboardProjectsFromFilters = async () => {
@@ -1434,42 +1040,12 @@
       opts.renderGlobalTasks?.();
     });
 
-    const rerenderProjectTasksFromFilters = () => {
-      if (!opts.isProjectWorkspace?.()) return;
-      const currentProjectState = opts.getCurrentProjectState?.();
-      if (!currentProjectState) return;
-      setTasksPage(1);
-      const visibleTasks = (currentProjectState.tasks || []).filter((t) => !t.archivedAt);
-      opts.renderTasks?.(visibleTasks);
-      opts.renderKanban?.(visibleTasks);
-      opts.renderGantt?.(visibleTasks);
-      opts.renderTimeline?.(visibleTasks);
-    };
-
-    document.getElementById('project-task-search')?.addEventListener('input', rerenderProjectTasksFromFilters);
-    document.getElementById('project-task-status')?.addEventListener('change', rerenderProjectTasksFromFilters);
-    document.getElementById('project-task-assignee-kind')?.addEventListener('change', rerenderProjectTasksFromFilters);
-    document.getElementById('project-task-third-party')?.addEventListener('change', rerenderProjectTasksFromFilters);
-    document.getElementById('project-task-theme-filter')?.addEventListener('input', () => {
-      opts.syncThemePickerSelectionFromInput?.('project-task-theme-known', 'project-task-theme-filter');
-      rerenderProjectTasksFromFilters();
-    });
-
-    document.getElementById('project-task-theme-known')?.addEventListener('change', () => {
-      const value = String(document.getElementById('project-task-theme-known')?.value || '');
-      const input = document.getElementById('project-task-theme-filter');
-      if (input) input.value = value;
-      rerenderProjectTasksFromFilters();
-    });
-
     function bindGlobalTaskViewButton(buttonId, mode, inlineCalendar) {
       document.getElementById(buttonId)?.addEventListener('click', async () => {
-        const nextMode = opts.resolveViewWithLock?.('globalTasks', mode, 'cards') || mode;
-        setGlobalTasksViewMode(nextMode);
-        localStorage.setItem('taskmda_global_tasks_view', nextMode);
+        setGlobalTasksViewMode(mode);
+        localStorage.setItem('taskmda_global_tasks_view', mode);
         opts.toggleGlobalTasksInlineCalendar?.(inlineCalendar);
         if (!inlineCalendar) setGlobalTasksPage(1);
-        opts.trackUxMetric?.('switchGlobalTasksView');
         await opts.renderGlobalTasks?.();
         if (inlineCalendar || mode === 'archives') {
           opts.updateGlobalTasksViewButtons?.();
@@ -1579,7 +1155,7 @@
       mutationObserver = new global.MutationObserver(scheduleSync);
       mutationObserver.observe(document.documentElement, {
         attributes: true,
-        attributeFilter: ['class', 'data-wf-action-buttons', 'data-wf-action-shape']
+        attributeFilter: ['class', 'data-wf-action-buttons']
       });
       const root = getProjectsRoot();
       if (root) {
@@ -1845,15 +1421,6 @@
         });
         renderCurrentMessages();
       });
-
-      document.getElementById('chat-filter-reset')?.addEventListener('click', () => {
-        opts.resetMessageFilters?.();
-        const search = document.getElementById('chat-search-input');
-        const mine = document.getElementById('chat-filter-mine');
-        if (search) search.value = '';
-        if (mine) mine.checked = false;
-        renderCurrentMessages();
-      });
     }
 
     return {
@@ -2037,50 +1604,14 @@
   'use strict';
 
   function createModule(options) {
-    // Injected dependencies from orchestrator:
-    // - docs filters state setters/reset
-    // - render callback
-    // - project document actions
+    // Injected dependencies from orchestrator: project document actions.
     const opts = options || {};
     let bound = false;
-
-    function rerender() {
-      opts.renderDocuments?.(opts.getCurrentProjectState?.());
-    }
 
     function bindDom() {
       // DOM bindings are attached once; module remains idempotent across repeated init calls.
       if (bound) return;
       bound = true;
-
-      document.getElementById('docs-search-input')?.addEventListener('input', () => {
-        const query = String(document.getElementById('docs-search-input')?.value || '');
-        opts.setDocsFilters?.({ query });
-        rerender();
-      });
-
-      document.getElementById('docs-type-filter')?.addEventListener('change', () => {
-        const type = String(document.getElementById('docs-type-filter')?.value || 'all') || 'all';
-        opts.setDocsFilters?.({ type });
-        rerender();
-      });
-
-      document.getElementById('docs-sort')?.addEventListener('change', () => {
-        const sort = String(document.getElementById('docs-sort')?.value || 'recent') || 'recent';
-        opts.setDocsFilters?.({ sort });
-        rerender();
-      });
-
-      document.getElementById('docs-filter-reset')?.addEventListener('click', () => {
-        opts.resetDocsFilters?.();
-        const search = document.getElementById('docs-search-input');
-        const type = document.getElementById('docs-type-filter');
-        const sort = document.getElementById('docs-sort');
-        if (search) search.value = '';
-        if (type) type.value = 'all';
-        if (sort) sort.value = 'recent';
-        rerender();
-      });
 
       document.getElementById('btn-add-project-documents')?.addEventListener('click', () => {
         opts.addProjectDocuments?.();
@@ -2101,97 +1632,6 @@
   }
 
   global.TaskMDAProjectDocsControlsUI = {
-    createModule
-  };
-}(window));
-
-/* --- taskmda-project-activity-filters-ui.js --- */
-(function initTaskMdaProjectActivityFiltersUiModule(global) {
-  // Module role: UI/domain boundary for TaskMdaProjectActivityFiltersUiModule.
-  'use strict';
-
-  function createModule(options) {
-    // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
-    // This module owns only DOM bindings for activity filters.
-    // State and rendering remain orchestrated via injected callbacks.
-    const opts = options || {};
-    let bound = false;
-
-    async function rerender() {
-      opts.setActivityPage?.(1);
-      await opts.renderActivity?.(opts.getCurrentProjectEvents?.() || []);
-    }
-
-    function bindDom() {
-      // DOM bindings are attached once; module remains idempotent across repeated init calls.
-      if (bound) return;
-      bound = true;
-
-      document.getElementById('activity-filter-type')?.addEventListener('change', async (event) => {
-        opts.setActivityFilters?.({ type: event?.target?.value || 'all' });
-        await rerender();
-      });
-      document.getElementById('activity-filter-author')?.addEventListener('input', async (event) => {
-        opts.setActivityFilters?.({ author: event?.target?.value || '' });
-        await rerender();
-      });
-      document.getElementById('activity-filter-period')?.addEventListener('change', async (event) => {
-        opts.setActivityFilters?.({ period: event?.target?.value || 'all' });
-        await rerender();
-      });
-      document.getElementById('activity-filter-reset')?.addEventListener('click', async () => {
-        opts.resetActivityFilters?.();
-        const type = document.getElementById('activity-filter-type');
-        const author = document.getElementById('activity-filter-author');
-        const period = document.getElementById('activity-filter-period');
-        if (type) type.value = 'all';
-        if (author) author.value = '';
-        if (period) period.value = 'all';
-        await rerender();
-      });
-    }
-
-    return {
-      bindDom
-    };
-  }
-
-  global.TaskMDAProjectActivityFiltersUI = {
-    createModule
-  };
-}(window));
-
-/* --- taskmda-project-theme-bindings-ui.js --- */
-(function initTaskMdaProjectThemeBindingsUiModule(global) {
-  // Module role: UI/domain boundary for TaskMdaProjectThemeBindingsUiModule.
-  'use strict';
-
-  function createModule(options) {
-    // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
-    // Keeps the free-text task theme input and known-themes select in sync.
-    const opts = options || {};
-    let bound = false;
-
-    function bindDom() {
-      // DOM bindings are attached once; module remains idempotent across repeated init calls.
-      if (bound) return;
-      bound = true;
-
-      document.getElementById('task-theme')?.addEventListener('input', () => {
-        opts.syncThemePickerSelectionFromInput?.('task-theme-known', 'task-theme');
-      });
-
-      document.getElementById('task-theme-known')?.addEventListener('change', () => {
-        opts.syncThemePickerInputFromSelection?.('task-theme-known', 'task-theme');
-      });
-    }
-
-    return {
-      bindDom
-    };
-  }
-
-  global.TaskMDAProjectThemeBindingsUI = {
     createModule
   };
 }(window));
@@ -2270,37 +1710,6 @@
       };
     }
 
-    async function readTaskFiles() {
-      const input = document.getElementById('task-files');
-      const shareToDocs = !!document.getElementById('task-share-docs')?.checked;
-      const files = Array.from(input?.files || []);
-      if (files.length > 0 && !canUseSharedFilesystemStorage()) {
-        throw new Error('Versement indisponible: liez un dossier partagé.');
-      }
-
-      const attachments = [];
-      for (const file of files) {
-        const fsMeta = await storeAttachmentFile(file, {
-          rubric: 'task-attachment',
-          scope: 'project',
-          projectId: String(opts.getCurrentProjectId?.() || 'global').trim() || 'global',
-          theme: String(opts.getCurrentTaskTheme?.() || 'General').trim() || 'General'
-        });
-        attachments.push({
-          name: file.name,
-          size: file.size,
-          type: file.type || 'application/octet-stream',
-          shareToDocs,
-          data: '',
-          storageMode: fsMeta.storageMode,
-          storageProvider: fsMeta.storageProvider,
-          storagePath: fsMeta.storagePath,
-          storedAt: fsMeta.storedAt
-        });
-      }
-      return attachments;
-    }
-
     async function readMessageFiles(inputId) {
       const targetInputId = String(inputId || 'message-files') || 'message-files';
       const input = document.getElementById(targetInputId);
@@ -2330,7 +1739,7 @@
             storedAt: fsMeta.storedAt
           });
         } catch (error) {
-          rejected.push('"' + file.name + '" est illisible');
+          rejected.push(error.name === 'FileRefusedError' ? error.message : '"' + file.name + '" est illisible');
         }
       }
       if (rejected.length > 0) {
@@ -2369,7 +1778,7 @@
     }
 
     return {
-      readTaskFiles,
+      storeAttachmentFile,
       readMessageFiles,
       optimizeMessageAttachment,
       renameFileExtension,
