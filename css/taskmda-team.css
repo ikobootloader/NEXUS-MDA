@@ -6568,6 +6568,8 @@ html.carto-fullscreen #side-sheet {
   --project-done: var(--vert-47);
   --project-done-soft: var(--vert-96);
   --project-notice: var(--orange-98);
+  --project-today: var(--orange-37b);
+  --project-today-soft: var(--orange-95);
   color: var(--text-primary);
   font-size: 15px;
 }
@@ -6588,6 +6590,8 @@ html.dark #new-message {
   --project-done: var(--vert-87);
   --project-done-soft: var(--vert-20);
   --project-notice: var(--orange-17);
+  --project-today: var(--orange-80);
+  --project-today-soft: var(--orange-21);
 }
 
 .project-back {
@@ -6713,10 +6717,24 @@ html.dark #new-message {
   background: var(--primary);
 }
 
-#project-deadline.is-late,
-.project-task-due.is-late {
+/* Couleurs de sens, toujours avec un mot : rouge en retard ou bloqué, ambre aujourd'hui ou suspendu, bleu en cours, vert
+   terminé, gris à faire. */
+#project-deadline.is-late {
   color: var(--project-late);
   font-weight: 600;
+}
+
+.project-task-due:is(.is-late, .is-today) {
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--project-late-soft);
+  color: var(--project-late);
+  font-weight: 600;
+}
+
+.project-task-due.is-today {
+  background: var(--project-today-soft);
+  color: var(--project-today);
 }
 
 .project-notice {
@@ -7080,6 +7098,32 @@ html.dark #new-message {
   cursor: pointer;
 }
 
+/* Un statut « à faire », « planifié » ou en brouillon reste neutre. */
+.project-status:has(option:is([value="en-cours"], [value="in_progress"], [value="active"]):checked) {
+  background-color: var(--project-soft) !important;
+  color: var(--primary);
+}
+
+.project-status:has(option:is([value="suspendu"], [value="ready_for_review"], [value="review"], [value="paused"]):checked) {
+  background-color: var(--project-today-soft) !important;
+  color: var(--project-today);
+}
+
+.project-status:has(option:is([value="urgent"], [value="blocked"]):checked) {
+  background-color: var(--project-late-soft) !important;
+  color: var(--project-late);
+}
+
+.project-status:has(option:is([value="termine"], [value="done"], [value="approved"], [value="published"]):checked) {
+  background-color: var(--project-done-soft) !important;
+  color: var(--project-done);
+}
+
+.project-status option {
+  background: var(--project-surface);
+  color: var(--text-strong);
+}
+
 .project-status:hover,
 .project-status:focus {
   border-color: var(--project-strong) !important;
@@ -7163,6 +7207,32 @@ html.dark #new-message {
   border: 1px solid var(--project-border);
   border-radius: 16px;
   background: var(--project-hollow);
+  --column-mark: var(--project-strong);
+}
+
+.project-column:is([data-col="en-cours"], [data-col="in_progress"]) {
+  --column-mark: var(--primary);
+}
+
+.project-column:is([data-col="suspendu"], [data-col="ready_for_review"]) {
+  --column-mark: var(--orange-47);
+}
+
+.project-column[data-col="blocked"] {
+  --column-mark: var(--project-late);
+}
+
+.project-column:is([data-col="termine"], [data-col="done"], [data-col="approved"]) {
+  --column-mark: var(--project-done);
+}
+
+.project-column[data-col] h3::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--column-mark);
 }
 
 .project-column.is-target {
@@ -9458,6 +9528,13 @@ body:has(.project-screen.is-focus) .task-sheet {
   text-align: left;
 }
 
+.list-due:is(.is-late, .is-today) {
+  justify-self: start;
+  align-self: center;
+  width: fit-content;
+  height: 26px;
+}
+
 .list-due:not(:disabled):hover {
   border-color: var(--project-strong);
 }
@@ -9466,7 +9543,7 @@ body:has(.project-screen.is-focus) .task-sheet {
   flex-wrap: wrap;
 }
 
-.list-screen .project-task-foot .list-due {
+.list-screen .project-task-foot .list-due:not(.is-late, .is-today) {
   margin-left: -8px;
 }
 

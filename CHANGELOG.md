@@ -1,5 +1,39 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (revue du code : auteurs, confidentialité, lenteurs)
+
+- Auteur d'un message, d'une note, d'une tâche ou d'un document : il ne peut plus être remplacé, même par un responsable. Un message ou une note écrits au nom d'un collègue sont refusés et notés dans Réglages › Dossier partagé. Il fallait une application modifiée pour le faire. L'écran ne change pas.
+- Notifications : chiffrées sur le poste, comme les autres données. Avant, leurs textes, avec des titres de tâches, étaient lisibles dans le navigateur. Celles déjà présentes sont reprises, et l'ancienne copie est effacée.
+- Dossier surveillé injoignable : un seul avis le dit. Avant, chaque fichier était annoncé comme supprimé. Un sous-dossier ou un fichier illisible n'est plus pris pour une suppression.
+- Tâches répétées : « le 31 » tombe le dernier jour des mois plus courts, et le 29 février le 28 les autres années. Une répétition tous les deux ans ou plus, limitée à un nombre de fois, va jusqu'au bout.
+- Dossier partagé plus rapide : à l'ouverture, les changements déjà connus ne sont pas relus ; messages et fil d'info sont contrôlés par lots de 16 fichiers. Essai avec 5 ms d'attente par fichier et 400 messages : 0,15 s par contrôle au lieu de 2,1 s ; réouverture en 1,4 s au lieu de 4,2 s. L'envoi de 400 changements en attente prend 1,9 s au lieu de 8,9 s.
+- La copie des données du poste, écrite dans le dossier partagé à chaque connexion, est retirée : l'application ne savait pas la relire. Le dossier `backups/` déjà présent peut être supprimé. Les sauvegardes des Réglages ne changent pas.
+- Images distantes (e-mails repris, textes collés) : un lien les remplace, car les charger disait à leur expéditeur qui ouvrait le texte et quand. Les images d'un pixel sont retirées. Celles qu'on ajoute depuis son ordinateur ne changent pas.
+- SheetJS (Excel) : version 0.20.3 au lieu de 0.18.5, qui avait deux failles connues à l'ouverture d'un fichier piégé (CVE-2023-30533 et CVE-2024-22363). Fichier identique à celui du site officiel (SHA-256 `cc015130aa8521e7…`).
+- Détails : deux libellés mal écrits dans ViaTrajectoire (« Audit… », « Différent »), et l'apostrophe courbe enfin reconnue dans la comparaison des adresses. Variables inutilisées retirées.
+- Tests : nouveau fichier `revue.test.js`. Suite complète dans Chrome : 661 sur 661. Quatre postes à la fois, avec des tentatives d'écriture au nom d'un autre : refusées partout, même projet sur tous les postes. Pas essayés : Windows, Edge, un vrai lecteur réseau.
+
+## Mise à jour incrémentale - Décembre 2026 (revue du code : cinq défauts prioritaires)
+
+- Clé de récupération : elle cessait de fonctionner, sans avertissement, quand le chiffrement d'un ancien compte était renforcé à la connexion. Elle suit maintenant. Une clé créée avant cette version ne dit pas si elle fonctionne encore : un avis invite à la renouveler (Réglages › Mot de passe et sauvegarde).
+- Déconnexion pendant une réception : la suite était écrite en clair dans le navigateur, et un changement pouvait se perdre. Session verrouillée, plus rien ne s'écrit ni ne se lit ; le changement est repris à la connexion suivante. Les lignes restées en clair sont chiffrées à l'ouverture.
+- Un changement mal formé dans un projet n'arrête plus la synchronisation des autres projets, ni les messages, le fil d'info et le Workflow. Il est ignoré et signalé une fois dans la console.
+- Dossier partagé injoignable à l'ouverture (réseau coupé) : la liaison n'est plus oubliée. Un avis le dit, et un nouvel essai a lieu toutes les 30 secondes. Une liaison interrompue par une erreur n'est plus faite à moitié : avant, le poste envoyait encore mais ne recevait plus.
+- Changement de mot de passe : données et nouvelle clé sont enregistrées en une seule fois. Un échec laisse tout en place, avec l'ancien mot de passe ; une fermeture juste après ne perd rien. Les autres onglets ouverts se verrouillent : ce qu'ils écrivaient devenait illisible.
+- Dossiers surveillés : ils sont propres au poste et ne font plus partie des sauvegardes, qui ne pouvaient pas garder leur accès. Restaurer une sauvegarde les laisse en place.
+- Technique : `useLocalDatabase` remplace `setKeyChangeHandler` ; ligne `key-config` du store `appSettings` (sel et configuration de la clé), jamais exportée ; verrou `taskmda-key` autour des écritures, qui passent de 0,6 à 1 ms. Format des échanges, des sauvegardes et version de la base inchangés.
+- Tests : nouveau fichier `robustesse.test.js` (17 contrôles), deux contrôles adaptés dans `partage.test.js`. Suite complète dans Chrome : 648 sur 648. Quatre postes à la fois, dossier lent, comptes créés avec l'ancienne version, déconnexion en pleine réception puis changement de mot de passe : même projet partout, aucune ligne en clair. Pas essayés : Windows, Edge, un vrai lecteur réseau.
+
+## Mise à jour incrémentale - Décembre 2026 (couleurs de sens, code nettoyé et découpé, ouverture plus rapide)
+
+- Couleurs des informations importantes, les mêmes partout : rouge pour en retard, bloqué ou urgent ; ambre pour aujourd'hui, suspendu ou à valider ; bleu pour en cours ; vert pour terminé ; gris pour à faire. Elles accompagnent toujours un mot ou une date, en thème clair comme en sombre.
+- Ouverture environ deux fois plus rapide : 1,0 s au lieu de 2,3 s dans l'essai (processeur ralenti quatre fois). La page charge 3,1 Mo de code au lieu de 8,5 Mo. Excel, Word, PDF, e-mail, carte et tableaux se chargent au premier usage : la première ouverture de chacun peut marquer un court temps d'attente.
+- Dossier partagé : les changements d'un projet sont lus par lots de 16 fichiers, et non plus un par un. Relire un projet de 2 400 changements prend 4 à 5 s au lieu de 6 à 8 s sur un disque local.
+- Code mort retiré : fonctions, options et exports sans usage, secours pour des modules toujours présents, diagnostic que personne ne lisait. Le code écrit pour l'application baisse de 3,5 % : presque tout ce qui reste sert, et le réduire davantage demanderait de retirer des fonctions.
+- `taskmda-team.js` (19 126 lignes) est découpé en 33 fichiers, un par domaine ; le plus long en compte 1 587. La liste est dans `ARCHITECTURE.md`.
+- Technique : `taskmda-libraries.js` charge les bibliothèques lourdes ; `css/taskmda-utilities.css` remplace le compilateur Tailwind, qui tournait à chaque ouverture ; dossier `outils/` pour la régénérer. Fichiers devenus inutiles : `js/taskmda-runtime-contract.js`, `vendor/tailwindcss.js`, `vendor/html2canvas.min.js`. Format des échanges et base locale inchangés.
+- Tests : nouveau fichier `organisation-code.test.js`, un contrôle des couleurs dans `affichage.test.js`, cinq fichiers adaptés au découpage. Suite complète dans Chrome : 628 sur 628. Avant les couleurs, 70 écrans comparés au pixel près avec la version précédente : aucun écart. Quatre postes à la fois, dossier lent et horloges décalées : même projet partout, aucune fausse alerte. Pas essayés : Windows, Edge, un vrai lecteur réseau.
+
 ## Mise à jour incrémentale - Décembre 2026 (droits appliqués à la réception, même projet sur tous les postes)
 
 **Tous les postes doivent être mis à jour ensemble** : une version plus ancienne applique encore ce que les autres refusent.

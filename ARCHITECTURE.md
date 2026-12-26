@@ -15,13 +15,21 @@ Document destiné aux personnes qui font évoluer l'application. Pour l'utiliser
 
 | Couche | Choix |
 |---|---|
-| Interface | HTML, CSS et JavaScript sans framework ni étape de construction ; une seule page, `taskmda-team.html` |
+| Interface | HTML, CSS et JavaScript sans framework ni étape de construction ; une seule page, `taskmda-team.html`. Classes utilitaires de Tailwind dans `css/taskmda-utilities.css` |
 | Données locales | IndexedDB, chiffrée |
 | Partage | Fichiers dans un dossier commun, par la File System Access API |
 | Chiffrement et signatures | Web Crypto API |
-| Composants tiers | Dossier `vendor/` |
+| Composants tiers | Dossier `vendor/` ; les plus lourds sont chargés au premier besoin |
 
-Les modules de `js/` sont chargés par la page dans un ordre fixe, et `taskmda-team.js` les relie. Chaque fichier JavaScript ou CSS porte un numéro `?v=` dans la page, à augmenter à chaque modification pour que les navigateurs prennent la nouvelle version.
+Les modules de `js/` sont chargés par la page dans un ordre fixe. Les fichiers `taskmda-team-….js` partagent la même portée, `taskmda-team.js` relie les modules et `taskmda-team-start.js`, le dernier, démarre l'application. Chaque fichier JavaScript ou CSS porte un numéro `?v=` dans la page, à augmenter à chaque modification pour que les navigateurs prennent la nouvelle version.
+
+**Bibliothèques lourdes** : `await loadLibrary('excel')` avant de s'en servir (Excel, Word, PDF, e-mail, export PDF, tableaux, carte). La liste est dans `taskmda-libraries.js`.
+
+**Nouvelle classe Tailwind** : `css/taskmda-utilities.css` ne contient que les classes employées. Après en avoir ajouté une, relancer la commande ci-dessous (Node.js et accès à npm). `tests/organisation-code.test.js` signale un oubli.
+
+```bash
+npx tailwindcss@3.4.17 -c outils/tailwind.config.js -i outils/tailwind.css -o css/taskmda-utilities.css
+```
 
 Les projets reposent sur un journal d'événements : chaque changement est un événement, et l'état affiché s'obtient en les appliquant dans l'ordre.
 
@@ -53,7 +61,7 @@ Les projets reposent sur un journal d'événements : chaque changement est un é
 
 ## Base locale
 
-Base IndexedDB `taskmda-team-standalone`, version de schéma `DB_VERSION = 22`, définie dans `taskmda-team.js`.
+Base IndexedDB `taskmda-team-standalone`, version de schéma `DB_VERSION = 22`, définie dans `taskmda-team-base.js`.
 
 | Stores | Contenu |
 |---|---|
@@ -92,7 +100,6 @@ global/
 config/
   app-branding.json            réglages communs et administrateur, signés
   team-key.json                clé d'équipe, chiffrée par le mot de passe d'équipe
-backups/users/<userId>/        copie des données de la personne, chiffrée par la clé de son poste
 documents/                     fichiers joints
 ```
 
@@ -101,6 +108,14 @@ documents/                     fichiers joints
 ## Protocoles de sécurité
 
 Le modèle de confiance est décrit dans le [README](README.md#modèle-de-confiance), et les raisons des choix dans [`DECISIONS_SECURITE.md`](DECISIONS_SECURITE.md).
+
+### Données du poste
+
+- La clé maître vient du mot de passe (PBKDF2-SHA256, 600 000 itérations). Le sel et la configuration sont dans `localStorage`, et en double dans la base (ligne `key-config` de `appSettings`, jamais exportée).
+- Changement de clé : les données rechiffrées et `key-config` entrent dans la base en une seule transaction, puis `localStorage` suit. Si l'application se ferme entre les deux, la configuration la plus récente est reprise au déverrouillage.
+- Notifications : ligne `notifications` de `appSettings`, chiffrée comme le reste.
+- `putEncrypted` et `deleteFromStore` attendent la fin d'un changement de clé (verrou `taskmda-key`), et échouent si la session est verrouillée ou si un autre onglet a changé la clé.
+- Clé de récupération : elle ouvre la clé maître du jour où elle a été créée. Si le chiffrement est renforcé ensuite, un maillon (`links`) mène de l'ancienne clé maître à la nouvelle.
 
 ### Projets
 
@@ -131,6 +146,7 @@ Le modèle de confiance est décrit dans le [README](README.md#modèle-de-confia
 - Les droits sont jugés dans l'ordre des dates. Un changement est daté après ce dont il dépend, même si l'horloge d'un collègue avance. Quand un retardataire change ce qui a été décidé, le projet est relu en entier (`replayProject`).
 - Un changement qui vise un élément encore inconnu est mis de côté jusqu'à l'arrivée de sa création.
 - Le créateur d'un projet est celui que le poste connaît déjà, ou celui qu'indique l'invitation. Rien de ce qui est daté d'avant la création n'est appliqué.
+- L'auteur d'un message, d'une note, d'une tâche ou d'un document ne change jamais après sa création, quel que soit le rôle de la personne. Une note ou un message ne peut pas être créé au nom d'un autre.
 - Le contenu des fichiers joints n'est pas signé.
 
 ### Fichiers joints
@@ -154,13 +170,52 @@ Tous les fichiers sont dans `js/`, avec le préfixe `taskmda-`.
 
 | Module | Rôle |
 |---|---|
-| `taskmda-team.js` | Orchestrateur : base, synchronisation, projets et liaison des modules |
+| `taskmda-team.js` | Assemblage : crée chaque module et lui donne ce dont il a besoin |
 | `taskmda-app-init.js` | Démarrage et ouverture de session |
-| `taskmda-runtime-contract.js` | Vérification des modules requis au démarrage |
+| `taskmda-libraries.js` | Chargement des bibliothèques lourdes au premier besoin |
 | `taskmda-core-utils.js` | Fonctions utilitaires communes |
 | `taskmda-api.js` | NexusAPI |
 | `taskmda-crypto.js` | Chiffrement, mots de passe et clés |
 | `taskmda-backup.js` | Sauvegarde automatique chiffrée |
+
+### Application, par domaine
+
+Dans l'ordre de chargement.
+
+| Fichier | Rôle |
+|---|---|
+| `taskmda-team-base.js` | Démarrage : dépendances, identifiants de ce poste et base locale chiffrée (IndexedDB) |
+| `taskmda-team-state.js` | État partagé de l'écran : projet ouvert, rubrique affichée, réglages d'affichage mémorisés sur ce poste |
+| `taskmda-team-events.js` | Projets : fabrication des changements, application à l'état d'un projet et droits de lecture |
+| `taskmda-team-identity.js` | Personnes : utilisateur courant, annuaire, rôles de projet, administrateurs et identité visuelle |
+| `taskmda-team-folder.js` | Dossier partagé : liaison, clés de projet et chiffrement des fichiers joints |
+| `taskmda-team-sync.js` | Synchronisation des projets avec le dossier partagé : envoi, lecture, relecture dans l'ordre |
+| `taskmda-team-sharing.js` | Échanges d'équipe : file d'envoi, mot de passe d'équipe, signatures, droits, invitations et fichier de l'administrateur |
+| `taskmda-team-views.js` | Affichage des rubriques : onglets visibles, largeur, boutons d'action |
+| `taskmda-team-ui.js` | Interface commune : chargement, thème, menu latéral, messages à l'écran, infobulles |
+| `taskmda-team-transfer.js` | Sauvegarde, restauration et exports des données |
+| `taskmda-team-catalogs.js` | Listes communes : thématiques, groupes, logiciels, liens rapides et réglages d'équipe |
+| `taskmda-team-search.js` | Recherche de l'en-tête et palette de commandes |
+| `taskmda-team-home.js` | Accueil : ma journée, projets, échanges et actualités |
+| `taskmda-team-notifications.js` | Notifications et rappels |
+| `taskmda-team-deadlines.js` | Verrous de modification, échéances, récurrences et dates |
+| `taskmda-team-richtext.js` | Textes mis en forme : Markdown, nettoyage du HTML, éditeurs de description |
+| `taskmda-team-rights.js` | Droits de la personne connectée dans un projet, et groupes |
+| `taskmda-team-projects.js` | Projets : vues, membres, courriels et thématiques |
+| `taskmda-team-project-page.js` | Page d'un projet : modification sur place, partage, statut, archivage, navigation principale |
+| `taskmda-team-hierarchy.js` | Chantiers et lots d'un projet |
+| `taskmda-team-notes.js` | Notes de projet et notes hors projet |
+| `taskmda-team-docx.js` | Fabrication d'un fichier Word (.docx) sans bibliothèque |
+| `taskmda-team-tasks.js` | Tâches : responsables, statuts, archivage automatique, conversion en projet, corbeille |
+| `taskmda-team-documents.js` | Documents : ouverture, aperçu, modification et rangement |
+| `taskmda-team-messages.js` | Messagerie : conversations, lecture, réactions, réponses et brouillon |
+| `taskmda-team-digest.js` | Reprise du contenu d'un PDF, d'un e-mail ou d'un document Word dans un texte |
+| `taskmda-team-feed.js` | Fil d'info : mentions, destinataires, envoi et réception |
+| `taskmda-team-workflow.js` | Workflow et registre RGPD : enregistrement, partage et navigation des rubriques |
+| `taskmda-team-accounts.js` | Compte : dossier, déconnexion, profil, mot de passe, mise à jour des noms |
+| `taskmda-team-import.js` | Import de tâches (.json) |
+| `taskmda-team-attachments.js` | Fichiers joints aux tâches et images dans les textes |
+| `taskmda-team-start.js` | Dernier script : relie les boutons et les raccourcis, puis démarre l'application |
 
 ### Partage
 

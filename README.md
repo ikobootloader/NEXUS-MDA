@@ -206,13 +206,13 @@ localStorage.removeItem('taskmda_debug');
 
 ## Développement
 
-L'application est écrite en HTML, CSS et JavaScript, sans étape de construction : modifier un fichier et recharger la page suffit. L'organisation du code, la base de données et les échanges sont décrits dans [`ARCHITECTURE.md`](ARCHITECTURE.md).
+L'application est écrite en HTML, CSS et JavaScript, sans étape de construction : modifier un fichier et recharger la page suffit (seule une nouvelle classe Tailwind demande une commande, voir `ARCHITECTURE.md`). L'organisation du code, la base de données et les échanges sont décrits dans [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 Les tests demandent Node.js 20 ou plus récent, sans autre dépendance.
 
 ```bash
 # Contrôles rapides, sans navigateur
-node --test tests/administrateur.test.js tests/signatures.test.js tests/droits-observes.test.js tests/equipe.test.js tests/fusion.test.js tests/fichiers.test.js tests/saisie.test.js tests/reprise-fichiers.test.js
+node --test tests/administrateur.test.js tests/signatures.test.js tests/droits-observes.test.js tests/equipe.test.js tests/fusion.test.js tests/fichiers.test.js tests/saisie.test.js tests/reprise-fichiers.test.js tests/organisation-code.test.js
 
 # Suite complète, avec Google Chrome
 node --experimental-websocket --test --test-concurrency=1 tests/*.test.js
@@ -234,7 +234,7 @@ La suite complète ouvre un seul Chrome à la fois, sans fenêtre et réseau cou
 
 Tous les composants sont fournis dans le dossier `vendor/`.
 
-- **Interface et documents** : Quill, Tabulator, SheetJS, PDF.js, pdf2md 0.2.2 (MIT), postal-mime 2.4.4 (MIT-0), Mammoth, Marked, html2canvas, html2pdf.js, idb, Tailwind CSS ; polices Inter, Manrope et Material Symbols.
+- **Interface et documents** : Quill, Tabulator, SheetJS, PDF.js, pdf2md 0.2.2 (MIT), postal-mime 2.4.4 (MIT-0), Mammoth, Marked, html2pdf.js (avec html2canvas et jsPDF), idb, Tailwind CSS ; polices Inter, Manrope et Material Symbols.
 - **Carte** : Leaflet 1.9.4 (BSD-2-Clause), Leaflet.markercluster 1.5.3 (MIT), MapLibre GL JS 5.24.2 (BSD-3-Clause), maplibre-gl-leaflet 0.1.4 (ISC).
 - **Contours des départements** : [france-geojson](https://github.com/gregoiredavid/france-geojson), d'après IGN ADMIN EXPRESS.
 - **Fonds de carte** : IGN ; OpenStreetMap, servi par [OpenFreeMap](https://openfreemap.org/).
