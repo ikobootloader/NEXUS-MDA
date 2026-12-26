@@ -18,6 +18,7 @@
 - Technique : nouveau module `taskmda-event-order.js` ; `rights.watch` devient `rights.check` ; `SHARING_VERSION` passe à 5. Tests : nouveau fichier `ordre-changements.test.js`, un contrôle ajouté à `workflow.test.js` et deux à `affichage.test.js`, souris déclarée dans `navigateur.js`, `droits-observes.test.js` et `droits-recus.test.js` adaptés au refus.
 - Suite complète dans Chrome : 623 sur 623. Quatre postes à la fois, dossier lent, fichiers verrouillés et horloges décalées : aucune fausse alerte à rôles constants. Avec rétrogradations, archivage et retrait d'un membre en plein travail : mêmes refus et même projet sur tous les postes. Près de 400 historiques tirés au hasard, chacun livré dans trois ordres : même projet et mêmes refus. Pas essayés : Windows, Edge, un vrai lecteur réseau.
 
+
 ## Mise à jour incrémentale - Décembre 2026 (défauts trouvés en travaillant à plusieurs)
 
 Premier essai à plusieurs postes : six comptes fictifs, jusqu'à quatre à la fois, chacun dans son Chrome, avec un vrai dossier partagé. **Tous les postes doivent être mis à jour ensemble** : une version plus ancienne ne lit plus les nouveaux messages privés.

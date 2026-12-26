@@ -2508,6 +2508,7 @@
       teamExchange.releaseHeld();
     }
 
+
     /** Reconnaît une nouvelle clé. Un responsable de l'application le fait pour toute l'équipe. */
     async function acceptSignKey(userId, key) {
       await invitations.learnSignKeys({ [userId]: key });

@@ -163,13 +163,13 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
+      .replace(/\"/g, '&quot;')
       .replace(/'/g, '&#39;');
   }
 
   /**
-   * Argument texte d'un gestionnaire en ligne (on*="fn(…)") : littéral JavaScript entre guillemets doubles
-   * (JSON.stringify échappe " \ et les caractères de contrôle), échappé pour l'attribut HTML. Contrairement à
+   * Argument texte d'un gestionnaire en ligne (on*="fn(…)" ) : littéral JavaScript entre guillemets doubles
+   * (JSON.stringify échappe " \\ et les caractères de contrôle), échappé pour l'attribut HTML. Contrairement à
    * `'${escapeHtml(v)}'`, une apostrophe ou un guillemet ne peut pas sortir de la chaîne : les entités HTML sont
    * décodées avant l'exécution du JS, qui reçoit la valeur exacte.
    */
@@ -193,8 +193,8 @@
     const text = String(value ?? '');
     // Un texte commençant par = + - @ serait exécuté comme une formule par le tableur.
     const raw = /^[=+\-@\t\r]/.test(text) && !/^[+-]?[\d\s.,]+$/.test(text) ? `'${text}` : text;
-    if (/[;"\n\r]/.test(raw)) {
-      return `"${raw.replace(/"/g, '""')}"`;
+    if (/[;\"\n\r]/.test(raw)) {
+      return `\"${raw.replace(/\"/g, '\"\"')}\"`;
     }
     return raw;
   }
@@ -315,7 +315,7 @@
     return String(value || '')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[.,;:/()'"`â€™\-]/g, ' ')
+      .replace(/[.,;:/()'\"`â€™\-]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
       .toLowerCase();
@@ -644,5 +644,6 @@
     isViaAnnuaireDomainMatch
   };
 }(window));
+
 
 
