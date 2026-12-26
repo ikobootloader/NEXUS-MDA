@@ -13,14 +13,12 @@
 
   function setThemeIcon(isDark) {
     const icon = document.getElementById('theme-toggle-icon');
-    const btn = document.getElementById('btn-theme-toggle');
+    const label = document.getElementById('theme-toggle-label');
     if (icon) {
       icon.textContent = isDark ? 'light_mode' : 'dark_mode';
     }
-    if (btn) {
-      const label = isDark ? 'Activer le mode clair' : 'Activer le mode sombre';
-      btn.setAttribute('aria-label', label);
-      btn.setAttribute('title', label);
+    if (label) {
+      label.textContent = isDark ? 'Mode clair' : 'Mode sombre';
     }
   }
 

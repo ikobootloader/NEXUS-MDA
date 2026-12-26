@@ -14,10 +14,23 @@
   const STORAGE_KEY_ENCRYPTED = 'taskmda-team-encrypted-data';
   const SALT_KEY = 'taskmda-team-salt';
   const RECOVERY_KEY_BLOB = 'taskmda-team-recovery-blob';
-  const ITER_COUNT = 310_000; // PBKDF2 iterations (OWASP 2024)
-  const LEGACY_ITERATION_CANDIDATES = [250_000, 210_000, 200_000, 150_000, 100_000];
+  const ITER_COUNT = 600_000; // PBKDF2-SHA256 (recommandation OWASP actuelle) ; anciens comptes migrés au déverrouillage
+  const LEGACY_ITERATION_CANDIDATES = [310_000, 250_000, 210_000, 200_000, 150_000, 100_000];
+  // Nouveau mot de passe (création, changement, récupération). Un mot de passe existant plus court reste accepté
+  // au déverrouillage, pour ne bloquer personne.
+  const MIN_NEW_PASSWORD_LENGTH = 8;
 
   let cryptoKey = null; // Clé de chiffrement en mémoire uniquement
+  // Fourni par l'application : rechiffre les données IndexedDB autour d'un changement de clé maître
+  // (sinon elles deviennent illisibles). Signature : async (applyKeyChange) => résultat de applyKeyChange.
+  let keyChangeHandler = null;
+
+  async function runKeyChange(applyKeyChange) {
+    if (typeof keyChangeHandler !== 'function') {
+      throw new Error('Key change handler not registered: local data would become unreadable');
+    }
+    return await keyChangeHandler(applyKeyChange);
+  }
 
   // ============================================================================
   // CRYPTO — PBKDF2 → AES-256-GCM
@@ -59,13 +72,28 @@
 
   async function encrypt(data) {
     if (!cryptoKey) throw new Error('Crypto key not initialized');
+    return encryptWithKey(data, cryptoKey);
+  }
+
+  async function encryptWithKey(data, key) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = await crypto.subtle.encrypt(
       { name: 'AES-GCM', iv },
-      cryptoKey,
+      key,
       new TextEncoder().encode(JSON.stringify(data))
     );
     return bufToHex(iv) + ':' + bufToHex(new Uint8Array(ct));
+  }
+
+  /**
+   * Adopte une nouvelle clé maître : données chiffrées avec la nouvelle clé écrites AVANT le sel, puis clé de session
+   * remplacée. Si l'écriture des données échoue (quota), sel, données et clé de session restent les anciens.
+   */
+  async function commitNewKey(nextKey, salt, payload) {
+    const encrypted = await encryptWithKey(payload, nextKey);
+    localStorage.setItem(STORAGE_KEY_ENCRYPTED, encrypted);
+    saveSaltConfig(salt, ITER_COUNT);
+    cryptoKey = nextKey;
   }
 
   function parseStoredCipher(stored) {
@@ -123,6 +151,41 @@
     return JSON.parse(new TextDecoder().decode(plain));
   }
 
+  // Sauvegardes exportées : chiffrées par un mot de passe d'export, indépendant de la session (lisibles sur un
+  // poste neuf). PBKDF2-SHA256 (sel aléatoire) puis AES-256-GCM.
+  const EXPORT_ITERATIONS = 600_000;
+  // Bornes du nombre d'itérations lu dans un fichier importé : sans plafond, un fichier modifié peut occuper
+  // un cœur processeur pendant des dizaines de minutes (jusqu'à ~4,3 milliards d'itérations).
+  const IMPORT_MIN_ITERATIONS = 100_000;
+  const IMPORT_MAX_ITERATIONS = 1_000_000;
+
+  // Clé dérivée du mot de passe, conservable (chiffrée) pour sauvegarder sans le redemander.
+  async function createBackupKey(password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await deriveKey(String(password || ''), salt, EXPORT_ITERATIONS);
+    const raw = await crypto.subtle.exportKey('raw', key);
+    return { keyHex: bufToHex(new Uint8Array(raw)), iterations: EXPORT_ITERATIONS, saltHex: bufToHex(salt) };
+  }
+
+  async function encryptWithBackupKey(data, { keyHex, iterations, saltHex }) {
+    const key = await crypto.subtle.importKey('raw', hexToBuf(keyHex), 'AES-GCM', false, ['encrypt']);
+    const { iv, ct } = await encryptWithAesKey(data, key);
+    return { kdf: 'PBKDF2-SHA256', iterations, saltHex, iv, ct };
+  }
+
+  async function encryptWithPassword(data, password) {
+    return encryptWithBackupKey(data, await createBackupKey(password));
+  }
+
+  async function decryptWithPassword(payload, password) {
+    const iterations = Number(payload?.iterations) || EXPORT_ITERATIONS;
+    if (!Number.isInteger(iterations) || iterations < IMPORT_MIN_ITERATIONS || iterations > IMPORT_MAX_ITERATIONS) {
+      throw new Error('Invalid backup iteration count');
+    }
+    const key = await deriveKey(String(password || ''), hexToBuf(payload?.saltHex), iterations);
+    return decryptWithAesKey({ iv: payload?.iv, ct: payload?.ct }, key);
+  }
+
   function generateRecoveryCode() {
     const bytes = crypto.getRandomValues(new Uint8Array(12));
     const chunks = [];
@@ -152,13 +215,11 @@
   async function rotatePassword(newPassword) {
     if (!cryptoKey) throw new Error('Crypto key not initialized');
     const pwd = String(newPassword || '');
-    if (pwd.length < 4) throw new Error('Le mot de passe doit contenir au moins 4 caractères');
+    if (pwd.length < MIN_NEW_PASSWORD_LENGTH) throw new Error(`Le mot de passe doit contenir au moins ${MIN_NEW_PASSWORD_LENGTH} caractères`);
     const payload = await loadEncryptedData();
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const nextKey = await deriveKey(pwd, salt, ITER_COUNT);
-    saveSaltConfig(salt, ITER_COUNT);
-    cryptoKey = nextKey;
-    await saveEncryptedData(payload || { config: {}, version: '1.0-encrypted', updatedAt: Date.now() });
+    await commitNewKey(nextKey, salt, payload || { config: {}, version: '1.0-encrypted', updatedAt: Date.now() });
     const recoveryCode = await setupRecoveryForCurrentKey();
     return { recoveryCode };
   }
@@ -181,7 +242,7 @@
     );
     cryptoKey = recoveredKey;
     await loadEncryptedData();
-    return await rotatePassword(newPassword);
+    return await runKeyChange(() => rotatePassword(newPassword));
   }
 
   async function verifyPassword(password) {
@@ -197,7 +258,16 @@
     }
   }
 
-  const bufToHex = b => Array.from(b).map(x => x.toString(16).padStart(2,'0')).join('');
+  const HEX_DIGITS = new TextEncoder().encode('0123456789abcdef');
+  // Passe par un tableau d'octets : la sauvegarde automatique convertit plusieurs Mo sans figer l'écran.
+  function bufToHex(b) {
+    const out = new Uint8Array(b.length * 2);
+    for (let i = 0; i < b.length; i += 1) {
+      out[i * 2] = HEX_DIGITS[b[i] >> 4];
+      out[i * 2 + 1] = HEX_DIGITS[b[i] & 15];
+    }
+    return new TextDecoder().decode(out);
+  }
 
   function hexToBuf(h) {
     const raw = String(h || '').trim();
@@ -314,6 +384,7 @@
     const lockIcon = lockBtn?.querySelector('.material-symbols-outlined');
     const lockText = lockBtn?.querySelector('span:last-child');
     const forgotBtn = document.getElementById('lockForgotBtn');
+    document.getElementById('lock-restore-wrap')?.classList.toggle('hidden', mode !== 'create');
 
     if (mode === 'create') {
       const lockTitle = document.getElementById('lockTitle');
@@ -352,7 +423,24 @@
     }
   }
 
+  // Une seule soumission à la fois : chaque clic lance des dérivations PBKDF2 coûteuses (jusqu'à 7 sur mauvais
+  // mot de passe), et deux soumissions simultanées pourraient lancer deux migrations de clé.
+  let passwordSubmissionRunning = false;
+
   async function submitPassword(onSuccess) {
+    if (passwordSubmissionRunning) return;
+    passwordSubmissionRunning = true;
+    const lockBtn = document.getElementById('lockBtn');
+    if (lockBtn) lockBtn.disabled = true;
+    try {
+      await processPasswordSubmission(onSuccess);
+    } finally {
+      passwordSubmissionRunning = false;
+      if (lockBtn) lockBtn.disabled = false;
+    }
+  }
+
+  async function processPasswordSubmission(onSuccess) {
     const lockError = document.getElementById('lockError');
     const lockPassword = document.getElementById('lockPassword');
     const lockConfirm = document.getElementById('lockConfirm');
@@ -366,9 +454,10 @@
     const pwd = lockPassword.value;
     const mode = lockScreen.dataset.mode;
 
-    if (pwd.length < 4) {
+    const minLength = mode === 'create' ? MIN_NEW_PASSWORD_LENGTH : 4;
+    if (pwd.length < minLength) {
       if (lockError) {
-        lockError.textContent = '❌ Le mot de passe doit contenir au moins 4 caractères';
+        lockError.textContent = `❌ Le mot de passe doit contenir au moins ${minLength} caractères`;
         lockError.classList.remove('hidden');
       }
       return;
@@ -386,11 +475,8 @@
 
       // Create new encryption key
       const salt = crypto.getRandomValues(new Uint8Array(16));
-      saveSaltConfig(salt, ITER_COUNT);
-      cryptoKey = await deriveKey(pwd, salt, ITER_COUNT);
-
       // Initialize empty encrypted storage
-      await saveEncryptedData({
+      await commitNewKey(await deriveKey(pwd, salt, ITER_COUNT), salt, {
         config: {},
         version: '1.0-encrypted',
         createdAt: Date.now()
@@ -427,11 +513,15 @@
         const shouldMigrateSaltEncoding = !saltConfig.encoded;
         const shouldMigrateIterations = Number(unlocked.iter || 0) !== ITER_COUNT;
         if (shouldMigrateSaltEncoding || shouldMigrateIterations) {
-          const freshSalt = crypto.getRandomValues(new Uint8Array(16));
-          const migratedKey = await deriveKey(pwd, freshSalt, ITER_COUNT);
-          cryptoKey = migratedKey;
-          saveSaltConfig(freshSalt, ITER_COUNT);
-          await saveEncryptedData(decryptedData);
+          // Migration facultative : en cas d'échec, le déverrouillage continue avec la clé actuelle.
+          try {
+            await runKeyChange(async () => {
+              const freshSalt = crypto.getRandomValues(new Uint8Array(16));
+              await commitNewKey(await deriveKey(pwd, freshSalt, ITER_COUNT), freshSalt, decryptedData);
+            });
+          } catch (migrationError) {
+            console.warn('Key parameters migration skipped:', migrationError);
+          }
         }
 
         hideLockScreen();
@@ -519,22 +609,25 @@
     if (forgotBtn) {
       forgotBtn.addEventListener('click', async () => {
         try {
-          const code = window.prompt('Saisissez votre clé de récupération');
-          if (!code) return;
-          const newPwd = window.prompt('Nouveau mot de passe (min 4 caractères)');
-          if (!newPwd) return;
-          const confirmPwd = window.prompt('Confirmez le nouveau mot de passe');
-          if (!confirmPwd) return;
-          if (newPwd !== confirmPwd) {
-            const lockError = document.getElementById('lockError');
-            if (lockError) {
-              lockError.textContent = '❌ Les mots de passe ne correspondent pas';
-              lockError.classList.remove('hidden');
-            }
-            return;
-          }
-          const result = await recoverAccessWithRecoveryCode(code, newPwd);
-          alert(`Accès restauré. Nouvelle clé de récupération:\n\n${result.recoveryCode}\n\nConservez-la hors ligne.`);
+          const answer = await window.TaskMDAUI.ask({
+            title: 'Mot de passe oublié',
+            fields: [
+              { name: 'code', label: 'Clé de récupération', required: true },
+              { name: 'password', label: `Nouveau mot de passe (${MIN_NEW_PASSWORD_LENGTH} caractères minimum)`, type: 'password', required: true, minlength: MIN_NEW_PASSWORD_LENGTH },
+              { name: 'confirmation', label: 'Confirmez le nouveau mot de passe', type: 'password', required: true }
+            ],
+            validate: ({ password, confirmation }) => (password === confirmation ? '' : 'Les mots de passe ne correspondent pas'),
+            confirmLabel: "Retrouver l'accès"
+          });
+          if (!answer) return;
+          const result = await recoverAccessWithRecoveryCode(answer.code, answer.password);
+          await window.TaskMDAUI.ask({
+            title: 'Accès restauré',
+            text: "Voici votre nouvelle clé de récupération : l'ancienne ne fonctionne plus. Conservez-la hors ligne.",
+            fields: [{ name: 'code', label: 'Clé', value: result.recoveryCode, readonly: true }],
+            confirmLabel: "J'ai noté la clé",
+            cancelLabel: ''
+          });
           hideLockScreen();
           window.dispatchEvent(new CustomEvent('taskmda-crypto-recovered'));
         } catch (error) {
@@ -692,6 +785,72 @@
     return JSON.parse(new TextDecoder().decode(decrypted));
   }
 
+  /**
+   * Chiffre les octets d'un fichier avec une clé partagée : vecteur d'initialisation, puis contenu.
+   */
+  async function encryptBytesWithSharedKey(bytes, sharedKey) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    return new Blob([iv, await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, sharedKey, bytes)]);
+  }
+
+  async function decryptBytesWithSharedKey(bytes, sharedKey) {
+    const data = new Uint8Array(bytes);
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12) }, sharedKey, data.subarray(12));
+  }
+
+  const ECDH_CURVE = { name: 'ECDH', namedCurve: 'P-256' };
+
+  /**
+   * Clés personnelles servant aux invitations : la clé publique est diffusée à l'équipe, la clé privée reste sur ce poste.
+   */
+  async function generateIdentityKeys() {
+    const { privateKey, publicKey } = await crypto.subtle.generateKey(ECDH_CURVE, true, ['deriveBits']);
+    return {
+      privateKey: await crypto.subtle.exportKey('jwk', privateKey),
+      publicKey: bufToHex(new Uint8Array(await crypto.subtle.exportKey('raw', publicKey)))
+    };
+  }
+
+  /**
+   * Clé propre à deux personnes : chacune l'obtient avec sa clé privée et la clé publique de l'autre, et elles seules.
+   * `purpose` : une clé différente pour chaque usage.
+   */
+  async function derivePairKey(privateKeyJwk, publicKeyHex, purpose = 'taskmda-invitation') {
+    const privateKey = await crypto.subtle.importKey('jwk', privateKeyJwk, ECDH_CURVE, false, ['deriveBits']);
+    const publicKey = await crypto.subtle.importKey('raw', hexToBuf(publicKeyHex), ECDH_CURVE, false, []);
+    const secret = await crypto.subtle.deriveBits({ name: 'ECDH', public: publicKey }, privateKey, 256);
+    const material = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode(purpose) },
+      material,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  const SIGN_CURVE = { name: 'ECDSA', namedCurve: 'P-256' };
+  const SIGN_HASH = { name: 'ECDSA', hash: 'SHA-256' };
+
+  /** Clés de signature d'une personne : la clé publique (`signKey`) est diffusée, la clé privée reste sur ce poste. */
+  async function generateSigningKeys() {
+    const { privateKey, publicKey } = await crypto.subtle.generateKey(SIGN_CURVE, true, ['sign', 'verify']);
+    return {
+      signPrivateKey: await crypto.subtle.exportKey('jwk', privateKey),
+      signKey: bufToHex(new Uint8Array(await crypto.subtle.exportKey('raw', publicKey)))
+    };
+  }
+
+  async function signText(text, signPrivateKey) {
+    const key = await crypto.subtle.importKey('jwk', signPrivateKey, SIGN_CURVE, false, ['sign']);
+    return bufToHex(new Uint8Array(await crypto.subtle.sign(SIGN_HASH, key, new TextEncoder().encode(text))));
+  }
+
+  async function verifyText(text, signature, signKey) {
+    const key = await crypto.subtle.importKey('raw', hexToBuf(signKey), SIGN_CURVE, false, ['verify']);
+    return crypto.subtle.verify(SIGN_HASH, key, hexToBuf(signature), new TextEncoder().encode(text));
+  }
+
   // ============================================================================
   // API PUBLIQUE
   // ============================================================================
@@ -709,6 +868,12 @@
     encrypt,
     decrypt,
 
+    // Sauvegardes exportées (mot de passe d'export)
+    encryptWithPassword,
+    decryptWithPassword,
+    createBackupKey,
+    encryptWithBackupKey,
+
     // Gestion de l'écran de verrouillage
     showLockScreen,
     hideLockScreen,
@@ -717,6 +882,9 @@
     setupRecoveryForCurrentKey,
     recoverAccessWithRecoveryCode,
     verifyPassword,
+    setKeyChangeHandler(handler) {
+      keyChangeHandler = typeof handler === 'function' ? handler : null;
+    },
 
     // Initialisation de l'UI
     initCryptoUI,
@@ -748,6 +916,7 @@
     clearAll() {
       localStorage.removeItem(STORAGE_KEY_ENCRYPTED);
       localStorage.removeItem(SALT_KEY);
+      localStorage.removeItem(RECOVERY_KEY_BLOB);
       cryptoKey = null;
     },
 
@@ -757,7 +926,14 @@
     importSharedKey,
     deriveSharedKeyFromPassphrase,
     encryptWithSharedKey,
-    decryptWithSharedKey
+    decryptWithSharedKey,
+    encryptBytesWithSharedKey,
+    decryptBytesWithSharedKey,
+    generateIdentityKeys,
+    derivePairKey,
+    generateSigningKeys,
+    signText,
+    verifyText
   };
 
   // Log de chargement

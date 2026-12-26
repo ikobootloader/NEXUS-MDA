@@ -1,9 +1,6 @@
 (function initTaskMDAFeedDigestPdfModule(global) {
   'use strict';
 
-  const PDF2MD_CDN_URL = 'https://esm.sh/@opendocsg/pdf2md@0.2.2?bundle';
-  let pdf2MdModulePromise = null;
-
   function createModule(options = {}) {
     const escapeHtml = options.escapeHtml || ((value) => String(value || ''));
     const normalizeDigestText = options.normalizeDigestText || ((value) => String(value || '').trim());
@@ -247,7 +244,7 @@
       const list = Array.isArray(links) ? links.filter(Boolean) : [];
       if (!list.length) return '';
       const sectionId = `${anchorPrefix}-links-page-${Number(pageNo || 1)}`;
-      return `<details id="${escapeHtml(sectionId)}" class="feed-digest-pdf-links"><summary>Liens detectes (${list.length})</summary><ul>${list.map((href, idx) => `<li id="${escapeHtml(`${sectionId}-ref-${idx + 1}`)}"><a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(href)}</a></li>`).join('')}</ul></details>`;
+      return `<details id="${escapeHtml(sectionId)}" class="feed-digest-pdf-links"><summary>Liens détectés (${list.length})</summary><ul>${list.map((href, idx) => `<li id="${escapeHtml(`${sectionId}-ref-${idx + 1}`)}"><a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(href)}</a></li>`).join('')}</ul></details>`;
     }
 
     function linkifyPdfMarkersToPageLinksSection(html, links = [], pageNo = 1, anchorPrefix = 'feed-digest-pdf') {
@@ -258,7 +255,7 @@
       return source.replace(/\[(\d{1,3})\]/g, (_full, n) => {
         const idx = Number(n);
         if (!Number.isFinite(idx) || idx < 1 || idx > list.length) return `[${n}]`;
-        return `<a href="#${escapeHtml(sectionId)}" class="feed-digest-marker-link" title="Aller aux liens detectes de la page">[${escapeHtml(String(n))}]</a>`;
+        return `<a href="#${escapeHtml(sectionId)}" class="feed-digest-marker-link" title="Aller aux liens détectés de la page">[${escapeHtml(String(n))}]</a>`;
       });
     }
 
@@ -300,22 +297,9 @@
       return sanitizeProjectDescriptionHtml(renderSafeMarkdown(source));
     }
 
-    async function ensurePdf2MdModule() {
-      if (pdf2MdModulePromise) return pdf2MdModulePromise;
-      pdf2MdModulePromise = import(PDF2MD_CDN_URL)
-        .then((mod) => mod?.default || mod)
-        .catch((error) => {
-          console.warn('pdf2md CDN unavailable, fallback to PDF.js extraction:', error);
-          return null;
-        });
-      return pdf2MdModulePromise;
-    }
-
-    async function extractPdfMarkdownWithCdn(buffer) {
+    async function extractPdfMarkdown(buffer) {
       try {
-        const pdf2md = await ensurePdf2MdModule();
-        if (typeof pdf2md !== 'function') return '';
-        const markdown = await pdf2md(buffer);
+        const markdown = await global.pdf2md(buffer);
         return normalizeDigestText(String(markdown || ''));
       } catch (error) {
         console.warn('pdf2md extraction failed, fallback to PDF.js extraction:', error);
@@ -330,7 +314,7 @@
       renderDigestDetailsList,
       trimDigestTextForCompact,
       renderDigestMarkdownHtml,
-      extractPdfMarkdownWithCdn
+      extractPdfMarkdown
     };
   }
 

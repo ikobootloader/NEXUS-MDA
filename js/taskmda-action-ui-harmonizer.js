@@ -13,9 +13,6 @@
     const getWorkflowActionButtonsMode = typeof deps.getWorkflowActionButtonsMode === 'function'
       ? deps.getWorkflowActionButtonsMode
       : () => 'full';
-    const isIconTooltipsEnabled = typeof deps.isIconTooltipsEnabled === 'function'
-      ? deps.isIconTooltipsEnabled
-      : () => true;
 
     let actionButtonsDecorateRaf = null;
     let actionButtonsObserver = null;
@@ -70,10 +67,6 @@
       if (text.includes('nouvelle tache') || text.includes('ajouter') || text.includes('creer')) return 'create';
       if (button?.classList?.contains('task-action-btn-danger') || button?.classList?.contains('card-quick-btn-danger')) return 'danger';
       if (button?.classList?.contains('task-action-btn-warn')) return 'archive';
-      if (button?.classList?.contains('workflow-card-action-btn')) {
-        if (button.classList.contains('is-danger')) return 'danger';
-        if (button.classList.contains('is-primary')) return 'open';
-      }
       return 'default';
     }
 
@@ -295,9 +288,8 @@
     function isEligibleIconTooltipElement(el) {
       if (!(el instanceof HTMLElement)) return false;
       if (el.closest('.sidebar')) return false;
-      if (el.closest('.workflow-quick-add-menu')) return false;
       return el.matches(
-        'button.task-action-btn, button.card-quick-btn, button.workflow-card-action-btn, button.workflow-btn-light, button.workflow-btn-danger, button.workflow-btn-link-root, button.workspace-action-inline, a.workspace-action-inline, button[data-action-kind], button[data-action-label], a[data-action-kind], a[data-action-label], button.taskmda-modal-close-btn, button.rgpd-open-btn, button[data-rgpd-context-action], button[id^="rgpd-"][id$="-btn"], button#rgpd-filters-reset'
+        'button.task-action-btn, button.card-quick-btn, button.workspace-action-inline, a.workspace-action-inline, button[data-action-kind], button[data-action-label], a[data-action-kind], a[data-action-label], button[data-rgpd-context-action]'
       );
     }
 
@@ -335,7 +327,7 @@
     }
 
     function showIconTooltipLayer(target) {
-      if (getWorkflowActionButtonsMode() !== 'icon' || !isIconTooltipsEnabled()) return;
+      if (getWorkflowActionButtonsMode() !== 'icon') return;
       if (!(target instanceof HTMLElement)) return;
       if (!isEligibleIconTooltipElement(target)) return;
       const label = sanitizeActionButtonLabel(target.getAttribute('data-ui-tooltip') || '');
@@ -407,7 +399,7 @@
 
     function ensureGlobalIconTooltips(root = document) {
       if (!root?.querySelectorAll) return;
-      if (getWorkflowActionButtonsMode() !== 'icon' || !isIconTooltipsEnabled()) {
+      if (getWorkflowActionButtonsMode() !== 'icon') {
         root.querySelectorAll('[data-ui-tooltip]').forEach((node) => {
           if (!(node instanceof HTMLElement)) return;
           if (isEligibleIconTooltipElement(node)) node.removeAttribute('data-ui-tooltip');
@@ -439,20 +431,8 @@
     function harmonizeCreateCtaButtons(root = document) {
       if (!root?.querySelectorAll) return;
       const createButtonCatalog = [
-        ['btn-global-doc-add', 'Ajouter doc hors projet'],
-        ['btn-global-theme-add', 'Ajouter'],
-        ['btn-global-group-add', 'Ajouter'],
-        ['btn-global-role-add', 'Ajouter'],
-        ['btn-software-add', 'Ajouter'],
-        ['btn-add-member', 'Ajouter membre'],
         ['btn-create-user-group', 'Créer groupe utilisateurs'],
-        ['btn-create-group', 'Créer groupe'],
-        ['btn-add-theme', 'Ajouter'],
-        ['btn-add-project-documents', 'Ajouter document(s)'],
-        ['btn-task-assignee-quick-add', 'Ajouter'],
-        ['btn-open-global-calendar-item-modal', 'Ajouter info hors projet'],
-        ['rgpd-new-btn', 'Nouvelle activité'],
-        ['workflow-quick-add-toggle', 'Ajouter']
+        ['btn-add-project-documents', 'Ajouter document(s)']
       ];
       createButtonCatalog.forEach(([id, fallbackLabel]) => {
         const button = document.getElementById(id);
@@ -472,38 +452,7 @@
     function harmonizeSemanticActionButtons(root = document) {
       if (!root?.querySelectorAll) return;
       const actionButtonCatalog = [
-        ['btn-send-invite', 'notify', 'Inviter'],
-        ['btn-send-message', 'submit', 'Envoyer'],
-        ['btn-global-send-message', 'submit', 'Envoyer'],
-        ['global-doc-reset', 'default', 'Réinitialiser'],
-        ['docs-filter-reset', 'default', 'Réinitialiser'],
-        ['btn-global-feed-post', 'submit', 'Publier'],
-        ['btn-global-feed-cancel', 'close', 'Annuler'],
-        ['btn-global-feed-digest', 'convert', 'Synthétiser un document'],
-        ['btn-project-note-digest', 'convert', 'Digérer document'],
-        ['btn-global-feed-insert-mention', 'link', 'Insérer @mention'],
-        ['btn-global-calendar-pin-theme', 'manage', 'Épingler la thématique'],
-        ['btn-project-doc-select-all', 'manage', 'Tout sélectionner'],
-        ['btn-project-doc-clear-selection', 'manage', 'Tout désélectionner'],
-        ['btn-save-doc-binding', 'save', 'Enregistrer'],
-        ['btn-save-doc-editor', 'save', 'Enregistrer'],
-        ['btn-save-app-branding', 'save', 'Enregistrer'],
-        ['btn-assign-app-admin', 'manage', 'Définir admin'],
-        ['btn-reset-app-branding', 'default', 'Valeurs par défaut'],
-        ['btn-reset-test-data', 'danger', 'Réinitialiser les données locales'],
-        ['btn-via-annuaire-ror-save', 'save', 'Enregistrer'],
-        ['btn-via-annuaire-ror-test', 'sync', 'Tester'],
-        ['btn-via-annuaire-live-search', 'open', 'Rechercher'],
-        ['btn-via-annuaire-live-prev', 'default', 'Page précédente'],
-        ['btn-via-annuaire-live-next', 'default', 'Page suivante'],
-        ['btn-remove-profile-photo', 'danger', 'Retirer'],
-        ['btn-export-user-json', 'export', 'Exporter JSON'],
-        ['btn-import-user-json', 'open', 'Importer JSON'],
-        ['btn-hard-sync-global-identities', 'sync', 'Lancer le hard sync global'],
-        ['btn-export-excel', 'export', 'Exporter projets et tâches (CSV Excel)'],
-        ['btn-change-password', 'manage', 'Changer le mot de passe'],
-        ['btn-show-recovery-key', 'open', 'Afficher la clé de récupération'],
-        ['btn-regenerate-recovery-key', 'sync', 'Régénérer la clé']
+        ['btn-send-message', 'submit', 'Envoyer']
       ];
       actionButtonCatalog.forEach(([id, actionKind, fallbackLabel]) => {
         const button = document.getElementById(id);
@@ -528,30 +477,10 @@
         'btn-sidebar-collapse',
         'btn-project-prev',
         'btn-project-next',
-        'btn-toggle-global-message-sidebar',
-        'btn-toggle-global-feed-composer',
-        'btn-toggle-docs-upload',
-        'btn-via-annuaire-config-toggle',
-        'btn-via-annuaire-live-audit-toggle',
-        'btn-toggle-project-description',
-        'btn-project-settings-subnav-horizontal',
-        'btn-project-settings-subnav-vertical',
-        'btn-project-settings-work-focus',
-        'btn-project-subnav-horizontal',
-        'btn-project-subnav-vertical',
-        'btn-project-work-focus'
+        'btn-toggle-docs-upload'
       ];
       utilityExclusionIds.forEach((id) => {
         const button = document.getElementById(id);
-        if (!(button instanceof HTMLElement)) return;
-        button.dataset.actionUtility = 'excluded';
-        button.removeAttribute('data-action-kind');
-        button.removeAttribute('data-action-label');
-        button.removeAttribute('data-ui-tooltip');
-        delete button.dataset.actionUiDecorated;
-      });
-
-      root.querySelectorAll('.workflow-quick-add-menu .workflow-quick-add-item').forEach((button) => {
         if (!(button instanceof HTMLElement)) return;
         button.dataset.actionUtility = 'excluded';
         button.removeAttribute('data-action-kind');
@@ -569,38 +498,14 @@
       const selectors = [
         'button.task-action-btn',
         'button.card-quick-btn',
-        'button.workflow-card-action-btn',
-        'button.workflow-btn-light',
-        'button.workflow-btn-danger',
-        'button.workflow-btn-link-root',
-        'button#workflow-quick-add-toggle',
-        'button#workflow-filters-toggle',
         'button.workspace-action-inline',
         'a.workspace-action-inline',
         'button[data-action-kind]',
         'button[data-action-label]',
         'a[data-action-kind]',
-        'a[data-action-label]',
-        'button[id^="btn-workflow-"]',
-        'button[data-wf-card-action]',
-        'button[data-wf-flow-action]',
-        'button[data-wf-flow-bulk-action]',
-        'button[data-wf-designer-action]',
-        'button[data-wf-designer-add-type]',
-        'button[data-wf-governance-action]',
-        'button[data-wf-governance-export]',
-        'button[data-wf-analytics-action]',
-        'button[data-wf-history-diff-toggle]',
-        'button[data-wf-history-restore]',
-        'button[data-wf-history-restore-fields]',
-        'button.taskmda-modal-close-btn',
-        'button.rgpd-open-btn',
-        'button[data-rgpd-context-action]',
-        'button[id^="rgpd-"][id$="-btn"]',
-        'button#rgpd-filters-reset'
+        'a[data-action-label]'
       ].join(', ');
       root.querySelectorAll(selectors).forEach((button) => {
-        if (button instanceof HTMLElement && button.closest('.workflow-quick-add-menu')) return;
         if (button instanceof HTMLElement && button.dataset.actionUtility === 'excluded') return;
         ensureActionButtonDecor(button);
         button.removeAttribute('title');
@@ -633,24 +538,6 @@
     global.TaskMDARefreshIconTooltip = refreshIconTooltipLayerForTarget;
 
     return {
-      inferActionButtonKind,
-      inferActionButtonIcon,
-      sanitizeActionButtonLabel,
-      deriveActionButtonLabel,
-      ensureActionButtonDecor,
-      inferTooltipLabelFromIconToken,
-      inferTooltipLabelFromElement,
-      isEligibleIconTooltipElement,
-      ensureGlobalIconTooltips,
-      getIconTooltipLayer,
-      hideIconTooltipLayer,
-      positionIconTooltipLayer,
-      showIconTooltipLayer,
-      ensureIconTooltipLayerBindings,
-      harmonizeCreateCtaButtons,
-      harmonizeSemanticActionButtons,
-      harmonizeUtilityButtonsExclusions,
-      applyActionButtonsDisplayMode,
       scheduleActionButtonsDecorate,
       ensureActionButtonsObserver
     };

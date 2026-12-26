@@ -9,9 +9,9 @@
       if (typeof state.setCurrentUser === 'function') state.setCurrentUser(value);
     }
 
-    function getCurrentUser() {
-      return typeof state.getCurrentUser === 'function' ? state.getCurrentUser() : null;
-    }
+    const getCurrentUser = (global.TaskMDACoreUtils && typeof global.TaskMDACoreUtils.createStateAccessors === 'function')
+      ? global.TaskMDACoreUtils.createStateAccessors(state).getCurrentUser
+      : () => (typeof state.getCurrentUser === 'function' ? state.getCurrentUser() : null);
 
     function setNotifiedCollaboratorEventIds(value) {
       if (typeof state.setNotifiedCollaboratorEventIds === 'function') {
@@ -50,6 +50,8 @@
 
         const currentUser = await opts.initializeCurrentUser?.();
         setCurrentUser(currentUser);
+        // Avant tout affichage : un projet peut n'être accessible que par sa clé partagée.
+        await opts.refreshLocalSharedKeyProjectIds?.();
         const recoveryStats = await opts.recoverLocalProjectsFromEvents?.();
         if ((recoveryStats?.rebuilt || 0) > 0) {
           opts.showToast?.(`${recoveryStats.rebuilt} projet(s) restauré(s) localement`);
@@ -88,9 +90,8 @@
           }
           await opts.refreshCurrentUserIdAliases?.();
         }
-        await opts.loadAppBrandingConfig?.({ ensureRemote: false });
+        await opts.loadAppBrandingConfig?.();
         await opts.loadViewOptions?.();
-        await opts.loadUxMetrics?.();
         opts.updateUserInfo?.();
         opts.loadNotifications?.();
         setNotifiedCollaboratorEventIds(opts.loadNotifiedEventIds?.() || new Set());
@@ -104,7 +105,7 @@
         opts.updateSyncStatus?.('disconnected');
         await opts.tryConnectSavedFolder?.();
         if (!opts.isFileSystemSupported?.()) {
-          opts.showToast?.('File System Access API non supporte: visibilite privee uniquement');
+          opts.showToast?.('File System Access API non supporté: visibilité privée uniquement');
         }
         opts.showLoading?.(false);
         opts.debugLog?.('App initialized');
@@ -120,19 +121,19 @@
       try {
         opts.showLoading?.(true);
         const handle = await opts.selectSharedFolder?.();
-        const shouldReload = opts.askCollaborativeReload?.('liaison manuelle');
+        const shouldReload = await opts.askCollaborativeReload?.('liaison manuelle');
         await opts.connectSharedFolderHandle?.(handle, true, { rebuildLocal: shouldReload });
         opts.showLoading?.(false);
       } catch (error) {
         if (error?.name === 'AbortError') {
           console.info("Selection de dossier annulee par l'utilisateur.");
-          opts.showToast?.('Selection du dossier annulee');
+          opts.showToast?.('Sélection du dossier annulée');
           opts.showLoading?.(false);
           return;
         }
 
         console.error('Error:', error);
-        opts.showToast?.(`Erreur dossier partage: ${error.message}`);
+        opts.showToast?.(`Erreur dossier partagé: ${error.message}`);
         opts.showLoading?.(false);
       }
     }
@@ -142,13 +143,15 @@
         await opts.disconnectSharedFolder?.();
       } catch (error) {
         console.error('Error:', error);
-        opts.showToast?.(`Erreur deconnexion dossier: ${error.message}`);
+        opts.showToast?.(`Erreur déconnexion dossier: ${error.message}`);
       }
     }
 
     async function handleLogout() {
-      if (!global.confirm("Se deconnecter de l'application maintenant ?")) return;
+      if (!await global.TaskMDAUI.askConfirm("Se déconnecter de l'application maintenant ?", { confirmLabel: 'Se déconnecter' })) return;
       try {
+        await opts.closeTaskSheet();
+        await global.TaskMDAUI.settleUndo();
         opts.closeMobileSidebar?.();
         opts.toggleNotificationsPanel?.(false);
         opts.stopPolling?.();
@@ -175,7 +178,7 @@
         document.getElementById('main-content')?.classList.add('hidden');
       } catch (error) {
         console.error('Logout error:', error);
-        opts.showToast?.(`Erreur deconnexion: ${error.message}`);
+        opts.showToast?.(`Erreur déconnexion: ${error.message}`);
       }
     }
 
@@ -191,15 +194,29 @@
 
         const hasSalt = global.TaskMDACrypto.hasSalt();
         global.TaskMDACrypto.showLockScreen(hasSalt ? 'unlock' : 'create');
+        // Premier lancement : sauvegarde à restaurer, importée une fois le mot de passe de ce poste créé.
+        let restoreFile = null;
+        const restoreInput = document.getElementById('lock-restore-input');
+        document.getElementById('lock-restore-btn')?.addEventListener('click', () => restoreInput?.click());
+        restoreInput?.addEventListener('change', () => {
+          restoreFile = restoreInput.files?.[0] || null;
+          const info = document.getElementById('lock-restore-info');
+          if (!info) return;
+          info.textContent = restoreFile
+            ? `${restoreFile.name} sera restaurée. Créez d'abord ci-dessus le mot de passe de ce poste ; celui de la sauvegarde sera demandé ensuite.`
+            : '';
+          info.classList.toggle('hidden', !restoreFile);
+        });
         const lockBtn = document.getElementById('lockBtn');
         if (lockBtn) {
           lockBtn.onclick = () => {
             global.TaskMDACrypto.submitPassword(async (result) => {
               if (!hasSalt && result && !result.isNewUser) return;
               if (!hasSalt) {
-                opts.showRecoveryKeyInstructions?.(result?.recoveryCode || '', 'Cle de recuperation initiale');
+                opts.showRecoveryKeyInstructions?.(result?.recoveryCode || '', 'Clé de récupération initiale');
               }
               await initApp();
+              if (!hasSalt && restoreFile) await opts.restoreBackupFile?.(restoreFile);
             });
           };
         }
@@ -210,7 +227,6 @@
     }
 
     return {
-      initApp,
       handleSelectFolder,
       handleContinueWithoutFolder,
       handleLogout,

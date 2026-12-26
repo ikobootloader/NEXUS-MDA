@@ -54,7 +54,7 @@
       const safeEditorId = String(editorId || '').trim();
       if (!safeEditorId) return false;
       const digestViewMode = opts.normalizeGlobalFeedDigestView?.(
-        options?.digestView || opts.pickGlobalFeedDigestImportMode?.(),
+        options?.digestView || await opts.pickGlobalFeedDigestImportMode?.(),
         opts.getGlobalFeedDigestViewMode?.()
       );
       const picker = document.createElement('input');
@@ -88,22 +88,14 @@
       if (!digestBlocks.length) return false;
       const inserted = appendDigestBlocksToEditorById(safeEditorId, fallbackInputId, digestBlocks);
       if (!inserted) {
-        opts.showToast?.('Impossible d inserer le digest dans cet editeur');
+        opts.showToast?.('Impossible d\'insérer le digest dans cet éditeur');
         return false;
       }
-
-      if (safeEditorId === 'global-feed-editor') {
-        await opts.updateGlobalFeedMentionCounter?.();
-      }
-      if (safeEditorId === 'project-note-content-editor') {
-        opts.scheduleProjectNoteDraftSave?.();
-      }
-      opts.showToast?.(`${digestBlocks.length} digest importe(s) dans l editeur.`);
+      opts.showToast?.(`${digestBlocks.length} digest importé(s) dans l'éditeur.`);
       return true;
     }
 
     return {
-      appendDigestBlocksToEditorById,
       requestDigestImportForEditor
     };
   }

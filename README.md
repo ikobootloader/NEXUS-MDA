@@ -1,538 +1,252 @@
 # NEXUS MDA
 
-> Application web de gestion de projets et de tâches collaborative et locale, sans serveur requis.
+![Version](https://img.shields.io/badge/version-3.0-blue.svg)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-green.svg)](LICENSE)
 
-[![Version](https://img.shields.io/badge/version-2.0-blue.svg)]()
-[![License](https://img.shields.io/badge/license-MIT-green.svg)]()
-[![Platform](https://img.shields.io/badge/platform-Web-brightgreen.svg)]()
-[![Author](https://img.shields.io/badge/author-Frédérick%20MURAT-blue.svg)]()
+Application web de gestion de projets, de tâches et d'organisation, pour une personne ou une équipe. Elle fonctionne dans le navigateur, sans serveur ni installation : les données sont chiffrées sur le poste, et l'équipe se synchronise par un simple dossier partagé.
 
----
+## Sommaire
 
-## 📋 Table des matières
+- [Démarrage rapide](#démarrage-rapide)
+- [Travailler à plusieurs](#travailler-à-plusieurs)
+- [Fonctionnalités](#fonctionnalités)
+- [Sauvegarde et récupération](#sauvegarde-et-récupération)
+- [Sécurité](#sécurité)
+- [Confidentialité](#confidentialité)
+- [Limites connues](#limites-connues)
+- [Dépannage](#dépannage)
+- [Développement](#développement)
+- [Documentation](#documentation)
+- [Composants et données tiers](#composants-et-données-tiers)
+- [Licence](#licence)
 
-- [Présentation](#-présentation)
-- [Démarrage rapide](#-démarrage-rapide)
-- [Fonctionnalités principales](#-fonctionnalités-principales)
-- [Architecture technique](#-architecture-technique)
-- [Nouveautés récentes](#-nouveautés-récentes)
-- [Documentation](#-documentation)
-- [Support](#-support)
+## Démarrage rapide
 
----
+**Prérequis** : Google Chrome ou Microsoft Edge, à jour. Pour travailler à plusieurs, un dossier partagé du réseau, accessible en écriture à toute l'équipe.
 
-## 🎯 Présentation
+1. Télécharger ou cloner le projet dans un dossier du poste.
+2. Ouvrir [`taskmda-team.html`](taskmda-team.html) dans le navigateur.
+3. Créer son mot de passe (8 caractères minimum).
+4. Noter la clé de récupération, affichée une seule fois, et la garder hors de l'ordinateur.
+5. Activer la sauvegarde automatique : voir [Sauvegarde et récupération](#sauvegarde-et-récupération).
 
-**NEXUS MDA** est une solution complète de gestion de projets, de tâches et de workflows organisationnels, conçue pour fonctionner en mode autonome ou collaboratif sans infrastructure serveur. L'application s'exécute entièrement dans le navigateur avec persistance locale et synchronisation collaborative optionnelle via dossier partagé.
+L'aide intégrée, dans le menu du compte, détaille chaque rubrique.
 
-### Caractéristiques distinctives
+## Travailler à plusieurs
 
-- ✅ **Aucun serveur requis** - Architecture 100% client
-- 🔒 **Sécurité renforcée** - Chiffrement local AES-256-GCM
-- 🤝 **Collaboration simplifiée** - Synchronisation via dossier partagé
-- 📱 **Responsive** - Interface adaptative mobile/tablette/desktop
-- 🎨 **Personnalisable** - Thèmes et configurations utilisateur
+1. Dans l'en-tête, cliquer sur **Non connecté**, puis **Lier un dossier**, et choisir le dossier partagé de l'équipe. Si des projets existent déjà sur le poste, l'application propose de les partager.
+2. L'administrateur choisit un **mot de passe d'équipe** (12 caractères minimum) dans `Réglages › Dossier partagé`. Chaque collègue le saisit une fois.
+3. Ajouter un collègue aux membres d'un projet lui envoie une invitation, qu'il accepte avec **Rejoindre**.
 
----
+Sans mot de passe d'équipe, les invitations sont indisponibles, les notes, événements, documents hors projet et fiches RGPD « Toute l'équipe » ne partent pas, et les messages, le fil d'info et le Workflow circulent en clair dans le dossier.
 
-## 🚀 Démarrage rapide
+**Mises à jour** : installer la même version sur tous les postes. C'est indispensable avant de retirer un membre d'un projet, car un poste ancien ne sait pas recevoir la nouvelle clé.
 
-### Prérequis
+### Rôles et droits
 
-- Navigateur moderne : **Google Chrome** ou **Microsoft Edge** (recommandé)
-- Espace de stockage local disponible (IndexedDB)
-- Les dépendances frontend sont embarquées localement dans `vendor/` (pas de serveur applicatif, pas de npm)
-- *(Optionnel)* Dossier partagé réseau pour collaboration
+| Rôle | Portée |
+|---|---|
+| Propriétaire, manager, membre | Un projet. Des habilitations personnalisées se créent dans les Réglages |
+| Administrateur de l'application | Réglages communs, personnes et droits, dossier partagé |
+| Super-administrateur | Tous les droits sur les données présentes sur son poste ; désigné par compte dans `Réglages › Personnes et droits` |
+| « Peut modifier Workflow et l'État du SI » | Case de la fiche agent, cochée par une personne qui a déjà ce droit |
 
-### Installation
+### Départ d'un membre
 
-1. **Télécharger** ou cloner le projet dans un répertoire local
-2. **Ouvrir** le fichier [`taskmda-team.html`](./taskmda-team.html) dans votre navigateur
-3. **Créer** votre mot de passe local lors de la première utilisation
-4. *(Optionnel)* **Configurer** un dossier partagé pour activer la synchronisation
+Retirer une personne d'un projet partagé change la clé du projet : elle ne peut plus lire ce qui y est ajouté ensuite, et les autres membres reçoivent la nouvelle clé sans rien faire. Il faut un mot de passe d'équipe, et un projet qui n'est pas ouvert à tous en lecture.
 
-### Configuration collaborative (optionnelle)
+Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'accès, retirer aussi ses droits sur le dossier partagé.
 
-1. Accéder au menu utilisateur → **Lier un dossier partagé**
-2. Sélectionner un dossier accessible par les membres de l'équipe
-3. Autoriser l'accès (File System Access API)
-4. La synchronisation automatique est activée
+## Fonctionnalités
 
-> **Note** : La liaison au dossier est persistante et se reconnecte automatiquement au démarrage si les permissions sont valides.
+### Accueil et navigation
 
----
+- Résumé de la journée, tâches à faire, agenda, derniers échanges, projets et liens d'accès rapide.
+- `Ctrl + K` : chercher dans toute l'application, ouvrir une rubrique ou créer un élément.
+- La plupart des changements sont enregistrés aussitôt et s'annulent pendant 8 secondes.
+- Thème clair ou sombre, affichage adapté au téléphone et à la tablette.
 
-## ⚡ Fonctionnalités principales
+### Projets
 
-### 📊 Gestion de projets
+- Tâches en tableau, liste, cartes, planning ou calendrier ; chantiers et lots ; documents, notes, discussion et journal.
+- Archivage pour soi seul, ou pour tous les membres par un propriétaire ou un manager. Un projet archivé pour tous est en lecture seule.
+- Projet épinglé en tête de l'accueil, propre à chacun.
+- Document retiré de sa seule vue, ou mis à la corbeille pour tous, puis restauré ou effacé.
 
-- **Création** de projets solo ou collaboratifs
-- **Vues multiples** : liste, kanban, timeline, calendrier
-- **Éditeur enrichi** : insertion d'images, titres hiérarchiques (H1/H2/H3)
-- **Gestion documentaire** : versionnement et association aux tâches
-- **Discussion** et fil d'activité par projet
+### Tâches
 
-### ✅ Gestion des tâches
+- Sous-tâches, pièces jointes, répétition hebdomadaire, mensuelle ou annuelle, conversion en projet.
+- Tâche réalisée par un tiers, avec suivi et filtre dédiés.
+- Changement de statut, archivage ou suppression de plusieurs tâches à la fois.
+- Exports vers un agenda (`.ics`), un tableur (`.csv`) ou un autre logiciel (`.json`), et export annuel Excel des tâches accomplies. Ces fichiers ne sont pas chiffrés.
+- Création en une ligne, dans Tâches, dans un projet ou avec `Ctrl + K` :
 
-- **CRUD complet** avec sous-tâches et progression
-- **Tâches récurrentes** : hebdomadaire, mensuelle, annuelle
-- **Archivage** et restauration avec historique
-- **Conversion** tâche → projet en un clic
-- **Vues transverses** : consolidation multi-projets
+| Saisie | Effet |
+|---|---|
+| `Appeler la CAF demain` | Échéance : `demain`, `vendredi`, `dans 3 jours`, `12/01`, `12 janvier 2027` |
+| `#droits` | Thématique (`_` remplace une espace) |
+| `@responsable` | Personne responsable |
+| `!urgent`, `!basse` | Priorité |
 
-### 🗂️ Organisation
-
-#### Workflow organisationnel
+### Calendrier, Documents et Notes
 
-Vue complète de l'organisation avec :
-- **Cartographie métier** : services, groupes, processus
-- **Organigramme** interactif avec hiérarchies
-- **Modélisation de processus** : concepteur visuel par blocs
-- **Flux non-linéaires** : branches conditionnelles, parallélisme
-- **Gouvernance** : validation multi-niveaux, quorum
-- **Plans de contingence** : gestion de crise et exercices
-- **Analyses avancées** : matrices croisées, détection d'anomalies
-
-#### Référentiels
-
-- **Thématiques** et groupes métier réutilisables
-- **Versions logicielles** : registre centralisé
-- **Annuaire ESMS** : recherche PA/PH via FINESS
-- **Générateur d'emails** : templates personnalisables
-- **Surveillance de fichiers** : monitoring automatique
-
-### 🔐 RGPD
-
-- **Registre des traitements** : création, validation, archivage
-- **Détection automatique** depuis contenus métier
-- **Contrôles** et audits de conformité
-- **Liaisons contextuelles** : projet, tâche, workflow
-- **Exports** JSON/CSV pour reporting
-
-### 📝 Collaboration
-
-- **Membres** et invitations utilisateurs
-- **Groupes** métier et utilisateurs
-- **RBAC** : owner, manager, member
-- **Rôles globaux** : admin application, manager workflow
-- **Messagerie** directe inter-agents
-- **Fil d'info** : posts collaboratifs avec mentions
-
-### 📄 Gestion documentaire
-
-- **Stockage hybride** : local (IndexedDB) ou disque partagé
-- **Éditeur intégré** : texte, HTML, Markdown, tableur
-- **Aperçu** : images, PDF, Office, texte
-- **Versionnement** et métadonnées enrichies
-- **Drag & drop** généralisé
-
-### 🔔 Notifications
-
-- **Centre de notifications** intégré
-- **Alertes proactives** : mentions, affectations, validations
-- **Surveillance de fichiers** : changements détectés en temps réel
-
----
-
-## 🏗️ Architecture technique
-
-### Stack technologique
-
-- **Frontend** : HTML5, CSS3, JavaScript ES6+
-- **Persistance** : IndexedDB (event-sourcing)
-- **Synchronisation** : File System Access API
-- **Sécurité** : Web Crypto API (AES-256-GCM)
-- **Éditeur** : Quill.js
-- **Graphiques** : Charting intégré
-- **Tableur** : Tabulator + SheetJS
-
-### Architecture modulaire
-
-L'application est structurée en modules spécialisés :
-
-#### Modules métier
-- `taskmda-project.js` - Domaine projets
-  - Projet notes: wrappers `escapeHtml`/`normalizeSearch` harmonises avec `taskmda-core-utils.js` (Lot 2)
-- `taskmda-project-members-domain.js` - Domaine membres projet et RBAC projet
-- `taskmda-task-lifecycle-domain.js` - Cycle de vie des tâches
-- `taskmda-workflow.js` - Orchestration workflow
-- `taskmda-global.js` - Domaines transverses (notes, docs, feed)
-- `taskmda-global-doc-ref-utils.js` - Utilitaires refs documents inline (feed/notes)
-- `taskmda-feed-digest-ui.js` - Utilitaires UI digest (mode compact/complet, resume)
-- `taskmda-feed-digest-editor.js` - Import digest vers editeurs riches (notes/feed)
-- `taskmda-feed-digest-mime.js` - Parsing MIME/email (EML/MSG) pour digest
-- `taskmda-feed-digest-pdf.js` - Structuration/rendu digest PDF (pages, liens, markdown, extraction pdf2md)
-- `taskmda-feed-digest-content.js` - Construction du rendu digest (email/pdf/autres)
-- `taskmda-doc.js` - Gestion documentaire complète
-- `taskmda-hierarchy.js` - Epic/Feature
-
-#### Modules fonctionnels
-- `taskmda-crypto.js` - Chiffrement et sécurité
-- `taskmda-calendar.js` - Calendrier transverse
-- `taskmda-recurrence.js` - Tâches récurrentes
-- `taskmda-notifications.js` - Centre de notifications
-- `taskmda-tasks.js` - Rendus et interactions de tâches
-  - Export annuel: `formatExportDateTag` harmonise avec `taskmda-core-utils.js` (Lot 2)
-  - Sous-taches: logique centralisee, orchestrateur en delegation directe (Lot 2)
-- `taskmda-social.js` - UI sociale (feed/messages)
-- `taskmda-comms-ui.js` - UI communication transverse
-- `taskmda-admin-ui.js` - UI administration et habilitations
-- `taskmda-notes-shared.js` - Composants de notes partagées
-- `taskmda-via-annuaire.js` - Annuaire ESMS
-- `taskmda-email-generator.js` - Générateur emails
-- `taskmda-file-watcher.js` - Surveillance fichiers
-- `taskmda-document-storage.js` - Stockage documents
-
-#### Modules infrastructure
-- `taskmda-core-utils.js` - Utilitaires purs
-  - Centralise aussi `sharingModeBadge`, `matchesQuery`, `sanitizeFilenameSegment` (Lot 2)
-  - Utilise aussi par `taskmda-file-watcher.js` et `taskmda-notes-shared.js` pour `escapeHtml` / `formatFileSize`
-  - Centralise aussi `formatDate` pour l orchestrateur principal
-  - Centralise aussi `formatDateTime(dateValue, emptyLabel)` pour projet-notes et file-watcher
-- `taskmda-runtime-contract.js` - Contrat d'orchestration
-- `taskmda-shell.js` - Shell transverse
-- `taskmda-app-init.js` - Initialisation
-- `taskmda-read-modal-zoom.js` - Accessibilité zoom de lecture
-- `taskmda-ui.js` - Composants UI
-- `taskmda-theme.js` - Gestion des thèmes
-- `taskmda-editor.js` - Éditeur Quill
-- `taskmda-team.js` - Orchestrateur principal
-
-### Base de données
-
-**Nom** : `taskmda-team-standalone`
-**Version du schéma** : `DB_VERSION = 21`
-
-#### Stores principaux
-
-| Store | Description |
-|-------|-------------|
-| `events` | Event-sourcing projets |
-| `snapshots` | États projetés |
-| `globalTasks` | Tâches transverses |
-| `globalDocs` | Documents transverses |
-| `globalNotes` | Notes collaboratives |
-| `globalPosts` | Fil d'information |
-| `workflowProcesses` | Processus métier |
-| `workflowAgents` | Agents organisationnels |
-| `rgpdActivities` | Registre RGPD |
-| `fileWatchers` | Surveillance fichiers |
-
-*Voir section complète dans le fichier pour liste exhaustive (40+ stores)*
-
-### Synchronisation collaborative
-
-#### Mécanisme
-
-1. **Écriture locale immédiate** (IndexedDB)
-2. **Réplication asynchrone** vers dossier partagé
-3. **Détection des changements** à l'ouverture
-4. **Fusion intelligente** avec résolution de conflits
-
-#### Structure du dossier partagé
-
-```
-projects/
-  <projectId>/
-    events/
-      <timestamp>.json
-```
-
-#### Sécurité
-
-- Clé partagée AES-256 par projet
-- Double chiffrement : local + transport
-- Format `v1-e2e-encrypted`
-- Rétrocompatibilité JSON clair
-- Aucune clé partagée persistée en clair dans le dossier partagé
-- Écriture partagée refusée si la clé partagée est indisponible (pas de fallback JSON en clair)
-- Détection automatique des anciens fichiers `shared-key.json` avec alerte explicite, sans import de clé en clair
-- Action utilisateur disponible dans les notifications: `Marquer comme traité` pour mémoriser localement les projets legacy déjà audités
-- UI dédiée de rattachement manuel d'un projet partagé (`projectId` + passphrase) pour importer la clé locale sans clé en clair sur disque
-
----
-
-## 🆕 Nouveautés récentes
-
-### Mai 2026
-
-#### ✅ Revue de code: suppression d un doublon d orchestration
-
-- Suppression de definitions dupliquees de `discoverAndLoadExistingProjects` et `renderProjectGroups` dans `js/taskmda-team.js`.
-- Conservation de la version robuste (chargement avec stats, gestion legacy et reconstruction locale).
-- Effet attendu: moins d entropie et moins de risque de divergence comportementale.
-
-#### ✅ Refactor Lot 1: orchestrateur aminci (groupes projet)
-
-- Déplacement du rendu des groupes projet (`renderProjectGroups`) dans le module domaine `js/taskmda-project-members-domain.js`.
-- `js/taskmda-team.js` conserve une délégation légère vers le runtime domaine.
-- Déplacement du rendu des groupes utilisateurs projet (`renderProjectUserGroups`) dans le même module domaine.
-- Déplacement du rendu des invitations projet (`renderProjectInvitations`) dans le même module domaine.
-- Déplacement du rendu des membres projet (`renderProjectMembers`) dans le même module domaine.
-- Déplacement du rendu des thématiques projet (`renderProjectThemes`) dans le même module domaine.
-- Déplacement du rendu de la matrice des droits projet (`renderProjectPermissionMatrix`) dans le même module domaine.
-- Déplacement du rendu des sélecteurs de rôles projet (`renderProjectRoleSelectors`) dans le même module domaine.
-- Déplacement de l’autocomplétion annuaire des membres (`renderMemberDirectoryAutocomplete`) dans le même module domaine.
-- Déplacement de l’action de bascule du détail des droits (`toggleProjectPermissionDetails`) dans le même module domaine.
-- Déplacement des listeners DOM de collaboration projet dans `bindDom()` du même module domaine.
-- Déplacement des listeners d’onglets de réglages projet (`overview/members/collab/themes/permissions/structure`) dans `bindDom()` du même module domaine.
-- Déplacement de la logique `setProjectSettingsTab` dans le même module domaine (avec délégation/fallback côté orchestrateur).
-- Déplacement de la logique d’attribution des rôles assignables (`getAssignableProjectRolesForUser`) dans le même module domaine.
-- Réduction des wrappers globaux pass-through restants (`removeProjectMember`, `selectUserGroup`, `deleteUserGroup`) en délégations directes runtime.
-- Suppression des wrappers pass-through `invitations/groupes/thématiques` côté orchestrateur avec délégation runtime directe et exposition `window.*` minimale.
-- Suppression de doublons consécutifs d’appels `refreshLinkedPendingSummaries()` dans l’orchestrateur.
-- Suppression d’un doublon d’appel `populateProjectDeadlineForm('project', null)` dans l’ouverture de la modale nouveau projet.
-- Suppression des derniers wrappers de rendu collaboration restants (`renderProjectRoleSelectors`, `renderProjectMembers`, `renderProjectUserGroups`, `renderProjectPermissionMatrix`) au profit d’appels runtime directs.
-- Correctif de compatibilité: ré-exposition `window.deleteProjectGroup` pour les actions inline `onclick` des cartes de groupes.
-- Factorisation du rendu collaboration projet via un helper unique `renderProjectCollaborationPanels(...)` pour éviter les blocs de délégation répétés.
-- Suppression de wrappers one-liner morts côté orchestrateur dans le périmètre notes globales (bulk/favoris), avec conservation des points d’entrée `window.*` actifs.
-- Suppression du wrapper local `closeGlobalNotesBulkExportModal` avec délégation runtime directe.
-- Suppression des wrappers locaux `openGlobalFeedReference` / `openGlobalFeedPost` au profit d’appels runtime directs (incluant `window.*`).
-- Suppression de wrappers feed non utilisés (`refreshGlobalFeedFilterButtons`, `renderGlobalFeedSummary`) et inline de `publishGlobalFeedPost` dans le binding `TaskMDACommsUI`.
-- Suppression du wrapper local `openGlobalFeedPostReadModal` avec exposition `window.*` directement branchée au runtime.
-- Suppression de wrappers notes/fédération non utilisés (`buildGlobalNoteCardHtml`, `buildGlobalHubProjectNoteRef`, `parseGlobalHubProjectNoteRef`, wrapper local `openGlobalHubAggregatedNoteRead`) avec exposition runtime directe conservée.
-- Suppression du wrapper one-liner local `publishGlobalFeedDigestFromFiles`; délégation inline directement dans le binding `TaskMDACommsUI`.
-- Suppression du wrapper mort `resolveLinkedDocsForFeedPost` et remplacement de `window.openGlobalFeedReference` / `window.openGlobalFeedPost` par des fonctions nommées locales réutilisables (scope dépendances fiabilisé).
-- Harmonisation de `window.openGlobalFeedPostReadModal` et `window.openGlobalHubAggregatedNoteRead` vers des fonctions nommées locales (même stratégie de délégation runtime).
-- Factorisation des expositions `window.*` pass-through (notes/feed/actions lecture projet/calendrier/docs) via un helper unique `exposeRuntimeActionsToWindow(...)` pour réduire le volume répétitif côté orchestrateur.
-- Harmonisation Lot 2: `normalizeSearch` du module projet-notes (`js/taskmda-project.js`) délègue désormais à `TaskMDACoreUtils.normalizeSearch` (avec fallback local et `trim` conservé).
-- Harmonisation Lot 2: `escapeHtml` du module projet-notes (`js/taskmda-project.js`) délègue désormais à `TaskMDACoreUtils.escapeHtml` (avec fallback local conservé).
-- Micro-factorisation Lot 2: simplification de `buildUnifiedCardHtml` (module projet-notes) avec variable locale `noteIdRaw` pour éviter les conversions répétées.
-- Micro-factorisation Lot 2: simplification de `defaultProjectActionsRenderer` avec `noteIdRaw` centralisé avant échappement.
-- Micro-factorisation Lot 2: simplification de `buildUnifiedCardHtml` avec variable locale `createdByRaw` pour éviter les conversions répétées de l’auteur.
-- Micro-factorisation Lot 2: pré-normalisation locale des IDs de tâches liées (`linkedTaskIdsNormalized`) dans `buildUnifiedCardHtml`.
-- Micro-factorisation Lot 2: extraction de `authorLabel` et `createdAtLabel` dans `buildUnifiedCardHtml` pour alléger le template.
-- Micro-factorisation Lot 2: extraction de la logique de blob de recherche vers `buildNoteSearchBlob(...)` dans `renderUnifiedNotesList`.
-- Lot 3 (phase 1): optimisation du rendu des notes projet (`js/taskmda-team.js`) avec `rerenderProjectNotesViewIfActive(...)` pour éviter les rerenders complets quand l’onglet actif n’est pas `notes`.
-- Lot 3 (phase 2): `toggleProjectNoteFeedPublish` applique un patch incrémental d’une seule carte quand les filtres le permettent, avec fallback automatique sur rerender complet.
-- Lot 3 (phase 3): `renderProjectNotes(...)` diffère le rendu complet quand l’onglet actif n’est pas `notes`, tout en conservant la mise à jour des options de liaison.
-- Lot 3 (phase 4): consolidation des gardes de rendu via helper commun `isProjectNotesViewActive()` pour fiabiliser la logique incrémentale.
-- Lot 3 (phase 5): factorisation du contexte de rendu des notes dans `buildProjectNotesRenderContext(...)` pour mutualiser les calculs entre rendu complet et patch carte.
-- Lot 3 (phase 6): micro-optimisation de `renderProjectNotes(...)` en retardant la construction du contexte tant que le renderer Notes n’est pas confirmé disponible.
-- Lot 3 (phase 7): le patch incrémental de carte réutilise le contexte de la vue filtrée (`visibleNotes`) pour limiter les recalculs et éviter les divergences.
-- Lot 3 (phase 8): extraction du helper `filterVisibleProjectNotes(...)` pour unifier le filtrage thématique entre rendu complet et patch incrémental.
-- Lot 3 (phase 9): suppression d’une lecture redondante des notes dans le patch incrémental (`notesAll` réutilisé pour recherche + filtrage).
-
-#### ✅ Annuaire ESMS: recherche par numéro FINESS dans le champ texte
-
-- Le champ de recherche ESMS accepte explicitement un numéro FINESS (ex: `010780521`).
-- Une recherche directe FINESS (`nofinesset` / `nofinessej`) complète le filtrage départemental pour fiabiliser la remontée de l'établissement ciblé.
-
-#### ✅ Bouton général projet contextuel
-
-- Le bouton `Nouvelle tâche` dans un projet s'adapte à l'onglet actif:
-- `Notes` ouvre `Nouvelle note`, `Documents` ouvre l'ajout de document, `Discussion` place le focus sur le composeur, sinon création de tâche.
-
-#### ✅ Fil d'info: fallback de titre intelligent
-
-- Si un post du fil n'a pas de titre, l'UI affiche en priorité le titre de la tâche référencée, sinon celui du projet référencé.
-
-#### ✅ Référence interne (projets et tâches)
-
-- Ajout du champ `Référence interne` dans les modales de création/édition des projets.
-- Ajout du champ `Référence interne` dans la modale de création/édition des tâches.
-- Persistance de la valeur dans les données projet/tâche pour index métier personnalisé.
-
-#### ✅ Export annuel des tâches accomplies (Excel)
-
-- Rubrique `Tâches` : ajout d un bouton `Export accomplies (Excel)`
-- Export `.xlsx` annuel des tâches accomplies (projets + hors projet)
-- Filtrage par année saisie (`YYYY`) et feuille tableur prête pour exploitation
-
-### Avril 2026
-
-#### 🗂️ Surveillance de fichiers
-
-Nouveau module complet de monitoring automatique :
-- Observateurs configurables par dossier
-- Polling automatique (30s à 1h)
-- Détection création/modification/suppression
-- Support multi-formats (Excel, Word, PDF, CSV, images)
-- Mode récursif pour sous-dossiers
-- Notifications temps réel
-- Historique complet avec filtres
-
-#### 📧 Générateur d'emails
-
-Templates personnalisables avec :
-- Variables dynamiques (`{{app_name}}`, `{{user_name}}`, etc.)
-- Éditeur riche HTML
-- Export HTML/texte
-- Ouverture `mailto:` pré-remplie
-
-#### 📝 Notes collaboratives
-
-Rubrique dédiée avec :
-- Notes privées vs transverses
-- Éditeur riche (Quill)
-- Favoris et export HTML/ZIP
-- Publication dans le fil d'info
-- Sélection multiple et actions groupées
-
-#### 📊 Workflow KPI
-
-Vue synthétique de pilotage :
-- Volumétrie et complétion
-- Répartitions statut/priorité
-- Charge par agent (top 8)
-- Exports PDF/CSV
-
-#### 🎨 Harmonisation UX
-
-- Mode d'affichage boutons (icône/texte/mixte)
-- Infobulles harmonisées
-- Fermeture modale au clic externe
-- Édition inline généralisée
-- Couleur chrome personnalisable
-
----
-
-## 📚 Documentation
-
-| Document | Description |
-|----------|-------------|
-| [`QUICKSTART.md`](docs/QUICKSTART.md) | Guide de démarrage rapide |
-| [`CHANGELOG.md`](CHANGELOG.md) | Historique des versions |
-| [`QA_REGRESSION_CHECKLIST.md`](docs/QA_REGRESSION_CHECKLIST.md) | Checklist de tests |
-| [`RECURRENCE.md`](docs/RECURRENCE.md) | Tâches récurrentes (détails) |
-| [`FILE_WATCHER.md`](docs/FILE_WATCHER.md) | Surveillance fichiers (technique) |
-| [`QUICKSTART_FILE_WATCHER.md`](docs/QUICKSTART_FILE_WATCHER.md) | Surveillance fichiers (guide) |
-
----
-
-## 🔒 Sécurité
-
-### Chiffrement
-
-- **Algorithme** : AES-256-GCM
-- **Dérivation clés** : PBKDF2-SHA256
-- **Standards** : OWASP 2024
-- **Zero-knowledge** : données chiffrées en transit et au repos
-
-### Confidentialité
-
-- Aucune donnée transmise à des tiers
-- Stockage 100% local ou réseau partagé
-- Clés en mémoire uniquement (jamais sur disque)
-- Verrouillage par mot de passe utilisateur
-
-### Récupération
-
-- Clé de récupération générée automatiquement
-- Affichage et régénération depuis profil utilisateur
-- Restauration d'accès en cas d'oubli
-
----
-
-## 🧪 Tests recommandés
-
-### Checklist fonctionnelle
-
-- ✅ Navigation : dashboard, projets, tâches, calendrier, documents
-- ✅ CRUD : projet, tâche, document, calendrier
-- ✅ Récurrence : création et affichage des tâches récurrentes
-- ✅ Workflow : CRUD entités, modèles, gouvernance, kanban
-- ✅ Collaboration : membres, invitations, groupes, permissions
-- ✅ Communication : notifications, emails, fil d'info
-- ✅ Responsive : mobile, tablette, desktop
-- ✅ Persistance : refresh, cohérence IndexedDB
-
-### Non-régression
-
-Consulter [`docs/QA_REGRESSION_CHECKLIST.md`](docs/QA_REGRESSION_CHECKLIST.md) pour la checklist détaillée.
-
----
-
-## ⚠️ Limites connues
-
-| Limitation | Description |
-|------------|-------------|
-| **SMTP** | Pas d'envoi email natif (utilisation `mailto:`) |
-| **Authentification** | Pas d'authentification centralisée (application locale) |
-| **Collaboration** | Dépendante du dossier partagé et permissions poste |
-| **Navigateur** | Optimisé pour Chrome/Edge (File System Access API) |
-
----
-
-## 💡 Débogage
-
-### Mode debug
-
-Activer les logs console :
+- Calendrier par mois, semaine, année ou liste ; un événement ou une échéance se glisse vers un autre jour.
+- Note ou description écrite à deux : chacun voit le texte de l'autre, et les changements sont réunis paragraphe par paragraphe.
+- Documents déposés n'importe où sur la page, avec aperçu ; textes, CSS, CSV et classeurs Excel modifiables sur place.
+- Notes enregistrées pendant la frappe, exportables en page web, PDF, Word ou texte.
+- Événements, notes et documents hors projet : pour soi seul, ou pour toute l'équipe.
+
+### Messagerie et Fil d'info
+
+- Messages à une personne, un groupe, toute l'équipe ou un projet, avec recherche et brouillons.
+- Informations adressées à toute l'équipe ou à des unités du Workflow, et transmission d'un service à un autre.
+
+### Workflow
+
+- Organigramme, agents, services et postes ; procédures, logiciels, rôles et plans de contingence.
+- Processus dessinés sur leur schéma, avec branches, conditions, modèles, variantes et validation à plusieurs niveaux.
+- Suivi : validations à donner, accès aux logiciels à revoir, fiches incomplètes, chiffres et journal.
+
+### État du SI
+
+- Pour chaque logiciel, versions en production, en recette et en test, versions à venir et tâches liées.
+- Fichiers, liens et notes joints à chaque version ; export PDF.
+
+### Cartographie
+
+- Structures d'accompagnement par département : guichets publics, établissements FINESS, insertion et médiation numérique.
+- Recherche d'adresses, structures à proximité, et trajet optimisé jusqu'à 15 destinations avec distance, durée et coût du carburant.
+- Import Excel ou CSV, export GeoJSON.
+
+### RGPD
+
+- Registre des traitements partagé avec l'équipe ; chaque fiche indique ce qui lui manque et garde son historique.
+- Six modèles, et détection de données personnelles qui propose sans rien créer.
+- Impression, exports CSV et JSON.
+
+### Outils
+
+E-mails types avec variables, dossiers surveillés, et recherche d'établissements médico-sociaux (ESMS), dans les Réglages.
+
+## Sauvegarde et récupération
+
+Les données vivent dans le navigateur de chaque poste : effacer les données de navigation les supprime. **Une sauvegarde régulière est indispensable**, en particulier pour l'administrateur, car elle contient aussi sa clé de signature.
+
+- **Sauvegarde automatique** : à activer dans `Réglages › Mot de passe et sauvegarde`, avec un mot de passe et un dossier distinct du dossier partagé, de préférence sur un lecteur réseau lui-même sauvegardé. Une copie par jour, mise à jour environ toutes les heures quand l'application est ouverte ; les 7 dernières sont conservées, puis une par semaine sur 4 semaines.
+- **Restauration sur un poste neuf** : sur l'écran de création du mot de passe, choisir **Restaurer une sauvegarde**, puis le fichier `nexus-mda_AAAA-MM-JJ.enc.json` le plus récent.
+- **Mot de passe oublié** : la clé de récupération rouvre les données du poste. Elle se renouvelle dans la même page des Réglages.
+
+Une sauvegarde est chiffrée par son propre mot de passe : sans lui, elle est irrécupérable. Les fichiers joints rangés dans le dossier partagé n'y figurent pas.
+
+## Sécurité
+
+| Élément | Protection |
+|---|---|
+| Données du poste | AES-256-GCM, clé dérivée du mot de passe (PBKDF2-SHA256, 600 000 itérations) et gardée en mémoire seulement |
+| Projets partagés et leurs fichiers | AES-256-GCM, une clé par projet |
+| Messages, fil d'info, Workflow, État du SI, thématiques et fichiers hors projet | Chiffrés avec le mot de passe d'équipe ; **en clair dans le dossier partagé s'il n'est pas choisi** |
+| Notes, événements, documents hors projet et registre RGPD partagés | Toujours chiffrés : ils ne partent qu'avec un mot de passe d'équipe |
+| Messages à une personne ou à un groupe | Avec un mot de passe d'équipe : chiffrés pour leurs seuls participants, et absents des autres postes |
+| Changements partagés | Signés par leur auteur (ECDSA P-256) et vérifiés à la réception |
+
+### Modèle de confiance
+
+- Toute personne qui a accès au dossier partagé peut y écrire ou y effacer des fichiers. **La sécurité de la collaboration repose d'abord sur les droits d'accès à ce dossier.**
+- Un changement écrit au nom d'un collègue, ou modifié dans le dossier, est mis de côté et signalé. Les changements d'une personne dont le poste n'a jamais été mis à jour restent acceptés sans signature.
+- Les droits de l'auteur d'un changement de projet sont vérifiés à la réception : un dépassement n'est pas appliqué, et il est noté dans `Réglages › Dossier partagé`. Tous les postes doivent avoir la même version de l'application.
+- La nouvelle clé d'une personne (réinstallation, second ordinateur) s'accepte depuis la notification : une fois par l'administrateur pour toute l'équipe, ou par chacun sur son poste.
+- Le fichier qui désigne l'administrateur est signé : modifié par quelqu'un d'autre, il est ignoré et signalé. Un poste neuf fait confiance au premier fichier signé qu'il lit.
+- Un administrateur qui a perdu sa clé et sa sauvegarde utilise **Reprendre l'administration**, dans `Réglages › Personnes et droits`, avec l'accord de chaque collègue ou de l'autre responsable. Pour administrer depuis deux ordinateurs, restaurer la même sauvegarde sur les deux.
+- Les destinataires d'une information du fil sont un filtre d'affichage, pas une confidentialité.
+- Le fil d'info n'annonce à toute l'équipe que les projets « Lisible par toute l'équipe ». Les autres ne sont annoncés qu'à leurs membres.
+- Un message privé cache son contenu, pas son existence : une personne qui a le mot de passe d'équipe peut savoir qui écrit à qui, et ouvrir les fichiers joints dans le dossier partagé.
+
+Le détail des protocoles est dans [`ARCHITECTURE.md`](ARCHITECTURE.md#protocoles-de-sécurité), et les raisons des choix dans [`DECISIONS_SECURITE.md`](DECISIONS_SECURITE.md).
+
+## Confidentialité
+
+Les projets, tâches, notes, messages et le registre RGPD ne sont transmis à aucun service en ligne. Le code de l'application et ses composants sont tous fournis avec elle. Certaines fonctions interrogent des services en ligne :
+
+| Fonction | Ce qui est transmis | Destinataire |
+|---|---|---|
+| Cartographie : structures | Département choisi | Annuaire de l'administration, Recherche d'entreprises, Annuaire de l'éducation, Opendatasoft (FINESS), data.gouv.fr (data·inclusion) |
+| Cartographie : adresses et trajets | Adresses recherchées ou importées sans coordonnées, points cliqués, coordonnées des étapes sans nom ni libellé | Géoplateforme (IGN), Base Adresse Nationale |
+| Cartographie : coût du carburant | Département de départ | data.economie.gouv.fr |
+| Cartographie : fond de carte | Zone affichée | IGN, ou OpenFreeMap pour le fond OpenStreetMap |
+| Établissements et adresses (Réglages) | Critères de recherche | Opendatasoft (FINESS), Géoplateforme (IGN), et l'API de l'Agence du numérique en santé si elle est configurée |
+| Vidéo insérée dans un texte | Lecture de la vidéo, dans un cadre séparé de l'application | YouTube, Vimeo, Dailymotion ou Loom |
+
+Ne pas importer dans la Cartographie d'adresses de particuliers sans latitude ni longitude : elles seraient envoyées au service de géocodage.
+
+## Limites connues
+
+- **Navigateur** : le dossier partagé, la sauvegarde automatique et les dossiers surveillés demandent Chrome ou Edge.
+- **Application ouverte** : synchronisation, sauvegarde automatique, rappels et surveillance de dossiers s'arrêtent quand elle est fermée.
+- **E-mails** : l'application prépare un message dans le logiciel de messagerie du poste, elle ne l'envoie pas.
+- **Comptes** : il n'y a pas d'authentification centralisée ; chaque poste a son mot de passe.
+- **Fichiers joints** : 300 Mo au maximum pour un fichier chiffré.
+- **Cartographie** : le répertoire FINESS d'Opendatasoft s'arrête à mai 2026 ; les fiches dont le SIRET est fermé portent la mention « À vérifier ». Le fond OpenStreetMap nécessite WebGL. Les imports ne sont pas partagés entre postes.
+
+## Dépannage
+
+| Constat | Que faire |
+|---|---|
+| « Non connecté » dans l'en-tête | Cliquer dessus et relier le dossier, ou autoriser de nouveau l'accès si le navigateur le demande |
+| « Dossier non supporté » | Ouvrir l'application dans Chrome ou Edge |
+| Un nombre s'affiche sur l'indicateur de partage | Des modifications attendent d'être écrites dans le dossier ; l'envoi reprend tout seul dès qu'il est accessible |
+| Notification « Changements mis de côté » | Vérifier avec la personne citée qu'elle a réinstallé l'application ou changé d'ordinateur avant de choisir **Accepter** |
+| Alerte de sauvegarde dans l'en-tête | Cliquer dessus pour relancer la sauvegarde ou autoriser de nouveau le dossier |
+
+Pour afficher le détail des opérations dans la console du navigateur (`F12`), y saisir la première ligne puis recharger la page ; la seconde rétablit le fonctionnement normal.
 
 ```javascript
-localStorage.setItem('taskmda_debug', '1')
+localStorage.setItem('taskmda_debug', '1');
+localStorage.removeItem('taskmda_debug');
 ```
 
-Désactiver :
+## Développement
 
-```javascript
-localStorage.removeItem('taskmda_debug')
+L'application est écrite en HTML, CSS et JavaScript, sans étape de construction : modifier un fichier et recharger la page suffit. L'organisation du code, la base de données et les échanges sont décrits dans [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+Les tests demandent Node.js 20 ou plus récent, sans autre dépendance.
+
+```bash
+# Contrôles rapides, sans navigateur
+node --test tests/administrateur.test.js tests/signatures.test.js tests/droits-observes.test.js tests/equipe.test.js tests/fusion.test.js tests/fichiers.test.js tests/saisie.test.js tests/reprise-fichiers.test.js
+
+# Suite complète, avec Google Chrome
+node --experimental-websocket --test --test-concurrency=1 tests/*.test.js
 ```
 
-### Indicateur de synchronisation
+La suite complète ouvre un seul Chrome à la fois, sans fenêtre et réseau coupé, avec un profil temporaire et des données fictives : les données du poste ne sont pas touchées. La variable `CHROME_PATH` indique un autre emplacement de Chrome.
 
-L'icône dans le header indique l'état de synchronisation :
-- 🔄 Rotation : synchronisation en cours
-- ⏳ En attente : fichiers en file
-- ❌ Erreur : échec de synchronisation
+## Documentation
 
----
+| Document | Contenu |
+|---|---|
+| [`CHANGELOG.md`](CHANGELOG.md) | Historique des modifications |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Modules, accès aux données, base locale, synchronisation, protocoles de sécurité |
+| [`DECISIONS_SECURITE.md`](DECISIONS_SECURITE.md) | Décisions de sécurité et leurs raisons |
+| [`CONNEXIONS_RUBRIQUES.md`](CONNEXIONS_RUBRIQUES.md) | Liens entre les rubriques |
+| [`recommandations_techniques_optimisation_itineraires.md`](recommandations_techniques_optimisation_itineraires.md) | Note de conception des trajets optimisés |
 
-## 🤝 Support
+## Composants et données tiers
 
-Pour toute question ou problème :
+Tous les composants sont fournis dans le dossier `vendor/`.
 
-1. Consulter la [documentation](#-documentation)
-2. Vérifier les [limites connues](#️-limites-connues)
-3. Activer le [mode debug](#-débogage)
-4. Contacter l'équipe de support interne
+- **Interface et documents** : Quill, Tabulator, SheetJS, PDF.js, pdf2md 0.2.2 (MIT), postal-mime 2.4.4 (MIT-0), Mammoth, Marked, html2canvas, html2pdf.js, idb, Tailwind CSS ; polices Inter, Manrope et Material Symbols.
+- **Carte** : Leaflet 1.9.4 (BSD-2-Clause), Leaflet.markercluster 1.5.3 (MIT), MapLibre GL JS 5.24.2 (BSD-3-Clause), maplibre-gl-leaflet 0.1.4 (ISC).
+- **Contours des départements** : [france-geojson](https://github.com/gregoiredavid/france-geojson), d'après IGN ADMIN EXPRESS.
+- **Fonds de carte** : IGN ; OpenStreetMap, servi par [OpenFreeMap](https://openfreemap.org/).
+- **Données** :
+  - Annuaire de l'administration (Service-Public.gouv.fr / DILA) ;
+  - API Recherche d'entreprises (DINUM) ;
+  - [répertoire FINESS](https://data.opendatasoft.com/explore/dataset/healthref-france-finess%40public/) (ministère chargé de la Santé, via Opendatasoft, Licence Ouverte) ;
+  - [data·inclusion](https://www.data.gouv.fr/datasets/referentiel-de-loffre-dinsertion-liste-des-structures-et-services-dinsertion/) (Licence Ouverte) ;
+  - [Annuaire de l'éducation](https://www.data.gouv.fr/datasets/annuaire-de-leducation/) ;
+  - Base Adresse Nationale et itinéraires de la Géoplateforme (IGN, BD TOPO) ;
+  - [prix des carburants](https://data.economie.gouv.fr/explore/dataset/prix-des-carburants-en-france-flux-instantane-v2/) (ministère chargé de l'Économie).
 
----
+## Licence
 
-## 📄 Licence
-
-MIT License
-
-Copyright (c) 2026 Frédérick MURAT
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
----
-
-## 🎯 Feuille de route
-
-### Évolutions envisagées
-
-- Modal "Rejoindre un projet partagé" avec scanner automatique
-- Export/import de clés (fichier .key)
-- Interface de gestion des clés partagées
-- Rotation automatique des clés
-- Révocation de membres
-- Notifications temps réel (WebSocket/SSE)
-
----
-
-<p align="center">
-  <strong>NEXUS MDA</strong> - Gestion de projets collaborative sans serveur<br>
-  Version 2.0 - Avril 2026<br>
-  <br>
-  Créé par <strong>Frédérick MURAT</strong><br>
-  Licence MIT © 2026
-</p>
+Distribué sous [licence MIT](LICENSE). © 2026 Frédérick MURAT.

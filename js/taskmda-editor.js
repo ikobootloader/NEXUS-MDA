@@ -5,6 +5,11 @@
 (function initTaskMDAEditorModule(global) {
   'use strict';
 
+  // Accessibilité clavier : Tab quitte l'éditeur au lieu d'insérer une tabulation (tous les éditeurs Quill).
+  // L'indentation des listes et des blocs de code par Tab, gérée par d'autres raccourcis de Quill, est conservée.
+  const quillKeyboard = global.Quill?.import?.('modules/keyboard');
+  if (quillKeyboard) quillKeyboard.DEFAULTS.bindings.tab.handler = () => true;
+
     function insertHtmlAtCursor(html) {
       const selection = window.getSelection();
       if (!selection || selection.rangeCount === 0) return false;
@@ -288,24 +293,6 @@
       input.value = '';
     }
 
-    function pickProjectEditorEmoji() {
-      const projectEmojiPalette = [
-        '\u{1F600}', '\u{1F604}', '\u{1F642}', '\u{1F609}', '\u{1F60A}', '\u{1F60D}', '\u{1F60E}', '\u{1F91D}',
-        '\u{1F44D}', '\u{1F44F}', '\u{1F64C}', '\u{1F64F}', '\u{1F4A1}', '\u{2705}', '\u{26A0}\u{FE0F}', '\u{1F680}',
-        '\u{1F4CC}', '\u{1F4C5}', '\u{1F4CE}', '\u{1F4DD}', '\u{1F4E3}', '\u{1F3AF}', '\u{1F525}', '\u{1F4AC}',
-        '\u{1F389}', '\u{1F4AA}', '\u{1F4A5}', '\u{1F64B}', '\u{1F3C1}', '\u{1F6A7}', '\u{1F3C6}', '\u{1F9E0}'
-      ];
-      const choices = projectEmojiPalette.map((emoji, index) => `${index + 1}:${emoji}`).join('   ');
-      const raw = window.prompt(`Choisir un emoji (numero ou emoji direct)\n${choices}`, '1');
-      if (!raw) return '';
-      const value = String(raw).trim();
-      const index = Number.parseInt(value, 10);
-      if (Number.isInteger(index) && index >= 1 && index <= projectEmojiPalette.length) {
-        return projectEmojiPalette[index - 1];
-      }
-      return value;
-    }
-
     function normalizeProjectVideoEmbedUrl(rawValue) {
       const raw = String(rawValue || '').trim();
       if (!raw) return '';
@@ -365,13 +352,15 @@
       return '';
     }
 
-    function pickProjectEditorVideoUrl() {
-      const raw = window.prompt(
-        'URL vidéo (YouTube, Vimeo, Dailymotion, Loom)',
-        'https://www.youtube.com/watch?v='
-      );
-      if (!raw) return '';
-      const embedUrl = normalizeProjectVideoEmbedUrl(raw);
+    async function pickProjectEditorVideoUrl() {
+      const answer = await window.TaskMDAUI.ask({
+        title: 'Insérer une vidéo',
+        text: 'YouTube, Vimeo, Dailymotion ou Loom',
+        fields: [{ name: 'url', label: 'Adresse de la vidéo', placeholder: 'https://www.youtube.com/watch?v=…', required: true }],
+        confirmLabel: 'Insérer'
+      });
+      if (!answer) return '';
+      const embedUrl = normalizeProjectVideoEmbedUrl(answer.url);
       if (!embedUrl) {
         showToast('URL vidéo non reconnue (YouTube/Vimeo/Dailymotion/Loom uniquement)');
         return '';
@@ -425,12 +414,10 @@
     function resolveProjectEditorFallbackInputId(editorId) {
       const map = {
         'project-description-editor': 'project-description-input',
-        'edit-project-description-editor': 'edit-project-description',
         'task-description-editor': 'task-description',
         'global-feed-editor': 'global-feed-input',
-        'project-note-content-editor': 'project-note-content',
         'global-note-content-editor': 'global-note-content',
-        'wf-procedure-editor': ''
+        'workflow-procedure-editor': 'workflow-procedure-text'
       };
       return map[String(editorId || '').trim()] || '';
     }
@@ -457,13 +444,13 @@
         btn.className = 'project-editor-btn';
         btn.setAttribute('data-editor-target', editorId);
         btn.setAttribute('data-editor-action', 'digest');
-        btn.setAttribute('title', 'Digerer document');
+        btn.setAttribute('title', 'Digérer document');
         btn.innerHTML = '<span class="material-symbols-outlined">description</span>';
         toolbar.appendChild(btn);
       });
     }
 
-    function applyProjectDescriptionEditorAction(action, editor, fileInputId = '') {
+    async function applyProjectDescriptionEditorAction(action, editor, fileInputId = '') {
       if (!editor) return;
       const quill = projectDescriptionQuillEditors.get(editor.id || '');
       if (quill) {
@@ -500,19 +487,11 @@
             quill.format('code-block', nextValue);
             return;
           }
-          case 'emoji': {
-            const emoji = pickProjectEditorEmoji();
-            if (emoji) {
-              quill.insertText(selection.index, emoji, 'user');
-              quill.setSelection(selection.index + emoji.length, 0, 'user');
-            }
-            return;
-          }
           case 'image':
             document.getElementById(fileInputId)?.click();
             return;
           case 'video': {
-            const videoUrl = pickProjectEditorVideoUrl();
+            const videoUrl = await pickProjectEditorVideoUrl();
             if (!videoUrl) return;
             quill.insertEmbed(selection.index, 'video', videoUrl, 'user');
             quill.insertText(selection.index + 1, '\n', 'user');
@@ -571,16 +550,11 @@
           insertHtmlAtCursor(`<pre><code>${payload}</code></pre><p><br></p>`);
           break;
         }
-        case 'emoji': {
-          const emoji = pickProjectEditorEmoji();
-          if (emoji) document.execCommand('insertText', false, emoji);
-          break;
-        }
         case 'image':
           document.getElementById(fileInputId)?.click();
           break;
         case 'video': {
-          const videoUrl = pickProjectEditorVideoUrl();
+          const videoUrl = await pickProjectEditorVideoUrl();
           if (!videoUrl) break;
           const html = `<p><iframe src="${escapeHtml(videoUrl)}" class="desc-video-embed" frameborder="0" allowfullscreen loading="lazy"></iframe></p><p><br></p>`;
           insertHtmlAtCursor(html);
@@ -616,6 +590,17 @@
       if (!quillCtor.imports?.['modules/imageResize'] && window.ImageResize) {
         quillCtor.register('modules/imageResize', window.ImageResize);
       }
+      // Liens internes vers une pièce jointe de tâche (`#task-attachment:<id>`): le filtre de protocole
+      // de Quill les remplacerait par `about:blank` lorsque l'application est ouverte en `file://`.
+      const linkFormat = quillCtor.import?.('formats/link');
+      if (linkFormat && !linkFormat.taskAttachmentLinkAllowed) {
+        const baseSanitize = linkFormat.sanitize;
+        linkFormat.sanitize = function sanitizeWithTaskAttachmentLinks(url) {
+          if (/^#task-attachment:[a-z0-9-]{1,80}$/i.test(String(url || ''))) return url;
+          return baseSanitize.call(this, url);
+        };
+        linkFormat.taskAttachmentLinkAllowed = true;
+      }
       const modules = {
         toolbar: {
           container: [
@@ -629,11 +614,7 @@
           ],
           handlers: {
             emoji() {
-              const emoji = pickProjectEditorEmoji();
-              if (!emoji) return;
-              const selection = this.quill.getSelection(true) || { index: this.quill.getLength(), length: 0 };
-              this.quill.insertText(selection.index, emoji, 'user');
-              this.quill.setSelection(selection.index + emoji.length, 0, 'user');
+              toggleProjectEditorEmojiPicker(host, this.container.querySelector('.ql-emoji'));
             },
             digest() {
               requestDigestImportForEditor(editorId, resolveProjectEditorFallbackInputId(editorId));
@@ -657,16 +638,16 @@
       });
       const emojiButton = host.parentElement?.querySelector('.ql-emoji');
       if (emojiButton) {
-        emojiButton.setAttribute('aria-label', 'Inserer un emoji');
-        emojiButton.setAttribute('title', 'Inserer un emoji');
+        emojiButton.setAttribute('aria-label', 'Insérer un emoji');
+        emojiButton.setAttribute('title', 'Insérer un emoji');
         if (!String(emojiButton.textContent || '').trim()) {
           emojiButton.textContent = '🙂';
         }
       }
       const digestButton = host.parentElement?.querySelector('.ql-digest');
       if (digestButton) {
-        digestButton.setAttribute('aria-label', 'Digerer document');
-        digestButton.setAttribute('title', 'Digerer document');
+        digestButton.setAttribute('aria-label', 'Digérer document');
+        digestButton.setAttribute('title', 'Digérer document');
         digestButton.classList.add('ql-digest-icon');
         digestButton.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">description</span>';
       }
@@ -676,7 +657,7 @@
 
     function initProjectDescriptionEditors() {
       ensureProjectEditorDigestButtons();
-      ['project-description-editor', 'edit-project-description-editor', 'task-description-editor', 'global-feed-editor', 'project-note-content-editor', 'global-note-content-editor'].forEach((editorId) => {
+      ['project-description-editor', 'task-description-editor', 'global-feed-editor', 'global-note-content-editor', 'workflow-procedure-editor'].forEach((editorId) => {
         const quill = ensureProjectDescriptionQuillEditor(editorId);
         const fallbackToolbar = document.querySelector(`.project-editor-toolbar-fallback [data-editor-target="${editorId}"]`)?.closest('.project-editor-toolbar-fallback');
         if (fallbackToolbar) {
@@ -699,11 +680,10 @@
 
       const imageBindings = [
         { editorId: 'project-description-editor', inputId: 'project-description-image-input' },
-        { editorId: 'edit-project-description-editor', inputId: 'edit-project-description-image-input' },
         { editorId: 'task-description-editor', inputId: 'task-description-image-input' },
         { editorId: 'global-feed-editor', inputId: 'global-feed-image-input' },
-        { editorId: 'project-note-content-editor', inputId: 'project-note-content-image-input' },
-        { editorId: 'global-note-content-editor', inputId: 'global-note-content-image-input' }
+        { editorId: 'global-note-content-editor', inputId: 'global-note-content-image-input' },
+        { editorId: 'workflow-procedure-editor', inputId: 'workflow-procedure-image-input' }
       ];
       imageBindings.forEach(({ editorId, inputId }) => {
         const editor = document.getElementById(editorId);
@@ -837,4 +817,7 @@
     global.clearProjectEditorImageSelection = clearProjectEditorImageSelection;
     global.updateProjectEditorImageOverlayPosition = updateProjectEditorImageOverlayPosition;
     global.setProjectEditorImageSelection = setProjectEditorImageSelection;
+    // Utilisés par sanitizeProjectDescriptionHtml (taskmda-team.js) pour la largeur des images.
+    global.normalizeProjectImageWidthPercent = normalizeProjectImageWidthPercent;
+    global.parseImageWidthPercentFromStyle = parseImageWidthPercentFromStyle;
 }(window));

@@ -106,14 +106,77 @@
     });
   }
 
+  // Première ligne d'un fichier chiffré : elle dit de quel projet il est, ou `global` hors projet.
+  const SEAL_MARK = 'NEXUS-MDA-CHIFFRE-1 ';
+  let protection = null;
+
+  /**
+   * `encrypt(owner, fichier)` renvoie le contenu chiffré, ou `null` si rien ne le protège ;
+   * `decrypt(owner, octets)` renvoie le contenu d'origine.
+   */
+  function useProtection(nextProtection) {
+    protection = nextProtection;
+  }
+
+  async function seal(file, owner) {
+    const content = await protection?.encrypt(owner, file);
+    return content ? new Blob([`${SEAL_MARK}${owner}\n`, content]) : null;
+  }
+
+  async function readSealedOwner(file) {
+    const head = await file.slice(0, 300).text();
+    return head.startsWith(SEAL_MARK) ? head.slice(SEAL_MARK.length, head.indexOf('\n')) : '';
+  }
+
+  /** Contenu d'origine d'un fichier, chiffré ou non. */
+  async function openSealed(file) {
+    const owner = await readSealedOwner(file);
+    if (!owner) return file;
+    const start = new Blob([`${SEAL_MARK}${owner}\n`]).size;
+    return new Blob([await protection.decrypt(owner, await file.slice(start).arrayBuffer())]);
+  }
+
+  /** Écrit un contenu entier ; en cas d'échec, le fichier précédent reste intact. */
+  async function writeContent(fileHandle, content) {
+    const writable = await fileHandle.createWritable();
+    try {
+      await writable.write(content);
+    } catch (error) {
+      await writable.abort().catch(() => {});
+      throw error;
+    }
+    await writable.close();
+  }
+
+  async function readFile(rootHandle, storagePath) {
+    const fileHandle = await resolveFileHandle(rootHandle, storagePath, { create: false });
+    return fileHandle ? openSealed(await fileHandle.getFile()) : null;
+  }
+
+  async function isFileSealed(rootHandle, storagePath) {
+    const fileHandle = await resolveFileHandle(rootHandle, storagePath, { create: false });
+    return !!await readSealedOwner(await fileHandle.getFile());
+  }
+
+  /** Chiffre sur place un fichier déjà présent avec la clé actuelle. Il est relu avec succès avant d'être remplacé. */
+  async function sealStoredFile(rootHandle, storagePath, owner) {
+    const fileHandle = await resolveFileHandle(rootHandle, storagePath, { create: false });
+    const sealed = await seal(await openSealed(await fileHandle.getFile()), owner);
+    if (!sealed) return;
+    await openSealed(sealed);
+    await writeContent(fileHandle, sealed);
+  }
+
+  /** Chiffré, un fichier ne laisse voir ni son contenu, ni son nom, ni sa thématique. */
   async function writeFile(rootHandle, file, meta = {}) {
     if (!rootHandle || !file) throw new Error('invalid-storage-input');
+    const sealed = await seal(file, meta.projectId || 'global');
     const desiredPath = buildStoragePath({
       rubric: meta.rubric,
       scope: meta.scope,
       projectId: meta.projectId,
-      theme: meta.theme,
-      fileName: file.name,
+      theme: sealed ? 'chiffre' : meta.theme,
+      fileName: sealed ? `${crypto.randomUUID()}.nexus` : file.name,
       timestamp: meta.timestamp
     });
     const parts = splitRelativePath(desiredPath);
@@ -123,12 +186,7 @@
     const storagePath = `${relativeDirPath}/${uniqueFileName}`;
     const fileHandle = await resolveFileHandle(rootHandle, storagePath, { create: true });
     if (!fileHandle) throw new Error('invalid-storage-path');
-    const writable = await fileHandle.createWritable();
-    try {
-      await writable.write(file);
-    } finally {
-      await writable.close();
-    }
+    await writeContent(fileHandle, sealed || file);
     return {
       storageMode: 'fs',
       storageProvider: 'shared-folder',
@@ -168,9 +226,7 @@
   }
 
   async function readDataUrl(rootHandle, storagePath, mimeType = 'application/octet-stream') {
-    const fileHandle = await resolveFileHandle(rootHandle, storagePath, { create: false });
-    if (!fileHandle) return '';
-    const file = await fileHandle.getFile();
+    const file = await readFile(rootHandle, storagePath);
     if (!file) return '';
     const detectedType = safeString(file.type || mimeType) || 'application/octet-stream';
     const base64 = await new Promise((resolve, reject) => {
@@ -206,6 +262,10 @@
     },
     buildStoragePath,
     readFileAsDataUrl,
+    useProtection,
+    readFile,
+    isFileSealed,
+    sealStoredFile,
     writeFile,
     writeDataUrl,
     readDataUrl,

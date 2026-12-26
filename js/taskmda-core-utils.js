@@ -4,34 +4,30 @@
   const TASK_STATUS_ALIAS_MAP = Object.freeze({
     'todo': 'todo',
     'a-faire': 'todo',
-    'Ã -faire': 'todo',
     'afaire': 'todo',
     'a faire': 'todo',
-    'Ã  faire': 'todo',
     'en-cours': 'en-cours',
+    'en cours': 'en-cours',
     'encours': 'en-cours',
     'in-progress': 'en-cours',
     'in progress': 'en-cours',
     'en-attente': 'suspendu',
     'en attente': 'suspendu',
     'suspendu': 'suspendu',
+    'suspendue': 'suspendu',
     'paused': 'suspendu',
     'termine': 'termine',
-    'terminÃ©': 'termine',
     'done': 'termine',
     'completed': 'termine',
+    'terminee': 'termine',
     'realise': 'termine',
-    'rÃ©alisÃ©': 'termine'
+    'realisee': 'termine'
   });
 
   function normalizeTaskStatusValue(rawStatus) {
-    const value = String(rawStatus || '').trim().toLowerCase();
+    const value = normalizeSearch(rawStatus).trim();
     if (!value) return 'todo';
     return TASK_STATUS_ALIAS_MAP[value] || 'todo';
-  }
-
-  function normalizeTaskStatusForCreate(rawStatus) {
-    return normalizeTaskStatusValue(rawStatus);
   }
 
   function normalizeSearch(value) {
@@ -52,28 +48,6 @@
     return `${y}-${m}-${d}`;
   }
 
-  function normalizeDashboardHeroShortContentMaxChars(rawValue) {
-    const parsed = Number.parseInt(String(rawValue ?? ''), 10);
-    if (!Number.isFinite(parsed)) return 520;
-    return Math.min(4000, Math.max(80, parsed));
-  }
-
-  function normalizeFeedSummaryWordCount(rawValue) {
-    const parsed = Number.parseInt(String(rawValue ?? ''), 10);
-    if (!Number.isFinite(parsed)) return 300;
-    return Math.min(1200, Math.max(40, parsed));
-  }
-
-  function normalizeWorkspaceWideSections(rawSections, sectionMeta) {
-    const source = rawSections && typeof rawSections === 'object' ? rawSections : {};
-    const meta = sectionMeta && typeof sectionMeta === 'object' ? sectionMeta : {};
-    const normalized = {};
-    Object.keys(meta).forEach((sectionKey) => {
-      normalized[sectionKey] = source[sectionKey] === true;
-    });
-    return normalized;
-  }
-
   function normalizeTaskAutoArchiveMonths(value, defaults) {
     const parsed = Number.parseInt(String(value ?? ''), 10);
     const min = Number(defaults?.min ?? 1);
@@ -83,33 +57,10 @@
     return Math.min(max, Math.max(min, parsed));
   }
 
-  function normalizeProjectSortMode(value) {
-    const mode = String(value || 'recent').trim().toLowerCase();
-    if (mode === 'status') return 'priority';
-    if (
-      mode === 'recent' ||
-      mode === 'oldest' ||
-      mode === 'name-asc' ||
-      mode === 'name-desc' ||
-      mode === 'priority' ||
-      mode === 'deadline-near' ||
-      mode === 'deadline-far'
-    ) {
-      return mode;
-    }
-    return 'recent';
-  }
-
   function normalizeWorkflowActionButtonsMode(rawMode) {
     const mode = String(rawMode || '').trim().toLowerCase();
     if (mode === 'text' || mode === 'icon' || mode === 'icon_text') return mode;
     return 'icon';
-  }
-
-  function normalizeWorkflowActionButtonsShape(rawShape) {
-    const shape = String(rawShape || '').trim().toLowerCase();
-    if (shape === 'round' || shape === 'rect') return shape;
-    return 'rect';
   }
 
   function normalizeSharingMode(mode, fallback) {
@@ -126,16 +77,8 @@
 
   function sharingModeLabel(mode) {
     return normalizeSharingMode(mode, 'private') === 'shared'
-      ? 'VisibilitÃ© collaborative'
-      : 'VisibilitÃ© privÃ©e';
-  }
-
-  function sharingModeBadge(mode) {
-    const normalized = normalizeSharingMode(mode, 'private');
-    if (normalized === 'shared') {
-      return '<span class="text-[10px] px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 font-semibold">Collaborative</span>';
-    }
-    return '<span class="text-[10px] px-2 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold">PrivÃ©e</span>';
+      ? 'Visibilité collaborative'
+      : 'Visibilité privée';
   }
 
   function normalizeProjectPriority(value) {
@@ -157,14 +100,6 @@
       : { critique: 'Critique', haute: 'Haute', normale: 'Normale', basse: 'Basse' };
     const key = normalizeProjectPriority(value);
     return labels[key] || labels.normale || 'Normale';
-  }
-
-  function getProjectPriorityChipClass(value) {
-    const key = normalizeProjectPriority(value);
-    if (key === 'critique') return 'workspace-chip-priority-critique';
-    if (key === 'haute') return 'workspace-chip-priority-haute';
-    if (key === 'basse') return 'workspace-chip-priority-basse';
-    return 'workspace-chip-priority-normale';
   }
 
   function normalizeTaskAutoArchiveSettings(rawValue, options) {
@@ -200,18 +135,6 @@
     return date.toLocaleString('fr-FR');
   }
 
-  function paginateItems(items, page, pageSize) {
-    const safeItems = Array.isArray(items) ? items : [];
-    const safePageSize = Math.max(1, Number(pageSize) || 1);
-    const totalItems = safeItems.length;
-    const totalPages = Math.max(1, Math.ceil(totalItems / safePageSize));
-    const currentPage = Math.min(Math.max(1, Number(page) || 1), totalPages);
-    const start = (currentPage - 1) * safePageSize;
-    const end = Math.min(totalItems, start + safePageSize);
-    const pageItems = safeItems.slice(start, start + safePageSize);
-    return { totalItems, totalPages, currentPage, start, end, pageItems };
-  }
-
   function normalizeCalendarYmd(rawValue) {
     const raw = String(rawValue || '').trim();
     return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : '';
@@ -244,8 +167,32 @@
       .replace(/'/g, '&#39;');
   }
 
+  /**
+   * Argument texte d'un gestionnaire en ligne (on*="fn(…)") : littéral JavaScript entre guillemets doubles
+   * (JSON.stringify échappe " \ et les caractères de contrôle), échappé pour l'attribut HTML. Contrairement à
+   * `'${escapeHtml(v)}'`, une apostrophe ou un guillemet ne peut pas sortir de la chaîne : les entités HTML sont
+   * décodées avant l'exécution du JS, qui reçoit la valeur exacte.
+   */
+  function jsArg(value) {
+    return escapeHtml(JSON.stringify(String(value ?? '')));
+  }
+
+  /**
+   * Analyse du HTML non fiable dans un document inerte (sans contexte de navigation) :
+   * contrairement à `document.createElement('div').innerHTML = html`, aucune image n'est chargée
+   * et aucun gestionnaire (`onerror`...) ne s'exécute. Retourne un <div> conteneur, à lire seulement
+   * (querySelector, textContent, innerHTML) : son contenu n'est pas assaini.
+   */
+  function parseHtmlInert(html) {
+    const root = new DOMParser().parseFromString('', 'text/html').createElement('div');
+    root.innerHTML = String(html ?? '');
+    return root;
+  }
+
   function escapeCsvValue(value) {
-    const raw = String(value ?? '');
+    const text = String(value ?? '');
+    // Un texte commençant par = + - @ serait exécuté comme une formule par le tableur.
+    const raw = /^[=+\-@\t\r]/.test(text) && !/^[+-]?[\d\s.,]+$/.test(text) ? `'${text}` : text;
     if (/[;"\n\r]/.test(raw)) {
       return `"${raw.replace(/"/g, '""')}"`;
     }
@@ -299,7 +246,7 @@
 
   function stringToColor(str) {
     const source = String(str || '');
-    const colors = ['#006c4a', '#6366f1', '#ec4899', '#f59e0b', '#10b981', '#8b5cf6', '#ef4444', '#3b82f6'];
+    const colors = ['#006c4a', '#4f46e5', '#be185d', '#b45309', '#047857', '#7c3aed', '#b91c1c', '#2563eb'];
     let hash = 0;
     for (let i = 0; i < source.length; i++) {
       hash = source.charCodeAt(i) + ((hash << 5) - hash);
@@ -624,35 +571,42 @@
     return matchesViaAnnuaireAnyToken(searchable, paTokens);
   }
 
+  // Fabrique d'accesseurs d'etat partages pour les modules domaine.
+  function createStateAccessors(state) {
+    const safeState = state && typeof state === 'object' ? state : {};
+    const callAccessorOrNull = (name) => (
+      typeof safeState[name] === 'function' ? safeState[name]() : null
+    );
+    return {
+      getCurrentUser: () => callAccessorOrNull('getCurrentUser'),
+      getCurrentProjectId: () => callAccessorOrNull('getCurrentProjectId'),
+      getCurrentProjectState: () => callAccessorOrNull('getCurrentProjectState')
+    };
+  }
+
   global.TaskMDACoreUtils = {
+    createStateAccessors,
     normalizeTaskStatusValue,
-    normalizeTaskStatusForCreate,
     normalizeSearch,
     normalizeCatalogKey,
     toYmd,
-    normalizeDashboardHeroShortContentMaxChars,
-    normalizeFeedSummaryWordCount,
-    normalizeWorkspaceWideSections,
     normalizeTaskAutoArchiveMonths,
-    normalizeProjectSortMode,
     normalizeSharingMode,
     normalizeProjectReadAccess,
     sharingModeLabel,
-    sharingModeBadge,
     normalizeProjectPriority,
     getProjectPriorityLabel,
-    getProjectPriorityChipClass,
     normalizeWorkflowActionButtonsMode,
-    normalizeWorkflowActionButtonsShape,
     normalizeTaskAutoArchiveSettings,
     formatFileSize,
     formatDate,
     formatDateTime,
-    paginateItems,
     normalizeCalendarYmd,
     parseYmdLocalToDate,
     addDays,
     escapeHtml,
+    jsArg,
+    parseHtmlInert,
     escapeCsvValue,
     toCsv,
     formatExportDateTag,
