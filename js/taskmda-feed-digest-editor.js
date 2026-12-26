@@ -35,32 +35,8 @@
       return false;
     }
 
-    async function importProjectNoteDigestFromFiles(fileList, optionsOverride = {}) {
-      const files = Array.from(fileList || []).filter(Boolean);
-      if (!files.length) return;
-      const currentMode = options.getGlobalFeedDigestViewMode?.() || 'compact';
-      const digestViewMode = options.normalizeGlobalFeedDigestView?.(optionsOverride?.digestView || currentMode, currentMode) || 'compact';
-      const digestBlocks = [];
-      for (const file of files) {
-        try {
-          const digest = await options.extractFeedDigestFromFile?.(file);
-          const block = options.buildDigestContentHtml?.(digest, file, digestViewMode);
-          if (block) digestBlocks.push(block);
-        } catch (error) {
-          console.warn('Note digest import failed:', error);
-          options.showToast?.(`Digest impossible pour ${file?.name || 'fichier'}`);
-        }
-      }
-      if (!digestBlocks.length) return;
-      const inserted = appendDigestBlocksToRichEditor('project-note-content-editor', 'project-note-content', digestBlocks);
-      if (!inserted) return;
-      options.scheduleProjectNoteDraftSave?.();
-      options.showToast?.(`${digestBlocks.length} digest importé(s) dans la note.`);
-    }
-
     return {
-      appendDigestBlocksToRichEditor,
-      importProjectNoteDigestFromFiles
+      appendDigestBlocksToRichEditor
     };
   }
 

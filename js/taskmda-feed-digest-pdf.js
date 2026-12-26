@@ -1,9 +1,6 @@
 (function initTaskMDAFeedDigestPdfModule(global) {
   'use strict';
 
-  const PDF2MD_CDN_URL = 'https://esm.sh/@opendocsg/pdf2md@0.2.2?bundle';
-  let pdf2MdModulePromise = null;
-
   function createModule(options = {}) {
     const escapeHtml = options.escapeHtml || ((value) => String(value || ''));
     const normalizeDigestText = options.normalizeDigestText || ((value) => String(value || '').trim());
@@ -300,22 +297,9 @@
       return sanitizeProjectDescriptionHtml(renderSafeMarkdown(source));
     }
 
-    async function ensurePdf2MdModule() {
-      if (pdf2MdModulePromise) return pdf2MdModulePromise;
-      pdf2MdModulePromise = import(PDF2MD_CDN_URL)
-        .then((mod) => mod?.default || mod)
-        .catch((error) => {
-          console.warn('pdf2md CDN unavailable, fallback to PDF.js extraction:', error);
-          return null;
-        });
-      return pdf2MdModulePromise;
-    }
-
-    async function extractPdfMarkdownWithCdn(buffer) {
+    async function extractPdfMarkdown(buffer) {
       try {
-        const pdf2md = await ensurePdf2MdModule();
-        if (typeof pdf2md !== 'function') return '';
-        const markdown = await pdf2md(buffer);
+        const markdown = await global.pdf2md(buffer);
         return normalizeDigestText(String(markdown || ''));
       } catch (error) {
         console.warn('pdf2md extraction failed, fallback to PDF.js extraction:', error);
@@ -330,7 +314,7 @@
       renderDigestDetailsList,
       trimDigestTextForCompact,
       renderDigestMarkdownHtml,
-      extractPdfMarkdownWithCdn
+      extractPdfMarkdown
     };
   }
 

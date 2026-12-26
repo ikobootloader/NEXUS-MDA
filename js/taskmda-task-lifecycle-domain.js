@@ -15,14 +15,6 @@
       ? stateAccessors.getCurrentUser
       : () => (typeof state.getCurrentUser === 'function' ? state.getCurrentUser() : null);
 
-    function getPendingTaskConvertRef() {
-      return typeof state.getPendingTaskConvertRef === 'function' ? state.getPendingTaskConvertRef() : null;
-    }
-
-    function setPendingTaskConvertRef(value) {
-      if (typeof state.setPendingTaskConvertRef === 'function') state.setPendingTaskConvertRef(value || null);
-    }
-
     function normalizeTaskThemeValue(rawValue, fallback = 'General') {
       if (typeof opts.normalizeTaskThemeValue === 'function') {
         return opts.normalizeTaskThemeValue(rawValue, fallback);
@@ -91,7 +83,7 @@
         targetType: 'task',
         targetId: task.id,
         targetView: 'global-tasks',
-        linkLabel: 'Ouvrir les tâches'
+        linkLabel: 'Ouvrir la tâche'
       });
       return saved;
     }
@@ -151,18 +143,6 @@
       await opts.refreshTaskViews(archived);
     }
 
-    async function toggleSubtask(taskId, subtaskId, done) {
-      const projectId = getCurrentProjectId();
-      if (!projectId) return;
-      const stateSnapshot = await opts.getProjectState?.(projectId);
-      const task = stateSnapshot?.tasks?.find((t) => t.taskId === taskId);
-      if (!task) return;
-      const subtasks = (task.subtasks || []).map((st) => st.id === subtaskId ? { ...st, done } : st);
-      const saved = await opts.tasksApi.update({ projectId, taskId }, { subtasks }, { label: 'Mise à jour sous-tâche' });
-      if (!saved.ok) return;
-      await opts.refreshTaskViews(saved);
-    }
-
     async function removeAttachment(taskId, attachmentIndex) {
       const normalizedTaskId = String(taskId || '').trim();
       const normalizedIndex = Number.parseInt(String(attachmentIndex), 10);
@@ -189,116 +169,12 @@
       await opts.showProjectDetail?.(projectId);
     }
 
-    async function confirmTaskConvertFromModal() {
-      const taskRef = getPendingTaskConvertRef();
-      if (!taskRef) {
-        opts.closeTaskConvertModal?.();
-        return;
-      }
-      const projectNameInput = document.getElementById('task-convert-project-name');
-      const projectName = String(projectNameInput?.value || '').trim();
-      const sharingMode = opts.normalizeSharingMode?.(
-        document.getElementById('task-convert-mode')?.value || 'private',
-        'private'
-      ) || 'private';
-      const archiveSource = !!document.getElementById('task-convert-archive-source')?.checked;
-      const openProjectAfterConvert = !!document.getElementById('task-convert-open-project')?.checked;
-      const errorEl = document.getElementById('task-convert-error');
-      if (!projectName) {
-        if (errorEl) errorEl.classList.remove('hidden');
-        projectNameInput?.focus();
-        return;
-      }
-      if (errorEl) errorEl.classList.add('hidden');
-      opts.closeTaskConvertModal?.();
-      await opts.convertTaskToProject?.(taskRef, {
-        __fromModal: true,
-        projectName,
-        sharingMode,
-        archiveSource,
-        openProjectAfterConvert
-      });
-    }
-
-    function handleTaskConvertNameKeydown(event) {
-      if (String(event?.key || '') !== 'Enter') return;
-      event.preventDefault();
-      const confirmBtn = document.getElementById('btn-task-convert-confirm');
-      if (confirmBtn) {
-        confirmBtn.click();
-        return;
-      }
-      void confirmTaskConvertFromModal();
-    }
-
-    function closeTaskConvertModal() {
-      const modal = document.getElementById('modal-task-convert');
-      if (!modal) return;
-      modal.classList.add('hidden');
-      setPendingTaskConvertRef(null);
-      const errorEl = document.getElementById('task-convert-error');
-      if (errorEl) errorEl.classList.add('hidden');
-    }
-
-    async function openTaskConvertModal(taskRef, prefill) {
-      const safePrefill = prefill && typeof prefill === 'object' ? prefill : {};
-      const modal = document.getElementById('modal-task-convert');
-      if (!modal) {
-        await opts.convertTaskToProject?.(taskRef, { ...safePrefill, __fromModal: true });
-        return;
-      }
-      const resolved = await opts.resolveGlobalTaskFromRef?.(taskRef);
-      if (!resolved?.task) return opts.showToast?.('Tâche introuvable');
-      const task = resolved.task;
-      const sourceType = resolved.sourceType;
-      const sourceState = sourceType === 'project' ? resolved.state : null;
-      if (sourceType === 'project' && !opts.canEditTaskInProject?.(task, sourceState)) {
-        opts.showToast?.('Action non autorisée');
-        return;
-      }
-
-      const suggestedName = String(task.title || '').trim() || 'Nouveau projet';
-      const sharingMode = opts.normalizeSharingMode?.(
-        safePrefill?.sharingMode || task.sharingMode || sourceState?.project?.sharingMode || 'private',
-        'private'
-      ) || 'private';
-      const sourceProjectName = sourceType === 'project'
-        ? String(sourceState?.project?.name || '').trim()
-        : 'Hors projet';
-
-      const sourceLabelEl = document.getElementById('task-convert-source-label');
-      const projectNameInput = document.getElementById('task-convert-project-name');
-      const modeSelect = document.getElementById('task-convert-mode');
-      const archiveCheckbox = document.getElementById('task-convert-archive-source');
-      const openCheckbox = document.getElementById('task-convert-open-project');
-      const errorEl = document.getElementById('task-convert-error');
-
-      if (sourceLabelEl) sourceLabelEl.textContent = `${String(task.title || 'Tâche').trim()} • ${sourceProjectName}`;
-      if (projectNameInput) projectNameInput.value = String(safePrefill?.projectName || suggestedName);
-      if (modeSelect) modeSelect.value = sharingMode;
-      if (archiveCheckbox) archiveCheckbox.checked = safePrefill?.archiveSource !== false;
-      if (openCheckbox) openCheckbox.checked = safePrefill?.openProjectAfterConvert !== false;
-      if (errorEl) errorEl.classList.add('hidden');
-
-      setPendingTaskConvertRef(taskRef);
-      modal.classList.remove('hidden');
-      requestAnimationFrame(() => {
-        projectNameInput?.focus();
-        projectNameInput?.select();
-      });
-    }
-
     return {
       createTask,
       setProjectTaskStatus,
       deleteTask,
       archiveTask,
-      toggleSubtask,
-      removeAttachment,
-      confirmTaskConvertFromModal,
-      handleTaskConvertNameKeydown,
-      closeTaskConvertModal,
-      openTaskConvertModal
+      removeAttachment
     };
   }
 

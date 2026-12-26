@@ -1,5 +1,5 @@
 /**
- * Rubriques en liste (Projets, Tâches, Calendrier, Documents, Notes, Messagerie, Fil d'info) : même résumé, même barre d'outils, modification dans la liste,
+ * Rubriques en liste (Projets, Tâches, Calendrier, Documents, Notes, Messagerie, Fil d'info, État du SI, RGPD) : même résumé, même barre d'outils, modification dans la liste,
  * choix multiple et archives. Projets et Tâches sont décrits ici ; les autres rubriques s'ajoutent par `addSections`.
  */
 (function (global) {
@@ -29,7 +29,7 @@
     const { escapeHtml, toYmd } = opts;
     let calendarMonth = startOfDay(new Date());
     let calendarByYear = false;
-    let dragged = null; // { section, item, day }
+    let dragged = null; // { section, item, day, value }
     let menuButton = null;
     let menuActions = [];
 
@@ -59,8 +59,11 @@
       isArchived: () => false,
       isAllowed: () => true,
       canChoose: () => true,
+      canCreate: () => true,
+      canDrop: () => true,
       showsDone: () => false,
       showsSort: () => true,
+      showsTools: () => false, // la barre d'outils reste affichée même sans élément
       drawsEmpty: () => false, // la présentation s'affiche même sans élément
       renderEnd: () => '',
       onLoaded() {},
@@ -222,7 +225,7 @@
       refresh: () => opts.refreshTasks({ projectId: null }),
       setStatus: (task, status) => opts.setTaskStatus(refOf(task), status),
       open: (task) => opts.openTask(refOf(task)),
-      startNew: () => byId('global-tasks-section').querySelector('[data-quick-entry] input').focus(),
+      startNew: () => opts.composeTask(),
       pageActions: () => [
         null,
         ['download', 'Exporter', opts.exportTasks],
@@ -521,8 +524,9 @@
     function renderTools(section, hasItems) {
       const view = section.getView();
       const late = section.items.filter(section.isLate).length;
-      part(section, 'summary').innerHTML = hasItems ? `<span>${section.summarize(section.items)}</span>${late ? `<button type="button" class="list-late" data-act="late" data-focus="late" data-action-utility="excluded">${late} en retard</button>` : ''}` : '';
-      part(section, 'tools').classList.toggle('hidden', !hasItems);
+      part(section, 'summary').innerHTML = hasItems || section.keepsSummary?.() ? `<span>${section.summarize(section.items)}</span>${late ? `<button type="button" class="list-late" data-act="late" data-focus="late" data-action-utility="excluded">${late} en retard</button>` : ''}` : '';
+      part(section, 'tools').classList.toggle('hidden', !hasItems && !section.showsTools());
+      part(section, 'heading-new').classList.toggle('hidden', !section.canCreate());
       part(section, 'page-menu').classList.toggle('hidden', !hasItems && !section.keepsMenu);
       part(section, 'quick').innerHTML = section.quickFilters().map(([key, label]) => `<button type="button" class="project-chip" data-act="quick" data-key="${key}" data-focus="quick:${key}" aria-pressed="${section.quick.has(key)}" data-action-utility="excluded">${label}</button>`).join('');
       const count = activeChoices(section).length;
@@ -578,7 +582,7 @@
       const drawsEmpty = section.drawsEmpty();
       let html = renderUnsent(section);
       if (!hasItems && !drawsEmpty) {
-        html += `<section class="panel home-block list-empty"><h2>${section.emptyTitle}</h2><p>${section.emptyText}</p>${section.emptyButton ? `<button type="button" class="btn-primary project-main-btn" data-act="new" ${popupTarget(section)} data-action-utility="excluded">${section.emptyButton}</button>` : ''}</section>`;
+        html += `<section class="panel home-block list-empty"><h2>${section.emptyTitle}</h2><p>${section.emptyText}</p>${section.emptyButton && section.canCreate() ? `<button type="button" class="btn-primary project-main-btn" data-act="new" ${popupTarget(section)} data-action-utility="excluded">${section.emptyButton}</button>` : ''}</section>`;
       } else if (shown.length || drawsEmpty) {
         html += section.render(shown);
       } else {
@@ -885,13 +889,16 @@
 
     function bindDragAndDrop(section) {
       const container = byId(section.content);
-      const targetOf = (event) => dragged?.section === section && event.target.closest(section.dropTargets);
+      const targetOf = (event) => {
+        const target = dragged?.section === section && event.target.closest(section.dropTargets);
+        return target && section.canDrop(dragged.item, target) ? target : null;
+      };
       const mark = (target) => container.querySelectorAll('.is-target').forEach((node) => { if (node !== target) node.classList.remove('is-target'); });
       container.addEventListener('dragstart', (event) => {
         const node = event.target.closest?.('[draggable="true"]');
         if (!node) return;
         const item = findItem(section, node);
-        dragged = { section, item, day: node.closest('[data-day]')?.dataset.day || '' };
+        dragged = { section, item, day: node.closest('[data-day]')?.dataset.day || '', value: node.dataset.value };
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', section.nameOf(item));
       });
@@ -908,16 +915,16 @@
         mark(null);
         if (!target) return;
         event.preventDefault();
-        const { item, day } = dragged;
+        const { item, day, value } = dragged;
         dragged = null;
-        section.drop(item, day, target);
+        section.drop(item, day, target, value);
       });
     }
 
     const buildShell = (section) => `
       <header class="project-header">
         <div class="list-heading"><h2 class="section-title">${section.title}</h2><p class="list-summary" data-part="summary"></p></div>
-        <button type="button" class="btn-primary project-main-btn" data-act="new" data-focus="new" ${popupTarget(section)} data-action-utility="excluded">${section.create}</button>
+        <button type="button" class="btn-primary project-main-btn" data-part="heading-new" data-act="new" data-focus="new" ${popupTarget(section)} data-action-utility="excluded">${section.create}</button>
         <button type="button" class="project-icon-btn" data-part="page-menu" data-act="page-menu" popovertarget="${section.key}-menu" data-action-utility="excluded" aria-label="Autres actions" title="Autres actions">${icon('more_horiz')}</button>
       </header>
       ${section.quickEntry ? '<div data-quick-entry="global"></div>' : ''}
@@ -960,7 +967,7 @@
     /** `describe(tools)` renvoie les rubriques à ajouter : ce qui les distingue, avec les morceaux communs pour les dessiner. */
     function addSections(describe) {
       const added = describe({
-        textButton, optionsHtml, menuButtonHtml, chooseHtml, chosenClass, renderLimited, renderMonth, listThemes, moveTask, byName, readQuery, fillMenu, draw, render
+        textButton, optionsHtml, statusHtml, menuButtonHtml, chooseHtml, chosenClass, renderLimited, renderMonth, listThemes, moveTask, byName, readQuery, fillMenu, draw, render
       });
       added.forEach((section) => sections.push(Object.assign(section, { ...newState(), ...section })));
       return added;
@@ -970,6 +977,12 @@
       bindDom: () => sections.forEach(bindSection),
       addSections,
       render: (key) => render(sections.find((section) => section.key === key)),
+      /** Ne garde qu'un filtre rapide ; l'affichage suit au prochain `render`. */
+      setOnlyFilter(key, name) {
+        const section = sections.find((item) => item.key === key);
+        clearFilters(section);
+        section.quick.add(name);
+      },
       /** Tâches que la rubrique affiche, pour l'export. */
       listShownTasks: () => filterItems(tasks, tasks.items).shown,
       endChoices: () => sections.forEach(endChoice)

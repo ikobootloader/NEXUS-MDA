@@ -102,9 +102,6 @@
     }
 
     return {
-      sanitizeDigestHtmlFragment,
-      splitEmailBodyAndSignatureFromText,
-      splitEmailBodyAndSignatureFromHtml,
       buildDigestContentHtml
     };
   }

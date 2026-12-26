@@ -1,11 +1,12 @@
-/** Fiche commune à un événement, un document et une note : lire et modifier au même endroit, à côté de la liste. */
+/** Fiche commune à un événement, un document et une note : lire et modifier au même endroit, à côté de la liste. Un fichier seul s'y lit aussi. */
 (function (global) {
   'use strict';
 
   const TITLES = {
     event: ['Événement', 'Nouvel événement', 'Titre de l’événement'],
     document: ['Document', '', 'Nom du document'],
-    note: ['Note', 'Nouvelle note', 'Titre de la note']
+    note: ['Note', 'Nouvelle note', 'Titre de la note'],
+    file: ['Fichier', '', 'Nom du fichier']
   };
   // Informations absentes de la fiche tant qu'elles ne sont pas remplies.
   const INFOS = {
@@ -29,15 +30,16 @@
 
   function createModule(opts) {
     const { escapeHtml, normalizeSearch } = opts;
-    // { kind, target, record, canEdit, projectId, projectName, projects, tasks, files } ; sans `target`, l'élément n'existe pas encore
+    // { kind, target, record, canEdit, projectId, projectName, projects, tasks, files, back } ; sans `target`, l'élément n'existe pas encore
     let current = null;
     let choices = { themes: [], tags: [] };
     let opener = null; // reprend le clavier à la fermeture
     let failed = false;
     let pending = 0; // enregistrements en cours
     let shownName = '';
-    let savedText = '';
+    let textSession = null; // texte de la note ouverte, suivi par `TaskMDATextMerge`
     let typed = null; // date ou heure en cours de frappe
+    let content = null; // contenu d'un document en cours de modification : `{ editor, doc, isChanged }`
     let passage = null; // dernier passage choisi dans la note : `{ text, html }`
     let nameTimer = 0;
     let textTimer = 0;
@@ -52,7 +54,8 @@
     const isNew = () => !current.target;
     const isNote = () => current.kind === 'note';
     const isPersonal = () => !current.projectId && opts.isPersonal(current.kind, current.record);
-    const nameField = () => (current.kind === 'document' ? 'name' : 'title');
+    const isFile = () => ['document', 'file'].includes(current.kind);
+    const nameField = () => (isFile() ? 'name' : 'title');
     const findName = (list, name) => list.find((item) => normalizeSearch(item) === normalizeSearch(name));
     const readThemes = () => opts.readThemes(current.record.theme, current.projectName);
 
@@ -102,7 +105,7 @@
       return enqueue((target) => {
         if (target) return opts.update(sheet.kind, target, changes, sheet);
         const isEmpty = !sheet.record.title && isBlankText(sheet.record.contentHtml) && !changes.files;
-        return isEmpty ? { ok: true } : opts.create(sheet.kind, sheet.record);
+        return isEmpty ? { ok: true } : opts.create(sheet.kind, sheet.record, { projectId: sheet.projectId });
       }, message);
     }
 
@@ -117,7 +120,16 @@
         return;
       }
       Object.assign(sheet, found);
+      if (isNote()) showStoredText();
       render();
+    }
+
+    /** Texte enregistré par un collègue. Pendant une saisie, il est réuni au prochain enregistrement. */
+    function showStoredText() {
+      const html = opts.readNoteHtml(current.record);
+      if (!current.canEdit) draw('text', opts.sanitizeText(html) || '<p>Cette note est vide.</p>');
+      else if (textTimer) textSession.notice(html);
+      else saveText();
     }
 
     function saveName() {
@@ -150,32 +162,35 @@
       clearTimeout(textTimer);
       textTimer = 0;
       if (!current || !isNote() || !current.canEdit) return;
-      const html = opts.editor.read();
-      if (html === savedText) {
+      if (textSession.receive(opts.readNoteHtml(current.record)) === 'merged') opts.notify('Un collègue a modifié cette note en même temps : vos deux textes sont réunis');
+      clearTimeout(textTimer); // écrire dans l'éditeur compte comme une saisie
+      textTimer = 0;
+      const contentHtml = textSession.take((html) => (isBlankText(html) ? '' : html));
+      if (contentHtml === null) {
         paintState();
         return;
       }
-      savedText = html;
-      void save({ contentHtml: isBlankText(html) ? '' : html, content: opts.toPlainText(html) });
+      void save({ contentHtml, content: opts.toPlainText(contentHtml) });
     }
 
     // --- Ouverture, fermeture ------------------------------------------------------------------------------------------
 
-    /** Nouvel élément : un événement attend « Créer », une note s'enregistre d'elle-même. */
-    async function compose(kind, record = {}) {
+    /** Nouvel élément : un événement attend « Créer », une note s'enregistre d'elle-même. `place` : `{ projectId, projectName, tasks }` dans un projet. */
+    async function compose(kind, record = {}, place = {}) {
       await leave();
-      await begin({ kind, target: null, isFresh: true, canEdit: true, projectId: null, projectName: '', projects: [], tasks: [], files: [], record: { ...opts.blank(kind), ...record } });
+      await begin({ kind, target: null, isFresh: true, canEdit: true, projectId: null, projectName: '', projects: [], tasks: [], files: [], ...place, record: { ...opts.blank(kind), ...record } });
     }
 
-    async function open(kind, target) {
-      if (current?.kind === kind && JSON.stringify(current.target) === JSON.stringify(target)) return;
+    /** `back()` : rouvre la fiche d'où l'on vient. */
+    async function open(kind, target, back = null) {
+      if (kind !== 'file' && current?.kind === kind && JSON.stringify(current.target) === JSON.stringify(target)) return;
       await leave();
       const found = await opts.load(kind, target);
       if (!found) {
         opts.notify(kind === 'note' ? 'Note introuvable' : kind === 'event' ? 'Événement introuvable' : 'Document introuvable');
         return;
       }
-      await begin({ kind, target, ...found });
+      await begin({ kind, target, back, ...found });
     }
 
     async function begin(sheet) {
@@ -195,9 +210,10 @@
       byId('body').scrollTop = 0;
       const root = document.getElementById('item-sheet');
       root.classList.remove('hidden', 'is-large', 'has-large-text');
+      byId('back').classList.toggle('hidden', !sheet.back);
       byId('large').classList.toggle('hidden', sheet.kind === 'event');
       byId('large').setAttribute('aria-pressed', 'false');
-      byId('preview-block').classList.toggle('hidden', sheet.kind !== 'document');
+      byId('preview-block').classList.toggle('hidden', !isFile());
       byId('text-block').classList.toggle('hidden', !isNote());
       byId('editor').classList.toggle('hidden', !sheet.canEdit);
       byId('text').classList.toggle('hidden', sheet.canEdit);
@@ -205,32 +221,119 @@
       if (isNote()) {
         const html = opts.readNoteHtml(sheet.record);
         if (sheet.canEdit) {
-          opts.editor.write(html);
+          textSession = global.TaskMDATextMerge.createSession(opts.editor, html);
           opts.editor.watch(noteTextInput);
           clearTimeout(textTimer);
           textTimer = 0;
-        } else byId('text').innerHTML = opts.sanitizeText(html) || '<p>Cette note est vide.</p>';
-        savedText = sheet.canEdit ? opts.editor.read() : '';
+        } else draw('text', opts.sanitizeText(html) || '<p>Cette note est vide.</p>');
       }
       paint();
       if (isNew()) name.focus();
       else byId('close').focus({ preventScroll: true });
-      if (sheet.kind === 'document') {
-        byId('preview').innerHTML = '<p class="task-sheet-empty">Chargement de l’aperçu</p>';
-        void opts.renderPreview(byId('preview'), sheet).catch((error) => {
-          console.error('[Fiche] aperçu impossible', error);
-          if (current === sheet) byId('preview').innerHTML = '<p class="task-sheet-empty">Aperçu indisponible</p>';
-        });
-      }
+      if (isFile()) showPreview();
       const loaded = await opts.loadChoices(sheet.kind);
       if (current !== sheet) return;
       choices = loaded;
       render();
     }
 
+    function showPreview() {
+      const sheet = current;
+      const element = document.createElement('div'); // propre à cette fiche : un aperçu lent ne s'affiche pas dans la suivante
+      element.innerHTML = '<p class="task-sheet-empty">Chargement de l’aperçu</p>';
+      byId('preview').replaceChildren(element); // affiché avant d'être rempli : un PDF s'ajuste à sa largeur
+      byId('preview').classList.add('is-folded');
+      paintFold();
+      void opts.renderPreview(element, sheet).catch((error) => {
+        console.error('[Fiche] aperçu impossible', error);
+        element.innerHTML = '<p class="task-sheet-empty">Aperçu indisponible</p>';
+      });
+      new ResizeObserver(paintFold).observe(element);
+    }
+
+    /** Un aperçu plus haut que son cadre est coupé, avec « Tout afficher » : seule la fiche défile. */
+    function paintFold() {
+      const preview = byId('preview');
+      const isFolded = preview.classList.contains('is-folded');
+      const isCut = isFolded && preview.scrollHeight > preview.clientHeight;
+      const isLarge = document.getElementById('item-sheet').classList.contains('is-large');
+      preview.classList.toggle('is-cut', isCut);
+      byId('preview-fold').textContent = isFolded ? 'Tout afficher' : 'Réduire l’aperçu';
+      byId('preview-fold').classList.toggle('hidden', Boolean(content) || isLarge || (isFolded && !isCut));
+    }
+
+    // --- Contenu d'un document -----------------------------------------------------------------------------------------
+
+    /** `draft` : contenu modifié puis abandonné, repris avec « Annuler ». */
+    async function editContent(draft = null) {
+      const sheet = current;
+      const doc = draft || await opts.readDocument(sheet);
+      if (current !== sheet) return;
+      const host = document.createElement('div');
+      byId('preview').replaceChildren(host);
+      byId('preview').classList.remove('is-folded');
+      setLarge(true);
+      try {
+        const editor = opts.openContent(host, doc, () => {
+          content.isChanged = true;
+          paintState();
+        });
+        content = { editor, doc, isChanged: Boolean(draft) };
+      } catch (error) {
+        console.error('[Fiche] contenu illisible', error);
+        opts.notify('Ce fichier ne peut pas être modifié ici');
+        showPreview();
+      }
+      paint();
+    }
+
+    function closeContent() {
+      content.editor.close();
+      content = null;
+    }
+
+    async function saveContent() {
+      const value = content.editor.read();
+      if (!value) {
+        opts.notify('Choisissez d’abord le nouveau fichier');
+        return false;
+      }
+      let isSaved = false;
+      await enqueue(async (target) => {
+        const saved = await opts.saveContent(target, value);
+        isSaved = saved.ok;
+        return saved;
+      });
+      if (!isSaved || !content) return isSaved;
+      closeContent();
+      showPreview();
+      paint();
+      opts.notify('Contenu enregistré');
+      return true;
+    }
+
+    /** Quitte la modification du contenu ; ce qui n'est pas enregistré reste récupérable. */
+    function dropContent() {
+      const { target } = current;
+      const { doc, editor, isChanged } = content;
+      const value = isChanged && editor.read();
+      closeContent();
+      if (value?.dataUrl) {
+        opts.showUndo('Changements non enregistrés', {
+          async undo() {
+            await open('document', target);
+            await editContent({ ...doc, data: value.dataUrl, size: value.size });
+          }
+        });
+      }
+    }
+
     /** Termine la saisie en cours ; un événement commencé reste récupérable. */
     async function leave() {
       if (!current) return;
+      if (content?.isChanged && await opts.askConfirm(`Enregistrer vos changements dans « ${current.record.name} » ?`, { confirmLabel: 'Enregistrer', cancelLabel: 'Ne pas enregistrer' })) await saveContent();
+      if (!current) return;
+      if (content) dropContent();
       const sheet = current;
       if (document.getElementById('item-sheet').contains(document.activeElement)) document.activeElement.blur();
       saveName();
@@ -282,13 +385,13 @@
       paintTimer = 0;
       if (!current) return;
       const [title, newTitle] = TITLES[current.kind];
-      byId('kind').textContent = isNew() ? newTitle : `${title}${current.canEdit ? '' : ', en lecture seule'}`;
+      byId('kind').textContent = isNew() ? newTitle : `${title}${current.canEdit || current.kind === 'file' ? '' : ', en lecture seule'}`;
       byId('foot').classList.toggle('hidden', !(isNew() && current.kind === 'event'));
-      byId('menu-button').classList.toggle('hidden', isNew());
+      byId('menu-button').classList.toggle('hidden', isNew() || current.kind === 'file');
       if (document.activeElement !== byId('name') && byId('name').value === shownName) showName(current.record[nameField()]);
       paintState();
       draw('notice', renderNotice());
-      draw('preview-tools', current.kind === 'document' ? renderPreviewTools() : '');
+      draw('preview-tools', isFile() ? renderPreviewTools() : '');
       draw('infos', FIELDS[current.kind].map((field) => (field in INFOS && !isFilled(field) ? '' : RENDERERS[field]())).join(''));
       draw('more', renderMore());
       fillOptions('theme-options', choices.themes.filter((theme) => !readThemes().includes(theme)));
@@ -316,6 +419,7 @@
       let [name, label] = ['check', 'Enregistré'];
       if (!current.canEdit) [name, label] = ['lock', 'Lecture seule'];
       else if (pending) [name, label] = ['sync', 'Enregistrement'];
+      else if (content?.isChanged) [name, label] = ['edit', 'Pas encore enregistré'];
       else if (nameTimer || textTimer) [name, label] = ['edit', 'Saisie en cours'];
       else if (failed) [name, label] = ['error', 'Non enregistré'];
       else if (isNew()) [name, label] = ['edit', isNote() ? 'Enregistrée dès le premier mot' : 'Pas encore créé'];
@@ -344,6 +448,7 @@
     }
 
     function renderPreviewTools() {
+      if (content) return `<button type="button" class="btn-primary project-main-btn" data-act="save-content" data-action-utility="excluded">Enregistrer</button>${textButton('Revenir à l’aperçu', 'cancel-content')}`;
       return `<button type="button" class="btn-primary project-main-btn" data-act="download" data-action-utility="excluded">Télécharger</button>
         ${current.canEditContent ? textButton('Modifier le contenu', 'edit-content') : ''}<p class="task-sheet-empty">${escapeHtml(current.summary)}</p>`;
     }
@@ -351,7 +456,8 @@
     const FIELDS = {
       event: ['start', 'end', 'hours', 'share', 'theme', 'remarks'],
       document: ['project', 'tasks', 'share', 'theme', 'remarks'],
-      note: ['share', 'feed', 'theme', 'tags', 'tasks', 'files']
+      note: ['share', 'feed', 'theme', 'tags', 'tasks', 'files'],
+      file: []
     };
     const RENDERERS = {
       start: () => info('Date', 'start', input('date', 'start', opts.readEventDates(current.record).start)),
@@ -464,7 +570,7 @@
       const sheet = current;
       void enqueue(async (target) => {
         // Une note peut commencer par un fichier.
-        const note = target ? { ok: true, target } : await opts.create('note', sheet.record, { hasFiles: true });
+        const note = target ? { ok: true, target } : await opts.create('note', sheet.record, { hasFiles: true, projectId: sheet.projectId });
         return note.ok ? { ...await opts.addNoteFiles(note.target, files, sheet), target: note.target } : note;
       }, files.length > 1 ? 'Fichiers joints' : 'Fichier joint');
     }
@@ -498,9 +604,16 @@
     const ACTIONS = {
       close: () => void leave(),
       create: () => void create(),
-      large() {
-        const isLarge = document.getElementById('item-sheet').classList.toggle('is-large');
-        byId('large').setAttribute('aria-pressed', String(isLarge));
+      async back() {
+        const { back } = current;
+        await leave();
+        await back();
+      },
+      large: () => setLarge(!document.getElementById('item-sheet').classList.contains('is-large')),
+      fold() {
+        byId('preview').classList.toggle('is-folded');
+        paintFold();
+        byId('preview').scrollIntoView({ block: 'nearest' });
       },
       menu: () => fillMenu(),
       add(name) {
@@ -525,17 +638,32 @@
       },
       'open-task': (taskId) => opts.openTask(current, taskId),
       'remove-file': (id) => void enqueue((target) => opts.removeNoteFile(target, id), 'Fichier retiré'),
-      'open-file': (id) => opts.openFile(id),
+      'open-file'(id) {
+        const { target } = current;
+        void open('document', id, () => open('note', target));
+      },
       async 'link-files'() {
         const sheet = current;
         const files = await opts.pickLinkedFiles(sheet.projectId);
         if (current === sheet) addFiles(files);
       },
       download: () => opts.download(current),
-      'edit-content': () => opts.editContent(current),
+      'edit-content': () => void editContent(),
+      'save-content': () => void saveContent(),
+      'cancel-content'() {
+        dropContent();
+        showPreview();
+        paint();
+      },
       'open-twin': () => open('note', current.twin.noteId),
       'merge-twin': () => void mergeTwin()
     };
+
+    function setLarge(isLarge) {
+      document.getElementById('item-sheet').classList.toggle('is-large', isLarge);
+      byId('large').setAttribute('aria-pressed', String(isLarge));
+      paintFold();
+    }
 
     /** Réunit deux notes de même titre : le texte écrit ici passe en tête de l'autre, qui reste seule. */
     async function mergeTwin() {
@@ -641,7 +769,7 @@
       });
     }
 
-    return { bindDom, compose, open, close: leave };
+    return { bindDom, compose, open, editContent, close: leave };
   }
 
   global.TaskMDAItemSheet = { createModule };

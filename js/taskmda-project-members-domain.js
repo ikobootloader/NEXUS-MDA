@@ -18,16 +18,6 @@
       ? stateAccessors.getCurrentUser
       : () => (typeof state.getCurrentUser === 'function' ? state.getCurrentUser() : null);
 
-    function getSelectedUserGroupId() {
-      return typeof state.getSelectedUserGroupId === 'function' ? state.getSelectedUserGroupId() : null;
-    }
-
-    function setSelectedUserGroupId(value) {
-      if (typeof state.setSelectedUserGroupId === 'function') {
-        state.setSelectedUserGroupId(value || null);
-      }
-    }
-
     function getSelectedProjectGroupId() {
       return typeof state.getSelectedProjectGroupId === 'function' ? state.getSelectedProjectGroupId() : null;
     }
@@ -57,7 +47,7 @@
     }
 
     /** Ajoute une personne au projet, sans l'inviter ; renvoie le membre, ou `null` si c'est refusé. */
-    async function addMemberByName(state, name, roleKey = 'member') {
+    async function addMemberByName(state, name, roleKey = 'member', email = '') {
       const { projectId } = state.project;
       const users = await opts.getAllDecrypted?.('users', 'userId') || [];
       const directoryUsers = await opts.getAllDecrypted?.('directoryUsers', 'userId') || [];
@@ -75,7 +65,7 @@
         return null;
       }
       const known = users.find(isWanted);
-      const source = known || reachable[0] || directoryUsers.find(isWanted) || { userId: opts.uuidv4(), name };
+      const source = known || reachable[0] || directoryUsers.find(isWanted) || { userId: opts.uuidv4(), name, email };
       const user = known || { userId: source.userId, name: source.name, email: source.email || '', createdAt: Date.now() };
       const added = await opts.members.add(projectId, { userId: user.userId, displayName: user.name }, roleKey);
       if (!added.ok) return null;
@@ -207,160 +197,6 @@
       opts.offerUndo(`${name} : membre retiré`, { ...removed, commit }, opts.refreshMemberViews);
     }
 
-    async function createUserGroup() {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      const currentUser = getCurrentUser();
-      if (!currentProjectId || !currentProjectState) return;
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Action non autorisée');
-        return;
-      }
-      const nameInput = document.getElementById('user-group-name-input');
-      const membersSelect = document.getElementById('user-group-members-input');
-      const name = String(nameInput?.value || '').trim();
-      if (!name) {
-        opts.showToast?.('Nom de groupe utilisateurs requis');
-        return;
-      }
-      const exists = (currentProjectState.userGroups || []).some(
-        (g) => opts.normalizeSearch?.(g.name) === opts.normalizeSearch?.(name)
-      );
-      if (exists) {
-        opts.showToast?.('Ce groupe utilisateurs existe déjà');
-        return;
-      }
-      const selectedIds = Array.from(membersSelect?.selectedOptions || []).map((o) => o.value).filter(Boolean);
-      const event = opts.createEvent?.(
-        opts.EventTypes?.CREATE_USER_GROUP,
-        currentProjectId,
-        currentUser?.userId,
-        { groupId: opts.uuidv4?.() || String(Date.now()), name, memberUserIds: selectedIds }
-      );
-      await opts.publishEvent?.(event);
-      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      if (nameInput) nameInput.value = '';
-      opts.showToast?.('Groupe utilisateurs créé');
-      await opts.showProjectDetail?.(currentProjectId);
-    }
-
-    async function updateUserGroupSelection() {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      const currentUser = getCurrentUser();
-      const selectedUserGroupId = getSelectedUserGroupId();
-      if (!currentProjectId || !currentProjectState || !selectedUserGroupId) return;
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Action non autorisée');
-        return;
-      }
-      const exists = (currentProjectState.userGroups || []).some((g) => g.groupId === selectedUserGroupId);
-      if (!exists) {
-        opts.showToast?.('Sélectionnez un groupe utilisateurs');
-        return;
-      }
-      const membersSelect = document.getElementById('user-group-members-input');
-      const selectedIds = Array.from(membersSelect?.selectedOptions || []).map((o) => o.value).filter(Boolean);
-      const event = opts.createEvent?.(
-        opts.EventTypes?.UPDATE_USER_GROUP,
-        currentProjectId,
-        currentUser?.userId,
-        { groupId: selectedUserGroupId, changes: { memberUserIds: [...new Set(selectedIds)] } }
-      );
-      await opts.publishEvent?.(event);
-      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      opts.showToast?.('Groupe utilisateurs mis à jour');
-      await opts.showProjectDetail?.(currentProjectId);
-    }
-
-    async function deleteUserGroup(groupId) {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      const currentUser = getCurrentUser();
-      if (!currentProjectId || !currentProjectState || !groupId) return;
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Action non autorisée');
-        return;
-      }
-      const group = (currentProjectState.userGroups || []).find((g) => g.groupId === groupId);
-      if (!group) return;
-      if (!await global.TaskMDAUI.askDelete(`Supprimer le groupe utilisateurs "${group.name}" ?`)) return;
-      const event = opts.createEvent?.(
-        opts.EventTypes?.DELETE_USER_GROUP,
-        currentProjectId,
-        currentUser?.userId,
-        { groupId }
-      );
-      await opts.publishEvent?.(event);
-      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      if (getSelectedUserGroupId() === groupId) setSelectedUserGroupId(null);
-      opts.showToast?.('Groupe utilisateurs supprimé');
-      await opts.showProjectDetail?.(currentProjectId);
-    }
-
-    async function renderProjectUserGroups(state) {
-      const list = document.getElementById('project-user-groups-list');
-      const createBtn = document.getElementById('btn-create-user-group');
-      const updateBtn = document.getElementById('btn-update-user-group');
-      const membersSelect = document.getElementById('user-group-members-input');
-      if (!list || !createBtn || !updateBtn || !membersSelect) return;
-
-      const canManage = opts.canManageProjectCollaboration?.(state);
-      createBtn.disabled = !canManage;
-      createBtn.classList.toggle('opacity-50', !canManage);
-      updateBtn.disabled = !canManage;
-      updateBtn.classList.toggle('opacity-50', !canManage);
-      membersSelect.disabled = !canManage;
-
-      await opts.renderUserGroupMemberSelect?.(state);
-      const members = await opts.getProjectMembersResolved?.(state) || [];
-      const byId = new Map(members.map((m) => [m.userId, m.displayNameResolved]));
-      const userGroups = state?.userGroups || [];
-
-      if (userGroups.length === 0) {
-        list.innerHTML = `
-          <div class="empty-state-card">
-            <p class="empty-state-title">Aucun groupe utilisateurs</p>
-            <p class="empty-state-text">Regroupez des membres pour assigner plus vite les tâches collaboratives.</p>
-            ${canManage ? '<button class="empty-state-cta" onclick="focusElementById(\'user-group-name-input\')">Créer un groupe utilisateurs</button>' : ''}
-          </div>
-        `;
-        setSelectedUserGroupId(null);
-        return;
-      }
-
-      if (!getSelectedUserGroupId() || !userGroups.find((g) => g.groupId === getSelectedUserGroupId())) {
-        setSelectedUserGroupId(userGroups[0].groupId);
-      }
-
-      list.innerHTML = userGroups.map((group) => {
-        const active = group.groupId === getSelectedUserGroupId();
-        const memberNames = (group.memberUserIds || []).map((id) => byId.get(id) || opts.fallbackDirectoryName?.(id) || id);
-        const groupName = opts.escapeHtml?.(group.name || 'Groupe') || (group.name || 'Groupe');
-        const memberSummary = opts.escapeHtml?.(memberNames.join(', ') || 'Aucun membre') || (memberNames.join(', ') || 'Aucun membre');
-        return `
-          <div class="rounded-lg border ${active ? 'border-primary bg-blue-50' : 'border-slate-200 bg-white'} p-3">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <p class="text-sm font-semibold text-slate-800">${groupName}</p>
-                <p class="text-xs text-slate-500 mt-1">${memberSummary}</p>
-              </div>
-              <div class="flex items-center gap-2 text-xs">
-                <button onclick="selectUserGroup(${global.TaskMDACoreUtils.jsArg(group.groupId)})" class="task-action-btn task-action-btn-subtle" data-action-kind="open">Sélectionner</button>
-                ${canManage ? `<button onclick="deleteUserGroup(${global.TaskMDACoreUtils.jsArg(group.groupId)})" class="task-action-btn task-action-btn-danger" data-action-kind="danger">Supprimer</button>` : ''}
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      const selected = userGroups.find((g) => g.groupId === getSelectedUserGroupId());
-      const selectedIds = new Set(selected?.memberUserIds || []);
-      Array.from(membersSelect.options || []).forEach((opt) => {
-        opt.selected = selectedIds.has(opt.value);
-      });
-    }
-
     async function renderProjectMembers(state) {
       const container = document.getElementById('project-members-list');
       const addBtn = document.getElementById('btn-add-member');
@@ -480,25 +316,12 @@
       });
     }
 
-    function selectUserGroup(groupId) {
-      setSelectedUserGroupId(groupId || null);
-      void renderProjectUserGroups(getCurrentProjectState());
-    }
-
     async function sendInvitationEmail(inviteId) {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      const currentUser = getCurrentUser();
-      if (!currentProjectId) return;
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Seuls Propriétaire/Manager peuvent envoyer des invitations');
-        return;
-      }
-      const state = await opts.getProjectState?.(currentProjectId);
-      const invite = (state?.invites || []).find((i) => i.inviteId === inviteId);
-      if (!invite) return;
-
-      const projectName = state?.project?.name || 'Projet';
+      const projectId = getCurrentProjectId();
+      const sent = await opts.invites.setStatus(projectId, inviteId, 'sent');
+      if (!sent.ok) return;
+      const { invite } = sent;
+      const projectName = getCurrentProjectState()?.project?.name || 'Projet';
       const roleLabel = opts.getProjectRoleLabel?.(invite.role) || 'membre';
       const typeLabel = invite.inviteType === 'agent' ? 'agent' : 'utilisateur';
       const subject = `[NEXUS MDA] Invitation projet: ${projectName}`;
@@ -509,144 +332,38 @@
         '',
         'Merci de confirmer votre disponibilité et votre prise en charge.',
         '',
-        `Envoyé par: ${currentUser?.name || 'Équipe projet'}`,
+        `Envoyé par: ${getCurrentUser()?.name || 'Équipe projet'}`,
         `Date: ${new Date().toLocaleDateString('fr-FR')}`
       ].join('\n');
-
       opts.openMailto?.({ to: [invite.email], subject, body });
-
-      const event = opts.createEvent?.(
-        opts.EventTypes?.UPDATE_INVITE,
-        currentProjectId,
-        currentUser?.userId,
-        { inviteId, changes: { status: 'sent', lastSentAt: Date.now() } }
-      );
-      await opts.publishEvent?.(event);
-      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      await opts.showProjectDetail?.(currentProjectId);
+      await opts.showProjectDetail?.(projectId);
     }
 
+    /** Une invitation acceptée ajoute la personne au projet, comme un ajout direct. */
     async function updateInviteStatus(inviteId, status) {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      const currentUser = getCurrentUser();
-      if (!currentProjectId || !inviteId) return;
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Seuls Propriétaire/Manager peuvent mettre à jour les invitations');
-        return;
-      }
-      const normalized = ['pending', 'sent', 'accepted', 'declined'].includes(status) ? status : 'pending';
-      const invite = (currentProjectState?.invites || []).find((i) => i.inviteId === inviteId);
-      const myRole = opts.normalizeProjectRole?.(opts.getMyProjectRole?.(currentProjectState)) || 'member';
-      if (normalized === 'accepted' && myRole === 'manager' && (opts.normalizeProjectRole?.(invite?.role) || 'member') !== 'member') {
-        opts.showToast?.('Action non autorisée');
-        return;
-      }
-      const event = opts.createEvent?.(
-        opts.EventTypes?.UPDATE_INVITE,
-        currentProjectId,
-        currentUser?.userId,
-        { inviteId, changes: { status: normalized } }
-      );
-      await opts.publishEvent?.(event);
-      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      if (normalized === 'accepted' && invite) {
-        const users = await opts.getAllDecrypted?.('users', 'userId') || [];
-        let user = users.find((u) => opts.normalizeSearch?.(u.name) === opts.normalizeSearch?.(invite.displayName));
-        if (!user) {
-          user = {
-            userId: opts.uuidv4?.() || String(Date.now()),
-            name: invite.displayName,
-            email: invite.email,
-            createdAt: Date.now()
-          };
-          await opts.putEncrypted?.('users', user, 'userId');
-        }
-        await opts.upsertDirectoryUser?.({
-          userId: user.userId,
-          name: user.name,
-          email: user.email || '',
-          source: 'invite_accept',
-          lastSeenAt: Date.now()
-        });
-        const memberExists = (currentProjectState?.members || []).some((m) => m.userId === user.userId);
-        if (!memberExists) {
-          const memberEvent = opts.createEvent?.(
-            opts.EventTypes?.ADD_MEMBER,
-            currentProjectId,
-            currentUser?.userId,
-            { userId: user.userId, ...(opts.resolveProjectRole(invite.role) || { role: 'member' }), displayName: user.name }
-          );
-          await opts.publishEvent?.(memberEvent);
-          void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [memberEvent]);
-        }
-      }
-      opts.showToast?.(`Invitation marquée: ${normalized}`);
-      await opts.showProjectDetail?.(currentProjectId);
+      const projectId = getCurrentProjectId();
+      const updated = await opts.invites.setStatus(projectId, inviteId, status);
+      if (!updated.ok) return;
+      const { displayName, email, role } = updated.invite;
+      const state = await opts.getProjectState(projectId);
+      const isMember = state.members.some((member) => opts.normalizeSearch(member.displayName) === opts.normalizeSearch(displayName));
+      if (status === 'accepted' && !isMember) await addMemberByName(state, displayName, role, email);
+      opts.showToast?.(`Invitation marquée: ${status}`);
+      await opts.showProjectDetail?.(projectId);
     }
 
     async function addProjectInvite() {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      const currentUser = getCurrentUser();
-      if (!currentProjectId || !currentProjectState) return;
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Seuls Propriétaire/Manager peuvent inviter');
-        return;
-      }
-
-      const nameInput = document.getElementById('invite-name-input');
-      const emailInput = document.getElementById('invite-email-input');
-      const typeInput = document.getElementById('invite-type-input');
-      const roleInput = document.getElementById('invite-role-input');
-      const displayName = String(nameInput?.value || '').trim();
-      const email = String(emailInput?.value || '').trim().toLowerCase();
-      const inviteType = String(typeInput?.value || 'user').trim();
-      const selectedRoleKey = String(roleInput?.value || 'member').trim() || 'member';
-      const role = opts.getProjectRoleMeta?.(selectedRoleKey)?.roleKey || 'member';
-      const targetRoleBase = opts.normalizeProjectRole?.(selectedRoleKey) || 'member';
-      const myRole = opts.normalizeProjectRole?.(opts.getMyProjectRole?.(currentProjectState)) || 'member';
-      if (myRole === 'manager' && targetRoleBase !== 'member') {
-        opts.showToast?.('Action non autorisée');
-        return;
-      }
-
-      if (!displayName) {
-        opts.showToast?.('Nom invité requis');
-        return;
-      }
-      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-      if (!emailOk) {
-        opts.showToast?.('Email professionnel invalide');
-        return;
-      }
-      const exists = (currentProjectState.invites || []).some((inv) => opts.normalizeSearch?.(inv.email) === opts.normalizeSearch?.(email));
-      if (exists) {
-        opts.showToast?.('Cette adresse est déjà invitée');
-        return;
-      }
-
-      const event = opts.createEvent?.(
-        opts.EventTypes?.CREATE_INVITE,
-        currentProjectId,
-        currentUser?.userId,
-        {
-          inviteId: opts.uuidv4?.() || String(Date.now()),
-          displayName,
-          email,
-          inviteType: inviteType === 'agent' ? 'agent' : 'user',
-          role,
-          status: 'pending'
-        }
-      );
-      await opts.publishEvent?.(event);
-      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-
-      if (nameInput) nameInput.value = '';
-      if (emailInput) emailInput.value = '';
+      const projectId = getCurrentProjectId();
+      const [nameInput, emailInput, typeInput, roleInput] = ['name', 'email', 'type', 'role'].map((field) => document.getElementById(`invite-${field}-input`));
+      const created = await opts.invites.create(projectId, {
+        displayName: nameInput.value, email: emailInput.value, inviteType: typeInput.value, role: roleInput.value || 'member'
+      });
+      if (!created.ok) return;
+      nameInput.value = '';
+      emailInput.value = '';
       opts.showToast?.('Invitation créée');
-      opts.addNotification?.('Invitation', `${displayName} invité(e)`, currentProjectId);
-      await opts.showProjectDetail?.(currentProjectId);
+      opts.addNotification?.('Invitation', `${created.invite.displayName} invité(e)`, projectId);
+      await opts.showProjectDetail?.(projectId);
     }
 
     function renderProjectInvitations(state) {
@@ -699,128 +416,31 @@
     }
 
     async function createProjectGroup() {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      const currentUser = getCurrentUser();
-      if (!currentProjectId || !currentProjectState) return;
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Seuls Propriétaire/Manager peuvent créer des groupes');
-        return;
-      }
-      const nameInput = document.getElementById('group-name-input');
-      const descInput = document.getElementById('group-description-input');
-      const membersSelect = document.getElementById('group-members-input');
-      const name = String(nameInput?.value || '').trim();
-      const description = String(descInput?.value || '').trim();
-      const selectedIds = Array.from(membersSelect?.selectedOptions || []).map((o) => o.value).filter(Boolean);
-      if (!name) {
-        opts.showToast?.('Nom de groupe requis');
-        return;
-      }
-      const selectedProjectGroupId = getSelectedProjectGroupId();
-      const editGroup = selectedProjectGroupId
-        ? (currentProjectState.groups || []).find((g) => g.groupId === selectedProjectGroupId)
-        : null;
-      const exists = (currentProjectState.groups || []).some(
-        (g) => opts.normalizeSearch?.(g.name) === opts.normalizeSearch?.(name) && (!editGroup || g.groupId !== editGroup.groupId)
-      );
-      if (exists) {
-        opts.showToast?.('Ce groupe existe déjà');
-        return;
-      }
-
-      const groupId = editGroup?.groupId || (opts.uuidv4?.() || String(Date.now()));
-      if (editGroup) {
-        const event = opts.createEvent?.(
-          opts.EventTypes?.UPDATE_GROUP,
-          currentProjectId,
-          currentUser?.userId,
-          { groupId, changes: { name, description } }
-        );
-        await opts.publishEvent?.(event);
-        void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      } else {
-        const event = opts.createEvent?.(
-          opts.EventTypes?.CREATE_GROUP,
-          currentProjectId,
-          currentUser?.userId,
-          { groupId, name, description }
-        );
-        await opts.publishEvent?.(event);
-        void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      }
-
-      const existingUserGroup = (currentProjectState.userGroups || []).find(
-        (g) => g.groupId === groupId || opts.normalizeSearch?.(g.name) === opts.normalizeSearch?.(editGroup?.name || name)
-      );
-      if (existingUserGroup) {
-        const eventUserGroupUpdate = opts.createEvent?.(
-          opts.EventTypes?.UPDATE_USER_GROUP,
-          currentProjectId,
-          currentUser?.userId,
-          { groupId: existingUserGroup.groupId, changes: { memberUserIds: [...new Set(selectedIds)], name, description } }
-        );
-        await opts.publishEvent?.(eventUserGroupUpdate);
-        void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [eventUserGroupUpdate]);
-      } else {
-        const eventUserGroupCreate = opts.createEvent?.(
-          opts.EventTypes?.CREATE_USER_GROUP,
-          currentProjectId,
-          currentUser?.userId,
-          { groupId, name, memberUserIds: [...new Set(selectedIds)] }
-        );
-        await opts.publishEvent?.(eventUserGroupCreate);
-        void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [eventUserGroupCreate]);
-      }
-
+      const projectId = getCurrentProjectId();
+      const [nameInput, descInput, membersSelect] = ['name', 'description', 'members'].map((field) => document.getElementById(`group-${field}-input`));
+      const editedId = getSelectedProjectGroupId();
+      const data = {
+        name: nameInput.value, description: descInput.value, memberUserIds: Array.from(membersSelect.selectedOptions, (option) => option.value)
+      };
+      const saved = editedId ? await opts.groups.update(projectId, editedId, data) : await opts.groups.create(projectId, data);
+      if (!saved.ok) return;
       await opts.refreshGlobalTaxonomyCache?.();
-      if (nameInput) nameInput.value = '';
-      if (descInput) descInput.value = '';
-      if (membersSelect) {
-        Array.from(membersSelect.options || []).forEach((opt) => {
-          opt.selected = false;
-        });
-      }
+      nameInput.value = '';
+      descInput.value = '';
+      Array.from(membersSelect.options).forEach((option) => { option.selected = false; });
       setSelectedProjectGroupId(null);
-      opts.showToast?.(editGroup ? 'Groupe modifié' : 'Groupe créé');
-      opts.addNotification?.('Groupe', editGroup ? `Groupe ${name} modifié` : `Groupe ${name} créé`, currentProjectId);
-      await opts.showProjectDetail?.(currentProjectId);
+      opts.showToast?.(editedId ? 'Groupe modifié' : 'Groupe créé');
+      opts.addNotification?.('Groupe', `Groupe ${saved.group.name} ${editedId ? 'modifié' : 'créé'}`, projectId);
+      await opts.showProjectDetail?.(projectId);
     }
 
     async function deleteProjectGroup(groupId) {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      const currentUser = getCurrentUser();
-      if (!currentProjectId || !currentProjectState || !groupId) return;
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Seuls Propriétaire/Manager peuvent supprimer des groupes');
-        return;
-      }
-      const groupName = opts.getGroupNameById?.(currentProjectState, groupId) || 'ce groupe';
+      const projectId = getCurrentProjectId();
+      const groupName = opts.getGroupNameById?.(getCurrentProjectState(), groupId) || 'ce groupe';
       if (!await global.TaskMDAUI.askDelete(`Supprimer le groupe "${groupName}" ?`)) return;
-      const event = opts.createEvent?.(
-        opts.EventTypes?.DELETE_GROUP,
-        currentProjectId,
-        currentUser?.userId,
-        { groupId }
-      );
-      await opts.publishEvent?.(event);
-      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      const linkedUserGroups = (currentProjectState.userGroups || []).filter(
-        (g) => g.groupId === groupId || opts.normalizeSearch?.(g.name) === opts.normalizeSearch?.(groupName)
-      );
-      for (const userGroup of linkedUserGroups) {
-        const userGroupDeleteEvent = opts.createEvent?.(
-          opts.EventTypes?.DELETE_USER_GROUP,
-          currentProjectId,
-          currentUser?.userId,
-          { groupId: userGroup.groupId }
-        );
-        await opts.publishEvent?.(userGroupDeleteEvent);
-        void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [userGroupDeleteEvent]);
-      }
+      if (!(await opts.groups.remove(projectId, groupId)).ok) return;
       opts.showToast?.('Groupe supprimé');
-      await opts.showProjectDetail?.(currentProjectId);
+      await opts.showProjectDetail?.(projectId);
     }
 
     async function renderProjectGroups(state) {
@@ -914,45 +534,6 @@
       void renderProjectGroups(getCurrentProjectState());
       const membersSelect = document.getElementById('group-members-input');
       if (membersSelect) membersSelect.focus();
-    }
-
-    async function updateProjectGroupMembers() {
-      const currentProjectId = getCurrentProjectId();
-      const currentProjectState = getCurrentProjectState();
-      const currentUser = getCurrentUser();
-      const selectedProjectGroupId = getSelectedProjectGroupId();
-      if (!currentProjectId || !currentProjectState || !selectedProjectGroupId) return;
-      if (!opts.canManageProjectCollaboration?.(currentProjectState)) {
-        opts.showToast?.('Action non autorisée');
-        return;
-      }
-      const group = (currentProjectState.groups || []).find((g) => g.groupId === selectedProjectGroupId);
-      if (!group) {
-        opts.showToast?.('Sélectionnez un groupe');
-        return;
-      }
-      const membersSelect = document.getElementById('group-members-input');
-      const selectedIds = Array.from(membersSelect?.selectedOptions || []).map((o) => o.value).filter(Boolean);
-      const linked = (currentProjectState.userGroups || []).find(
-        (ug) => ug.groupId === group.groupId || opts.normalizeSearch?.(ug.name) === opts.normalizeSearch?.(group.name)
-      );
-      const event = linked
-        ? opts.createEvent?.(
-            opts.EventTypes?.UPDATE_USER_GROUP,
-            currentProjectId,
-            currentUser?.userId,
-            { groupId: linked.groupId, changes: { memberUserIds: [...new Set(selectedIds)], name: group.name } }
-          )
-        : opts.createEvent?.(
-            opts.EventTypes?.CREATE_USER_GROUP,
-            currentProjectId,
-            currentUser?.userId,
-            { groupId: group.groupId, name: group.name, memberUserIds: [...new Set(selectedIds)] }
-          );
-      await opts.publishEvent?.(event);
-      void opts.syncProjectEventsToSharedSpace?.(currentProjectId, [event]);
-      opts.showToast?.('Membres du groupe mis à jour');
-      await opts.showProjectDetail?.(currentProjectId);
     }
 
     async function addProjectTheme() {
@@ -1059,10 +640,6 @@
       document.getElementById('btn-send-invite')?.addEventListener('click', addProjectInvite);
       bindEnterSubmit('invite-email-input', addProjectInvite);
 
-      document.getElementById('btn-create-user-group')?.addEventListener('click', createUserGroup);
-      document.getElementById('btn-update-user-group')?.addEventListener('click', updateUserGroupSelection);
-      bindEnterSubmit('user-group-name-input', createUserGroup);
-
       document.getElementById('btn-create-group')?.addEventListener('click', createProjectGroup);
       bindEnterSubmit('group-name-input', createProjectGroup);
 
@@ -1077,15 +654,10 @@
       inviteProjectMember,
       setProjectMemberRole,
       removeProjectMember,
-      createUserGroup,
-      updateUserGroupSelection,
-      deleteUserGroup,
-      renderProjectUserGroups,
       renderProjectMembers,
       renderMemberDirectoryAutocomplete,
       getAssignableProjectRolesForUser,
       renderProjectRoleSelectors,
-      selectUserGroup,
       sendInvitationEmail,
       updateInviteStatus,
       addProjectInvite,
@@ -1094,7 +666,6 @@
       deleteProjectGroup,
       renderProjectGroups,
       selectProjectGroup,
-      updateProjectGroupMembers,
       addProjectTheme,
       removeProjectTheme,
       renderProjectThemes,

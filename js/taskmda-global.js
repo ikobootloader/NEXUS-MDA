@@ -62,7 +62,7 @@
         event.stopPropagation();
         const ref = String(target.getAttribute('data-open-doc-ref') || '').trim();
         if (!ref) return;
-        opts.openDocumentPreviewByRef?.(ref);
+        opts.openDocumentByRef?.(ref);
       });
 
       document.addEventListener('click', (event) => {

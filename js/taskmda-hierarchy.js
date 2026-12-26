@@ -234,7 +234,7 @@
         const feature = featureById.get(normalizeString(task.featureId));
         const featureLabel = feature ? String(feature.name || 'Lot') : 'Sans lot';
         return `
-          <div class="hierarchy-task-drag-item rounded-lg border border-slate-200 bg-white px-2 py-1.5" draggable="true" ondragstart="startTaskDragToFeature(event, ${global.TaskMDACoreUtils.jsArg(taskIdEncoded)})">
+          <div class="hierarchy-task-drag-item rounded-lg border border-slate-200 bg-white px-2 py-1.5" draggable="true" ondragstart="startHierarchyDrag(event, ${global.TaskMDACoreUtils.jsArg(taskIdEncoded)})">
             <p class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(task.title || 'Tâche')}</p>
             <p class="text-[11px] text-slate-500 truncate">${escapeHtml(featureLabel)}</p>
           </div>
@@ -247,7 +247,7 @@
       const count = taskCountByFeature.get(featureId) || 0;
       const doneCount = taskDoneCountByFeature.get(featureId) || 0;
       return `
-        <li class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-200 bg-white" ${canManage ? `draggable="true" ondragstart="startFeatureDragToEpic(event, ${global.TaskMDACoreUtils.jsArg(featureIdEncoded)})" ondragover="allowHierarchyDrop(event)" ondrop="dropTaskOnFeature(event, ${global.TaskMDACoreUtils.jsArg(featureIdEncoded)})"` : ''}>
+        <li class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-200 bg-white" ${canManage ? `draggable="true" ondragstart="startHierarchyDrag(event, ${global.TaskMDACoreUtils.jsArg(featureIdEncoded)})" ondragover="allowHierarchyDrop(event)" ondrop="dropTaskOnFeature(event, ${global.TaskMDACoreUtils.jsArg(featureIdEncoded)})"` : ''}>
           <div class="min-w-0">
             <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(feature.name || 'Lot')}</p>
             <p class="text-xs text-slate-500 truncate">${escapeHtml(feature.description || 'Sans description')}</p>

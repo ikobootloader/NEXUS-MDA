@@ -496,19 +496,17 @@
     const documentRef = (doc) => opts.encodeDocumentRef(doc);
 
     function openLibraryItem({ doc, note }) {
-      if (note) opts.openNote(note.noteId);
-      else if (opts.isPreviewable(doc)) void opts.previewDocument(documentRef(doc));
-      else void opts.downloadDocument(documentRef(doc));
+      if (note) void opts.openNote(note.noteId);
+      else void opts.openDocument(documentRef(doc));
     }
 
     function documentActions({ doc }, state) {
       const owned = doc.sourceType === 'project-doc';
       const canEdit = owned ? opts.canManageDocument(doc) : opts.canEditTask(state.tasks.find((task) => task.taskId === doc.taskId), state);
       return [
-        opts.isPreviewable(doc) && ['visibility', 'Aperçu', () => opts.previewDocument(documentRef(doc))],
-        canEdit && opts.isEditable(doc) && ['edit', 'Modifier', () => opts.editDocument(doc.sourceType, owned ? doc.docId : doc.taskId, owned ? -1 : doc.attachmentIndex)],
+        ['open_in_full', 'Ouvrir', () => opts.openDocument(documentRef(doc))],
+        canEdit && opts.isEditable(doc) && ['edit', 'Modifier le contenu', () => opts.editDocument(`${state.project.projectId}:${owned ? `project-doc:${doc.docId}` : `${doc.taskId}:${doc.attachmentIndex}`}`)],
         ['download', 'Télécharger', () => opts.downloadDocument(documentRef(doc))],
-        owned && canEdit && ['link', 'Gérer les liens et l’accès', () => opts.manageDocument(`${state.project.projectId}:project-doc:${doc.docId}`)],
         ...(doc.linkedNoteIds || []).flatMap((noteId) => {
           const note = (state.notes || []).find((item) => item.noteId === noteId);
           return note ? [['sticky_note_2', `Ouvrir la note « ${note.title || 'Note'} »`, () => opts.openNote(noteId)]] : [];
@@ -520,19 +518,39 @@
 
     function noteActions({ note }, state) {
       const { noteId } = note;
-      const read = ['visibility', 'Lire', () => opts.openNote(noteId)];
-      if (!opts.canManageNote(note, state)) return [read];
-      if (note.archivedAt) return [read, ['unarchive', 'Restaurer', () => opts.restoreNote(noteId)]];
+      const open = ['open_in_full', 'Ouvrir', () => opts.openNote(noteId)];
+      if (!opts.canManageNote(note, state)) return [open];
+      if (note.archivedAt) return [open, ['unarchive', 'Restaurer', () => opts.restoreNote(noteId)]];
       return [
-        read,
-        ['edit', 'Modifier', () => opts.editNote(noteId)],
-        ['push_pin', note.pinnedAt ? 'Désépingler' : 'Épingler', () => opts.pinNote(noteId)],
-        ['campaign', note.shareToGlobalFeed ? 'Retirer du fil d’info' : 'Publier au fil d’info', () => opts.publishNote(noteId)],
+        open,
+        ['push_pin', note.pinnedAt ? 'Désépingler' : 'Épingler', () => opts.pinNote(note)],
+        ['campaign', note.shareToGlobalFeed ? 'Retirer du fil d’info' : 'Publier au fil d’info', () => opts.publishNote(note)],
         ['task_alt', 'Convertir en tâche', () => opts.convertNote(noteId)],
         ['ios_share', 'Exporter…', () => opts.exportNote(note)],
         ['archive', 'Archiver', () => opts.archiveNote(noteId)],
         ['delete', 'Supprimer', () => opts.deleteNote(noteId), true]
       ];
+    }
+
+    const canAddDocument = (view) => view !== 'notes' && opts.isViewAllowed('docs') && opts.canAddDocument(opts.getState());
+
+    /** Fichiers déposés, choisis ou liés : ils sont rangés dans le projet, puis complétés dans leur fiche. */
+    function bindDocumentInputs() {
+      const input = byId('project-doc-files');
+      byId('btn-project-doc-new').addEventListener('click', ({ currentTarget }) => fillMenu(currentTarget, [
+        ['upload_file', 'Depuis cet ordinateur', () => input.click()],
+        ['link', 'Lier un fichier de ce poste', async () => addDocuments(await opts.pickLinkedFiles())]
+      ]));
+      input.addEventListener('change', () => {
+        const files = [...input.files];
+        input.value = '';
+        void addDocuments(files);
+      });
+      window.TaskMDALibrary.bindFileDrop(byId('project-panel-library'), addDocuments, () => canAddDocument(opts.getView()));
+    }
+
+    async function addDocuments(files) {
+      if (files.length) await opts.addDocuments(files);
     }
 
     function renderLibraryIcon({ doc, kind }) {
@@ -569,7 +587,7 @@
       byId('docs-type-filter').classList.toggle('hidden', view === 'notes');
       byId('project-notes-filter').classList.toggle('hidden', view !== 'notes');
       byId('btn-project-note-new').classList.toggle('hidden', view === 'docs' || !opts.isViewAllowed('notes') || !opts.canCreateNote(state));
-      byId('btn-open-project-doc-upload-modal').classList.toggle('hidden', view === 'notes' || !opts.isViewAllowed('docs') || !opts.canAddDocument(state));
+      byId('btn-project-doc-new').classList.toggle('hidden', !canAddDocument(view));
       const items = listLibrary(state, view, view === 'notes' ? readFilter('project-notes-filter') : 'all');
       const themeSelect = byId('docs-theme-filter');
       const themes = [...new Set(items.flatMap((item) => opts.extractThemes(item.theme)))].sort((a, b) => a.localeCompare(b, 'fr'));
@@ -763,7 +781,8 @@
       const { target } = event;
       const button = target.closest('button');
       const data = button?.dataset || {};
-      if (data.projectView) opts.setView(data.projectView);
+      if (!button && target.closest('[data-library-key]')) openLibraryItem(findLibraryItem(target)); // toute la ligne ouvre la fiche
+      else if (data.projectView) opts.setView(data.projectView);
       else if ('openJournal' in data) opts.setView('activity');
       else if (data.quickFilter) {
         if (!quick.delete(data.quickFilter)) quick.add(data.quickFilter);
@@ -861,6 +880,8 @@
       byId('docs-search-input').addEventListener('input', () => { limits.delete('library'); renderLibrary(); });
       ['docs-type-filter', 'docs-theme-filter', 'docs-sort', 'project-notes-filter'].forEach((id) => byId(id).addEventListener('change', renderLibrary));
       ['activity-filter-type', 'activity-filter-author', 'activity-filter-period'].forEach((id) => byId(id).addEventListener('change', renderJournal));
+      byId('btn-project-note-new').addEventListener('click', () => void opts.createNote());
+      bindDocumentInputs();
       byId('view-archives').addEventListener('click', () => { archivesOpen = !archivesOpen; renderTasks(); });
       byId('project-item-menu').addEventListener('click', (event) => {
         const { menuAction } = event.target.closest('button')?.dataset || {};

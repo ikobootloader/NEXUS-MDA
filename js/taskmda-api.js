@@ -1,6 +1,6 @@
 /**
  * NexusAPI : point d'accès unique aux données pour les rubriques de l'application.
- * Domaines disponibles : `projects` et leurs `members`, ainsi que `tasks`, `notes`, `documents` et `messages`, de projet et hors projet, `calendar`, `posts` (le Fil d'info) et `workflow`.
+ * Domaines disponibles : `projects` et leurs `members`, `groups`, `epics` (chantiers), `features` (lots) et `invites` (invitations par e-mail), ainsi que `tasks`, `notes`, `documents` et `messages`, de projet et hors projet, `calendar`, `posts` (le Fil d'info) et `workflow`.
  *
  * Une tâche se désigne par sa référence (`buildGlobalTaskRef`) ou par `{ projectId, taskId }` / `{ id }`,
  * une note par `{ projectId, noteId }`, un document par `{ projectId, docId }` ou, hors projet, par leur identifiant.
@@ -18,7 +18,7 @@
 
   const CHANNEL_NAME = 'nexus-mda-data';
   const TASK_STORES = ['localState', 'globalTasks'];
-  const CACHED_STORES = [...TASK_STORES, 'globalNotes', 'globalDocs', 'globalMessages', 'globalCalendarItems', 'globalPosts'];
+  const CACHED_STORES = [...TASK_STORES, 'globalNotes', 'globalDocs', 'globalMessages', 'globalCalendarItems', 'globalPosts', 'rgpdActivities'];
   // Magasins du Workflow, avec leur clé. Les versions de logiciels sont aussi celles de l'État du SI ; des quatre derniers magasins, seuls les renvois vers Workflow sont écrits ici.
   const WORKFLOW_STORES = {
     ...Object.fromEntries(['Communities', 'Services', 'Groups', 'Agents', 'Roles', 'JobTitles', 'Processes', 'ProcessSteps', 'Flows', 'ProcessTemplates', 'Tasks', 'Procedures', 'Software',
@@ -53,6 +53,11 @@
   const POST_PROTECTED_FIELDS = ['postId', 'createdAt', 'authorUserId', 'authorName', 'deletedAt'];
   const CALENDAR_REFUSALS = { 'not-found': 'Information introuvable', invalid: 'Titre et date de début requis, fin non antérieure au début' };
   const MEMBER_REFUSALS = { 'not-found': 'Membre introuvable', invalid: 'Rôle inconnu' };
+  const GROUP_REFUSALS = { 'not-found': 'Groupe introuvable', invalid: 'Nom de groupe requis' };
+  const EPIC_REFUSALS = { 'not-found': 'Chantier introuvable', invalid: 'Nom du chantier requis' };
+  const FEATURE_REFUSALS = { 'not-found': 'Lot introuvable', invalid: 'Nom du lot requis' };
+  const INVITE_REFUSALS = { 'not-found': 'Invitation introuvable', invalid: 'Nom invité requis' };
+  const INVITE_STATUSES = ['pending', 'sent', 'accepted', 'declined'];
   const PROJECT_REFUSALS = { 'not-found': 'Projet introuvable', invalid: 'Le nom du projet est requis' };
 
   function createModule(opts) {
@@ -103,7 +108,7 @@
 
     /**
      * `listener({ origin, storeName })` après une écriture (origin : local | tab), ou
-     * `listener({ origin: 'pending', kind: 'task' | 'note' | 'document' | 'project' | 'member' | 'message' | 'calendarItem' | 'post' | 'workflow', projectId })` quand une modification en attente apparaît ou est retirée.
+     * `listener({ origin: 'pending', kind: 'task' | 'note' | 'document' | 'project' | 'member' | 'message' | 'calendarItem' | 'post' | 'activity' | 'workflow', projectId })` quand une modification en attente apparaît ou est retirée.
      * Renvoie la fonction de désabonnement.
      */
     function subscribe(listener) {
@@ -145,7 +150,7 @@
 
     /**
      * Affichage immédiat, enregistrement, puis retour arrière en cas d'échec.
-     * - `kind` : nom de l'enregistrement dans les résultats (`task`, `note`, `document`, `project`, `member`, `message`, `calendarItem`, `post`) ;
+     * - `kind` : nom de l'enregistrement dans les résultats (`task`, `note`, `document`, `project`, `member`, `message`, `calendarItem`, `post`, `activity`) ;
      * - `keyOf(projectId, record)` : clé unique ;
      * - `recheck(found, options)` : relit l'enregistrement et revérifie les droits avant une annulation ;
      * - `persist(found, changes, options)` et `remove(found, options)` : écriture réelle.
@@ -817,12 +822,19 @@
 
     async function persistMessage(found, changes) {
       const { projectId, message } = found;
+      const me = opts.getUserId();
+      // Seule la réaction de la personne est transmise à part : deux réactions simultanées sont gardées.
+      const reaction = changes.reactions && global.TaskMDAListMerge.getReaction(changes.reactions, me);
       if (projectId) {
-        await publish(projectId, opts.EventTypes.UPDATE_MESSAGE, { messageId: message.messageId, changes });
+        await publish(projectId, opts.EventTypes.UPDATE_MESSAGE, { messageId: message.messageId, changes, ...(changes.reactions && { reaction }) });
         return { ...found, message: { ...message, ...changes } };
       }
       const now = Date.now();
       const next = { ...message, ...changes, ...('content' in changes ? { editedAt: now } : {}), updatedAt: now };
+      if (changes.reactions) {
+        next.reactions = global.TaskMDAListMerge.setReaction(message.reactions, me, reaction);
+        next.reactionTimes = { ...message.reactionTimes, [me]: now };
+      }
       await opts.writeMessage(next);
       opts.shareMessage(next);
       return { ...found, message: next };
@@ -866,10 +878,7 @@
       if (!found.ok) return found;
       const me = opts.getUserId();
       const before = opts.normalizeReactions(found.message.reactions);
-      const reactions = Object.fromEntries(Object.entries(before)
-        .map(([key, userIds]) => [key, userIds.filter((userId) => userId !== me)])
-        .filter(([, userIds]) => userIds.length));
-      if (!before[emoji]?.includes(me)) reactions[emoji] = [...(reactions[emoji] || []), me];
+      const reactions = global.TaskMDAListMerge.setReaction(before, me, before[emoji]?.includes(me) ? '' : emoji);
       return messageWriter.write(found, { reactions }, options);
     }
 
@@ -1033,6 +1042,64 @@
     async function removeCalendarItemLater(id, options = {}) {
       const found = await checkCalendarItem(id, { label: 'Suppression', ...options });
       return found.ok ? calendarWriter.removeLater(found, options) : found;
+    }
+
+    // ------------------------------------------------------------ Registre RGPD
+
+    const activityWriter = createWriter({
+      kind: 'activity',
+      keyOf: (projectId, activity) => activity.id,
+      recheck: (before, options) => checkActivity(before.activity.id, options),
+      persist: persistActivity,
+      remove: (found, options) => removeActivity(found.activity.id, options)
+    });
+
+    /** Activités du registre, archives comprises. Lecture seule. */
+    async function listActivities() {
+      const waiting = new Map(activityWriter.pending);
+      return activityWriter.applyPending(null, await readStore('rgpdActivities'), waiting);
+    }
+
+    async function checkActivity(id, options) {
+      const activity = (await readStore('rgpdActivities')).find((item) => item.id === id);
+      return activity ? { ok: true, activity } : refuse('not-found', options, 'Cette activité n’existe plus');
+    }
+
+    async function persistActivity(found, changes) {
+      const activity = opts.applyActivityChanges(found.activity, changes);
+      await opts.writeActivity(activity);
+      return { ...found, activity };
+    }
+
+    /** Une activité est au registre de l'équipe dès sa création. */
+    async function createActivity(data, options = {}) {
+      if (isBlank(data.title)) return refuse('invalid', options, 'Donnez un nom à l’activité');
+      const id = `rgpd-activity-${opts.uuid()}`;
+      try {
+        const saved = await persistActivity({ ok: true, id, activity: { ...data, ...opts.getAuthor(), id, sharingMode: 'shared', ownerUserId: opts.getUserId() || '' } }, {});
+        return { ...saved, undo: () => removeActivity(id, options) };
+      } catch (error) {
+        console.error('[NexusAPI] création impossible', error);
+        return refuse('failed', options, 'Enregistrement impossible, l’activité n’est pas ajoutée');
+      }
+    }
+
+    async function updateActivity(id, changes, options = {}) {
+      const found = await checkActivity(id, options);
+      if (!found.ok) return found;
+      if ('title' in changes && isBlank(changes.title)) return refuse('invalid', options, 'Donnez un nom à l’activité');
+      return activityWriter.write(found, changes, options);
+    }
+
+    async function removeActivity(id, options = {}) {
+      const found = await checkActivity(id, options);
+      if (found.ok) await opts.deleteActivity(found.activity);
+      return found;
+    }
+
+    async function removeActivityLater(id, options = {}) {
+      const found = await checkActivity(id, options);
+      return found.ok ? activityWriter.removeLater(found, options) : found;
     }
 
     // ------------------------------------------------------------------- Projets
@@ -1221,6 +1288,203 @@
       return found.ok ? memberWriter.write(found, changes, options) : found;
     }
 
+    // ------------------------------------ Groupes, chantiers, lots et invitations
+
+    /** Organisation du projet : réservée à ses propriétaires et managers. */
+    async function checkOrganisation(projectId, options) {
+      const state = await opts.getProjectState(projectId);
+      if (!state?.project) return refuse('not-found', options, PROJECT_REFUSALS['not-found']);
+      return opts.canEditProject(state) ? { ok: true, projectId, state } : forbid(state, options);
+    }
+
+    /** Les membres d'un groupe sont tenus à part, sous le même identifiant ou, pour les anciens groupes, sous le même nom. */
+    const findGroupMembers = (state, { groupId, name }) => (state.userGroups || [])
+      .find((item) => item.groupId === groupId || opts.isSameName(item.name, name));
+
+    async function writeGroupMembers(projectId, linked, group, memberUserIds, options) {
+      const ids = [...new Set(memberUserIds)];
+      const { groupId, name } = group;
+      if (linked) await publish(projectId, opts.EventTypes.UPDATE_USER_GROUP, { groupId: linked.groupId, changes: { name, memberUserIds: ids } }, options);
+      else await publish(projectId, opts.EventTypes.CREATE_USER_GROUP, { groupId, name, memberUserIds: ids }, options);
+    }
+
+    /** Crée le groupe, ou le modifie si `groupId` est donné. */
+    async function saveGroup(projectId, groupId, data, options = {}) {
+      const found = await checkOrganisation(projectId, options);
+      if (!found.ok) return found;
+      const groups = found.state.groups || [];
+      const before = groupId ? groups.find((item) => item.groupId === groupId) : null;
+      if (groupId && !before) return refuse('not-found', options, GROUP_REFUSALS['not-found']);
+      const name = String(data.name || '').trim();
+      const description = String(data.description || '').trim();
+      if (!name) return refuse('invalid', options, GROUP_REFUSALS.invalid);
+      if (groups.some((item) => item !== before && opts.isSameName(item.name, name))) return refuse('invalid', options, 'Ce groupe existe déjà');
+      const group = { ...before, groupId: groupId || opts.uuid(), name, description };
+      if (before) await publish(projectId, opts.EventTypes.UPDATE_GROUP, { groupId, changes: { name, description } }, options);
+      else await publish(projectId, opts.EventTypes.CREATE_GROUP, { groupId: group.groupId, name, description }, options);
+      const linked = findGroupMembers(found.state, before || group);
+      await writeGroupMembers(projectId, linked, group, data.memberUserIds || linked?.memberUserIds || [], options);
+      return { ok: true, projectId, group };
+    }
+
+    async function removeGroup(projectId, groupId, options = {}) {
+      const found = await checkOrganisation(projectId, options);
+      if (!found.ok) return found;
+      const group = (found.state.groups || []).find((item) => item.groupId === groupId);
+      if (!group) return refuse('not-found', options, GROUP_REFUSALS['not-found']);
+      const linked = (found.state.userGroups || []).filter((item) => item.groupId === groupId || opts.isSameName(item.name, group.name));
+      await publish(projectId, opts.EventTypes.DELETE_GROUP, { groupId }, options);
+      for (const item of linked) await publish(projectId, opts.EventTypes.DELETE_USER_GROUP, { groupId: item.groupId }, options);
+      return { ok: true, projectId, group };
+    }
+
+    /**
+     * Associe au projet le groupe choisi pour une tâche : il y est créé s'il vient du catalogue commun (sans `groupId`), et ses membres (`{ userId, displayName }`) rejoignent le projet.
+     * Un membre sans droit de gestion peut choisir un groupe déjà présent et complet.
+     */
+    async function joinGroup(projectId, { groupId = null, name, description = '', members = [] }, options = {}) {
+      const state = await opts.getProjectState(projectId);
+      if (!state?.project) return refuse('not-found', options, PROJECT_REFUSALS['not-found']);
+      if (!opts.canCreate(state)) return forbid(state, options);
+      const canManage = opts.canEditProject(state);
+      const newcomers = members.filter(({ userId }) => !(state.members || []).some((item) => item.userId === userId));
+      let group = (state.groups || []).find((item) => (groupId ? item.groupId === groupId : opts.isSameName(item.name, name)));
+      if (groupId && !group) return refuse('not-found', options, GROUP_REFUSALS['not-found']);
+      if (!group && !canManage) return refuse('forbidden', options, 'Seuls Propriétaire/Manager peuvent associer un groupe global au projet.');
+      if (newcomers.length && !canManage) {
+        return refuse('forbidden', options, 'Le groupe contient des membres hors projet. Droits Propriétaire/Manager requis pour les ajouter.');
+      }
+      if (!group) {
+        group = { groupId: opts.uuid(), name, description };
+        await publish(projectId, opts.EventTypes.CREATE_GROUP, group, options);
+      }
+      const linked = findGroupMembers(state, group);
+      const known = linked?.memberUserIds || [];
+      if (members.some(({ userId }) => !known.includes(userId))) {
+        await writeGroupMembers(projectId, linked, group, [...known, ...members.map(({ userId }) => userId)], options);
+      }
+      let addedCount = 0;
+      for (const member of newcomers) if ((await addMember(projectId, member, 'member', options)).ok) addedCount += 1;
+      return { ok: true, projectId, group, addedCount };
+    }
+
+    const isActive = (item) => item.status !== 'archived';
+    const findEpic = (state, epicId) => (state.epics || []).find((item) => item.epicId === epicId && isActive(item));
+    const findFeature = (state, featureId) => (state.features || []).find((item) => item.featureId === featureId && isActive(item));
+
+    async function createEpic(projectId, { name, description = '' }, options = {}) {
+      const found = await checkOrganisation(projectId, options);
+      if (!found.ok) return found;
+      if (isBlank(name)) return refuse('invalid', options, EPIC_REFUSALS.invalid);
+      const epic = { epicId: opts.uuid(), name: name.trim(), description, status: 'active' };
+      await publish(projectId, opts.EventTypes.CREATE_EPIC, epic, options);
+      return { ok: true, projectId, epic };
+    }
+
+    async function checkEpic(projectId, epicId, options) {
+      const found = await checkOrganisation(projectId, options);
+      if (!found.ok) return found;
+      const epic = findEpic(found.state, epicId);
+      return epic ? { ok: true, projectId, epic } : refuse('not-found', options, EPIC_REFUSALS['not-found']);
+    }
+
+    async function updateEpic(projectId, epicId, changes, options = {}) {
+      const found = await checkEpic(projectId, epicId, options);
+      if (!found.ok) return found;
+      if ('name' in changes && isBlank(changes.name)) return refuse('invalid', options, EPIC_REFUSALS.invalid);
+      await publish(projectId, opts.EventTypes.UPDATE_EPIC, { epicId, changes: onlyChanged(found.epic, changes) }, options);
+      return { ...found, epic: { ...found.epic, ...changes } };
+    }
+
+    /** Ses lots restent, sans chantier. */
+    async function removeEpic(projectId, epicId, options = {}) {
+      const found = await checkEpic(projectId, epicId, options);
+      if (found.ok) await publish(projectId, opts.EventTypes.DELETE_EPIC, { epicId }, options);
+      return found;
+    }
+
+    async function createFeature(projectId, { name, description = '', epicId = null }, options = {}) {
+      const found = await checkOrganisation(projectId, options);
+      if (!found.ok) return found;
+      if (isBlank(name)) return refuse('invalid', options, FEATURE_REFUSALS.invalid);
+      if (epicId && !findEpic(found.state, epicId)) return refuse('not-found', options, EPIC_REFUSALS['not-found']);
+      const feature = { featureId: opts.uuid(), epicId: epicId || null, name: name.trim(), description, status: 'active' };
+      await publish(projectId, opts.EventTypes.CREATE_FEATURE, feature, options);
+      return { ok: true, projectId, feature };
+    }
+
+    /** `epicId` : chantier où ranger le lot, vide pour aucun. */
+    async function checkFeature(projectId, featureId, epicId, options) {
+      const found = await checkOrganisation(projectId, options);
+      if (!found.ok) return found;
+      const feature = findFeature(found.state, featureId);
+      if (!feature) return refuse('not-found', options, FEATURE_REFUSALS['not-found']);
+      if (epicId && !findEpic(found.state, epicId)) return refuse('not-found', options, EPIC_REFUSALS['not-found']);
+      return { ok: true, projectId, feature };
+    }
+
+    async function updateFeature(projectId, featureId, changes, options = {}) {
+      const found = await checkFeature(projectId, featureId, changes.epicId, options);
+      if (!found.ok) return found;
+      if ('name' in changes && isBlank(changes.name)) return refuse('invalid', options, FEATURE_REFUSALS.invalid);
+      await publish(projectId, opts.EventTypes.UPDATE_FEATURE, { featureId, changes: onlyChanged(found.feature, changes) }, options);
+      return { ...found, feature: { ...found.feature, ...changes } };
+    }
+
+    async function moveFeature(projectId, featureId, epicId, options = {}) {
+      const found = await checkFeature(projectId, featureId, epicId, options);
+      if (found.ok) await publish(projectId, opts.EventTypes.MOVE_FEATURE_TO_EPIC, { featureId, epicId: epicId || null }, options);
+      return found;
+    }
+
+    /** Ses tâches restent, sans lot. */
+    async function removeFeature(projectId, featureId, options = {}) {
+      const found = await checkFeature(projectId, featureId, null, options);
+      if (found.ok) await publish(projectId, opts.EventTypes.DELETE_FEATURE, { featureId }, options);
+      return found;
+    }
+
+    /** Range une tâche dans un lot ; `featureId` vide la détache. */
+    async function assignTaskToFeature(projectId, taskId, featureId, options = {}) {
+      const found = await checkOrganisation(projectId, options);
+      if (!found.ok) return found;
+      if (!found.state.tasks.some((task) => task.taskId === taskId)) return refuse('not-found', options, TASK_REFUSALS['not-found']);
+      if (featureId && !findFeature(found.state, featureId)) return refuse('not-found', options, FEATURE_REFUSALS['not-found']);
+      await publish(projectId, opts.EventTypes.MOVE_TASK_TO_FEATURE, { taskId, featureId: featureId || null }, options);
+      return { ok: true, projectId, taskId };
+    }
+
+    /** Comme pour un ajout direct : un manager n'invite que de simples membres. */
+    const canInviteAs = (roleKey, state) => opts.canManageMember({ role: 'member' }, (opts.resolveMemberRole(roleKey) || { role: 'member' }).role, state);
+
+    /** Trace d'une invitation par e-mail ; l'envoi du message reste à la charge de l'écran. */
+    async function createInvite(projectId, { displayName, email, inviteType, role = 'member' }, options = {}) {
+      const found = await checkOrganisation(projectId, options);
+      if (!found.ok) return found;
+      if (!canInviteAs(role, found.state)) return refuse('forbidden', options);
+      if (isBlank(displayName)) return refuse('invalid', options, INVITE_REFUSALS.invalid);
+      const address = String(email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return refuse('invalid', options, 'Email professionnel invalide');
+      if ((found.state.invites || []).some((item) => opts.isSameName(item.email, address))) return refuse('invalid', options, 'Cette adresse est déjà invitée');
+      const invite = {
+        inviteId: opts.uuid(), displayName: displayName.trim(), email: address, inviteType: inviteType === 'agent' ? 'agent' : 'user', role, status: 'pending'
+      };
+      await publish(projectId, opts.EventTypes.CREATE_INVITE, invite, options);
+      return { ok: true, projectId, invite };
+    }
+
+    async function setInviteStatus(projectId, inviteId, status, options = {}) {
+      const found = await checkOrganisation(projectId, options);
+      if (!found.ok) return found;
+      const invite = (found.state.invites || []).find((item) => item.inviteId === inviteId);
+      if (!invite) return refuse('not-found', options, INVITE_REFUSALS['not-found']);
+      if (!INVITE_STATUSES.includes(status)) return refuse('invalid', options, 'Statut inconnu');
+      if (status === 'accepted' && !canInviteAs(invite.role, found.state)) return refuse('forbidden', options);
+      const changes = { status, ...(status === 'sent' ? { lastSentAt: Date.now() } : {}) };
+      await publish(projectId, opts.EventTypes.UPDATE_INVITE, { inviteId, changes }, options);
+      return { ok: true, projectId, invite: { ...invite, ...changes } };
+    }
+
     // Une tâche ancienne ou importée peut ne porter que le nom de la personne.
     const isMemberEntry = (entry, member) => (entry.userId || entry.agentId
       ? entry.userId === member.userId
@@ -1385,6 +1649,8 @@
     }
 
     return {
+      // Réservations et corrections automatiques de l'application : ni droit ni refus, absent de `window.NexusAPI`.
+      publish,
       storeChanged,
       subscribe,
       applyPending,
@@ -1396,7 +1662,7 @@
       clearCache: () => {
         cache.clear();
         workflowRows.forEach((rows, storeName) => workflowRows.set(storeName, []));
-        [taskWriter, noteWriter, documentWriter, projectWriter, memberWriter, messageWriter, calendarWriter, postWriter].forEach((writer) => writer.pending.clear());
+        [taskWriter, noteWriter, documentWriter, projectWriter, memberWriter, messageWriter, calendarWriter, postWriter, activityWriter].forEach((writer) => writer.pending.clear());
       },
       projects: Object.freeze({
         list: listProjects, get: getProject, create: createProject, update: updateProject,
@@ -1408,6 +1674,12 @@
         removeTheme: (projectId, theme, options) => setProjectTheme(projectId, theme, false, options)
       }),
       members: Object.freeze({ add: addMember, setRole: setMemberRole, listOpenTasks: listMemberTasks, remove: removeMember, removeLater: removeMemberLater }),
+      groups: Object.freeze({
+        create: (projectId, data, options) => saveGroup(projectId, null, data, options), update: saveGroup, remove: removeGroup, join: joinGroup
+      }),
+      epics: Object.freeze({ create: createEpic, update: updateEpic, remove: removeEpic }),
+      features: Object.freeze({ create: createFeature, update: updateFeature, move: moveFeature, remove: removeFeature, assignTask: assignTaskToFeature }),
+      invites: Object.freeze({ create: createInvite, setStatus: setInviteStatus }),
       documents: Object.freeze({
         list: listDocuments, get: getDocument, create: createDocument, update: updateDocument, move: moveDocument,
         remove: removeDocument, removeLater: removeDocumentLater,
@@ -1434,6 +1706,7 @@
         restore: (target, options) => updateNote(target, { archivedAt: null }, options),
         remove: removeNote, removeLater: removeNoteLater
       }),
+      rgpd: Object.freeze({ list: listActivities, create: createActivity, update: updateActivity, remove: removeActivity, removeLater: removeActivityLater }),
       workflow: Object.freeze({
         load: loadWorkflow, list: (storeName) => workflowRows.get(storeName), get: findWorkflowRow, run: runWorkflow, canEdit: canEditWorkflow
       }),

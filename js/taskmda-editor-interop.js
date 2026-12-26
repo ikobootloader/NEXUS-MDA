@@ -91,16 +91,11 @@
         opts.showToast?.('Impossible d\'insérer le digest dans cet éditeur');
         return false;
       }
-
-      if (safeEditorId === 'project-note-content-editor') {
-        opts.scheduleProjectNoteDraftSave?.();
-      }
       opts.showToast?.(`${digestBlocks.length} digest importé(s) dans l'éditeur.`);
       return true;
     }
 
     return {
-      appendDigestBlocksToEditorById,
       requestDigestImportForEditor
     };
   }

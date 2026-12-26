@@ -813,19 +813,42 @@
 
   /**
    * Clé propre à deux personnes : chacune l'obtient avec sa clé privée et la clé publique de l'autre, et elles seules.
+   * `purpose` : une clé différente pour chaque usage.
    */
-  async function derivePairKey(privateKeyJwk, publicKeyHex) {
+  async function derivePairKey(privateKeyJwk, publicKeyHex, purpose = 'taskmda-invitation') {
     const privateKey = await crypto.subtle.importKey('jwk', privateKeyJwk, ECDH_CURVE, false, ['deriveBits']);
     const publicKey = await crypto.subtle.importKey('raw', hexToBuf(publicKeyHex), ECDH_CURVE, false, []);
     const secret = await crypto.subtle.deriveBits({ name: 'ECDH', public: publicKey }, privateKey, 256);
     const material = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
     return crypto.subtle.deriveKey(
-      { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('taskmda-invitation') },
+      { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode(purpose) },
       material,
       { name: 'AES-GCM', length: 256 },
       false,
       ['encrypt', 'decrypt']
     );
+  }
+
+  const SIGN_CURVE = { name: 'ECDSA', namedCurve: 'P-256' };
+  const SIGN_HASH = { name: 'ECDSA', hash: 'SHA-256' };
+
+  /** Clés de signature d'une personne : la clé publique (`signKey`) est diffusée, la clé privée reste sur ce poste. */
+  async function generateSigningKeys() {
+    const { privateKey, publicKey } = await crypto.subtle.generateKey(SIGN_CURVE, true, ['sign', 'verify']);
+    return {
+      signPrivateKey: await crypto.subtle.exportKey('jwk', privateKey),
+      signKey: bufToHex(new Uint8Array(await crypto.subtle.exportKey('raw', publicKey)))
+    };
+  }
+
+  async function signText(text, signPrivateKey) {
+    const key = await crypto.subtle.importKey('jwk', signPrivateKey, SIGN_CURVE, false, ['sign']);
+    return bufToHex(new Uint8Array(await crypto.subtle.sign(SIGN_HASH, key, new TextEncoder().encode(text))));
+  }
+
+  async function verifyText(text, signature, signKey) {
+    const key = await crypto.subtle.importKey('raw', hexToBuf(signKey), SIGN_CURVE, false, ['verify']);
+    return crypto.subtle.verify(SIGN_HASH, key, hexToBuf(signature), new TextEncoder().encode(text));
   }
 
   // ============================================================================
@@ -907,7 +930,10 @@
     encryptBytesWithSharedKey,
     decryptBytesWithSharedKey,
     generateIdentityKeys,
-    derivePairKey
+    derivePairKey,
+    generateSigningKeys,
+    signText,
+    verifyText
   };
 
   // Log de chargement

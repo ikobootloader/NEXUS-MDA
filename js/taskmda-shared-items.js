@@ -1,5 +1,5 @@
 /**
- * Événements, notes et documents hors projet destinés à « Toute l'équipe ». Un fichier par élément dans le canal `items`,
+ * Événements, notes et documents hors projet destinés à « Toute l'équipe », et activités du registre RGPD. Un fichier par élément dans le canal `items`,
  * toujours chiffré avec la clé d'équipe ; un retrait y laisse une marque sans contenu. `sharedAt` est la version de
  * l'élément dans le dossier : elle seule départage deux postes, le classement personnel (favori) n'y change rien.
  */
@@ -9,9 +9,11 @@
   const KINDS = {
     event: { store: 'globalCalendarItems', key: 'id', mode: 'sharingMode', team: 'shared', personal: [] },
     note: { store: 'globalNotes', key: 'noteId', mode: 'visibility', team: 'transverse', personal: ['favoriteAt', 'pinnedAt'] },
-    document: { store: 'globalDocs', key: 'id', mode: 'sharingMode', team: 'shared', personal: [] }
+    document: { store: 'globalDocs', key: 'id', mode: 'sharingMode', team: 'shared', personal: [] },
+    // Le registre est celui de l'équipe, même pour une activité d'avant son partage : elle est alors proposée à l'envoi.
+    activity: { store: 'rgpdActivities', key: 'id', mode: 'sharingMode', team: 'shared', initial: 'shared', personal: [] }
   };
-  const isShared = (kind, record) => record?.[KINDS[kind].mode] === KINDS[kind].team;
+  const isShared = (kind, record) => Boolean(record) && (record[KINDS[kind].mode] ?? KINDS[kind].initial) === KINDS[kind].team;
   const isSent = (kind, record) => Boolean(record?.sharedAt) && isShared(kind, record);
   const idOf = ({ kind, id }) => `${kind}-${id}`;
 
@@ -19,8 +21,8 @@
    * - `exchange` : échanges de l'équipe ;
    * - `read(store, id, key)`, `readAll(store, key)`, `write(store, record, key)`, `remove(store, id)` : données du poste ;
    * - `hasFolder()` : ce poste est relié à un dossier, même injoignable ; `queue(id, item)` : met en attente d'envoi, `listQueued()` ;
-   * - `getAuthor()` : `{ createdBy, createdByName }` ; `canManage(record)`, `clean(kind, record)` ;
-   * - `onReceived()` : des éléments sont arrivés.
+   * - `getAuthor()` : `{ createdBy, createdByName }` ; `canManage(record, kind)`, `clean(kind, record)` ;
+   * - `onReceived()` : des éléments sont arrivés ; `onRemoved(kind, record, byUserId)` : un collègue en a retiré un.
    */
   function createModule(opts) {
     const read = (kind, id) => opts.read(KINDS[kind].store, id, KINDS[kind].key);
@@ -62,13 +64,14 @@
     async function sync() {
       const waiting = new Map((await opts.listQueued()).map((item) => [idOf(item), item.version]));
       let received = 0;
-      for await (const { kind, id, version, record } of opts.exchange.readNew('items')) {
+      for await (const { kind, id, version, record, byUserId } of opts.exchange.readNew('items')) {
         if (!Object.hasOwn(KINDS, kind) || !id || !(version > 0) || waiting.get(idOf({ kind, id })) >= version) continue;
         const current = await read(kind, id);
         if (current && (!isSent(kind, current) || current.sharedAt >= version)) continue;
         if (!record) {
           if (!current) continue;
           await opts.remove(KINDS[kind].store, id);
+          await opts.onRemoved(kind, current, byUserId);
         } else {
           if (record[KINDS[kind].key] !== id || !isShared(kind, record)) continue;
           const personal = Object.fromEntries(KINDS[kind].personal.map((field) => [field, current?.[field] ?? null]));
@@ -89,7 +92,7 @@
 
     // Éléments marqués « Toute l'équipe » sans avoir jamais été envoyés : anciennes versions, ou poste sans dossier.
     async function listUnsent(kind) {
-      return (await opts.readAll(KINDS[kind].store, KINDS[kind].key)).filter((record) => isShared(kind, record) && !record.sharedAt && opts.canManage(record));
+      return (await opts.readAll(KINDS[kind].store, KINDS[kind].key)).filter((record) => isShared(kind, record) && !record.sharedAt && opts.canManage(record, kind));
     }
 
     const countUnsent = async (kind) => (opts.hasFolder() ? (await listUnsent(kind)).length : 0);

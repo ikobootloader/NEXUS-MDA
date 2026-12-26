@@ -8,9 +8,6 @@
   function createModule(options) {
     const opts = options || {};
     const state = opts.state || {};
-    const docPreviewInlineLastSavedValues = new Map();
-    const docPreviewInlineDebounceTimers = new Map();
-    const docPreviewInlineFinalizeTimers = new Map();
 
     function getSharedFolderHandle() {
       return typeof state.getSharedFolderHandle === 'function' ? state.getSharedFolderHandle() : null;
@@ -132,7 +129,7 @@
           if (!pdfjs || typeof pdfjs.getDocument !== 'function') return '';
           const rawBytes = await readFileAsUint8Array(file);
           if (!rawBytes.length) return '';
-          const loadingTask = pdfjs.getDocument({ data: rawBytes });
+          const loadingTask = pdfjs.getDocument({ data: rawBytes, isEvalSupported: false });
           const pdfDoc = await loadingTask.promise;
           const firstPage = await pdfDoc.getPage(1);
           const viewport = firstPage.getViewport({ scale: 1 });
@@ -323,10 +320,6 @@
       return docs;
     }
 
-    async function readProjectDocumentFiles(options) {
-      return readDocumentFilesFromInput('project-doc-files', options || {});
-    }
-
     async function resolveDocumentPreviewContext(ref) {
       const safeRef = ref && typeof ref === 'object' ? ref : {};
       const sourceType = String(safeRef.sourceType || '').trim();
@@ -381,118 +374,6 @@
       return null;
     }
 
-    function normalizeDocumentPreviewInlineFieldValue(field, rawValue) {
-      if (typeof opts.normalizeDocumentPreviewInlineFieldValue === 'function') {
-        return opts.normalizeDocumentPreviewInlineFieldValue(field, rawValue);
-      }
-      const value = rawValue == null ? '' : String(rawValue);
-      if (field === 'name') return value.trim();
-      if (field === 'theme') return value.trim() || 'General';
-      if (field === 'notes') return value.replace(/\r\n/g, '\n').trim();
-      if (field === 'sharingMode') return opts.normalizeSharingMode?.(value, 'private') || 'private';
-      return value.trim();
-    }
-
-    async function persistDocumentPreviewInlineField(params) {
-      const field = String(params?.field || '').trim();
-      const rawValue = params?.rawValue;
-      const force = params?.force === true;
-      const context = params?.context && typeof params.context === 'object' ? params.context : null;
-      if (!field || !context?.doc) return { applied: false };
-      const normalizedValue = normalizeDocumentPreviewInlineFieldValue(field, rawValue);
-      const saveKey = `${context.docRef || context.id || ''}::${field}`;
-      const signature = `${field}::${normalizedValue}`;
-      if (!force && docPreviewInlineLastSavedValues.get(saveKey) === signature) {
-        return { applied: false, skipped: 'same-value', normalizedValue };
-      }
-
-      const sourceType = String(context.sourceType || '').trim();
-      let contextPatch = null;
-
-      if (sourceType === 'standalone' || sourceType === 'project-doc') {
-        if (!['name', 'theme', 'notes', 'sharingMode'].includes(field) || (field === 'name' && !normalizedValue)) return { applied: false };
-        const target = sourceType === 'standalone' ? { id: context.id } : { projectId: context.projectId, docId: context.docId };
-        const saved = await opts.documentsApi.update(target, { [field]: normalizedValue });
-        if (!saved.ok) return { applied: false, skipped: saved.reason };
-        // Le contenu affiché reste en place : la fiche enregistrée peut ne pas le contenir.
-        const { data, ...stored } = saved.document;
-        contextPatch = stored;
-      } else if ((sourceType === 'project' || sourceType === 'task-attachment') && field === 'name') {
-        const stateSnapshot = await opts.getProjectState?.(context.projectId, { ignoreAccessCheck: true });
-        const task = (stateSnapshot?.tasks || []).find((item) => String(item.taskId || '') === String(context.taskId || ''));
-        const idx = Number(context.attachmentIndex);
-        if (!stateSnapshot?.project || !task || !task.attachments?.[idx] || !opts.canEditTaskInProject?.(task, stateSnapshot)) {
-          return { applied: false, skipped: 'forbidden' };
-        }
-        const attachments = [...(task.attachments || [])];
-        attachments[idx] = { ...attachments[idx], name: normalizedValue || attachments[idx].name };
-        const saved = await opts.tasksApi.update({ projectId: context.projectId, taskId: task.taskId }, { attachments });
-        if (!saved.ok) return { applied: false, skipped: saved.reason };
-        contextPatch = { name: attachments[idx].name };
-      } else {
-        return { applied: false };
-      }
-
-      docPreviewInlineLastSavedValues.set(saveKey, signature);
-      return { applied: true, normalizedValue, signature, contextPatch };
-    }
-
-    async function scheduleDocumentPreviewInlineSave(params) {
-      const field = String(params?.field || '').trim();
-      const rawValue = params?.rawValue;
-      const context = params?.context && typeof params.context === 'object' ? params.context : null;
-      const immediate = params?.immediate === true;
-      if (!field || !context?.doc) return;
-      const normalizedValue = normalizeDocumentPreviewInlineFieldValue(field, rawValue);
-      if (docPreviewInlineDebounceTimers.has(field)) {
-        clearTimeout(docPreviewInlineDebounceTimers.get(field));
-      }
-      docPreviewInlineDebounceTimers.set(field, setTimeout(() => {
-        opts.setInlineSaveIndicator?.('doc-preview', 'saving');
-        opts.runWithoutGlobalLoading?.(() => persistDocumentPreviewInlineField({
-          field,
-          rawValue: normalizedValue,
-          context
-        }))
-          ?.then((result) => {
-            if (result?.contextPatch) opts.onDocumentPreviewContextPatch?.(result.contextPatch, context);
-            opts.setInlineSaveIndicator?.('doc-preview', 'saved');
-          })
-          ?.catch((error) => {
-            opts.setInlineSaveIndicator?.('doc-preview', 'error');
-            console.error('document preview inline save failed', error);
-          });
-      }, immediate ? 0 : 220));
-
-      if (docPreviewInlineFinalizeTimers.has(field)) {
-        clearTimeout(docPreviewInlineFinalizeTimers.get(field));
-      }
-      docPreviewInlineFinalizeTimers.set(field, setTimeout(() => {
-        opts.setInlineSaveIndicator?.('doc-preview', 'saving');
-        opts.runWithoutGlobalLoading?.(() => persistDocumentPreviewInlineField({
-          field,
-          rawValue: normalizedValue,
-          context,
-          force: true
-        }))
-          ?.then((result) => {
-            if (result?.contextPatch) opts.onDocumentPreviewContextPatch?.(result.contextPatch, context);
-            opts.setInlineSaveIndicator?.('doc-preview', 'saved');
-          })
-          ?.catch((error) => {
-            opts.setInlineSaveIndicator?.('doc-preview', 'error');
-            console.error('document preview inline finalize save failed', error);
-          });
-      }, 900));
-    }
-
-    function resetDocumentPreviewInlineEditingState() {
-      for (const timer of docPreviewInlineDebounceTimers.values()) clearTimeout(timer);
-      for (const timer of docPreviewInlineFinalizeTimers.values()) clearTimeout(timer);
-      docPreviewInlineDebounceTimers.clear();
-      docPreviewInlineFinalizeTimers.clear();
-    }
-
     return {
       canUseSharedFilesystemDocumentStorage,
       resolveDocumentDataForRuntime,
@@ -503,259 +384,11 @@
       maybeRelocateStoredDocumentByTheme,
       readDocumentFilesFromInput,
       storeDocumentFiles,
-      readProjectDocumentFiles,
-      resolveDocumentPreviewContext,
-      persistDocumentPreviewInlineField,
-      scheduleDocumentPreviewInlineSave,
-      resetDocumentPreviewInlineEditingState
+      resolveDocumentPreviewContext
     };
   }
 
   global.TaskMDADocStorageBinding = { createModule };
-})(window);
-
-
-/* --- taskmda-doc-preview-inline-ui.js --- */
-(function initTaskMdaDocPreviewInlineUiModule(global) {
-  'use strict';
-
-  function createModule(options) {
-    const opts = options || {};
-
-    function normalizeFieldValue(field, rawValue) {
-      const value = rawValue == null ? '' : String(rawValue);
-      if (field === 'name') return value.trim();
-      if (field === 'theme') return value.trim() || 'General';
-      if (field === 'notes') return value.replace(/\r\n/g, '\n').trim();
-      if (field === 'sharingMode') return opts.normalizeSharingMode?.(value, 'private') || 'private';
-      return value.trim();
-    }
-
-    function getFieldValue(doc, field) {
-      if (field === 'name') return String(doc?.name || '');
-      if (field === 'theme') return String(doc?.theme || 'General');
-      if (field === 'notes') return String(doc?.notes || '');
-      if (field === 'sharingMode') return opts.normalizeSharingMode?.(doc?.sharingMode, 'private') || 'private';
-      return '';
-    }
-
-    function canMutateContext(expectedContext) {
-      const context = opts.getCurrentContext?.();
-      if (!context?.doc) return false;
-      if (expectedContext && context !== expectedContext) return false;
-      return true;
-    }
-
-    function mergeContextDoc(patch, expectedContext) {
-      if (!canMutateContext(expectedContext)) return false;
-      const context = opts.getCurrentContext?.();
-      context.doc = { ...(context.doc || {}), ...(patch || {}) };
-      return true;
-    }
-
-    function decorateEditableElement(el, field) {
-      if (!el) return;
-      el.dataset.inlineDocPreviewField = field;
-      const canEdit = !!opts.getCanEdit?.();
-      el.classList.toggle('task-detail-inline-editable', canEdit);
-      if (canEdit) {
-        el.setAttribute('title', 'Cliquer pour modifier');
-        el.setAttribute('tabindex', '0');
-        el.setAttribute('role', 'button');
-      } else {
-        el.removeAttribute('title');
-        el.removeAttribute('tabindex');
-        el.removeAttribute('role');
-      }
-    }
-
-    function refreshInlineDisplay(field, value) {
-      const normalized = normalizeFieldValue(field, value);
-      const contextDoc = opts.getCurrentContext?.()?.doc || {};
-      if (field === 'name') {
-        const el = document.getElementById('doc-preview-meta-name');
-        const title = document.getElementById('doc-preview-title');
-        const display = normalized || 'document';
-        if (el) {
-          el.textContent = display;
-          decorateEditableElement(el, 'name');
-        }
-        if (title) title.textContent = `Aperçu: ${display}`;
-        return;
-      }
-      if (field === 'theme') {
-        const el = document.getElementById('doc-preview-meta-theme');
-        if (el) {
-          el.textContent = normalized || 'Général';
-          decorateEditableElement(el, 'theme');
-        }
-        return;
-      }
-      if (field === 'notes') {
-        const el = document.getElementById('doc-preview-meta-notes');
-        if (el) {
-          el.textContent = normalized || 'Aucune note.';
-          decorateEditableElement(el, 'notes');
-        }
-        return;
-      }
-      if (field === 'sharingMode') {
-        const el = document.getElementById('doc-preview-meta-sharing');
-        if (el) {
-          const mode = opts.normalizeSharingMode?.(
-            normalized,
-            opts.normalizeSharingMode?.(contextDoc?.sharingMode, 'private') || 'private'
-          ) || 'private';
-          el.textContent = opts.sharingModeLabel?.(mode) || mode;
-          decorateEditableElement(el, 'sharingMode');
-        }
-      }
-    }
-
-    function buildInlineEditor(field, value) {
-      if (field === 'notes') {
-        const textarea = document.createElement('textarea');
-        textarea.rows = 4;
-        textarea.className = 'task-detail-inline-input task-detail-inline-textarea';
-        textarea.value = String(value || '');
-        textarea.placeholder = 'Ajouter une note';
-        return textarea;
-      }
-      if (field === 'sharingMode') {
-        const select = document.createElement('select');
-        select.className = 'task-detail-inline-input task-detail-inline-select';
-        [
-          ['private', 'Privée'],
-          ['shared', 'Collaborative']
-        ].forEach(([v, l]) => {
-          const opt = document.createElement('option');
-          opt.value = v;
-          opt.textContent = l;
-          if (v === value) opt.selected = true;
-          select.appendChild(opt);
-        });
-        return select;
-      }
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'task-detail-inline-input';
-      input.value = String(value || '');
-      return input;
-    }
-
-    function startInlineEdit(triggerEl) {
-      const currentContext = opts.getCurrentContext?.();
-      const canEdit = !!opts.getCanEdit?.();
-      if (!canEdit || !triggerEl || triggerEl.dataset.inlineEditing === '1') return;
-      const field = String(triggerEl.dataset.inlineDocPreviewField || '').trim();
-      if (!field) return;
-      if ((currentContext?.sourceType === 'project' || currentContext?.sourceType === 'task-attachment') && field !== 'name') return;
-      const startValue = getFieldValue(currentContext?.doc || {}, field);
-      triggerEl.dataset.inlineEditing = '1';
-      triggerEl.classList.add('is-inline-editing');
-      triggerEl.innerHTML = '';
-
-      const wrap = document.createElement('span');
-      wrap.className = 'task-detail-inline-editor-wrap';
-      const editor = buildInlineEditor(field, startValue);
-      wrap.appendChild(editor);
-      triggerEl.appendChild(wrap);
-
-      let done = false;
-      const finish = async (nextValue, commit) => {
-        if (done) return;
-        done = true;
-        triggerEl.dataset.inlineEditing = '0';
-        triggerEl.classList.remove('is-inline-editing');
-        if (commit) {
-          const normalized = normalizeFieldValue(field, nextValue);
-          mergeContextDoc({ [field]: normalized }, currentContext);
-          await opts.scheduleSave?.(field, normalized, { immediate: true, expectedContext: currentContext });
-          refreshInlineDisplay(field, normalized);
-        } else {
-          refreshInlineDisplay(field, startValue);
-        }
-      };
-
-      editor.addEventListener('input', async () => {
-        const val = editor.value;
-        mergeContextDoc({ [field]: val }, currentContext);
-        await opts.scheduleSave?.(field, val, { expectedContext: currentContext });
-      });
-      editor.addEventListener('blur', async () => {
-        await finish(editor.value, true);
-      });
-      editor.addEventListener('keydown', async (event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          await finish(startValue, false);
-          return;
-        }
-        if (event.key === 'Enter' && field !== 'notes') {
-          event.preventDefault();
-          editor.blur();
-        }
-      });
-
-      requestAnimationFrame(() => {
-        editor.focus();
-        if (typeof editor.select === 'function' && field !== 'sharingMode') editor.select();
-      });
-    }
-
-    function initInlineEditing(canEdit) {
-      opts.setCanEdit?.(!!canEdit);
-      const context = opts.getCurrentContext?.();
-      const editableFields = ['name', 'sharingMode', 'theme', 'notes'];
-      editableFields.forEach((field) => {
-        const el = document.getElementById(`doc-preview-meta-${field === 'sharingMode' ? 'sharing' : field}`);
-        if (!el) return;
-        if ((context?.sourceType === 'project' || context?.sourceType === 'task-attachment') && field !== 'name') {
-          el.classList.remove('task-detail-inline-editable');
-          el.removeAttribute('title');
-          el.removeAttribute('data-inline-doc-preview-field');
-          el.removeAttribute('tabindex');
-          el.removeAttribute('role');
-          return;
-        }
-        decorateEditableElement(el, field);
-      });
-
-      const modal = document.getElementById('modal-doc-preview');
-      // Guard partage avec taskmda-team.js pour eviter le double-binding sur la meme modale.
-      const DOC_PREVIEW_SHARED_BIND_FLAG = 'inlineDocPreviewBound';
-      if (!modal || modal.dataset[DOC_PREVIEW_SHARED_BIND_FLAG] === '1') return;
-      modal.dataset[DOC_PREVIEW_SHARED_BIND_FLAG] = '1';
-      modal.addEventListener('click', (event) => {
-        const clickTarget = event.target instanceof Element ? event.target : null;
-        if (clickTarget?.closest('a[data-inline-ignore], a[href], button')) return;
-        const trigger = clickTarget?.closest('[data-inline-doc-preview-field]');
-        if (!trigger) return;
-        if (trigger.querySelector('.task-detail-inline-editor-wrap')) return;
-        startInlineEdit(trigger);
-      });
-      modal.addEventListener('keydown', (event) => {
-        const target = event.target instanceof Element ? event.target : null;
-        const trigger = target?.closest('[data-inline-doc-preview-field]');
-        if (!trigger) return;
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        if (opts.shouldIgnoreInlineActivationKeydown?.(target, trigger)) return;
-        event.preventDefault();
-        startInlineEdit(trigger);
-      });
-    }
-
-    return {
-      normalizeFieldValue,
-      getFieldValue,
-      mergeContextDoc,
-      refreshInlineDisplay,
-      startInlineEdit,
-      initInlineEditing
-    };
-  }
-
-  global.TaskMDADocPreviewInlineUI = { createModule };
 })(window);
 
 
@@ -775,40 +408,12 @@
       }
     }
 
-    function getDocumentPreviewSourceLabel(ctx) {
-      const safeCtx = ctx && typeof ctx === 'object' ? ctx : {};
-      if (safeCtx.sourceType === 'standalone') return 'Hors projet';
-      if (safeCtx.sourceType === 'project-doc') return String(safeCtx.sourceProjectName || 'Document projet');
-      if (safeCtx.sourceType === 'project') return String(safeCtx.sourceProjectName || 'Pièce jointe de tâche');
-      if (safeCtx.sourceType === 'task-attachment') return String(safeCtx.sourceProjectName || 'Pièce jointe de tâche');
-      return 'Document';
-    }
-
     function formatDocumentStoragePathForDisplay(doc) {
       const safeDoc = doc && typeof doc === 'object' ? doc : {};
       const path = String(safeDoc.storagePath || '').trim();
       if (path) return path;
       if (String(safeDoc.storageMode || '').trim() === 'fs') return 'Stockage disque (chemin non disponible)';
       return 'Stockage local (IndexedDB)';
-    }
-
-    function applyPreviewMetadata(context, fallbackName) {
-      const ctx = context && typeof context === 'object' ? context : {};
-      const doc = ctx.doc && typeof ctx.doc === 'object' ? ctx.doc : {};
-      const safeName = String(doc.name || fallbackName || 'document');
-      const metaName = document.getElementById('doc-preview-meta-name');
-      const metaTheme = document.getElementById('doc-preview-meta-theme');
-      const metaNotes = document.getElementById('doc-preview-meta-notes');
-      const metaSharing = document.getElementById('doc-preview-meta-sharing');
-      const metaSource = document.getElementById('doc-preview-meta-source');
-      if (metaName) metaName.textContent = safeName;
-      if (metaTheme) metaTheme.textContent = String(doc.theme || 'Général');
-      if (metaNotes) metaNotes.textContent = String(doc.notes || 'Aucune note.');
-      if (metaSharing) {
-        const mode = opts.normalizeSharingMode?.(doc.sharingMode, 'private') || 'private';
-        metaSharing.textContent = opts.sharingModeLabel?.(mode) || mode;
-      }
-      if (metaSource) metaSource.textContent = getDocumentPreviewSourceLabel(ctx);
     }
 
     async function renderPreviewContent(contentEl, payload) {
@@ -867,13 +472,21 @@
         }
         const frame = document.createElement('iframe');
         frame.src = safeSrc;
-        frame.className = 'w-full h-[70vh] rounded-lg border border-slate-200';
+        frame.className = 'w-full rounded-lg border border-slate-200';
         frame.title = name || 'PDF';
         contentEl.appendChild(frame);
         return;
       }
 
-      if (type.startsWith('text/')) {
+      if (type.startsWith('text/') && !type.startsWith('text/html')) {
+        const text = document.createElement('pre');
+        text.className = 'item-sheet-preview-text';
+        text.textContent = opts.readText(data);
+        contentEl.appendChild(text);
+        return;
+      }
+
+      if (type.startsWith('text/html')) {
         const safeSrc = opts.sanitizeUrlForDom?.(data, {
           allowHttp: false,
           allowBlob: true,
@@ -889,7 +502,7 @@
         }
         const frame = document.createElement('iframe');
         frame.src = safeSrc;
-        frame.className = 'w-full h-[70vh] rounded-lg border border-slate-200 bg-white';
+        frame.className = 'w-full rounded-lg border border-slate-200 bg-white';
         frame.title = name || 'Texte';
         contentEl.appendChild(frame);
         return;
@@ -901,26 +514,10 @@
       contentEl.appendChild(p);
     }
 
-    async function closePreviewModal() {
-      const modal = document.getElementById('modal-doc-preview');
-      if (!modal || modal.classList.contains('hidden')) return;
-      const content = document.getElementById('doc-preview-content');
-      if (content) content.innerHTML = '';
-      const previousContext = opts.getCurrentContext?.() || null;
-      opts.setCurrentContext?.(null);
-      opts.setCanEdit?.(false);
-      opts.resetInlineEditingState?.();
-      modal.classList.add('hidden');
-      await opts.onAfterClose?.(previousContext);
-    }
-
     return {
       parseDocumentPreviewRef,
-      getDocumentPreviewSourceLabel,
       formatDocumentStoragePathForDisplay,
-      applyPreviewMetadata,
-      renderPreviewContent,
-      closePreviewModal
+      renderPreviewContent
     };
   }
 

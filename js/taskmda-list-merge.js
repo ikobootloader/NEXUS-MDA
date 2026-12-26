@@ -51,5 +51,39 @@
     ]));
   }
 
-  global.TaskMDAListMerge = { getItems, getKeys, getChangedKeys, mergeItems, keepOthersItems };
+  /** Réactions d'un message : `{ emoji: [userId] }`, une seule par personne. */
+  const getReaction = (reactions, userId) => Object.keys(reactions || {}).find((emoji) => reactions[emoji].includes(userId)) || '';
+
+  function setReaction(reactions, userId, emoji) {
+    const others = Object.entries(reactions || {}).map(([key, userIds]) => [key, userIds.filter((id) => id !== userId)]);
+    const next = Object.fromEntries(others.filter(([, userIds]) => userIds.length));
+    if (emoji) next[emoji] = [...(next[emoji] || []), userId];
+    return next;
+  }
+
+  /**
+   * Deux versions d'un message hors projet, changées en même temps : le texte modifié en dernier, et la dernière réaction de
+   * chacun (`reactionTimes`). Une suppression l'emporte toujours.
+   */
+  function mergeMessages(a, b) {
+    const [older, newer] = Number(a.updatedAt) > Number(b.updatedAt) ? [b, a] : [a, b];
+    if (older.deletedAt || newer.deletedAt) return newer.deletedAt ? newer : older;
+    const merged = {
+      ...newer,
+      reactionTimes: { ...older.reactionTimes, ...newer.reactionTimes },
+      reactionSignatures: { ...older.reactionSignatures, ...newer.reactionSignatures }
+    };
+    if (Number(older.editedAt || 0) > Number(newer.editedAt || 0)) {
+      ['content', 'contentHtml', 'editedAt', 'signature'].forEach((field) => { merged[field] = older[field]; });
+    }
+    Object.entries(older.reactionTimes || {}).forEach(([userId, time]) => {
+      if (time <= (newer.reactionTimes?.[userId] || 0)) return;
+      merged.reactions = setReaction(merged.reactions, userId, getReaction(older.reactions, userId));
+      merged.reactionTimes[userId] = time;
+      merged.reactionSignatures[userId] = older.reactionSignatures?.[userId];
+    });
+    return merged;
+  }
+
+  global.TaskMDAListMerge = { getItems, getKeys, getChangedKeys, mergeItems, keepOthersItems, getReaction, setReaction, mergeMessages };
 })(window);

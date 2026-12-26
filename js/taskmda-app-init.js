@@ -90,7 +90,7 @@
           }
           await opts.refreshCurrentUserIdAliases?.();
         }
-        await opts.loadAppBrandingConfig?.({ ensureRemote: false });
+        await opts.loadAppBrandingConfig?.();
         await opts.loadViewOptions?.();
         opts.updateUserInfo?.();
         opts.loadNotifications?.();
@@ -227,7 +227,6 @@
     }
 
     return {
-      initApp,
       handleSelectFolder,
       handleContinueWithoutFolder,
       handleLogout,

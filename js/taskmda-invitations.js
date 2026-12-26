@@ -4,9 +4,12 @@
  * et par personne). Une nouvelle clé, après le départ d'un membre, suit le même chemin et s'applique sans question ; un
  * poste qui ne l'a pas reçue la demande. Ces canaux n'existent que si l'équipe a choisi un mot de passe : sans lui, toute personne ayant accès
  * au dossier pourrait diffuser sa propre clé au nom d'un collègue.
+ * Les mêmes clés chiffrent un message privé pour ses seuls participants (`sealFor`, `openSealed`).
  */
 (function (global) {
   'use strict';
+
+  const MESSAGE_PURPOSE = 'taskmda-message';
 
   const idOf = ({ projectId, toUserId }) => `${projectId}_${toUserId}`;
 
@@ -19,7 +22,8 @@
    * - `listManagedProjects()` : projets dont l'utilisateur est responsable, avec leurs autres membres ;
    * - `isMember(projectId, userId)`, `canOpen(projectId)`, `listUnreadableProjects()` : `{ projectId, count }`, projets dont des fichiers restent fermés ;
    * - `confirmNewKey(name)` : la clé d'un collègue a changé, faut-il l'accepter ?
-   * - `onPerson(person)`, `onProposal(proposal)`, `onAnswer(answer)`, `onKeyRequested(projectId)`, `onKeyRequest(request)`, `onChange()`.
+   * - `hasPendingKey(userId)` : une nouvelle clé de signature attend un accord ; `settlePendingKey(userId)` le demande, `false` s'il est refusé ;
+   * - `onPerson(person, isNew)`, `onProposal(proposal)`, `onAnswer(answer)`, `onKeyRequested(projectId)`, `onKeyRequest(request)`, `onChange()`.
    */
   function createModule(opts) {
     const { exchange, crypto, version } = opts;
@@ -30,34 +34,58 @@
     const newcomers = new Set();
     const keyRequests = new Map();
     let membersToCheck = false;
+    let creating = null;
+    let cached = null;
+    let updates = Promise.resolve();
 
     /** À appeler au changement de dossier. */
     function reset() {
       [people, invitations, proposals, toReview, newcomers, keyRequests].forEach((items) => items.clear());
+      cached = null;
       membersToCheck = true;
       opts.onChange();
     }
 
+    async function saveRecord(record) {
+      cached = null;
+      await opts.saveRecord(record);
+    }
+
     async function readRecord() {
       const record = await opts.readRecord();
-      if (record) return record;
-      const created = { ...await crypto.generateIdentityKeys(), trusted: {}, awaiting: {} };
-      await opts.saveRecord(created);
+      if (record?.signsSince) return record;
+      creating ||= createRecord(record).finally(() => { creating = null; });
+      return creating;
+    }
+
+    /** `record` : fiche d'avant les signatures, à compléter. `signsSince` : ce que cette personne écrit ensuite est signé. */
+    async function createRecord(record) {
+      const created = {
+        ...(record || { ...await crypto.generateIdentityKeys(), trusted: {}, awaiting: {} }),
+        ...(!record?.signKey && await crypto.generateSigningKeys()),
+        trustedSigners: record?.trustedSigners || {}, otherSignKeys: {}, signersSince: {}, signsSince: Date.now()
+      };
+      await saveRecord(created);
       return created;
     }
 
-    async function updateRecord(change) {
-      const record = await readRecord();
-      change(record);
-      await opts.saveRecord(record);
+    /** Un changement à la fois : deux écritures simultanées s'écraseraient. */
+    function updateRecord(change) {
+      const done = updates.then(async () => {
+        const record = await readRecord();
+        change(record);
+        await saveRecord(record);
+      });
+      updates = done.catch(() => {});
+      return done;
     }
 
     async function publishMe() {
       const { userId, name } = opts.getUser();
-      const { publicKey } = await readRecord();
+      const { publicKey, signKey, signsSince } = await readRecord();
       const known = people.get(userId);
-      if (known?.publicKey === publicKey && known.name === name && known.version === version) return;
-      const me = { userId, name, publicKey, version, createdAt: Date.now() };
+      if (known?.publicKey === publicKey && known.signKey === signKey && known.signsSince === signsSince && known.name === name && known.version === version) return;
+      const me = { userId, name, publicKey, signKey, signsSince, version, createdAt: Date.now() };
       if (await exchange.write('people', me)) people.set(userId, me);
     }
 
@@ -66,12 +94,14 @@
       const { trusted } = await readRecord();
       const unknown = [...newcomers].filter((userId) => !trusted[userId]);
       if (unknown.length) await updateRecord((record) => unknown.forEach((userId) => { record.trusted[userId] = people.get(userId).publicKey; }));
-      for (const userId of newcomers) await opts.onPerson(people.get(userId));
+      for (const userId of newcomers) await opts.onPerson(people.get(userId), unknown.includes(userId));
       newcomers.clear();
       membersToCheck = true;
     }
 
-    async function sync() {
+    /** À lire avant les changements des collègues : leurs clés servent à les vérifier. */
+    async function readPeople() {
+      cached = null;
       if (exchange.getState() !== 'ready') return;
       let changed = false;
       for await (const person of exchange.readNew('people')) {
@@ -81,6 +111,13 @@
         if (person.version > version) opts.onNewerVersion(person.version);
         for (const [id, invitation] of invitations) if (invitation.fromUserId === person.userId) toReview.add(id);
       }
+      if (changed) opts.onChange();
+    }
+
+    async function sync() {
+      if (exchange.getState() !== 'ready') return;
+      await readPeople();
+      let changed = false;
       await publishMe();
       if (newcomers.size) await welcomeNewcomers();
       for await (const invitation of exchange.readNew('invitations')) {
@@ -174,12 +211,15 @@
     /** La clé publique de cette personne est-elle celle déjà retenue sur ce poste ? */
     async function isKnown(userId) {
       const person = people.get(userId);
-      return !!person && (await readRecord()).trusted[userId] === person.publicKey;
+      return !!person && !opts.hasPendingKey(userId) && (await readRecord()).trusted[userId] === person.publicKey;
     }
 
     /** Renvoie `sent`, `unreachable` (collègue jamais connecté), `cancelled`, `failed`, ou l'état des échanges s'ils sont fermés. */
     async function send({ projectId, projectName, userId, roleLabel }) {
       if (exchange.getState() !== 'ready') return exchange.getState();
+      if (!await opts.settlePendingKey(userId)) return 'cancelled';
+      await readPeople();
+      if (newcomers.size) await welcomeNewcomers();
       const person = people.get(userId);
       if (!person) return 'unreachable';
       const keys = await opts.readProjectKeys(projectId);
@@ -260,6 +300,80 @@
       if (invitations.get(id)?.status === 'sent') await answer(id, 'withdrawn');
     }
 
+    // -------------------------------------------------------- Messages privés
+
+    /**
+     * Contenu lisible par ces seules personnes et par moi : sa clé, tirée au hasard, est chiffrée pour chacune. Une personne dont
+     * la clé n'est pas encore reconnue n'y figure pas.
+     */
+    async function sealFor(content, userIds) {
+      const me = opts.getUser().userId;
+      const { privateKey, publicKey } = await readRecord();
+      const key = await crypto.generateSharedKey();
+      const keyHex = await crypto.exportSharedKey(key);
+      const keys = {};
+      for (const userId of new Set([me, ...userIds])) {
+        const recipientKey = userId === me ? publicKey : await isKnown(userId) && people.get(userId).publicKey;
+        if (recipientKey) keys[userId] = await crypto.encryptWithSharedKey(keyHex, await crypto.derivePairKey(privateKey, recipientKey, MESSAGE_PURPOSE));
+      }
+      return { by: me, keys, sealed: await crypto.encryptWithSharedKey(content, key) };
+    }
+
+    /** `null` si ce contenu n'est pas pour cette personne. */
+    async function openSealed({ by, keys, sealed }) {
+      const me = opts.getUser().userId;
+      const { privateKey, publicKey } = await readRecord();
+      const senderKey = by === me ? publicKey : people.get(by)?.publicKey;
+      if (!senderKey || !keys?.[me]) return null;
+      try {
+        const keyHex = await crypto.decryptWithSharedKey(keys[me], await crypto.derivePairKey(privateKey, senderKey, MESSAGE_PURPOSE));
+        return await crypto.decryptWithSharedKey(sealed, await crypto.importSharedKey(keyHex));
+      } catch (error) {
+        console.warn('Private message unreadable:', by, error);
+        return null;
+      }
+    }
+
+    // ------------------------------------------------------ Clés de signature
+
+    /** `{ keys, since }` : clés reconnues de cette personne, et date depuis laquelle elle signe ; `null` si elle n'en a pas. */
+    async function getSigner(userId) {
+      cached ||= await readRecord();
+      const { signKey, signsSince, trustedSigners, otherSignKeys, signersSince } = cached;
+      const isMine = userId === opts.getUser().userId;
+      const main = isMine ? signKey : trustedSigners[userId];
+      if (!main) return null;
+      return { keys: [main, ...(otherSignKeys[userId] || [])], since: isMine ? Math.max(signsSince, signersSince[userId] || 0) : signersSince[userId] };
+    }
+
+    /**
+     * Clés à reconnaître : `{ userId: signKey }`, ou plusieurs clés, la plus récente en premier. Elle sert à confier un rôle ;
+     * les autres restent valables, pour ce qu'elles ont déjà signé et pour une personne qui a deux ordinateurs.
+     */
+    async function learnSignKeys(signKeys, since) {
+      const me = opts.getUser().userId;
+      const next = [];
+      for (const [userId, value] of Object.entries(signKeys)) {
+        const keys = [].concat(value || []);
+        const known = await getSigner(userId);
+        const isKnown = keys.every((key) => known?.keys.includes(key)) && (userId === me || (known?.keys[0] === keys[0] && (!since || known.since)));
+        if (keys.length && !isKnown) next.push([userId, keys]);
+      }
+      if (!next.length) return;
+      await updateRecord((record) => next.forEach(([userId, keys]) => {
+        const main = userId === me ? record.signKey : keys[0];
+        // Clé acceptée en connaissance de cause : la fiche qu'elle signe apporte aussi la nouvelle clé des invitations.
+        if (!since && record.trustedSigners[userId] && record.trustedSigners[userId] !== main) delete record.trusted[userId];
+        const all = new Set([...keys, record.trustedSigners[userId], ...(record.otherSignKeys[userId] || [])]);
+        if (userId !== me) record.trustedSigners[userId] = main;
+        record.otherSignKeys[userId] = [...all].filter((key) => key && key !== main);
+        if (since) record.signersSince[userId] ||= since;
+      }));
+    }
+
+    /** Ce que cette personne a écrit sans signature jusqu'ici est accepté. */
+    const acceptUnsigned = (userId) => updateRecord((record) => { record.signersSince[userId] = Date.now(); });
+
     /** `null` si les invitations sont indisponibles, sinon `unreachable`, `none` ou l'état de l'invitation. */
     function getStatus(projectId, userId) {
       if (exchange.getState() !== 'ready') return null;
@@ -274,7 +388,12 @@
       .filter((person) => !opts.isMe(person.userId) && opts.normalizeName(person.name) === opts.normalizeName(name));
 
     return {
-      reset, sync, accept, decline, send, shareKeys, withdraw, getStatus, isUpToDate, findByName,
+      reset, sync, accept, decline, send, sealFor, openSealed, shareKeys, withdraw, getStatus, isUpToDate, findByName,
+      readPeople, learnSignKeys, getSigner, acceptUnsigned,
+      getSigningKeys: async () => {
+        const { signPrivateKey, signKey, signsSince } = await readRecord();
+        return { signPrivateKey, signKey, signsSince };
+      },
       checkMembers: () => { membersToCheck = true; },
       list: () => [...proposals.values()]
     };

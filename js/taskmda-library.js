@@ -21,6 +21,23 @@
     return found ? found[0] : 'other';
   }
 
+  /** Des fichiers se déposent n'importe où dans `root`, tant que `canDrop()` l'accepte. */
+  function bindFileDrop(root, addFiles, canDrop = () => true) {
+    const holdsFiles = ({ dataTransfer }) => [...(dataTransfer?.types || [])].includes('Files') && canDrop();
+    root.addEventListener('dragover', (event) => {
+      if (!holdsFiles(event)) return;
+      event.preventDefault();
+      root.classList.add('is-drop');
+    });
+    root.addEventListener('dragleave', ({ relatedTarget }) => { if (!root.contains(relatedTarget)) root.classList.remove('is-drop'); });
+    root.addEventListener('drop', (event) => {
+      root.classList.remove('is-drop');
+      if (!holdsFiles(event)) return;
+      event.preventDefault();
+      void addFiles([...event.dataTransfer.files]);
+    });
+  }
+
   function createSections(tools, opts) {
     const { escapeHtml } = opts;
     const uniqueBy = (items, read) => [...new Map(items.map(read).filter(([key]) => key))].sort((a, b) => tools.byName(a[1], b[1]));
@@ -45,6 +62,7 @@
     function describeSection(key, modes) {
       const storageKey = `taskmda_${key}_group`;
       return {
+        opensOnClick: true,
         groupKey: storageKey,
         groups: { list: 'none', cards: 'none', ...JSON.parse(localStorage.getItem(storageKey) || '{}') },
         groupModes: () => modes.map((mode) => [mode, GROUPS[mode][0]]),
@@ -151,19 +169,7 @@
           input.value = '';
           void addFiles(files);
         });
-        const holdsFiles = ({ dataTransfer }) => [...(dataTransfer?.types || [])].includes('Files');
-        root.addEventListener('dragover', (event) => {
-          if (!holdsFiles(event)) return;
-          event.preventDefault();
-          root.classList.add('is-drop');
-        });
-        root.addEventListener('dragleave', ({ relatedTarget }) => { if (!root.contains(relatedTarget)) root.classList.remove('is-drop'); });
-        root.addEventListener('drop', (event) => {
-          root.classList.remove('is-drop');
-          if (!holdsFiles(event)) return;
-          event.preventDefault();
-          void addFiles([...event.dataTransfer.files]);
-        });
+        bindFileDrop(root, addFiles);
       }
     };
     documents.actions.removed = () => { void opts.openRemovedDocuments(); };
@@ -290,5 +296,5 @@
     return [documents, notes];
   }
 
-  global.TaskMDALibrary = { createSections, readKind, KINDS };
+  global.TaskMDALibrary = { createSections, readKind, bindFileDrop, KINDS };
 }(window));

@@ -1315,7 +1315,6 @@
       readViaAnnuaireBanSearchInputs,
       renderAnnuaireSubtabs,
       renderViaAnnuaireSettingsPanel,
-      syncViaAnnuaireDepartmentsFromApi,
       renderViaAnnuaireLiveSearchPanel,
       renderViaAnnuaireBanSearchPanel,
       mapViaAnnuaireLiveResultItem,

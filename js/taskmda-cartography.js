@@ -1,172 +1,41 @@
-// taskmda-cartography.js
-// Rubrique "Cartographie" : structures d'accompagnement par département (guichets publics, FINESS, imports CSV).
-// Dépendances : vendor/leaflet.js, vendor/leaflet.markercluster.js, vendor/maplibre-gl.js, vendor/leaflet-maplibre-gl.js,
-// vendor/departements-france.js (window.DEP_GEO).
-(function initTaskMdaCartographyModule(global) {
+/**
+ * Cartographie : structures d'accompagnement par département, recherche d'adresses et tournées. La rubrique s'ajoute à `taskmda-lists.js`,
+ * les fiches Structure, Adresse et Sources à `taskmda-side-sheet.js` ; données et calculs viennent de `taskmda-cartography-data.js`.
+ * Dépendances : vendor/leaflet.js, vendor/leaflet.markercluster.js, vendor/maplibre-gl.js, vendor/leaflet-maplibre-gl.js,
+ * vendor/departements-france.js (window.DEP_GEO).
+ */
+(function (global) {
   'use strict';
 
-  /* ===================== CONFIGURATION ===================== */
-  const CFG = {
-    entreprises: 'https://recherche-entreprises.api.gouv.fr/search',
-    // Répertoire FINESS (Opendatasoft, même source que l'annuaire des Référentiels) : catégories, téléphones, établissements sans SIRET
-    finess: 'https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/healthref-france-finess%40public/exports/json',
-    // Annuaire de l'éducation : courriels des établissements médico-sociaux scolarisant (IME, ITEP…), par SIRET
-    education: 'https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-annuaire-education/exports/json',
-    // data·inclusion (structures) sur data.gouv.fr : CCAS, insertion, médiation numérique, aide aux aidants
-    inclusion: 'https://tabular-api.data.gouv.fr/api/resources/fd4cb3ef-5c31-4c99-92fe-2cd8016c0ca5/data/',
-    // Annuaire des personnes âgées (CNSA) : illisible depuis NEXUS (CORS), à enregistrer puis importer
-    personnesAgees: 'https://www.pour-les-personnes-agees.gouv.fr/api/v1/annuaire/heb?dept_numero=',
-    dila: 'https://api-lannuaire.service-public.gouv.fr/api/explore/v2.1/catalog/datasets/api-lannuaire-administration/exports/json',
-    geocoders: ['https://data.geopf.fr/geocodage/search', 'https://api-adresse.data.gouv.fr/search/'],
-    // Base Adresse Nationale : service officiel de géocodage de la Géoplateforme (remplace api-adresse.data.gouv.fr)
-    ban: 'https://data.geopf.fr/geocodage/',
-    // Itinéraires routiers de l'IGN (données BD TOPO), 15 étapes au plus par appel
-    route: 'https://data.geopf.fr/navigation/itineraire',
-    // Prix des carburants en temps réel, station par station (prix-carburants.gouv.fr)
-    fuel: 'https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records',
-    // Lien ViaTrajectoire : {finess} est remplacé par le numéro FINESS géographique.
-    // Schéma vérifié pour le handicap ; celui des personnes âgées reste à confirmer (null = pas de lien).
-    viatrajectoire: { ph: 'https://usager.viatrajectoire.fr/fiche-etablissement/personnes-situation-handicap/{finess}', pa: null }
-  };
-  const DEFAULT_DEPARTEMENT = '61';
+  const { countOf, icon, capitalize } = global.TaskMDAProjectScreen;
+  const Data = global.TaskMDACartographyData;
+  const { THEMES, DEPS, FUELS, TRIP_MAX, depPolygons, depName, depOf, depOfCode, distance } = Data;
+  const TH = Object.fromEntries(THEMES.map(([key, label, color, symbol]) => [key, { label, color, symbol }]));
   const FRANCE_VIEW = { center: [46.6, 2.4], zoom: 6 };
-  const MAX_LIST_ITEMS = 400;
   const BASE_LAYER_STORAGE_KEY = 'taskmda_cartography_base_layer';
   const ROADS_STORAGE_KEY = 'taskmda_cartography_roads';
   // Clé utilisée par l'ancienne application autonome (cartographie-mda.html), reprise une seule fois.
   const LEGACY_IMPORTS_STORAGE_KEY = 'cartoMDA.imports';
-
-  const THEMES = [
-    ['accueil', 'Accueil et orientation', '#1d3f8f'],
-    ['emploi', 'Emploi et formation', '#8a5a00'],
-    ['logement', 'Logement', '#6d3fa0'],
-    ['soins', 'Parcours de soins', '#c0392b'],
-    ['domicile', 'Prestation à domicile', '#0f7c74'],
-    ['scolarite', 'Scolarité', '#d35400'],
-    ['numerique', 'Démarches numériques', '#2c7fb8'],
-    ['justice', 'Protection judiciaire', '#4a4a4a'],
-    ['esms', 'ESMS', '#2e8b3e'],
-    ['asso', 'Association de soutien', '#b5338a'],
-    ['autre', 'Autres services publics', '#8c95a6']
+  const RADIUS = [1, 2, 5, 10, 20, 30, 50];
+  /** Ce qui se charge pour chaque département. */
+  const ONLINE = { guichets: 'Guichets publics', esms: 'Établissements FINESS', inclusion: 'data·inclusion' };
+  const EXPLANATION = [
+    'Les adresses viennent de la Base Adresse Nationale.',
+    'L’IGN calcule les distances et les durées entre toutes les étapes, dans les deux sens, demi-tours compris.',
+    `NEXUS cherche sur votre poste le meilleur ordre de passage, jusqu’à ${TRIP_MAX} destinations.`,
+    'Le prix du carburant est la moyenne des stations du département de départ. La consommation proposée est celle d’une voiture moyenne ; vous pouvez la changer. L’usure, l’assurance et les péages ne sont pas comptés.',
+    'Les durées ne tiennent pas compte du trafic. L’IGN reçoit les adresses et les étapes ; NEXUS n’enregistre pas le trajet.'
   ];
-  const TH = Object.fromEntries(THEMES.map((t) => [t[0], { label: t[1], color: t[2] }]));
-
-  // Types de l'Annuaire de l'administration (codes pivot DILA, liste du 20/11/2024)
-  const PIVOT = {
-    caf: 'accueil', cidf: 'accueil', clic: 'accueil', france_services: 'accueil', cij: 'accueil', maison_handicapees: 'accueil', cpam: 'accueil', msa: 'accueil',
-    france_travail: 'emploi', cap_emploi: 'emploi', mission_locale: 'emploi', afpa: 'emploi', greta: 'emploi',
-    anah: 'logement', adil: 'logement', fr_renov: 'logement',
-    pmi: 'soins',
-    accompagnement_personnes_agees: 'domicile',
-    inspection_academique: 'scolarite', cio: 'scolarite',
-    tgi: 'justice', ti: 'justice', Point_justice: 'justice', permanence_juridique: 'justice', mjd: 'justice'
-  };
-  // Catégories FINESS (codes vérifiés dans les nomenclatures ANS / DREES)
-  const FINESS_CAT = {
-    esms: [448, 449, 255, 395, 390, 183, 192, 186, 194, 195, 196, 182, 500, 246, 188, 189, 445, 446, 382, 252, 253, 437, 370, 249, 238, 502, 177, 175, 166, 236, 286, 295, 378, 462],
-    soins: [156, 425, 124, 355, 106, 292, 101, 190, 197, 178, 223, 109, 127, 128, 141, 146, 161, 165, 180, 228, 230, 268, 347, 362, 365, 603, 604, 606, 608, 617, 636, 637, 638, 645, 697, 698],
-    domicile: [209, 460, 354, 207, 242, 640],
-    logement: [257, 202, 214, 259, 258, 219, 256, 442, 443],
-    accueil: [463, 461, 609],
-    emploi: [247],
-    justice: [241, 340, 344, 440, 441]
-  };
-  const CAT2TH = {};
-  for (const [t, l] of Object.entries(FINESS_CAT)) l.forEach((c) => { CAT2TH[c] = t; });
-  const PH_CATS = new Set([437, 448, 449, 255, 395, 390, 183, 192, 186, 194, 195, 196, 182, 246, 188, 189, 445, 446, 382, 252, 253]);
-  const PA_CATS = new Set([500, 202, 207]);
-  // Codes NAF (activité principale) des établissements renvoyés par l'API Recherche d'entreprises.
-  // [thématique, libellé, public ViaTrajectoire 'ph' / 'pa' / null]. Codes absents => « Autres ».
-  const NAF = {
-    '87.10A': ['esms', 'Hébergement médicalisé pour personnes âgées', 'pa'],
-    '87.10B': ['esms', 'Hébergement médicalisé pour enfants handicapés', 'ph'],
-    '87.10C': ['esms', 'Hébergement médicalisé pour adultes handicapés et autre', 'ph'],
-    '87.20A': ['esms', 'Hébergement social pour handicapés mentaux et malades mentaux', 'ph'],
-    '87.20B': ['soins', 'Hébergement social pour toxicomanes', null],
-    '87.30A': ['esms', 'Hébergement social pour personnes âgées', 'pa'],
-    '87.30B': ['esms', 'Hébergement social pour handicapés physiques', 'ph'],
-    '87.90A': ['esms', 'Hébergement social pour enfants en difficultés', null],
-    '87.90B': ['logement', 'Hébergement social pour adultes et familles en difficultés', null],
-    '88.10A': ['domicile', 'Aide à domicile', null],
-    '88.10B': ['esms', 'Accueil ou accompagnement sans hébergement d\'adultes handicapés ou de personnes âgées', 'ph'],
-    '88.10C': ['esms', 'Aide par le travail', 'ph'],
-    '88.91B': ['esms', 'Accueil ou accompagnement sans hébergement d\'enfants handicapés', 'ph'],
-    '88.99A': ['accueil', 'Autre accueil ou accompagnement sans hébergement d\'enfants et d\'adolescents', null],
-    '88.99B': ['accueil', 'Action sociale sans hébergement n.c.a.', null],
-    '86.10Z': ['soins', 'Activités hospitalières', null],
-    '86.21Z': ['soins', 'Activité des médecins généralistes (centres de santé…)', null],
-    '86.90D': ['domicile', 'Activités des infirmiers et des sages-femmes (SSIAD…)', null]
-  };
-
-  const DEPS = '01 Ain|02 Aisne|03 Allier|04 Alpes-de-Haute-Provence|05 Hautes-Alpes|06 Alpes-Maritimes|07 Ardèche|08 Ardennes|09 Ariège|10 Aube|11 Aude|12 Aveyron|13 Bouches-du-Rhône|14 Calvados|15 Cantal|16 Charente|17 Charente-Maritime|18 Cher|19 Corrèze|2A Corse-du-Sud|2B Haute-Corse|21 Côte-d\'Or|22 Côtes-d\'Armor|23 Creuse|24 Dordogne|25 Doubs|26 Drôme|27 Eure|28 Eure-et-Loir|29 Finistère|30 Gard|31 Haute-Garonne|32 Gers|33 Gironde|34 Hérault|35 Ille-et-Vilaine|36 Indre|37 Indre-et-Loire|38 Isère|39 Jura|40 Landes|41 Loir-et-Cher|42 Loire|43 Haute-Loire|44 Loire-Atlantique|45 Loiret|46 Lot|47 Lot-et-Garonne|48 Lozère|49 Maine-et-Loire|50 Manche|51 Marne|52 Haute-Marne|53 Mayenne|54 Meurthe-et-Moselle|55 Meuse|56 Morbihan|57 Moselle|58 Nièvre|59 Nord|60 Oise|61 Orne|62 Pas-de-Calais|63 Puy-de-Dôme|64 Pyrénées-Atlantiques|65 Hautes-Pyrénées|66 Pyrénées-Orientales|67 Bas-Rhin|68 Haut-Rhin|69 Rhône|70 Haute-Saône|71 Saône-et-Loire|72 Sarthe|73 Savoie|74 Haute-Savoie|75 Paris|76 Seine-Maritime|77 Seine-et-Marne|78 Yvelines|79 Deux-Sèvres|80 Somme|81 Tarn|82 Tarn-et-Garonne|83 Var|84 Vaucluse|85 Vendée|86 Vienne|87 Haute-Vienne|88 Vosges|89 Yonne|90 Territoire de Belfort|91 Essonne|92 Hauts-de-Seine|93 Seine-Saint-Denis|94 Val-de-Marne|95 Val-d\'Oise|971 Guadeloupe|972 Martinique|973 Guyane|974 La Réunion|976 Mayotte'
-    .split('|').map((s) => [s.split(' ')[0], s.slice(s.indexOf(' ') + 1)]);
-
-  // Réseaux data·inclusion : [thématique, libellé, code pivot DILA équivalent]. Le premier de cette liste l'emporte.
-  const RESEAUX = {
-    'france-service': ['accueil', 'France services', 'france_services'],
-    'maison-departementale-de-lautonomie': ['accueil', 'Maison départementale de l\'autonomie', 'maison_handicapees'],
-    mdph: ['accueil', 'MDPH', 'maison_handicapees'],
-    'ccas-cias': ['accueil', 'CCAS / CIAS'],
-    'maisons-des-solidarites': ['accueil', 'Maison des solidarités'],
-    cidff: ['accueil', 'CIDFF', 'cidf'],
-    cpam: ['accueil', 'CPAM', 'cpam'],
-    'mission-locale': ['emploi', 'Mission locale', 'mission_locale'],
-    'france-travail': ['emploi', 'France Travail', 'france_travail'],
-    'cap-emploi-reseau-cheops': ['emploi', 'Cap emploi', 'cap_emploi'],
-    afpa: ['emploi', 'AFPA', 'afpa'],
-    aci: ['emploi', 'Atelier et chantier d\'insertion'],
-    ei: ['emploi', 'Entreprise d\'insertion'],
-    etti: ['emploi', 'Entreprise de travail temporaire d\'insertion'],
-    ai: ['emploi', 'Association intermédiaire'],
-    geiq: ['emploi', 'GEIQ'],
-    'action-logement': ['logement', 'Action Logement'],
-    chrs: ['logement', 'CHRS'],
-    chu: ['logement', 'Centre d\'hébergement d\'urgence'],
-    cada: ['logement', 'CADA'],
-    cph: ['logement', 'Centre provisoire d\'hébergement'],
-    huda: ['logement', 'HUDA'],
-    siao: ['logement', 'SIAO'],
-    'residences-fjt': ['logement', 'Foyer de jeunes travailleurs'],
-    csapa: ['soins', 'CSAPA'],
-    caarud: ['soins', 'CAARUD'],
-    cmp: ['soins', 'Centre médico-psychologique'],
-    esat: ['esms', 'ESAT'],
-    spip: ['justice', 'SPIP'],
-    pjj: ['justice', 'Protection judiciaire de la jeunesse'],
-    'points-justice': ['justice', 'Point-justice', 'Point_justice'],
-    'conseillers-numeriques': ['numerique', 'Conseiller numérique'],
-    'aidants-connect': ['numerique', 'Aidants Connect']
-  };
-  // Producteurs data·inclusion : [libellé, thématique à défaut de réseau reconnu]. Producteurs absents => « Autres ».
-  const PRODUCTEURS = {
-    'mediation-numerique': ['Médiation numérique', 'numerique'],
-    'emplois-de-linclusion': ['Emplois de l\'inclusion', 'emploi'],
-    'france-travail': ['France Travail', 'emploi'],
-    'carif-oref': ['Carif-Oref', 'emploi'],
-    'reseau-alpha': ['Réseau Alpha', 'emploi'],
-    'action-logement': ['Action Logement', 'logement'],
-    'ma-boussole-aidants': ['Ma Boussole Aidants', 'accueil'],
-    dora: ['DORA', 'accueil'],
-    monenfant: ['monenfant.fr', 'autre']
-  };
-
-  // Colonnes CSV reconnues : [clé, libellé, motif appliqué à l'en-tête normalisé]
-  const FIELDS = [
-    ['finess', 'N° FINESS', /finess|nofinesset|^nof/],
-    ['nom', 'Nom', /^nom|raison|^rs$|rslongue|denomination|libelle_?etab/],
-    ['categorie', 'Code catégorie FINESS', /categ.*(code)?$|^cat(egorie)?$|categetab/],
-    ['theme', 'Thématique (texte)', /th[eé]matique|theme/],
-    ['type', 'Type / libellé catégorie', /libcateg|libelle_?cat|^type/],
-    ['adresse', 'Adresse', /adresse|voie|ligneacheminement_?non/],
-    ['cp', 'Code postal', /code_?postal|^cp$/],
-    ['commune', 'Commune', /commune|ville/],
-    ['tel', 'Téléphone', /tel|phone/],
-    ['mail', 'Courriel', /mail|courriel/],
-    ['web', 'Site web', /site|web|url/],
-    ['horaires', 'Horaires (texte)', /horaire|ouverture/],
-    ['lat', 'Latitude', /^lat/],
-    ['lon', 'Longitude', /^lon|^lng/]
-  ];
+  const SKELETON = `<div class="carto" id="carto">
+    <div class="carto-panel" id="carto-panel"></div>
+    <section class="panel carto-frame" aria-label="Carte">
+      <div id="carto-map" class="carto-map"></div>
+      <div class="carto-tools">
+        <button type="button" class="project-icon-btn" data-act="fit" data-action-utility="excluded" aria-label="Tout voir" title="Tout voir">${icon('fit_screen')}</button>
+        <button type="button" class="project-icon-btn" id="carto-fullscreen" data-act="fullscreen" data-action-utility="excluded" aria-pressed="false" aria-label="Plein écran" title="Plein écran">${icon('fullscreen')}</button>
+      </div>
+    </section>
+  </div>`;
 
   // Pointeur rouge en relief (dessin SVG original), posé sur l'établissement affiché dans la fiche.
   const PIN_SVG = `<svg width="44" height="58" viewBox="0 0 64 84" aria-hidden="true">
@@ -184,91 +53,81 @@
     <path d="M15 22a19 19 0 0 1 14-12" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="3.5" stroke-linecap="round"/>
   </svg>`;
 
-  const $ = (id) => document.getElementById(`carto-${id}`);
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const parseJson = (v) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch (_) { return v; } };
-  const toArray = (v) => { const p = parseJson(v); return Array.isArray(p) ? p : (p ? [p] : []); };
-  const webUrl = (u) => (/^https?:/i.test(u) ? u : `https://${u}`);
-  const formatTel = (v) => {
-    const digits = String(v).replace(/[^\d+]/g, '').replace(/^(\+|00)33/, '0');
-    return /^0\d{9}$/.test(digits) ? digits.replace(/(\d\d)(?=\d)/g, '$1 ') : String(v).trim();
+  const byId = (name) => document.getElementById(`carto-${name}`);
+  const formatKm = (m) => `${(m / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
+  const formatDistance = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : formatKm(m));
+  const formatTime = (s) => {
+    const min = Math.round(s / 60);
+    return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
   };
-  const splitMails = (v) => String(v || '').split(/[\s;,]+/).filter((m) => /^[^@]+@[^@]+\.[^@]+$/.test(m));
+  /** Les guichets publics portent un code : « mission_locale ». */
+  const typeOf = ({ type }) => capitalize(String(type || '').replace(/_/g, ' '));
+  const cityOf = ({ postcode, city }) => [postcode, city].filter(Boolean).join(' ');
+  const nameOf = (point) => (point.name === point.city ? point.name : [point.name, point.city].filter(Boolean).join(', '));
 
   /**
-   * @param {object} opts
-   * @param {() => Promise<object|null>} opts.loadImportsRow ligne chiffrée des structures importées
-   * @param {(items: object[]) => Promise<void>} opts.saveImports
-   * @param {() => Promise<object|null>} opts.loadContactsRow ligne chiffrée des contacts importés (par n° FINESS)
-   * @param {(contacts: object) => Promise<void>} opts.saveContacts
-   * @param {(content: string, filename: string, mimeType: string) => void} opts.downloadBlobFile
-   * @param {(modalId: string, close: () => void) => void} opts.registerSafeBackdropClose
+   * - `loadImportsRow()`, `saveImports(items)`, `loadContactsRow()`, `saveContacts(contacts)` : fichiers importés, chiffrés sur ce poste ;
+   * - `sheet` : fiche commune ; `offerUndo(message, result, refresh)`, `notify`, `isShown()`, `downloadBlobFile`, `openHelp()`.
    */
   function createModule(opts) {
-    const esc = global.TaskMDACoreUtils.escapeHtml;
-    const norm = global.TaskMDACoreUtils.normalizeSearch;
+    const { sheet, escapeHtml: esc } = opts;
 
-    /* ===================== ÉTAT ===================== */
+    // --- État ----------------------------------------------------------------------------------------------------------
+
+    let tools = null;
+    let section = null;
+    let view = 'structures';
     let map = null;
     let cluster = null;
     let pinIcon = null;
     let pin = null;
     let maskLayer = null;
-    let dila = [];
-    let esms = [];
-    let inclusion = [];
-    let imported = [];
-    let contacts = {}; // contacts importés : { [n° FINESS]: { tel, mail, web, src } }
-    let selected = new Set();
-    let pendingRows = null;
-    let pendingName = '';
-    let runningLoads = 0;
-    let openedId = null;
-    const dilaByDep = {};
-    const esmsByDep = {};
-    const inclusionByDep = {};
-    const esmsNotes = {}; // compléments (téléphones, courriels) qui n'ont pas pu être lus, par département
-    const depLayers = {};
-    const statusLines = {};
-    const markers = new Map();
-    let mode = 'structures';
-    const views = {};
-    let addressLayer = null;
-    let addresses = [];
-    let openedAddress = null;
-    let addressRequest = 0;
     let tripLayer = null;
     let tripLegend = null;
+    let nearLayer = null;
+    const depLayers = {};
+    const views = {}; // position de la carte dans chaque présentation
+    let drawn = null; // structures dont les repères sont sur la carte
+    const markers = new Map();
+
+    let selected = new Set();
+    let near = null; // structures autour d'un point : { point, radius (km) }
+    let radius = 5;
+    const active = new Set(THEMES.map(([key]) => key).filter((key) => key !== 'autre'));
+    let loadsEsms = true;
+    let running = 0;
+    const online = { guichets: {}, esms: {}, inclusion: {} }; // ce qui est chargé, par département
+    const states = new Map(); // `source:département` -> { state: 'busy' | 'ok' | 'error', text }
+    let importing = '';
+    let found = [];
+    let imported = [];
+    let contacts = {}; // contacts importés : { [n° FINESS]: { tel, mail, web, src } }
+
+    const places = new Map(); // adresses vues, pour leur fiche
+    let query = '';
+    let queryDep = '';
+    let suggestions = null; // null : pas de recherche ; { list, text }
+    let queryTurn = 0;
     let tripStart = null;
     let tripStops = [];
     let trip = null; // dernier trajet calculé ; null dès qu'une étape ou une option change
-    let tripRequest = 0;
-    let nextRouteCall = 0;
-    const fuelPrices = {}; // prix moyens par département ('' : France entière)
-    let near = null; // recherche à proximité d'une adresse : { point, radius (km) }
-    let nearLayer = null;
-    const active = new Set(THEMES.map((t) => t[0]).filter((k) => k !== 'autre'));
+    let tripTurn = 0;
+    let tripState = '';
+    let tripMode = 'fastest';
+    let tripBack = false;
+    let fuel = { type: 'e10', use: FUELS.e10[1], text: '', note: '' };
 
-    /* ===================== IMPORTS CONSERVÉS (IndexedDB chiffrée) ===================== */
-    async function readImports() {
-      const row = await opts.loadImportsRow();
-      if (row) return Array.isArray(row.items) ? row.items : [];
-      let legacy = [];
-      try { legacy = toArray(localStorage.getItem(LEGACY_IMPORTS_STORAGE_KEY)); } catch (_) { /* stockage indisponible */ }
-      if (legacy.length) await opts.saveImports(legacy);
-      return legacy;
-    }
+    // --- Carte ----------------------------------------------------------------------------------------------------------
 
-    /* ===================== CARTE ===================== */
     function initMap() {
       const L = global.L;
       // maxZoom fixe : indispensable au regroupement des marqueurs quand aucun fond tuilé n'est affiché.
       // trackResize désactivé : la rubrique peut être masquée, la taille est suivie par ResizeObserver.
-      map = L.map($('map'), { zoomControl: true, minZoom: 5, maxZoom: 19, trackResize: false }).setView(FRANCE_VIEW.center, FRANCE_VIEW.zoom);
+      map = L.map(byId('map'), { zoomControl: true, minZoom: 5, maxZoom: 19, trackResize: false }).setView(FRANCE_VIEW.center, FRANCE_VIEW.zoom);
       new ResizeObserver(() => {
-        if ($('map').offsetWidth) map.invalidateSize();
+        if (byId('map').offsetWidth) map.invalidateSize();
         else setFullscreen(false); // rubrique quittée ou session verrouillée : rendre l'en-tête et le menu
-      }).observe($('map'));
+      }).observe(byId('map'));
 
       const wmts = (layer, fmt) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${fmt}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`;
       const ign = L.tileLayer(wmts('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png'), { maxZoom: 19, attribution: '© IGN – Plan IGN' });
@@ -321,39 +180,38 @@
           const code = f.properties.code;
           depLayers[code] = layer;
           layer.bindTooltip(`${code} – ${f.properties.nom}`, { sticky: true, direction: 'top' });
-          layer.on('mouseover', () => { if (mode === 'structures' && !selected.has(code)) layer.setStyle({ fillOpacity: 0.28, weight: 2 }); });
+          layer.on('mouseover', () => { if (view === 'structures' && !selected.has(code)) layer.setStyle({ fillOpacity: 0.28, weight: 2 }); });
           layer.on('mouseout', () => layer.setStyle(depStyle(code)));
-          layer.on('click', (e) => { if (mode === 'structures') void withLoading(() => selectDep(code, e.originalEvent.ctrlKey || e.originalEvent.metaKey || e.originalEvent.shiftKey)); });
+          layer.on('click', () => { if (view === 'structures' && !near) void toggleDep(code); });
         }
       }).addTo(map);
 
       cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 45 });
       map.addLayer(cluster);
-      addressLayer = L.layerGroup();
       tripLayer = L.layerGroup();
       nearLayer = L.layerGroup().addTo(map);
-      tripLegend = L.control({ position: 'topright' });
+      tripLegend = L.control({ position: 'bottomright' });
       tripLegend.onAdd = () => {
         const box = L.DomUtil.create('div', 'carto-trip-legend');
         box.innerHTML = '<span class="is-out">Aller</span><span class="is-back">Retour au départ</span>';
         return box;
       };
       pinIcon = L.divIcon({ className: 'carto-pin', html: PIN_SVG, iconSize: [44, 58], iconAnchor: [22, 57] });
+      map.on('click', ({ latlng }) => { if (view === 'trajet') void locate(latlng.wrap()); });
     }
 
-    /* ===================== DÉPARTEMENTS CLIQUABLES ===================== */
+    // --- Départements cliquables ----------------------------------------------------------------------------------------
+
     function depStyle(code) {
-      const any = selected.size > 0 || mode === 'adresses';
-      return mode === 'structures' && selected.has(code)
+      const any = selected.size > 0 || view === 'trajet';
+      return view === 'structures' && selected.has(code)
         ? { color: '#1d3f8f', weight: 3, opacity: 1, fillColor: '#1d3f8f', fillOpacity: 0.001 }
         : { color: '#1d3f8f', weight: 1, opacity: any ? 0.3 : 0.8, fillColor: '#1d3f8f', fillOpacity: any ? 0.001 : 0.05 };
     }
 
-    const depPolygons = (feature) => (feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates);
-
     function updateMask() {
       if (maskLayer) { map.removeLayer(maskLayer); maskLayer = null; }
-      if (!selected.size || mode === 'adresses') return;
+      if (!selected.size || view === 'trajet') return;
       const rings = [[[85, -180], [85, 180], [-85, 180], [-85, -180]]];
       for (const f of global.DEP_GEO.features) {
         if (selected.has(f.properties.code)) depPolygons(f).forEach((pl) => rings.push(pl[0].map(([x, y]) => [y, x])));
@@ -366,1210 +224,769 @@
       updateMask();
     }
 
-    // Département d'un point (pour filtrer les imports) : test point-dans-polygone, sinon code postal.
-    function inRing(x, y, ring) {
-      let inside = false;
-      for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) {
-        const [xi, yi] = ring[i];
-        const [xk, yk] = ring[k];
-        if ((yi > y) !== (yk > y) && x < (xk - xi) * (y - yi) / (yk - yi) + xi) inside = !inside;
-      }
-      return inside;
+    function setPin(point) {
+      if (pin) { map.removeLayer(pin); pin = null; }
+      if (point) pin = global.L.marker([point.lat, point.lon], { icon: pinIcon, zIndexOffset: 10000, interactive: false, keyboard: false }).addTo(map);
     }
 
-    function depOf(x) {
-      if (x.dep) return x.dep;
-      for (const f of global.DEP_GEO.features) {
-        if (depPolygons(f).some((pl) => inRing(x.lon, x.lat, pl[0]) && !pl.slice(1).some((h) => inRing(x.lon, x.lat, h)))) {
-          return (x.dep = f.properties.code);
-        }
-      }
-      const cp = String(x.cp || '');
-      return (x.dep = cp.startsWith('97') ? cp.slice(0, 3) : cp.startsWith('20') ? (+cp < 20200 ? '2A' : '2B') : cp.slice(0, 2));
+    /** Pose le pointeur sur l'élément de la fiche, et le garde visible à gauche d'elle. */
+    function pointAt(point) {
+      setPin(point);
+      const hidden = Math.max(0, byId('map').getBoundingClientRect().right - document.getElementById('side-sheet').getBoundingClientRect().left);
+      map.panInside([point.lat, point.lon], { paddingTopLeft: [40, 70], paddingBottomRight: [hidden < map.getSize().x - 120 ? hidden + 50 : 40, 40] });
     }
 
-    /* ===================== ÉTABLISSEMENTS FINESS (API Recherche d'entreprises, en direct) ===================== */
-    async function fetchEsms(dep, progress) {
-      const out = [];
-      const closed = new Set(); // n° FINESS rattachés à un SIRET fermé
-      const seen = new Set();
-      for (let page = 1; page <= 400; page++) {
-        const url = `${CFG.entreprises}?est_finess=true&departement=${encodeURIComponent(dep)}&per_page=25&page=${page}&limite_matching_etablissements=100`;
-        let res = await fetch(url);
-        if (res.status === 429) { await sleep(2000); res = await fetch(url); }
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const d = await res.json();
-        for (const ul of d.results || []) {
-          const etabs = ul.matching_etablissements && ul.matching_etablissements.length ? ul.matching_etablissements : (ul.siege ? [ul.siege] : []);
-          for (const e of etabs) {
-            if (!e || seen.has(e.siret)) continue;
-            const fin = [].concat(e.liste_finess || []).filter(Boolean);
-            if ('liste_finess' in e && !fin.length) continue; // établissement de l'entité sans n° FINESS
-            if (e.etat_administratif && e.etat_administratif !== 'A') { fin.forEach((f) => closed.add(String(f))); continue; }
-            const lat = parseFloat(e.latitude);
-            const lon = parseFloat(e.longitude);
-            if (!isFinite(lat) || !isFinite(lon)) continue;
-            seen.add(e.siret);
-            const naf = e.activite_principale || ul.activite_principale || '';
-            const n = NAF[naf];
-            const ens = [].concat(e.liste_enseignes || []).filter(Boolean)[0] || e.nom_commercial;
-            out.push({
-              src: 'API Recherche d\'entreprises (FINESS)', id: 'ent' + e.siret,
-              nom: ens ? `${ens}` : (ul.nom_complet || ul.nom_raison_sociale || '(sans nom)'),
-              gestionnaire: ens ? (ul.nom_complet || '') : '',
-              finess: fin.join(', '), finessList: fin, siret: e.siret, naf,
-              type: n ? `${n[1]} (NAF ${naf})` : (naf ? `NAF ${naf}` : ''),
-              theme: n ? n[0] : 'autre', vt: n ? n[2] : null,
-              adresse: e.adresse || '', cp: e.code_postal || '', commune: e.libelle_commune || '',
-              lat, lon, tel: [], mail: [], web: []
-            });
-          }
-        }
-        progress(out.length, page, d.total_pages || 1);
-        if (page >= (d.total_pages || 1)) break;
-        await sleep(170); // l'API limite à 7 requêtes par seconde
-      }
-      return { list: out, closed };
-    }
+    const boundsOf = (points) => global.L.latLngBounds(points.map(({ lat, lon }) => [lat, lon]));
 
-    /** Toutes les lignes d'une ressource data.gouv.fr (API tabulaire, 200 lignes par page). */
-    async function fetchTabular(url) {
-      const rows = [];
-      while (url) {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const d = await res.json();
-        rows.push(...d.data);
-        url = d.links.next;
-      }
-      return rows;
-    }
-
-    /** Établissements du répertoire FINESS, par n° FINESS. */
-    async function fetchFiness(dep) {
-      const select = 'nofinesset,rs,rslongue,address,ligneacheminement,com_name,telephone,categetab,libcategetab,codeape,siret,coord';
-      const res = await fetch(`${CFG.finess}?where=${encodeURIComponent(`dep_code="${dep}"`)}&select=${select}`);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return new Map((await res.json()).map((r) => [String(r.nofinesset), r]));
-    }
-
-    /** Précise les fiches connues (catégorie, téléphone) et ajoute les établissements FINESS absents de l'API Recherche d'entreprises. */
-    function mergeFiness(list, closed, directory) {
-      const missing = new Map(directory);
-      for (const x of list) {
-        const rows = x.finessList.map((f) => directory.get(String(f))).filter(Boolean);
-        rows.forEach((r) => missing.delete(String(r.nofinesset)));
-        if (!rows.length) continue;
-        x.categories = Object.fromEntries(rows.map((r) => [r.nofinesset, r.categetab]));
-        x.type = [...new Set(rows.map((r) => r.libcategetab))].join(' ; ');
-        x.theme = rows.map((r) => CAT2TH[r.categetab]).find(Boolean) || x.theme;
-        x.src += ' ; catégorie : FINESS (Opendatasoft)';
-        fill(x, { tel: [...new Set(rows.filter((r) => r.telephone).map((r) => formatTel(r.telephone)))] }, 'téléphone : FINESS (Opendatasoft)');
-      }
-      const added = [...missing.values()].filter((r) => r.coord).map((r) => {
-        const finess = String(r.nofinesset);
-        const ape = NAF[String(r.codeape || '').replace(/^(\d\d)(\d\d[A-Z])$/, '$1.$2')];
-        const [, cp, commune] = /^(\d{5})\s+(.*)$/.exec(r.ligneacheminement || '') || [];
-        return {
-          src: 'FINESS (Opendatasoft)', id: 'fin' + finess, nom: r.rslongue || r.rs || '(sans nom)', gestionnaire: '',
-          finess, finessList: [finess], categories: { [finess]: r.categetab }, siret: r.siret || '',
-          type: r.libcategetab || '', theme: CAT2TH[r.categetab] || (ape ? ape[0] : 'autre'),
-          adresse: r.address || '', cp: cp || '', commune: r.com_name || commune || '', lat: r.coord.lat, lon: r.coord.lon,
-          tel: r.telephone ? [formatTel(r.telephone)] : [], mail: [], web: [],
-          alerte: closed.has(finess) ? 'SIRET fermé : vérifier que l\'établissement est toujours ouvert.' : ''
-        };
-      });
-      // Ajouts en tête : pour un même SIRET, la fiche Recherche d'entreprises reste celle que data·inclusion complète.
-      return added.concat(list);
-    }
-
-    /** Courriels et sites de l'Annuaire de l'éducation, par SIRET. */
-    async function fetchEducation(dep) {
-      const res = await fetch(`${CFG.education}?where=${encodeURIComponent(`code_departement="${dep.padStart(3, '0')}"`)}&select=siren_siret,mail,web`);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return new Map((await res.json()).filter((r) => r.siren_siret).map((r) => [String(r.siren_siret), { mail: splitMails(r.mail), web: r.web ? [r.web] : [] }]));
-    }
-
-    /** Complète les coordonnées absentes d'une fiche (sans remplacer celles qui existent) et cite la source. */
-    function fill(x, extra, label) {
-      let filled = false;
-      for (const k of ['tel', 'mail', 'web']) {
-        if (!x[k].length && extra[k]?.length) { x[k] = extra[k]; filled = true; }
-      }
-      if (filled) x.src += ` ; ${label}`;
-    }
-
-    async function loadEsmsForSelection(rerender) {
-      for (const c of selected) {
-        try {
-          if (!esmsByDep[c]) {
-            setStatus('esms_' + c, `Établissements FINESS ${c} : chargement…`);
-            // Compléments facultatifs : s'ils ne répondent pas, les fiches restent utilisables sans.
-            const [found, directory, education] = await Promise.all([
-              fetchEsms(c, (n, p, t) => setStatus('esms_' + c, `Établissements FINESS ${c} : ${n} trouvés (page ${p}/${t})…`)),
-              fetchFiness(c).catch(() => null),
-              fetchEducation(c).catch(() => null)
-            ]);
-            const list = directory ? mergeFiness(found.list, found.closed, directory) : found.list;
-            for (const x of list) {
-              if (education?.has(x.siret)) fill(x, education.get(x.siret), 'courriel, site : Annuaire de l\'éducation');
-            }
-            esmsByDep[c] = list;
-            esmsNotes[c] = [!directory && 'répertoire FINESS', !education && 'courriels de l\'Éducation nationale'].filter(Boolean).join(' et ');
-          }
-          setStatus('esms_' + c, `<span class="carto-ok">Établissements FINESS ${c} : ${esmsByDep[c].length}${esmsNotes[c] ? ` (${esmsNotes[c]} indisponibles)` : ''}.</span>`);
-        } catch (e) {
-          setStatus('esms_' + c, `<span class="carto-err">Établissements FINESS ${c} indisponibles (${esc(e.message)}).</span>`);
-        }
-      }
-      if (rerender) { gatherSelection(); renderResults(false); }
-    }
-
-    /* ===================== DATA·INCLUSION (en direct) ===================== */
-    function inclusionRecord(r) {
-      const slugs = toArray(String(r.reseaux_porteurs || '').replace(/'/g, '"'));
-      const reseau = Object.keys(RESEAUX).find((k) => slugs.includes(k));
-      const [producteur, defaut] = PRODUCTEURS[r.source] || [r.source, 'autre'];
-      return {
-        src: `data·inclusion (${producteur})`, id: 'di' + r.id, nom: r.nom || '(sans nom)',
-        type: slugs.map((s) => RESEAUX[s]?.[1]).filter(Boolean).join(', '),
-        theme: reseau ? RESEAUX[reseau][0] : defaut, pivot: reseau && RESEAUX[reseau][2], siret: r.siret || '',
-        adresse: [r.adresse, r.complement_adresse].filter(Boolean).join(', '), cp: r.code_postal || '', commune: r.commune || '',
-        lat: parseFloat(r.latitude), lon: parseFloat(r.longitude),
-        tel: r.telephone ? [formatTel(r.telephone)] : [], mail: splitMails(r.courriel), web: r.site_web ? [r.site_web] : [],
-        lien: r.lien_source
-      };
-    }
-
-    async function loadInclusion(dep) {
-      try {
-        if (!inclusionByDep[dep]) {
-          setStatus('incl_' + dep, `data·inclusion ${dep} : chargement…`);
-          const [min, max] = dep === '2A' ? ['20000', '20199'] : dep === '2B' ? ['20200', '20999'] : [dep.padEnd(5, '0'), dep.padEnd(5, '9')];
-          const rows = await fetchTabular(`${CFG.inclusion}?code_postal__greater=${min}&code_postal__less=${max}&source__differs=finess&page_size=200`);
-          inclusionByDep[dep] = rows.map(inclusionRecord).filter((x) => isFinite(x.lat) && isFinite(x.lon));
-        }
-        setStatus('incl_' + dep, `<span class="carto-ok">data·inclusion ${dep} : ${inclusionByDep[dep].length} structures.</span>`);
-      } catch (e) {
-        setStatus('incl_' + dep, `<span class="carto-err">data·inclusion ${dep} indisponible (${esc(e.message)}).</span>`);
-      }
-    }
-
-    /** Structures data·inclusion absentes des autres sources ; celles déjà connues complètent la fiche existante. */
-    function mergeInclusion(records) {
-      const bySiret = new Map(esms.map((x) => [x.siret, x]));
-      const nameKey = (x) => `${norm(x.nom).replace(/[^a-z0-9]+/g, ' ').trim()}|${x.cp}`;
-      // « Autres » (mairies…) exclus : un point d'accueil numérique en mairie doit rester visible.
-      const byName = new Map(dila.filter((x) => x.theme !== 'autre').map((x) => [nameKey(x), x]));
-      const out = [];
-      const seen = new Map();
-      for (const r of records) {
-        const known = (r.siret && bySiret.get(r.siret)) || byName.get(nameKey(r))
-          || (r.pivot && dila.find((x) => x.type === r.pivot && map.distance([x.lat, x.lon], [r.lat, r.lon]) < 500));
-        const keys = [nameKey(r), r.siret && `${r.siret}|${r.cp}`].filter(Boolean);
-        const twin = known || keys.map((k) => seen.get(k)).find(Boolean);
-        if (twin) fill(twin, r, r.src);
-        else out.push({ ...r });
-        if (!known) keys.forEach((k) => { if (!seen.has(k)) seen.set(k, twin || out[out.length - 1]); });
-      }
-      return out;
-    }
-
-    function gatherSelection() {
-      const pick = (byDep) => [...selected].flatMap((c) => byDep[c] || []);
-      dila = pick(dilaByDep);
-      esms = pick(esmsByDep);
-      inclusion = mergeInclusion(pick(inclusionByDep));
-    }
-
-    /* ===================== ANNUAIRE DILA (en direct) ===================== */
-    function dilaRecord(r) {
-      const adrs = toArray(r.adresse);
-      const a = adrs.find((x) => /adresse/i.test(x.type_adresse || '') && x.latitude) || adrs.find((x) => x.latitude) || adrs[0] || {};
-      const pivots = toArray(r.pivot).map((p) => p.type_service_local).filter(Boolean);
-      const type = pivots.find((p) => PIVOT[p]) || pivots[0] || '';
-      return {
-        src: 'Annuaire de l\'administration', id: r.id, nom: r.nom, type,
-        theme: PIVOT[type] || 'autre',
-        adresse: [a.numero_voie, a.complement1, a.complement2].filter(Boolean).join(', '),
-        cp: a.code_postal, commune: a.nom_commune,
-        lat: parseFloat(a.latitude), lon: parseFloat(a.longitude),
-        tel: toArray(r.telephone).map((t) => t.valeur || t).filter((x) => typeof x === 'string'),
-        mail: String(r.adresse_courriel || '').split(/[;,]/).map((s) => s.trim()).filter(Boolean),
-        web: toArray(r.site_internet).map((s) => s.valeur || s).filter((x) => typeof x === 'string'),
-        horaires: toArray(r.plage_ouverture),
-        sp: r.url_service_public
-      };
-    }
-
-    async function fetchDila(dep) {
-      const tries = [`startswith(code_insee_commune,"${dep}")`, `code_insee_commune like "${dep}*"`];
-      let last;
-      for (const w of tries) {
-        try {
-          const res = await fetch(`${CFG.dila}?where=${encodeURIComponent(w)}&limit=-1`);
-          if (!res.ok) { last = 'HTTP ' + res.status; continue; }
-          const data = await res.json();
-          return data.map(dilaRecord).filter((x) => isFinite(x.lat) && isFinite(x.lon)).map((x) => ({ ...x, dep }));
-        } catch (e) { last = e.message; }
-      }
-      throw new Error(last || 'échec');
-    }
-
-    /* ===================== SÉLECTION ===================== */
-    /** Animation du bouton « Charger » pendant un chargement, quelle que soit son origine (bouton, carte, liste, modale). */
-    async function withLoading(task) {
-      const update = () => {
-        const busy = runningLoads > 0;
-        $('load').classList.toggle('is-loading', busy);
-        $('load').disabled = busy;
-        $('load').textContent = busy ? 'Chargement…' : 'Charger';
-      };
-      runningLoads++;
-      update();
-      try {
-        await task();
-      } finally {
-        runningLoads--;
-        update();
-        if (near && !runningLoads) renderResults(false);
-      }
-    }
-
-    async function selectDep(code, add) {
-      if (!add) selected = new Set([code]);
-      else if (selected.has(code)) selected.delete(code);
-      else selected.add(code);
-      clearNear();
-      await loadSelection(code);
-    }
-
-    /** Charge les départements sélectionnés ; code : celui affiché dans la barre d'outils. */
-    async function loadSelection(code) {
-      $('dep').value = code;
-      restyle();
-      const inclusionLoads = [...selected].map(loadInclusion);
-      for (const c of selected) {
-        try {
-          if (!dilaByDep[c]) {
-            setStatus('dila_' + c, `Annuaire ${c} : chargement…`);
-            dilaByDep[c] = await fetchDila(c);
-          }
-          setStatus('dila_' + c, `<span class="carto-ok">Annuaire ${c} : ${dilaByDep[c].length} guichets.</span>`);
-        } catch (e) {
-          setStatus('dila_' + c, `<span class="carto-err">Annuaire ${c} indisponible (${esc(e.message)}).</span> Vérifiez la connexion Internet ou un éventuel blocage par le proxy de la structure ; les imports CSV restent utilisables.`);
-        }
-      }
-      if ($('auto-esms').checked) await loadEsmsForSelection(false);
-      await Promise.all(inclusionLoads);
-      clearSourceStatus((dep) => !selected.has(dep));
-      setStatus('sel', selected.size ? `Sélection : ${[...selected].sort().join(', ')}` : 'Aucun département sélectionné : toutes les structures chargées sont affichées.');
-      gatherSelection();
-      $('contacts-link').href = CFG.personnesAgees + encodeURIComponent(code);
-      renderResults(false);
-      if (mode === 'adresses') return; // chargement terminé après un changement de sous-rubrique : ne pas déplacer la carte
-      if (near) return;
-      const b = [...selected].filter((c) => depLayers[c]).map((c) => depLayers[c].getBounds());
-      if (b.length) map.fitBounds(b.reduce((a, x) => a.extend(x), global.L.latLngBounds(b[0].getSouthWest(), b[0].getNorthEast())), { padding: [20, 20] });
-      else renderResults(true);
-    }
-
-    function clearSelection() {
-      clearNear();
-      selected = new Set();
-      gatherSelection();
-      restyle();
-      clearSourceStatus(() => true);
-      setStatus('sel', 'Aucun département sélectionné.');
-      renderResults(false);
-      map.setView(FRANCE_VIEW.center, FRANCE_VIEW.zoom);
-    }
-
-    /* ===================== STRUCTURES À PROXIMITÉ D'UNE ADRESSE ===================== */
-    const formatDistance = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : formatKm(m));
-
-    /** Départements touchés par le rayon : celui de l'adresse et ceux de points répartis sur trois cercles. */
-    function depsAround({ lat, lon, citycode }, radius) {
-      const found = new Set([String(citycode).replace(/^(97.|..).*/, '$1')]);
-      for (const r of [radius / 3, radius / 1.5, radius]) {
-        for (let angle = 0; angle < 360; angle += 15) {
-          const rad = angle * Math.PI / 180;
-          found.add(depOf({ lat: lat + (r / 111.2) * Math.cos(rad), lon: lon + (r / (111.2 * Math.cos(lat * Math.PI / 180))) * Math.sin(rad), cp: '' }));
-        }
-      }
-      return [...found].filter((code) => DEPS.some(([c]) => c === code));
-    }
-
-    async function showNear(point) {
-      const radius = +$('near-radius').value;
-      const deps = depsAround(point, radius);
-      setMode('structures');
-      closeFiche();
-      near = { point, radius };
-      selected = new Set(deps);
-      $('near').classList.remove('hidden');
-      $('near-label').textContent = point.label;
-      $('search').value = '';
-      const L = global.L;
-      nearLayer.clearLayers();
-      L.circle([point.lat, point.lon], { radius: radius * 1000, interactive: false, color: '#1e7b34', weight: 2, dashArray: '6 6', fillOpacity: 0.05 }).addTo(nearLayer);
-      L.marker([point.lat, point.lon], { zIndexOffset: 1000, title: point.label, icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: '<span class="carto-step is-start">A</span>' }) }).addTo(nearLayer);
-      map.fitBounds(L.latLng(point.lat, point.lon).toBounds(radius * 2000), { padding: [20, 20] });
-      await withLoading(() => { renderResults(false); return loadSelection(deps[0]); });
-    }
-
-    function clearNear() {
-      near = null;
-      nearLayer.clearLayers();
-      $('near').classList.add('hidden');
-    }
-
-    /* ===================== IMPORT DE FICHIERS ===================== */
-    function parseCsv(txt) {
-      txt = txt.replace(/^\uFEFF/, '');
-      const first = txt.split(/\r?\n/)[0];
-      const sep = (first.match(/;/g) || []).length >= (first.match(/,/g) || []).length ? ';' : ',';
-      const rows = [];
-      let row = [];
-      let cur = '';
-      let quoted = false;
-      const endRow = () => { row.push(cur); cur = ''; if (row.some((x) => x !== '')) rows.push(row); row = []; };
-      for (let i = 0; i < txt.length; i++) {
-        const c = txt[i];
-        if (quoted) {
-          if (c !== '"') cur += c;
-          else if (txt[i + 1] === '"') { cur += '"'; i++; } else quoted = false;
-        } else if (c === '"') quoted = true;
-        else if (c === sep) { row.push(cur); cur = ''; } else if (c === '\n' || c === '\r') {
-          if (c === '\r' && txt[i + 1] === '\n') i++;
-          endRow();
-        } else cur += c;
-      }
-      endRow();
-      return rows;
-    }
-
-    function openMapping(rows, name) {
-      const head = rows[0];
-      pendingRows = rows;
-      pendingName = name;
-      $('mapping-info').textContent = `${name} : ${rows.length - 1} lignes, ${head.length} colonnes.`;
-      $('mapping-grid').innerHTML = '<label for="carto-m-mode">Utilisation du fichier</label><select id="carto-m-mode"><option value="add">Ajouter ces structures à la carte</option><option value="contacts">Compléter les fiches (n° FINESS)</option></select>' + FIELDS.map(([k, lab, re]) => {
-        const guess = head.findIndex((h) => re.test(norm(h).replace(/\s+/g, '_')));
-        return `<label for="carto-m-${k}">${lab}</label><select id="carto-m-${k}"><option value="-1">—</option>${head.map((h, i) => `<option value="${i}"${i === guess ? ' selected' : ''}>${esc(h)}</option>`).join('')}</select>`;
-      }).join('') + `<label for="carto-m-default">Thématique par défaut</label><select id="carto-m-default">${THEMES.map((t) => `<option value="${t[0]}">${t[1]}</option>`).join('')}</select>`;
-      // Des contacts identifiés par n° FINESS et sans position : le fichier sert probablement à compléter les fiches.
-      const has = (k) => $('m-' + k).value !== '-1';
-      if (has('finess') && (has('mail') || has('tel')) && !has('lat')) $('m-mode').value = 'contacts';
-      $('m-mode').onchange = () => {
-        const contactsOnly = $('m-mode').value === 'contacts';
-        $('mapping-grid').querySelectorAll('select').forEach((el) => {
-          el.disabled = contactsOnly && !['mode', 'finess', 'tel', 'mail', 'web'].includes(el.id.replace('carto-m-', ''));
-        });
-        $('mapping-geo').classList.toggle('hidden', contactsOnly);
-      };
-      $('m-mode').onchange();
-      toggleModal('mapping', true);
-    }
-
-    /** Enregistre des contacts [{ finess, tel, mail, web }] ; un nouvel import actualise ceux des mêmes n° FINESS. */
-    async function importContacts(rows, label) {
-      const next = { ...((await opts.loadContactsRow())?.contacts || {}) };
-      const done = new Set();
-      let ignored = 0;
-      for (const r of rows) {
-        // Excel supprime le zéro initial des n° FINESS (départements 01 à 09).
-        const finess = String(r.finess || '').replace(/\s/g, '').toUpperCase().replace(/^\d{8}$/, '0$&');
-        const found = {
-          tel: String(r.tel || '').split(/[;,/]/).map(formatTel).filter(Boolean),
-          mail: splitMails(r.mail),
-          web: r.web ? [String(r.web).trim()] : []
-        };
-        const entries = Object.entries(found).filter(([, v]) => v.length);
-        if (!/^\d[\dAB]\d{7}$/.test(finess) || !entries.length) { ignored++; continue; }
-        next[finess] = { ...next[finess], ...Object.fromEntries(entries), src: label };
-        done.add(finess);
-      }
-      try {
-        await opts.saveContacts(next);
-        contacts = next;
-        const shown = all().filter((x) => finessOf(x).some((f) => done.has(f))).length;
-        setStatus('imp', `<span class="carto-ok">${done.size} contacts enregistrés</span>, dont ${shown} pour les fiches affichées${ignored ? ` ; ${ignored} lignes sans n° FINESS valide ou sans contact ignorées` : ''}.`);
-      } catch (e) {
-        setStatus('imp', `<span class="carto-err">Contacts non enregistrés (${esc(e.message)}).</span>`);
-      }
-    }
-
-    const finessOf = (x) => x.finessList || (x.finess ? [x.finess] : []);
-
-    /** Copie de la fiche avec les contacts importés, placés avant ceux des sources en ligne. */
-    function withContacts(x) {
-      const own = finessOf(x).map((f) => contacts[f]).filter(Boolean);
-      if (!own.length) return x;
-      const unique = (list, key) => [...new Map(list.map((v) => [key(v), v])).values()];
-      const merge = (k, key) => unique(own.flatMap((c) => c[k] || []).concat(x[k]), key);
-      return {
-        ...x,
-        tel: merge('tel', formatTel),
-        mail: merge('mail', (v) => v.toLowerCase()),
-        web: merge('web', (v) => v.toLowerCase().replace(/^https?:\/\/(www\.)?|\/$/g, '')),
-        src: `${x.src} ; contacts : ${[...new Set(own.map((c) => c.src))].join(', ')}`
-      };
-    }
-
-    function themeFromText(s) {
-      const n = norm(s);
-      const t = THEMES.find((x) => norm(x[1]) === n || x[0] === n);
-      return t ? t[0] : null;
-    }
-
-    async function geocode(q) {
-      for (const g of CFG.geocoders) {
-        try {
-          const r = await fetch(`${g}?q=${encodeURIComponent(q)}&limit=1`);
-          if (!r.ok) continue;
-          const f = (await r.json()).features?.[0];
-          if (f) return f.geometry.coordinates;
-        } catch (_) { /* essai suivant */ }
-      }
-      return null;
-    }
-
-    async function runImport() {
-      const idx = Object.fromEntries(FIELDS.map(([k]) => [k, +$('m-' + k).value]));
-      const def = $('m-default').value;
-      const rows = pendingRows.slice(1);
-      const contactsOnly = $('m-mode').value === 'contacts';
-      toggleModal('mapping', false);
-      if (contactsOnly) {
-        const cell = (r, k) => (idx[k] >= 0 ? r[idx[k]] : '');
-        await importContacts(rows.map((r) => ({ finess: cell(r, 'finess'), tel: cell(r, 'tel'), mail: cell(r, 'mail'), web: cell(r, 'web') })), pendingName);
+    function fit() {
+      if (view === 'trajet') {
+        if (trip) map.fitBounds(global.L.geoJSON(trip.lines).getBounds(), { padding: [60, 60] });
+        else if (listStops().length) map.fitBounds(boundsOf(listStops()).pad(0.3), { maxZoom: 15 });
+        else map.setView(FRANCE_VIEW.center, FRANCE_VIEW.zoom);
         return;
       }
-      const out = [];
-      let geo = 0;
-      let miss = 0;
-      setStatus('imp', `Import en cours… 0/${rows.length}`);
-      for (let i = 0; i < rows.length; i++) {
-        const g = (k) => (idx[k] >= 0 ? (rows[i][idx[k]] || '').trim() : '');
-        const cat = parseInt(g('categorie'), 10);
-        const finess = g('finess').replace(/\s/g, '');
-        let lat = parseFloat(g('lat').replace(',', '.'));
-        let lon = parseFloat(g('lon').replace(',', '.'));
-        if (!isFinite(lat) || !isFinite(lon)) {
-          const c = await geocode([g('adresse'), g('cp'), g('commune')].filter(Boolean).join(' '));
-          if (c) { [lon, lat] = c; geo++; } else miss++;
-        }
-        if (isFinite(lat) && isFinite(lon)) {
-          out.push({
-            src: idx.finess >= 0 && finess ? 'FINESS (import)' : 'Import CSV',
-            id: 'imp' + Date.now() + '_' + i, nom: g('nom') || '(sans nom)', finess, categorie: isFinite(cat) ? cat : null,
-            type: g('type') || (isFinite(cat) ? 'Catégorie FINESS ' + cat : ''),
-            theme: themeFromText(g('theme')) || CAT2TH[cat] || def,
-            adresse: g('adresse'), cp: g('cp'), commune: g('commune'), lat, lon,
-            tel: g('tel') ? [g('tel')] : [], mail: g('mail') ? [g('mail')] : [], web: g('web') ? [g('web')] : [],
-            horairesTxt: g('horaires')
-          });
-        }
-        if (i % 20 === 0) setStatus('imp', `Import en cours… ${i}/${rows.length}`);
+      if (near) {
+        map.fitBounds(global.L.latLng(near.point.lat, near.point.lon).toBounds(near.radius * 2000), { padding: [20, 20] });
+        return;
       }
-      let saveError = '';
-      try {
-        // Relecture avant ajout : ne pas écraser des imports restaurés ou ajoutés entre-temps.
-        imported = (await readImports()).concat(out);
-        await opts.saveImports(imported);
-      } catch (e) {
-        saveError = ` <span class="carto-err">Non enregistrées (${esc(e.message)}) : elles disparaîtront à la fermeture.</span>`;
-      }
-      setStatus('imp', `<span class="carto-ok">${out.length} structures importées</span>${geo ? `, ${geo} géocodées` : ''}${miss ? `, <span class="carto-err">${miss} adresses introuvables</span>` : ''}.${saveError}`);
-      renderResults(true);
+      const bounds = [...selected].filter((code) => depLayers[code]).map((code) => depLayers[code].getBounds());
+      if (bounds.length) map.fitBounds(bounds.reduce((all, one) => all.extend(one), global.L.latLngBounds(bounds[0].getSouthWest(), bounds[0].getNorthEast())), { padding: [20, 20] });
+      else if (imported.length) map.fitBounds(boundsOf(imported).pad(0.05));
+      else map.setView(FRANCE_VIEW.center, FRANCE_VIEW.zoom);
     }
 
-    async function clearImports() {
-      if (!await global.TaskMDAUI.askDelete('Supprimer toutes les structures et tous les contacts importés ?')) return;
-      await opts.saveImports([]);
-      await opts.saveContacts({});
-      imported = [];
-      contacts = {};
-      setStatus('imp', 'Imports vidés.');
-      renderResults(false);
-    }
-
-    async function readFile(file) {
-      toggleModal('data', false);
-      try {
-        if (/\.json$/i.test(file.name)) {
-          const items = JSON.parse(await file.text()).map((r) => r.item);
-          await importContacts(items.map((x) => ({ finess: x.noFinesset, tel: x.coordinates?.phone, mail: x.coordinates?.emailContact, web: x.coordinates?.website })), 'pour-les-personnes-agees.gouv.fr (CNSA)');
-          return;
-        }
-        let rows;
-        if (/\.xls[xm]?$/i.test(file.name)) {
-          const book = global.XLSX.read(await file.arrayBuffer(), { type: 'array' });
-          rows = global.XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, defval: '', blankrows: false }).map((r) => r.map(String));
-        } else rows = parseCsv(await file.text());
-        if (rows.length > 1) { openMapping(rows, file.name); return; }
-      } catch (_) { /* fichier d'un autre format */ }
-      setStatus('imp', '<span class="carto-err">Fichier vide ou illisible.</span>');
-    }
-
-    function exportGeoJson() {
-      const features = all().map(withContacts).map(({ lat, lon, ...p }) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [lon, lat] },
-        properties: { ...p, thematique: TH[p.theme].label }
-      }));
-      opts.downloadBlobFile(JSON.stringify({ type: 'FeatureCollection', features }), `structures-${$('dep').value}.geojson`, 'application/geo+json');
-    }
-
-    /* ===================== AFFICHAGE ===================== */
-    /** Dernier message sur la ligne « Sources » ; détail complet déplié automatiquement en cas d'erreur. */
-    function setStatus(key, html) {
-      const hasError = () => Object.values(statusLines).some((h) => h.includes('carto-err'));
-      const hadError = hasError();
-      statusLines[key] = html;
-      $('status').innerHTML = $('data-status').innerHTML = Object.values(statusLines).map((h) => `<p>${h}</p>`).join('');
-      $('status-last').innerHTML = html;
-      if (hasError() !== hadError) $('sources').open = !hadError;
-    }
-
-    function clearSourceStatus(matches) {
-      for (const k of Object.keys(statusLines)) if (/^(dila|esms|incl)_/.test(k) && matches(k.split('_')[1])) delete statusLines[k];
-      if (!Object.values(statusLines).some((h) => h.includes('carto-err'))) $('sources').open = false;
-    }
-
-    function toggleModal(name, open) {
-      document.getElementById(`modal-carto-${name}`).classList.toggle('hidden', !open);
-    }
-
-    const all = () => dila.concat(esms, inclusion, imported);
-
-    const distanceTo = (x) => map.distance([near.point.lat, near.point.lon], [x.lat, x.lon]);
-    const isInRadius = (x) => !near || distanceTo(x) <= near.radius * 1000;
-
-    function visible() {
-      const q = norm($('search').value.trim());
-      return all().filter((x) => active.has(x.theme)
-        && (near ? isInRadius(x) : !selected.size || selected.has(depOf(x)))
-        && (!q || norm([x.nom, x.gestionnaire, x.commune, x.type, x.finess].join(' ')).includes(q)));
-    }
-
-    function renderResults(fit) {
-      const L = global.L;
-      const v = visible();
-      cluster.clearLayers();
-      markers.clear();
-      v.forEach((x) => {
-        const icon = L.divIcon({ className: '', iconSize: [18, 18], iconAnchor: [9, 9], html: `<span class="carto-marker" style="background:${TH[x.theme].color}"></span>` });
-        markers.set(x, L.marker([x.lat, x.lon], { icon, title: x.nom }).on('click', () => showFiche(x)));
-      });
-      const layers = [...markers.values()];
-      cluster.addLayers(layers);
-      if (fit && layers.length) map.fitBounds(L.featureGroup(layers).getBounds().pad(0.05));
-
-      const counts = {};
-      all().filter(isInRadius).forEach((x) => { counts[x.theme] = (counts[x.theme] || 0) + 1; });
-      $('themes').querySelectorAll('[data-carto-count]').forEach((el) => { el.textContent = counts[el.dataset.cartoCount] || 0; });
-
-      $('themes-summary').textContent = ` · ${active.size} sur ${THEMES.length}`;
-      $('themes-dots').innerHTML = THEMES.map(([k, , c]) => `<span class="carto-dot${active.has(k) ? '' : ' is-off'}" style="background:${c}"></span>`).join('');
-      $('themes-toggle').textContent = active.size ? 'Tout désélectionner' : 'Tout sélectionner';
-      $('count').textContent = `${v.length.toLocaleString('fr-FR')} structure${v.length > 1 ? 's' : ''}`;
-      $('count').classList.toggle('hidden', !v.length);
-
-      const shown = v.slice().sort((a, b) => (near ? distanceTo(a) - distanceTo(b) : 0) || String(a.nom).localeCompare(String(b.nom), 'fr')).slice(0, MAX_LIST_ITEMS);
-      $('list').innerHTML = shown.length
-        ? shown.map((x) => `<button type="button" data-carto-id="${esc(x.id)}" title="${esc(x.nom)}"><b>${esc(x.nom)}</b><small><span class="carto-dot" style="background:${TH[x.theme].color}"></span> ${near ? `<b>${formatDistance(distanceTo(x))}</b> · ` : ''}${esc(x.commune)} · ${esc(TH[x.theme].label)}</small></button>`).join('')
-          + (v.length > MAX_LIST_ITEMS ? `<p>${MAX_LIST_ITEMS} premiers résultats sur ${v.length} : affinez la recherche.</p>` : '')
-        : `<p>${near && runningLoads ? 'Chargement…' : !active.size ? 'Aucune thématique cochée.' : near ? 'Aucune structure dans ce rayon pour les thématiques cochées.' : 'Aucune structure à afficher.'}</p>`;
-      $('list').querySelectorAll('button').forEach((b, i) => {
-        b.onclick = () => cluster.zoomToShowLayer(markers.get(shown[i]), () => showFiche(shown[i]));
-      });
-      markOpened(false);
-    }
-
-    /** Surligne dans la liste la structure dont la fiche est ouverte ; reveal : la faire défiler jusqu'à être visible. */
-    function markOpened(reveal) {
-      const list = $('list');
-      list.querySelectorAll('button').forEach((b) => {
-        const current = b.dataset.cartoId === openedId;
-        b.classList.toggle('is-current', current);
-        if (!current || !reveal) return;
-        const row = b.getBoundingClientRect();
-        const box = list.getBoundingClientRect();
-        if (row.top < box.top) list.scrollTop -= box.top - row.top;
-        else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
-      });
-    }
-
-    function hoursHtml(x) {
-      if (x.horairesTxt) return esc(x.horairesTxt);
-      if (!x.horaires || !x.horaires.length) return '';
-      return '<table>' + x.horaires.map((h) => {
-        const d = h.nom_jour_debut;
-        const f = h.nom_jour_fin;
-        const jours = d && f && d !== f ? `${d} – ${f}` : (d || '');
-        const plages = [[h.valeur_heure_debut_1, h.valeur_heure_fin_1], [h.valeur_heure_debut_2, h.valeur_heure_fin_2]]
-          .filter((p) => p[0]).map((p) => `${String(p[0]).slice(0, 5)}–${String(p[1] || '').slice(0, 5)}`).join(', ');
-        return `<tr><td>${esc(jours)}</td><td>${esc(plages)}${h.commentaire ? `<br><small>${esc(h.commentaire)}</small>` : ''}</td></tr>`;
-      }).join('') + '</table>';
-    }
-
-    function viaTrajectoireLinks(x) {
-      const publicOf = (cat) => (PH_CATS.has(cat) ? 'ph' : PA_CATS.has(cat) ? 'pa' : null);
-      return finessOf(x).map((n) => {
-        const cat = x.categories?.[n] || x.categorie;
-        const pat = CFG.viatrajectoire[cat ? publicOf(cat) : x.vt];
-        return pat && [n, pat.replace('{finess}', encodeURIComponent(n))];
-      }).filter(Boolean);
-    }
-
-    function setPin(x) {
-      if (pin) { map.removeLayer(pin); pin = null; }
-      if (x) pin = global.L.marker([x.lat, x.lon], { icon: pinIcon, zIndexOffset: 10000, interactive: false, keyboard: false }).addTo(map);
-    }
-
-    function showFiche(record) {
-      const x = withContacts(record);
-      setPin(x);
-      openedId = String(x.id);
-      markOpened(true);
-      const t = TH[x.theme];
-      const link = (url, label) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`;
-      const rows = [
-        ['À vérifier', esc(x.alerte)],
-        ['Type', esc(x.type)],
-        ['Gestionnaire', esc(x.gestionnaire)],
-        ['Adresse', esc(x.adresse && x.cp && x.adresse.includes(x.cp) ? x.adresse : [x.adresse, [x.cp, x.commune].filter(Boolean).join(' ')].filter(Boolean).join(', '))],
-        ['Téléphone', x.tel.map(esc).join('<br>')],
-        ['Courriel', x.mail.map((m) => (m.includes('@') ? `<a href="mailto:${esc(m)}">${esc(m)}</a>` : esc(m))).join('<br>')],
-        ['Site', x.web.map((u) => link(webUrl(u), u)).join('<br>')],
-        ['Horaires', hoursHtml(x)],
-        ['N° FINESS', esc(x.finess)],
-        ['SIRET', esc(x.siret)],
-        ['Source', esc(x.src)]
-      ].filter((r) => r[1]);
-      const vt = viaTrajectoireLinks(x);
-      const links = [
-        ...vt.map(([n, u]) => link(u, `Fiche ViaTrajectoire${vt.length > 1 ? ` (${n})` : ''}`)),
-        x.siret && link(`https://annuaire-entreprises.data.gouv.fr/etablissement/${x.siret}`, 'Fiche Annuaire des entreprises'),
-        x.sp && link(webUrl(x.sp), 'Fiche Service-public'),
-        x.lien && link(webUrl(x.lien), 'Fiche d\'origine'),
-        link(`https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lon}`, 'Itinéraire (Google Maps)'),
-        link(`https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lon}#map=18/${x.lat}/${x.lon}`, 'Voir sur OpenStreetMap')
-      ].filter(Boolean).join('');
-      openFiche(x, `<h4>${esc(x.nom)}</h4><span class="carto-tag" style="background:${t.color}">${esc(t.label)}</span>`, rows, links);
-    }
-
-    function openFiche(point, heading, rows, links) {
-      $('fiche-body').innerHTML = `${heading}<dl>${rows.map((r) => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl><div class="carto-links">${links}</div>`;
-      $('fiche').classList.remove('hidden');
-      // Garder le pointeur visible à gauche de la fiche
-      const fw = $('fiche').offsetWidth;
-      map.panInside([point.lat, point.lon], { paddingTopLeft: [40, 70], paddingBottomRight: [fw < map.getSize().x - 120 ? fw + 50 : 40, 40] });
-    }
-
-    function closeFiche() {
-      $('fiche').classList.add('hidden');
-      setPin(null);
-      openedId = null;
-      markOpened(false);
-      openedAddress = null;
-      markAddress();
-    }
-
-    /* ===================== BASE ADRESSE NATIONALE ===================== */
-    const ADDRESS_TYPES = { housenumber: 'Numéro', street: 'Rue', locality: 'Lieu-dit', municipality: 'Commune' };
-    const ADDRESS_ZOOMS = { housenumber: 18, street: 16, locality: 15, municipality: 13 };
-
-    /** Bascule entre les structures et la recherche d'adresses ; chaque sous-rubrique retrouve sa position sur la carte. */
-    function setMode(next) {
-      if (next === mode) return;
-      views[mode] = [map.getCenter(), map.getZoom()];
-      mode = next;
-      const addresses = mode === 'adresses';
-      for (const name of ['structures', 'adresses']) {
-        $('tab-' + name).classList.toggle('view-tab-active', name === mode);
-        $('tab-' + name).setAttribute('aria-selected', String(name === mode));
-        $('toolbar-' + name).classList.toggle('hidden', name !== mode);
-        $('side-' + name).classList.toggle('hidden', name !== mode);
-      }
-      closeFiche();
-      const layers = { structures: [cluster, nearLayer], adresses: [tripLayer, addressLayer] };
-      layers[addresses ? 'structures' : 'adresses'].forEach((layer) => map.removeLayer(layer));
-      layers[mode].forEach((layer) => map.addLayer(layer));
-      renderTripLegend();
-      map.getContainer().classList.toggle('is-address', addresses);
-      restyle();
-      if (views[mode]) map.setView(...views[mode], { animate: false });
-      if (addresses) $('ban-search').focus();
-    }
-
-    async function fetchAddresses(path, params) {
-      const res = await fetch(`${CFG.ban}${path}?${new URLSearchParams(params)}`);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return (await res.json()).features.map((f) => ({ ...f.properties, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }));
-    }
-
-    async function searchAddresses() {
-      const q = $('ban-search').value.trim();
-      const dep = $('ban-dep').value;
-      const request = ++addressRequest;
-      // Le service exige 3 caractères au moins, le premier étant une lettre ou un chiffre.
-      if (!/^[\p{L}\d].{2,}/u.test(q)) { showAddresses([], !q && tripPoints().length ? '' : 'Saisissez au moins 3 caractères, ou cliquez sur la carte.'); return; }
-      try {
-        const found = await fetchAddresses('search', { q: q.slice(0, 200), limit: 20, autocomplete: 1, ...(dep && { depcode: dep }) });
-        if (request === addressRequest) showAddresses(found, dep ? 'Aucune adresse trouvée dans ce département.' : 'Aucune adresse trouvée.');
-      } catch (e) {
-        if (request === addressRequest) showAddresses([], `<span class="carto-err">Service d'adresses indisponible (${esc(e.message)}).</span>`);
-      }
-    }
-
-    /** Adresse la plus proche du point cliqué. */
-    async function locateAddress(latlng) {
-      const request = ++addressRequest;
-      $('ban-search').value = '';
-      try {
-        const point = latlng.wrap();
-        const found = await fetchAddresses('reverse', { lat: point.lat.toFixed(6), lon: point.lng.toFixed(6), limit: 1 });
-        if (request !== addressRequest) return;
-        showAddresses(found, 'Aucune adresse à proximité du point cliqué.');
-        if (found[0]) showAddress(found[0], false);
-      } catch (e) {
-        if (request === addressRequest) showAddresses([], `<span class="carto-err">Service d'adresses indisponible (${esc(e.message)}).</span>`);
-      }
-    }
-
-    /** Résultats ou trajet : chacun occupe tout le panneau, les résultats seulement pendant une recherche. */
-    function refreshSide() {
-      const hasTrip = tripPoints().length > 0;
-      const searching = $('ban-search').value.trim() !== '';
-      $('side-adresses').classList.toggle('is-trip', hasTrip && !searching);
-      $('trip').classList.toggle('hidden', !hasTrip || searching);
-      $('ban-back').classList.toggle('hidden', !hasTrip || !searching);
-    }
-
-    function leaveSearch() {
-      $('ban-search').value = '';
-      addressRequest++;
-      showAddresses([], '');
-    }
-
-    function showAddresses(found, emptyHtml) {
-      const L = global.L;
-      addresses = found;
-      refreshSide();
-      closeFiche();
-      addressLayer.clearLayers();
-      found.forEach((a) => {
-        const icon = L.divIcon({ className: '', iconSize: [18, 18], iconAnchor: [9, 9], html: `<span class="carto-marker" style="background:${TH.accueil.color}"></span>` });
-        L.marker([a.lat, a.lon], { icon, title: a.label }).on('click', () => showAddress(a, false)).addTo(addressLayer);
-      });
-      $('ban-count').textContent = `${found.length} adresse${found.length > 1 ? 's' : ''}`;
-      $('ban-count').classList.toggle('hidden', !found.length);
-      $('ban-list').innerHTML = found.length
-        ? found.map((a) => `<div class="carto-address"><button type="button" class="carto-address-open" title="${esc(a.label)}"><b>${esc(a.name)}</b><small>${esc(addressCity(a))} · ${esc(ADDRESS_TYPES[a.type] || a.type)}</small></button><button type="button" class="carto-address-add" title="Ajouter au trajet" aria-label="Ajouter au trajet : ${esc(a.label)}">+</button></div>`).join('')
-        : `<p>${emptyHtml}</p>`;
-      $('ban-list').querySelectorAll('.carto-address-open').forEach((b, i) => { b.onclick = () => showAddress(found[i], true); });
-      $('ban-list').querySelectorAll('.carto-address-add').forEach((b, i) => { b.onclick = () => addStop(found[i]); });
-    }
-
-    function addressCity(a) {
-      return [a.postcode, a.city].filter(Boolean).join(' ');
-    }
-
-    function markAddress() {
-      $('ban-list').querySelectorAll('.carto-address-open').forEach((b, i) => b.classList.toggle('is-current', addresses[i] === openedAddress));
-    }
-
-    function showAddress(a, zoom) {
-      openedAddress = a;
-      markAddress();
-      setPin(a);
-      if (zoom) map.setView([a.lat, a.lon], ADDRESS_ZOOMS[a.type] || 16, { animate: false });
-      const link = (url, label) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`;
-      const rows = [
-        ['Type', esc(ADDRESS_TYPES[a.type] || a.type)],
-        ['Commune', esc(addressCity(a))],
-        ['Commune déléguée', a.oldcity !== a.city ? esc(a.oldcity) : ''],
-        ['Code INSEE', esc(a.citycode)],
-        ['Territoire', esc(a.context)],
-        ['GPS', `${a.lat.toFixed(6)}, ${a.lon.toFixed(6)}`],
-        ['Identifiant', esc(a.id)],
-        ['Source', 'Base Adresse Nationale']
-      ].filter((r) => r[1]);
-      const links = [
-        link(`https://adresse.data.gouv.fr/carte-base-adresse-nationale?id=${encodeURIComponent(a.id)}`, 'Fiche Base Adresse Nationale'),
-        link(`https://www.google.com/maps/dir/?api=1&destination=${a.lat},${a.lon}`, 'Itinéraire (Google Maps)'),
-        link(`https://www.openstreetmap.org/?mlat=${a.lat}&mlon=${a.lon}#map=18/${a.lat}/${a.lon}`, 'Voir sur OpenStreetMap')
-      ].join('');
-      openFiche(a, `<h4>${esc(a.label)}</h4>`, rows, links);
-      const actions = document.createElement('div');
-      actions.className = 'carto-fiche-actions';
-      const addButton = (label, className, onclick) => actions.append(Object.assign(document.createElement('button'), { type: 'button', textContent: label, className: `px-3 py-2 rounded-lg text-sm font-semibold ${className}`, onclick }));
-      if (!tripPoints().some((p) => p.id === a.id)) addButton(tripStart ? 'Ajouter aux destinations' : 'Choisir comme départ', 'btn-primary text-white', () => addStop(a));
-      addButton('Structures à proximité', 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50', () => { void showNear(a); });
-      $('fiche-body').append(actions);
-    }
-
-    /* ===================== TRAJET OPTIMISÉ ===================== */
-    const TRIP_MAX = 15; // destinations : au-delà, le calcul demanderait trop d'appels au service
-
-    const formatKm = (m) => `${(m / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
-    const formatTime = (s) => {
-      const min = Math.round(s / 60);
-      return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
-    };
-
-    // Consommations moyennes du parc de voitures en circulation (SDES, reprises par le CCFA, édition 2025)
-    const FUELS = { e10: ['Essence SP95-E10', 6.7], sp95: ['Essence SP95', 6.7], sp98: ['Essence SP98', 6.7], gazole: ['Gazole', 5.9] };
-
-    /** Prix moyens des carburants dans un département, ou en France si dep est vide. */
-    function fetchFuelPrices(dep) {
-      fuelPrices[dep] ||= (async () => {
-        const params = { limit: 1, select: Object.keys(FUELS).map((k) => `avg(${k}_prix) as ${k}`).join(','), ...(dep && { where: `code_departement="${dep}"` }) };
-        const res = await fetch(`${CFG.fuel}?${new URLSearchParams(params)}`);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return (await res.json()).results[0] || {};
-      })().catch((e) => { delete fuelPrices[dep]; throw e; });
-      return fuelPrices[dep];
-    }
-
-    async function renderFuel() {
-      const current = trip;
-      $('fuel').classList.toggle('hidden', !current);
-      if (!current) return;
-      const type = $('fuel-type').value;
-      const use = parseFloat($('fuel-use').value);
-      const dep = String(tripStart.citycode).replace(/^(97.|..).*/, '$1');
-      const show = (cost, note) => {
-        if (trip !== current || type !== $('fuel-type').value || use !== parseFloat($('fuel-use').value)) return;
-        $('fuel-cost').textContent = `Carburant : ${cost}`;
-        $('fuel-note').textContent = note;
-      };
-      if (!(use > 0)) { $('fuel-cost').textContent = 'Carburant : consommation à préciser'; return; }
-      try {
-        const local = (await fetchFuelPrices(dep))[type];
-        const price = local || (await fetchFuelPrices(''))[type];
-        const where = local ? `des stations du département ${dep}` : 'des stations en France';
-        show(`environ ${(current.distance / 100000 * use * price).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })}`,
-          `${price.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €/L, prix moyen actuel ${where} (prix-carburants.gouv.fr).`);
-      } catch (e) {
-        show('prix indisponible', `Le service des prix ne répond pas (${e.message}).`);
-      }
-    }
-
-    function tripPoints() {
-      return tripStart ? [tripStart, ...tripStops] : tripStops;
-    }
-
-    /** La première adresse ajoutée est le départ, les suivantes sont des destinations. */
-    function addStop(a) {
-      leaveSearch();
-      if (tripPoints().some((p) => p.id === a.id)) { setTripStatus('Cette adresse est déjà dans le trajet.', true); return; }
-      if (tripStart && tripStops.length >= TRIP_MAX) { setTripStatus(`${TRIP_MAX} destinations au maximum.`, true); return; }
-      if (tripStart) tripStops.push(a); else tripStart = a;
-      resetTrip();
-      $('trip-list').scrollTop = $('trip-list').scrollHeight;
-      $('ban-search').focus();
-    }
-
-    function removeStop(a) {
-      if (a === tripStart) tripStart = null;
-      else tripStops = tripStops.filter((p) => p !== a);
-      resetTrip();
-    }
-
-    function resetTrip() {
-      trip = null;
-      tripRequest++;
-      setTripStatus('');
-      renderTrip();
-      if (!tripPoints().length) void searchAddresses();
-    }
-
-    function setTripStatus(text, isError) {
-      $('trip-status').textContent = text;
-      $('trip-status').classList.toggle('carto-err', !!isError);
-    }
-
-    function setTripBusy(busy) {
-      $('trip-run').classList.toggle('is-loading', busy);
-      $('trip-run').disabled = busy || !tripStart || !tripStops.length;
-      $('trip-run').textContent = busy ? 'Calcul…' : 'Calculer le meilleur trajet';
-    }
-
-    function renderTrip() {
-      const L = global.L;
-      const row = (a, badge, i) => `<li><span class="carto-step${i ? '' : ' is-start'}${i > tripStops.length ? ' is-back' : ''}">${badge}</span><span class="carto-trip-text">${a ? `<b>${esc(a.name)}</b><small>${esc(addressCity(a))}</small>` : '<b>Départ à choisir</b>'}${trip && i ? `<small>${formatKm(trip.legs[i - 1].distance)} · ${formatTime(trip.legs[i - 1].duration)} de route</small>` : ''}</span>`;
-      const remove = (a) => `<button type="button" title="Retirer" aria-label="Retirer du trajet : ${esc(a.label)}">×</button></li>`;
-      const points = tripPoints();
-      refreshSide();
-      $('trip-list').innerHTML = points.length
-        ? row(tripStart, 'D', 0) + (tripStart ? remove(tripStart) : '</li>')
-          + tripStops.map((a, i) => row(a, trip ? i + 1 : '•', i + 1) + remove(a)).join('')
-          + (trip?.back ? row({ ...tripStart, name: 'Retour au départ' }, 'D', trip.legs.length) + '</li>' : '')
-        : '';
-      $('trip-list').querySelectorAll('button').forEach((b, i) => { b.onclick = () => removeStop(points[i]); });
-      setTripBusy(false);
-      void renderFuel();
-
-      tripLayer.clearLayers();
-      if (trip) {
-        const draw = (geometry, style) => L.geoJSON(geometry, { interactive: false, style }).addTo(tripLayer);
-        trip.lines.forEach((line) => draw(line, { color: '#fff', weight: 11, opacity: 0.9 }));
-        draw(trip.lines[0], { color: '#1d4ed8', weight: 7 });
-        // Retour plus fin et en pointillés : l'aller reste visible dessous quand une rue sert deux fois
-        if (trip.back) draw(trip.lines[1], { color: '#e6007e', weight: 4, dashArray: '9 7', lineCap: 'butt' });
-      }
-      renderTripLegend();
-      points.forEach((a) => {
-        const isStart = a === tripStart;
-        const icon = L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: `<span class="carto-step${isStart ? ' is-start' : ''}">${isStart ? 'D' : trip ? tripStops.indexOf(a) + 1 : '•'}</span>` });
-        L.marker([a.lat, a.lon], { icon, zIndexOffset: 1000 })
-          .bindTooltip(esc(a.name === a.city ? a.name : `${a.name}, ${a.city}`), { permanent: true, direction: 'top', offset: [0, -12], className: 'carto-trip-label' })
-          .on('click', () => showAddress(a, false)).addTo(tripLayer);
-      });
-    }
-
-    function renderTripLegend() {
-      if (trip?.back && mode === 'adresses') tripLegend.addTo(map); else tripLegend.remove();
-    }
-
-    /** Moteur Valhalla : contrairement à OSRM sur ce service, il autorise le demi-tour aux étapes. */
-    async function fetchRoute(points, mode, geometryFormat) {
-      const coords = points.map((p) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`);
-      const params = { resource: 'bdtopo-valhalla', profile: 'car', optimization: mode, getSteps: 'false', geometryFormat, start: coords[0], end: coords[coords.length - 1] };
-      if (coords.length > 2) params.intermediates = coords.slice(1, -1).join('|');
-      // Débit limité par le service : 5 appels par seconde au plus
-      const start = Math.max(Date.now(), nextRouteCall);
-      nextRouteCall = start + 200;
-      await new Promise((resolve) => { setTimeout(resolve, start - Date.now()); });
-      const res = await fetch(`${CFG.route}?${new URLSearchParams(params)}`);
-      if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { noRoute: res.status === 404 });
-      return res.json();
-    }
-
-    /**
-     * Coût routier de chaque point vers chaque autre (sens uniques compris).
-     * Le service n'a pas de matrice : un circuit passant une fois par chaque liaison (circuit eulérien)
-     * est découpé en trajets de 16 tronçons, soit 15 appels au plus au lieu de 240.
-     */
-    async function fetchCosts(points, mode) {
-      const left = points.map((_, i) => points.map((__, j) => j).filter((j) => j !== i));
-      const stack = [0];
-      const walk = [];
-      while (stack.length) {
-        const next = left[stack[stack.length - 1]].pop();
-        if (next === undefined) walk.unshift(stack.pop()); else stack.push(next);
-      }
-      const parts = [];
-      for (let i = 0; i < walk.length - 1; i += 16) parts.push(walk.slice(i, i + 17));
-      const costs = points.map(() => []);
-      const worker = async () => {
-        for (let part = parts.shift(); part; part = parts.shift()) {
-          const { portions } = await fetchRoute(part.map((i) => points[i]), mode, 'polyline');
-          portions.forEach((p, i) => { costs[part[i]][part[i + 1]] = mode === 'fastest' ? p.duration : p.distance; });
-        }
-      };
-      await Promise.all([worker(), worker(), worker()]);
-      return costs;
-    }
-
-    /** Ordre de passage optimal (Held-Karp, résultat exact) : indices des destinations, le point 0 étant le départ. */
-    function bestOrder(costs, back) {
-      const n = costs.length - 1;
-      const full = (1 << n) - 1;
-      // best[visitées * n + dernière] : coût minimal pour avoir visité cet ensemble en finissant par « dernière »
-      const best = new Float64Array((full + 1) * n).fill(Infinity);
-      const previous = new Int8Array((full + 1) * n);
-      for (let j = 0; j < n; j++) best[(1 << j) * n + j] = costs[0][j + 1];
-      for (let set = 1; set <= full; set++) {
-        for (let j = 0; j < n; j++) {
-          const cost = best[set * n + j];
-          if (cost === Infinity) continue;
-          for (let k = 0; k < n; k++) {
-            if (set & (1 << k)) continue;
-            const to = (set | (1 << k)) * n + k;
-            const total = cost + costs[j + 1][k + 1];
-            if (total < best[to]) { best[to] = total; previous[to] = j; }
-          }
-        }
-      }
-      const totals = Array.from({ length: n }, (_, j) => best[full * n + j] + (back ? costs[j + 1][0] : 0));
-      let last = totals.indexOf(Math.min(...totals));
-      const order = [];
-      for (let set = full; set;) {
-        order.unshift(last + 1);
-        const before = previous[set * n + last];
-        set ^= 1 << last;
-        last = before;
-      }
-      return order;
-    }
-
-    async function computeTrip() {
-      const request = ++tripRequest;
-      const mode = $('trip-mode').value;
-      const back = $('trip-back').checked;
-      const points = tripPoints();
-      setTripBusy(true);
-      setTripStatus('');
-      try {
-        const order = points.length > 2 ? bestOrder(await fetchCosts(points, mode), back) : [1];
-        if (request !== tripRequest) return;
-        const stops = order.map((i) => points[i]);
-        const routes = await Promise.all([
-          fetchRoute([tripStart, ...stops], mode, 'geojson'),
-          ...(back ? [fetchRoute([stops[stops.length - 1], tripStart], mode, 'geojson')] : [])
-        ]);
-        if (request !== tripRequest) return;
-        tripStops = stops;
-        const total = (key) => routes.reduce((sum, r) => sum + r[key], 0);
-        trip = { back, legs: routes.flatMap((r) => r.portions), lines: routes.map((r) => r.geometry), distance: total('distance') };
-        closeFiche();
-        renderTrip();
-        setTripStatus(`Total : ${formatKm(trip.distance)} · ${formatTime(total('duration'))} (hors trafic)`);
-        // Marge à gauche : le sélecteur de fonds de carte ne doit pas masquer d'étape
-        map.fitBounds(global.L.geoJSON(trip.lines).getBounds(), { paddingTopLeft: [map.getSize().x > 600 ? 240 : 60, 60], paddingBottomRight: [70, 40] });
-      } catch (e) {
-        const message = e.noRoute ? await explainNoRoute(points, mode) : `Service d'itinéraires indisponible (${e.message}).`;
-        if (request !== tripRequest) return;
-        setTripBusy(false);
-        setTripStatus(message, true);
-      }
-    }
-
-    /** Un seul point inaccessible fait échouer tout l'appel : chaque destination est testée pour nommer la bonne. */
-    async function explainNoRoute(points, mode) {
-      const unreachable = [];
-      for (const p of points.slice(1)) {
-        try {
-          await fetchRoute([points[0], p], mode, 'polyline');
-        } catch (e) {
-          if (e.noRoute) unreachable.push(p.label);
-        }
-      }
-      return unreachable.length
-        ? `Aucune route depuis le départ vers : ${unreachable.join(' ; ')}.`
-        : 'Aucun trajet routier ne relie toutes ces adresses.';
-    }
-
-    /* ===================== PLEIN ÉCRAN ===================== */
+    /** La carte occupe la fenêtre entière ; la fiche reste au-dessus. */
     const isFullscreen = () => document.documentElement.classList.contains('carto-fullscreen');
-
-    /** La page entière passe en plein écran, et non la seule rubrique, pour que les fenêtres modales restent visibles. */
     function setFullscreen(on) {
       const page = document.documentElement;
       page.classList.toggle('carto-fullscreen', on);
-      $('fullscreen').setAttribute('aria-pressed', String(on));
-      $('fullscreen-icon').textContent = on ? 'fullscreen_exit' : 'fullscreen';
-      $('fullscreen-text').textContent = on ? 'Quitter le plein écran' : 'Plein écran';
-      $('fullscreen').title = $('fullscreen-text').textContent;
-      // Si le navigateur refuse son plein écran, l'en-tête et le menu de NEXUS restent masqués dans la fenêtre.
+      const button = byId('fullscreen');
+      const label = on ? 'Quitter le plein écran' : 'Plein écran';
+      button.setAttribute('aria-pressed', String(on));
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.innerHTML = icon(on ? 'fullscreen_exit' : 'fullscreen');
+      // Si le navigateur refuse son plein écran, la carte occupe quand même toute la fenêtre.
       if (on) page.requestFullscreen?.().catch(() => {});
       else if (document.fullscreenElement === page) document.exitFullscreen().catch(() => {});
     }
 
-    /* ===================== ÉVÉNEMENTS ===================== */
-    function bindDom() {
-      $('dep').innerHTML = DEPS.map(([c, n]) => `<option value="${c}"${c === DEFAULT_DEPARTEMENT ? ' selected' : ''}>${c} – ${esc(n)}</option>`).join('');
-      $('contacts-link').href = CFG.personnesAgees + $('dep').value;
-      $('themes').innerHTML = THEMES.map(([k, l, c]) => `<label class="carto-theme"><input type="checkbox" value="${k}"${active.has(k) ? ' checked' : ''}><span class="carto-dot" style="background:${c}"></span>${k === 'autre' ? 'Autres (mairies, pharmacies, etc.)' : esc(l)}<span class="carto-count" data-carto-count="${k}">0</span></label>`).join('');
-      $('themes').addEventListener('change', (e) => {
-        if (e.target.checked) active.add(e.target.value); else active.delete(e.target.value);
-        renderResults(false);
-      });
-      $('themes-toggle').addEventListener('click', () => {
-        const selectAll = !active.size;
-        $('themes').querySelectorAll('input').forEach((input) => {
-          input.checked = selectAll;
-          if (selectAll) active.add(input.value); else active.delete(input.value);
-        });
-        renderResults(false);
-      });
-      $('search').addEventListener('input', () => renderResults(false));
-      $('dep').addEventListener('change', () => { void withLoading(() => selectDep($('dep').value, false)); });
-      $('load').addEventListener('click', () => { void withLoading(() => selectDep($('dep').value, false)); });
-      $('unselect').addEventListener('click', clearSelection);
-      $('fiche-close').addEventListener('click', closeFiche);
+    // --- Structures ------------------------------------------------------------------------------------------------------
 
-      $('tab-structures').addEventListener('click', () => setMode('structures'));
-      $('tab-adresses').addEventListener('click', () => setMode('adresses'));
-      $('ban-dep').innerHTML = '<option value="">Toute la France</option>' + $('dep').innerHTML;
-      let typing;
-      $('ban-search').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(searchAddresses, 300); });
-      $('ban-dep').addEventListener('change', () => { void searchAddresses(); });
-      $('near-radius').addEventListener('change', () => { if (near) void showNear(near.point); });
-      $('near-close').addEventListener('click', () => { clearNear(); renderResults(false); });
-      $('fuel-type').innerHTML = Object.entries(FUELS).map(([k, [label]]) => `<option value="${k}">${label}</option>`).join('');
-      const defaultUse = () => { $('fuel-use').value = FUELS[$('fuel-type').value][1]; };
-      defaultUse();
-      $('fuel-type').addEventListener('change', () => { defaultUse(); void renderFuel(); });
-      $('fuel-use').addEventListener('input', () => { void renderFuel(); });
-      $('trip-run').addEventListener('click', () => { void computeTrip(); });
-      $('ban-back').addEventListener('click', leaveSearch);
-      $('trip-clear').addEventListener('click', () => { tripStart = null; tripStops = []; resetTrip(); });
-      ['trip-mode', 'trip-back'].forEach((id) => $(id).addEventListener('change', () => {
-        const again = !!trip;
-        resetTrip();
-        if (again) void computeTrip();
-      }));
-      map.on('click', (e) => { if (mode === 'adresses') void locateAddress(e.latlng); });
+    const listAll = () => found.concat(imported);
+    const distanceTo = (x) => distance(near.point, x);
+    const isInArea = (x) => (near ? distanceTo(x) <= near.radius * 1000 : !selected.size || selected.has(depOf(x)));
 
-      $('data-open').addEventListener('click', () => toggleModal('data', true));
-      $('data-close').addEventListener('click', () => toggleModal('data', false));
-      $('route-info-open').addEventListener('click', () => toggleModal('route-info', true));
-      $('route-info-close').addEventListener('click', () => toggleModal('route-info', false));
-      $('mapping-cancel').addEventListener('click', () => toggleModal('mapping', false));
-      $('mapping-ok').addEventListener('click', () => { void runImport(); });
-      ['data', 'mapping', 'route-info'].forEach((name) => opts.registerSafeBackdropClose(`modal-carto-${name}`, () => toggleModal(name, false)));
-      document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
-        const opened = ['data', 'mapping', 'route-info'].filter((name) => !document.getElementById(`modal-carto-${name}`).classList.contains('hidden'));
-        if (opened.length) opened.forEach((name) => toggleModal(name, false));
-        else if (isFullscreen()) setFullscreen(false);
-      });
-      $('fullscreen').addEventListener('click', () => setFullscreen(!isFullscreen()));
-      document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && isFullscreen()) setFullscreen(false); });
-
-      $('load-esms').addEventListener('click', () => {
-        if (selected.size) void withLoading(() => loadEsmsForSelection(true));
-        else setStatus('sel', '<span class="carto-err">Sélectionnez d\'abord un département.</span>');
-      });
-      $('clear-imports').addEventListener('click', () => { void clearImports(); });
-      $('export').addEventListener('click', exportGeoJson);
-
-      const fileInput = $('file');
-      const drop = $('drop');
-      drop.addEventListener('click', () => fileInput.click());
-      fileInput.addEventListener('change', () => {
-        if (fileInput.files[0]) void readFile(fileInput.files[0]);
-        fileInput.value = '';
-      });
-      drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('is-over'); });
-      drop.addEventListener('dragleave', () => drop.classList.remove('is-over'));
-      drop.addEventListener('drop', (e) => {
-        e.preventDefault();
-        drop.classList.remove('is-over');
-        if (e.dataTransfer.files[0]) void readFile(e.dataTransfer.files[0]);
-      });
+    function gather() {
+      const pick = (source) => [...selected].flatMap((code) => online[source][code] || []);
+      const [guichets, esms] = [pick('guichets'), pick('esms')];
+      found = guichets.concat(esms, Data.mergeInclusion(pick('inclusion'), guichets, esms));
     }
 
-    /** Affichage de la rubrique : carte créée à la première ouverture, imports relus à chaque fois (restauration JSON). */
-    async function render() {
-      const firstOpening = !map;
-      if (firstOpening) {
-        initMap();
-        bindDom();
+    /** Redessine avec ce qui est chargé, sans rien relire. */
+    function update() {
+      if (!section || !opts.isShown()) return;
+      section.items = listAll().filter(isInArea);
+      tools.draw(section);
+      if (sheet.getShown()?.type === 'sources') void sheet.refresh();
+    }
+
+    async function loadSource(source, code, load) {
+      const key = `${source}:${code}`;
+      const say = (state, text) => {
+        states.set(key, { state, text });
+        update();
+      };
+      try {
+        if (!online[source][code]) {
+          say('busy', 'Chargement…');
+          const { list, missing = '' } = await load((count, page, pages) => {
+            states.set(key, { state: 'busy', text: `${countOf(count, 'structure')}, page ${page} sur ${pages}…` });
+            if (sheet.getShown()?.type === 'sources') void sheet.refresh();
+          });
+          online[source][code] = list;
+          say('ok', `${countOf(list.length, 'structure')}${missing ? ` (sans ${missing})` : ''}`);
+        }
+      } catch (error) {
+        say('error', `Ne répond pas (${error.message}). Vérifiez la connexion, ou un blocage par le réseau de la structure.`);
       }
-      imported = await readImports();
-      contacts = (await opts.loadContactsRow())?.contacts || {};
-      if (firstOpening && imported.length) setStatus('imp', `${imported.length} structures importées.`);
-      renderResults(firstOpening && imported.length > 0);
     }
 
-    return { render };
+    /** Charge ce qui manque pour les départements choisis ; `again` relit tout. */
+    async function loadSelection({ again = false } = {}) {
+      const codes = [...selected];
+      if (again) codes.forEach((code) => Object.values(online).forEach((byDep) => { delete byDep[code]; }));
+      states.forEach((_, key) => { if (!selected.has(key.split(':')[1])) states.delete(key); });
+      running += 1;
+      gather();
+      restyle();
+      update();
+      // Un département après l'autre pour FINESS et l'annuaire, qui limitent le nombre d'appels.
+      const inclusion = codes.map((code) => loadSource('inclusion', code, async () => ({ list: await Data.loadInclusion(code) })).then(gather));
+      for (const code of codes) {
+        await loadSource('guichets', code, async () => ({ list: await Data.loadGuichets(code) }));
+        gather();
+        if (loadsEsms || again) await loadSource('esms', code, (progress) => Data.loadEsms(code, progress));
+        gather();
+      }
+      await Promise.all(inclusion);
+      running -= 1;
+      gather();
+      update();
+    }
+
+    async function toggleDep(code) {
+      if (!selected.delete(code)) selected.add(code);
+      section.limits.clear();
+      const loading = loadSelection();
+      fit();
+      await loading;
+    }
+
+    async function showNear(point) {
+      near = { point, radius };
+      selected = new Set(Data.depsAround(point, radius));
+      section.limits.clear();
+      if (view !== 'structures') setView('structures');
+      const L = global.L;
+      nearLayer.clearLayers();
+      L.circle([point.lat, point.lon], { radius: radius * 1000, interactive: false, color: '#1e7b34', weight: 2, dashArray: '6 6', fillOpacity: 0.05 }).addTo(nearLayer);
+      L.marker([point.lat, point.lon], { zIndexOffset: 1000, title: point.label, icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: '<span class="carto-step is-start">A</span>' }) }).addTo(nearLayer);
+      const loading = loadSelection();
+      fit();
+      await loading;
+    }
+
+    /** Revient au département du point. */
+    function leaveNear() {
+      selected = new Set([depOfCode(near.point.citycode)]);
+      near = null;
+      nearLayer.clearLayers();
+      void loadSelection();
+      fit();
+    }
+
+    function drawMarkers(list) {
+      if (drawn && drawn.length === list.length && list.every((x, index) => x === drawn[index])) return;
+      const L = global.L;
+      drawn = list;
+      cluster.clearLayers();
+      markers.clear();
+      list.forEach((x) => {
+        const { color, symbol } = TH[x.theme];
+        const html = `<span class="carto-marker" style="background:${color}">${icon(symbol)}</span>`;
+        markers.set(x, L.marker([x.lat, x.lon], { icon: L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14], html }), title: `${x.nom}, ${TH[x.theme].label}` }).on('click', () => sheet.open('structure', String(x.id))));
+      });
+      cluster.addLayers([...markers.values()]);
+    }
+
+    /** Une structure comme étape d'un trajet ou centre d'une recherche. */
+    const toPoint = (x) => ({ id: String(x.id), name: x.nom, label: [x.nom, x.commune].filter(Boolean).join(', '), postcode: x.cp || '', city: x.commune || '', citycode: depOf(x), lat: x.lat, lon: x.lon, structure: x });
+
+    // --- Panneau --------------------------------------------------------------------------------------------------------------
+
+    const block = (title, content, extra = '') => `<section class="panel home-block"><div class="home-block-head"><h2>${title}</h2>${extra}</div>${content}</section>`;
+    const badge = (theme) => `<span class="carto-badge" style="background:${TH[theme].color}">${icon(TH[theme].symbol)}</span>`;
+    const isOpen = (id) => sheet.getShown()?.id === String(id);
+    const failures = () => [...states].filter(([, { state }]) => state === 'error').map(([key]) => key.split(':'));
+
+    function renderArea() {
+      if (near) {
+        return block('À proximité', `<p>À moins de <select class="project-input carto-radius" data-carto="radius" data-focus="radius" aria-label="Rayon">${tools.optionsHtml(RADIUS.map((km) => [String(km), `${km} km`]), String(near.radius))}</select> de <strong>${esc(nameOf(near.point))}</strong></p>
+          ${tools.textButton('Revenir aux départements', 'data-act="leave-near" data-focus="leave-near"')}`);
+      }
+      const pills = [...selected].map((code) => `<li>${esc(depName(code))}<button type="button" data-act="remove-dep" data-value="${code}" data-action-utility="excluded" aria-label="Retirer ${esc(depName(code))}">${icon('close')}</button></li>`).join('');
+      return block('Départements', `${pills ? `<ul class="sheet-pills">${pills}</ul>` : ''}<select class="project-input" data-carto="dep" data-focus="dep" aria-label="Ajouter un département">
+        ${tools.optionsHtml([['', 'Ajouter…'], ...DEPS.filter(([code]) => !selected.has(code)).map(([code, name]) => [code, `${code} ${name}`])], '')}</select>`);
+    }
+
+    function renderThemes() {
+      const counts = {};
+      section.items.forEach(({ theme }) => { counts[theme] = (counts[theme] || 0) + 1; });
+      const rows = THEMES.map(([key, label]) => `<label class="carto-theme"><input type="checkbox" class="project-check" data-carto="theme" data-focus="theme:${key}" value="${key}"${active.has(key) ? ' checked' : ''}>${badge(key)}<span>${label}</span><span class="task-sheet-empty">${counts[key] || 0}</span></label>`).join('');
+      return `<section class="panel home-block"><details id="carto-themes" class="flow-rules"><summary>Thématiques <span class="task-sheet-empty">${active.size} sur ${THEMES.length}</span></summary>
+        <div>${tools.textButton(active.size ? 'Tout décocher' : 'Tout cocher', 'data-act="all-themes" data-focus="all-themes"')}${rows}</div></details></section>`;
+    }
+
+    function renderStructures(list) {
+      const { html, more } = tools.renderLimited(section, list, 'structures', 100, (x) => `<li class="${isOpen(x.id) ? 'is-open' : ''}">${badge(x.theme)}<div class="project-task-main">
+        <button type="button" class="project-task-title" data-act="open-structure" data-value="${esc(x.id)}" data-focus="open:${esc(x.id)}" data-action-utility="excluded">${esc(x.nom)}</button>
+        <p class="list-details">${[near && formatDistance(distanceTo(x)), esc(typeOf(x)), esc(x.commune)].filter(Boolean).join(', ')}</p></div></li>`);
+      const empty = running ? 'Chargement…' : !active.size ? 'Aucune thématique cochée.' : !selected.size && !imported.length ? 'Choisissez un département, ici ou sur la carte.' : 'Aucune structure ne correspond.';
+      const failed = failures();
+      const notice = failed.length ? `<p class="project-notice">${icon('warning')} ${[...new Set(failed.map(([source]) => ONLINE[source]))].join(', ')} : données indisponibles. ${tools.textButton('Voir les sources', 'data-act="sources"')}</p>` : '';
+      return notice + block(countOf(list.length, 'structure'), html ? `<ul class="side-rows">${html}</ul>${more}` : `<p class="task-sheet-empty">${empty}</p>`, running && html ? '<span class="task-sheet-empty" role="status">Chargement…</span>' : '');
+    }
+
+    const listStops = () => [tripStart, ...tripStops].filter(Boolean);
+    const inTrip = (id) => listStops().some((point) => point.id === id);
+
+    function renderSuggestions() {
+      const zone = byId('suggestions');
+      if (!zone) return;
+      zone.classList.toggle('hidden', !suggestions);
+      if (!suggestions) return;
+      zone.innerHTML = suggestions.list.map((point) => `<button type="button" data-act="add-stop" data-value="${esc(point.id)}" data-action-utility="excluded">${icon(point.structure ? 'domain' : 'location_on')}
+        <span>${esc(point.name)}<small>${esc([point.structure ? 'Structure' : Data.ADDRESS_TYPES[point.type] || point.type, cityOf(point)].filter(Boolean).join(', '))}</small></span></button>`).join('') + (suggestions.text ? `<p class="task-sheet-empty">${esc(suggestions.text)}</p>` : '');
+    }
+
+    function renderTrip() {
+      const points = listStops();
+      const leg = (index) => (trip ? `, ${formatKm(trip.legs[index].distance)}, ${formatTime(trip.legs[index].duration)}` : '');
+      const step = (text, isStart) => `<span class="carto-step${isStart ? ' is-start' : ''}">${text}</span>`;
+      const rows = points.map((point, index) => `<li class="${isOpen(point.id) ? 'is-open' : ''}">${step(index ? (trip ? index : '•') : 'D', !index)}<div class="project-task-main">
+        <button type="button" class="project-task-title" data-act="open-stop" data-value="${esc(point.id)}" data-focus="stop:${esc(point.id)}" data-action-utility="excluded">${esc(point.name)}</button>
+        <p class="list-details">${esc(cityOf(point))}${index ? leg(index - 1) : ''}</p></div>
+        <button type="button" class="project-icon-btn" data-act="remove-stop" data-value="${esc(point.id)}" data-action-utility="excluded" aria-label="Retirer ${esc(nameOf(point))}" title="Retirer">${icon('close')}</button></li>`).join('');
+      const back = trip?.back ? `<li>${step('D', true)}<div class="project-task-main"><p>Retour au départ</p><p class="list-details">${leg(trip.legs.length - 1).slice(2)}</p></div></li>` : '';
+      const label = points.length ? 'Ajouter une destination' : 'Adresse de départ';
+      const steps = block(`Étapes <span class="task-sheet-empty">${points.length}</span>`, `<div class="side-fields">
+          <input type="search" class="project-input" id="carto-address" data-focus="address" maxlength="200" value="${esc(query)}" placeholder="${label}" aria-label="${label}" autocomplete="off">
+          <div id="carto-suggestions" class="carto-suggestions hidden" aria-live="polite"></div>
+          <label class="carto-choice">Chercher dans <select class="project-input" data-carto="query-dep" data-focus="query-dep">${tools.optionsHtml([['', 'Toute la France'], ...DEPS.map(([code, name]) => [code, `${code} ${name}`])], queryDep)}</select></label>
+          ${rows ? `<ul class="side-rows">${rows}${back}</ul>` : '<p class="task-sheet-empty">La première adresse est le départ. Les suivantes sont remises dans le meilleur ordre. Vous pouvez aussi cliquer sur la carte.</p>'}
+          <label class="carto-choice">Chercher le trajet <select class="project-input" data-carto="trip-mode" data-focus="trip-mode">${tools.optionsHtml([['fastest', 'Le plus rapide'], ['shortest', 'Le plus court']], tripMode)}</select></label>
+          <label class="sheet-switch"><input type="checkbox" class="project-check" data-carto="trip-back" data-focus="trip-back"${tripBack ? ' checked' : ''}><span>Revenir au départ</span></label>
+          <p class="task-sheet-empty" role="status">${esc(tripState)}</p></div>`,
+      points.length ? tools.textButton('Tout effacer', 'data-act="clear-trip" data-focus="clear-trip"') : '');
+      const cost = trip ? `<section class="panel home-block"><div class="side-fields"><p class="carto-total"><strong>${formatKm(trip.distance)}</strong><strong>${formatTime(trip.duration)}</strong></p>
+          <p role="status">${esc(fuel.text)}</p>
+          <div class="side-pair"><label class="carto-choice">Carburant <select class="project-input" data-carto="fuel" data-focus="fuel">${tools.optionsHtml(Object.entries(FUELS).map(([key, [name]]) => [key, name]), fuel.type)}</select></label>
+          <label class="carto-choice">L/100 km <input type="number" class="project-input" data-carto="fuel-use" data-focus="fuel-use" min="1" max="30" step="0.1" value="${fuel.use}"></label></div>
+          <p class="task-sheet-empty">${esc(fuel.note)}</p></div></section>` : '';
+      return `${steps}${cost}<section class="panel home-block"><details id="carto-explanation" class="flow-rules"><summary>Comment le trajet est-il calculé ?</summary><ul class="side-points">${EXPLANATION.map((text) => `<li>${text}</li>`).join('')}</ul></details></section>`;
+    }
+
+    let shown = [];
+    function drawPanel() {
+      const panel = byId('panel');
+      if (!panel) return;
+      const html = view === 'trajet' ? renderTrip() : renderArea() + renderThemes() + renderStructures(shown);
+      if (panel.dataset.view === view && html === panel.source) return;
+      const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.focus : '';
+      const opened = [...panel.querySelectorAll('details[open]')].map(({ id }) => id);
+      const { scrollTop } = panel;
+      panel.innerHTML = html;
+      panel.source = html;
+      panel.dataset.view = view;
+      opened.forEach((id) => { const node = document.getElementById(id); if (node) node.open = true; });
+      panel.scrollTop = scrollTop;
+      if (focused) {
+        const field = panel.querySelector(`[data-focus="${CSS.escape(focused)}"]`);
+        field?.focus({ preventScroll: true });
+        if (field?.id === 'carto-address') field.setSelectionRange(field.value.length, field.value.length);
+      }
+      renderSuggestions();
+    }
+
+    // --- Trajet ------------------------------------------------------------------------------------------------------------------
+
+    let typing = 0;
+    function typeQuery(value) {
+      query = value;
+      clearTimeout(typing);
+      typing = setTimeout(() => void search(), 300);
+    }
+
+    /** Adresses officielles, et structures déjà chargées. */
+    async function search() {
+      const text = query.trim();
+      queryTurn += 1;
+      const turn = queryTurn;
+      if (!text) suggestions = null;
+      else if (!Data.canSearch(text)) suggestions = { list: [], text: 'Saisissez au moins 3 caractères.' };
+      else {
+        const structures = listAll().filter((x) => opts.matchesQuery([x.nom, x.commune], text) && !inTrip(String(x.id))).slice(0, 3).map(toPoint);
+        let failure = '';
+        let addresses = [];
+        try {
+          addresses = await Data.searchAddresses(text, queryDep, 8);
+        } catch (error) {
+          failure = `Service d’adresses indisponible (${error.message}).`;
+        }
+        if (turn !== queryTurn) return;
+        const list = [...addresses.filter(({ id }) => !inTrip(id)), ...structures];
+        list.forEach((point) => places.set(point.id, point));
+        suggestions = { list, text: failure || (list.length ? '' : 'Aucune adresse trouvée.') };
+      }
+      renderSuggestions();
+    }
+
+    /** Adresse la plus proche du point cliqué. */
+    async function locate({ lat, lng }) {
+      try {
+        const address = await Data.nearestAddress({ lat, lon: lng });
+        if (!address) return opts.notify('Aucune adresse à proximité');
+        places.set(address.id, address);
+        return sheet.open('address', address.id);
+      } catch (error) {
+        return opts.notify(`Service d’adresses indisponible (${error.message})`);
+      }
+    }
+
+    /** La première adresse est le départ, les suivantes sont des destinations. */
+    function addStop(point) {
+      if (inTrip(point.id)) return;
+      if (tripStart && tripStops.length >= TRIP_MAX) {
+        opts.notify(`${TRIP_MAX} destinations au maximum`);
+        return;
+      }
+      places.set(point.id, point);
+      if (tripStart) tripStops = [...tripStops, point]; else tripStart = point;
+      query = '';
+      queryTurn += 1;
+      suggestions = null;
+      void computeTrip();
+    }
+
+    function removeStop(id) {
+      if (tripStart?.id === id) [tripStart = null, ...tripStops] = tripStops;
+      else tripStops = tripStops.filter((point) => point.id !== id);
+      void computeTrip();
+    }
+
+    function clearTrip() {
+      const before = [tripStart, tripStops];
+      tripStart = null;
+      tripStops = [];
+      void computeTrip();
+      opts.offerUndo('Trajet effacé', {
+        ok: true,
+        async undo() {
+          [tripStart, tripStops] = before;
+          return { ok: true };
+        }
+      }, computeTrip);
+    }
+
+    /** Le trajet se recalcule à chaque étape ou option changée. */
+    async function computeTrip() {
+      tripTurn += 1;
+      const turn = tripTurn;
+      trip = null;
+      tripState = tripStart && tripStops.length ? 'Calcul du trajet…' : '';
+      showTrip();
+      if (!tripState) return;
+      const result = await Data.planTrip(listStops(), { mode: tripMode, back: tripBack, isCurrent: () => turn === tripTurn });
+      if (!result) return;
+      tripState = result.error || '';
+      if (!result.error) {
+        trip = result;
+        tripStops = result.stops;
+        void priceFuel();
+      }
+      showTrip();
+      if (trip && view === 'trajet') fit();
+    }
+
+    async function priceFuel() {
+      const current = trip;
+      const { type, use } = fuel;
+      const isCurrent = () => trip === current && fuel.type === type && fuel.use === use;
+      const say = (text, note = '') => {
+        if (!isCurrent()) return;
+        Object.assign(fuel, { text, note });
+        drawPanel();
+      };
+      if (!(use > 0)) return say('Carburant : consommation à préciser');
+      say('Carburant : calcul…');
+      const dep = depOfCode(tripStart.citycode);
+      try {
+        const { price, isLocal } = await Data.fuelPrice(type, dep);
+        const cost = (current.distance / 100000 * use * price).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+        return say(`Carburant : environ ${cost}`, `${price.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € le litre, prix moyen ${isLocal ? `du département ${dep}` : 'en France'} (prix-carburants.gouv.fr).`);
+      } catch (error) {
+        return say('Carburant : prix indisponible', `Le service des prix ne répond pas (${error.message}).`);
+      }
+    }
+
+    function showTrip() {
+      drawPanel();
+      if (map) drawTrip();
+      void sheet.refresh();
+    }
+
+    function drawTrip() {
+      const L = global.L;
+      tripLayer.clearLayers();
+      if (trip) {
+        const line = (geometry, style) => L.geoJSON(geometry, { interactive: false, style }).addTo(tripLayer);
+        trip.lines.forEach((geometry) => line(geometry, { color: '#fff', weight: 11, opacity: 0.9 }));
+        line(trip.lines[0], { color: '#1d4ed8', weight: 7 });
+        // Retour plus fin et en pointillés : l'aller reste visible dessous quand une rue sert deux fois
+        if (trip.back) line(trip.lines[1], { color: '#e6007e', weight: 4, dashArray: '9 7', lineCap: 'butt' });
+      }
+      drawLegend();
+      listStops().forEach((point, index) => {
+        const html = `<span class="carto-step${index ? '' : ' is-start'}">${index ? (trip ? index : '•') : 'D'}</span>`;
+        L.marker([point.lat, point.lon], { icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html }), zIndexOffset: 1000 })
+          .bindTooltip(esc(nameOf(point)), { permanent: true, direction: 'top', offset: [0, -12], className: 'carto-trip-label' })
+          .on('click', () => openPoint(point)).addTo(tripLayer);
+      });
+    }
+
+    function drawLegend() {
+      if (trip?.back && view === 'trajet') tripLegend.addTo(map); else tripLegend.remove();
+    }
+
+    const openPoint = ({ id, structure }) => sheet.open(structure ? 'structure' : 'address', id);
+
+    // --- Fichiers importés ---------------------------------------------------------------------------------------------------------
+
+    async function readSaved() {
+      const [items, saved] = await Promise.all([opts.loadImportsRow(), opts.loadContactsRow()]);
+      imported = items?.items || [];
+      contacts = saved?.contacts || {};
+      const former = !items && localStorage.getItem(LEGACY_IMPORTS_STORAGE_KEY);
+      if (!former) return;
+      imported = JSON.parse(former);
+      await opts.saveImports(imported);
+    }
+
+    /** Enregistre structures et contacts ; l'annulation remet ce qu'il y avait avant. */
+    async function saveFiles(message, nextItems, nextContacts) {
+      const before = [imported, contacts];
+      const write = async ([items, people]) => {
+        if (items !== imported) await opts.saveImports(items);
+        if (people !== contacts) await opts.saveContacts(people);
+        [imported, contacts] = [items, people];
+      };
+      try {
+        await write([nextItems, nextContacts]);
+      } catch (error) {
+        opts.notify(`Import non enregistré (${error.message})`);
+        return;
+      }
+      const refresh = async () => { update(); await sheet.refresh(); };
+      opts.offerUndo(message, { ok: true, undo: () => write(before).then(() => ({ ok: true })) }, refresh);
+      await refresh();
+    }
+
+    const FORMER_FILE = 'Imports précédents';
+    const fileOf = ({ file }) => file || FORMER_FILE;
+
+    /** Un fichier par ligne : `[nom, structures, contacts]`. */
+    function listFiles() {
+      const files = new Map();
+      const add = (name, index) => {
+        if (!files.has(name)) files.set(name, [name, 0, 0]);
+        files.get(name)[index] += 1;
+      };
+      imported.forEach((x) => add(fileOf(x), 1));
+      Object.values(contacts).forEach(({ src }) => add(src, 2));
+      return [...files.values()];
+    }
+
+    const removeFile = (name) => saveFiles('Fichier importé retiré', imported.filter((x) => fileOf(x) !== name), Object.fromEntries(Object.entries(contacts).filter(([, { src }]) => src !== name)));
+
+    async function importFile(file) {
+      if (!file) return;
+      let content;
+      try {
+        content = await Data.readFile(file);
+      } catch (_) {
+        opts.notify('Fichier vide ou illisible');
+        return;
+      }
+      if (content.contacts) await importContacts(content.contacts, 'pour-les-personnes-agees.gouv.fr (CNSA)');
+      else await askColumns(content.rows, file.name);
+    }
+
+    function importContacts(rows, label) {
+      const { contacts: merged, count, ignored } = Data.mergeContacts(contacts, rows, label);
+      if (!count) return opts.notify('Aucun contact avec un n° FINESS valide');
+      return saveFiles(`${countOf(count, 'contact')} ajouté${count > 1 ? 's' : ''}${ignored ? `, ${countOf(ignored, 'ligne')} ignorée${ignored > 1 ? 's' : ''}` : ''}`, imported, merged);
+    }
+
+    async function askColumns([head, ...rows], name) {
+      const guess = Data.guessColumns(head);
+      const options = [{ value: '-1', label: 'Absent du fichier' }, ...head.map((title, index) => ({ value: String(index), label: title || `Colonne ${index + 1}` }))];
+      // Des contacts identifiés par n° FINESS et sans position : le fichier sert probablement à compléter les fiches.
+      const isContacts = guess.finess >= 0 && (guess.mail >= 0 || guess.tel >= 0) && guess.lat < 0;
+      const answer = await global.TaskMDAUI.ask({
+        title: `Importer ${name}`,
+        text: `${countOf(rows.length, 'ligne')} lue${rows.length > 1 ? 's' : ''}. Vérifiez à quoi correspond chaque colonne.`,
+        confirmLabel: 'Importer',
+        fields: [
+          {
+            name: 'use', label: 'Utilisation du fichier', type: 'radio', value: isContacts ? 'contacts' : 'add',
+            options: [
+              { value: 'add', label: 'Ajouter ces structures à la carte', hint: 'Sans latitude ni longitude, elles sont placées d’après leur adresse : quelques secondes pour 100 lignes.' },
+              { value: 'contacts', label: 'Compléter les fiches existantes', hint: 'Seuls le n° FINESS, le téléphone, le courriel et le site sont repris.' }
+            ]
+          },
+          ...Data.FIELDS.map(([key, label]) => ({ name: key, label, type: 'select', value: String(guess[key]), options })),
+          { name: 'defaultTheme', label: 'Thématique par défaut', type: 'select', value: 'autre', options: THEMES.map(([value, label]) => ({ value, label })) }
+        ]
+      });
+      if (!answer) return;
+      const columns = Object.fromEntries(Data.FIELDS.map(([key]) => [key, Number(answer[key])]));
+      if (answer.use === 'contacts') {
+        const cell = (row, key) => (columns[key] >= 0 ? row[columns[key]] : '');
+        await importContacts(rows.map((row) => Object.fromEntries(['finess', 'tel', 'mail', 'web'].map((key) => [key, cell(row, key)]))), name);
+        return;
+      }
+      const say = (text) => {
+        importing = text;
+        void sheet.refresh();
+      };
+      say('Import en cours…');
+      const { list, located, lost } = await Data.buildStructures(rows, columns, { file: name, defaultTheme: answer.defaultTheme, onProgress: (done, total) => say(`Import en cours : ${done} sur ${total}`) });
+      say('');
+      if (!list.length) {
+        opts.notify('Aucune structure à placer sur la carte');
+        return;
+      }
+      const details = [located && `${located} placée${located > 1 ? 's' : ''} d’après l’adresse`, lost && `${countOf(lost, 'adresse')} introuvable${lost > 1 ? 's' : ''}`].filter(Boolean);
+      await saveFiles([`${countOf(list.length, 'structure')} importée${list.length > 1 ? 's' : ''}`, ...details].join(', '), imported.concat(list), contacts);
+      if (!selected.size && view === 'structures') fit();
+    }
+
+    function exportGeoJson() {
+      const features = listAll().map((x) => Data.withContacts(x, contacts)).map(({ lat, lon, ...x }) => ({
+        type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { ...x, thematique: TH[x.theme].label }
+      }));
+      if (!features.length) return opts.notify('Aucune structure chargée');
+      return opts.downloadBlobFile(JSON.stringify({ type: 'FeatureCollection', features }), `structures-${[...selected].sort().join('-') || 'importees'}.geojson`, 'application/geo+json');
+    }
+
+    // --- Fiches --------------------------------------------------------------------------------------------------------------------------
+
+    const outside = (url, label) => `<a class="home-link" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+    const elsewhere = (ui, { lat, lon }, links) => ui.block('Voir ailleurs', `<div class="carto-links">${[...links,
+      outside(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`, 'Itinéraire Google Maps'),
+      outside(`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`, 'OpenStreetMap')].join('')}</div>`);
+    const gestures = (ui, id) => ui.block('', `<div class="sheet-additions">${inTrip(id) ? '<span class="flow-tag is-good">Dans le trajet</span>' : `<button type="button" class="btn-primary project-main-btn" data-act="to-trip" data-action-utility="excluded">${tripStart ? 'Ajouter au trajet' : 'Partir d’ici'}</button>`}
+      <button type="button" class="project-chip" data-act="near" data-action-utility="excluded">${icon('near_me')}<span>Structures à proximité</span></button></div>`);
+
+    function renderStructure(x, ui) {
+      const address = x.adresse && x.cp && x.adresse.includes(x.cp) ? x.adresse : [x.adresse, [x.cp, x.commune].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+      const via = Data.viaTrajectoireLinks(x);
+      return `${x.alerte ? `<p class="project-notice">${icon('warning')} À vérifier : ${esc(x.alerte)}</p>` : ''}${ui.block('', `<p class="carto-kind">${badge(x.theme)}<span>${TH[x.theme].label}</span></p>${ui.facts([
+        ['Type', esc(typeOf(x))], ['Gestionnaire', esc(x.gestionnaire)], ['Adresse', esc(address)],
+        ['Téléphone', x.tel.map((tel) => `<a class="home-link" href="tel:${esc(tel.replace(/[^\d+]/g, ''))}">${esc(tel)}</a>`).join('<br>')],
+        ['Courriel', x.mail.map((mail) => (mail.includes('@') ? `<a class="home-link" href="mailto:${esc(mail)}">${esc(mail)}</a>` : esc(mail))).join('<br>')],
+        ['Site', x.web.map((url) => outside(Data.webUrl(url), url)).join('<br>')], ['Horaires', Data.listHours(x).map(esc).join('<br>')],
+        ['N° FINESS', esc(x.finess)], ['SIRET', esc(x.siret)], ['Source', esc(x.src)]])}`)}${gestures(ui, String(x.id))}${elsewhere(ui, x, [
+        ...via.map(([number, url]) => outside(url, `ViaTrajectoire${via.length > 1 ? ` (${number})` : ''}`)),
+        x.siret && outside(`https://annuaire-entreprises.data.gouv.fr/etablissement/${x.siret}`, 'Annuaire des entreprises'),
+        x.sp && outside(Data.webUrl(x.sp), 'Service-public'), x.lien && outside(Data.webUrl(x.lien), 'Fiche d’origine')].filter(Boolean))}`;
+    }
+
+    const renderAddress = (a, ui) => `${ui.block('', ui.facts([
+      ['Type', esc(Data.ADDRESS_TYPES[a.type] || a.type)], ['Commune', esc(cityOf(a))], ['Commune déléguée', a.oldcity !== a.city ? esc(a.oldcity) : ''], ['Code INSEE', esc(a.citycode)],
+      ['Territoire', esc(a.context)], ['Position GPS', `${a.lat.toFixed(6)}, ${a.lon.toFixed(6)}`], ['Identifiant', esc(a.id)], ['Source', 'Base Adresse Nationale']]))}${gestures(ui, a.id)}${elsewhere(ui, a, [
+      outside(`https://adresse.data.gouv.fr/carte-base-adresse-nationale?id=${encodeURIComponent(a.id)}`, 'Base Adresse Nationale')])}`;
+
+    function renderSources(_, ui) {
+      const symbols = { ok: 'check_circle', error: 'warning', busy: 'hourglass_empty' };
+      const lines = [...states].map(([key, { state, text }]) => {
+        const [source, code] = key.split(':');
+        return `<li class="is-${state}">${icon(symbols[state])}<div class="project-task-main"><p>${ONLINE[source]}, ${esc(depName(code))}</p><p class="list-details">${esc(text)}</p></div></li>`;
+      }).join('');
+      const files = listFiles().map(([name, structures, people]) => `<li>${icon('table_view')}<div class="project-task-main"><p>${esc(name)}</p><p class="list-details">${[structures && countOf(structures, 'structure'), people && countOf(people, 'contact')].filter(Boolean).join(', ')}</p></div>
+        ${ui.iconButton('close', `Retirer ${esc(name)}`, `data-act="remove-file" data-value="${esc(name)}"`)}</li>`).join('');
+      const seniors = [...selected].map((code) => outside(Data.seniorsUrl(code), depName(code))).join(', ');
+      return `${ui.block('En ligne', `${lines ? `<ul class="side-rows carto-states">${lines}</ul>` : '<p class="task-sheet-empty">Choisissez d’abord un département.</p>'}${ui.toggle('auto', 'Charger les établissements FINESS à chaque choix de département', 'Sinon, seulement avec « Charger maintenant ».')}`,
+        selected.size ? ui.textButton(running ? 'Chargement…' : 'Charger maintenant', `data-act="reload"${running ? ' disabled' : ''}`) : '')}
+        ${ui.block('Vos fichiers', `${files ? `<ul class="side-rows">${files}</ul>` : ''}<input type="file" id="side-carto-file" data-input="file" accept=".csv,.txt,.xlsx,.xls,.xlsm,.json" class="hidden">
+          <button type="button" class="carto-drop" data-act="pick-file" data-action-utility="excluded">${icon('upload_file')}<span><strong>Déposer un fichier ici, ou cliquer pour le choisir</strong><small>Excel, CSV ou JSON. Pour ajouter des structures, ou compléter les fiches par leur n° FINESS.</small></span></button>
+          ${importing ? `<p role="status">${esc(importing)}</p>` : ''}
+          ${ui.folded('carto-help', 'Colonnes reconnues, et contacts pour personnes âgées', `<ul class="side-points"><li>${Data.FIELDS.map(([, label]) => label).join(', ')}.</li><li>CSV : séparateur « ; » ou « , », encodage UTF-8.</li><li>Préférez le courriel de l’établissement à celui d’une personne.</li>
+            <li>Établissements pour personnes âgées : ouvrez les contacts de la CNSA${seniors ? ` (${seniors})` : ' après avoir choisi un département'}, enregistrez la page avec Ctrl + S, puis déposez ici le fichier .json.</li></ul>`)}`)}
+        ${ui.block('Exporter', `<button type="button" class="project-chip" data-act="geojson" data-action-utility="excluded">${icon('download')}<span>Exporter en GeoJSON</span></button>`)}`;
+    }
+
+    const SHEET_ACTIONS = {
+      'to-trip': (record) => {
+        addStop(record.nom ? toPoint(record) : record);
+        if (view !== 'trajet') {
+          setView('trajet');
+          fit();
+        }
+      },
+      near: (record) => void showNear(record.nom ? toPoint(record) : record)
+    };
+    const onMap = {
+      onPaint(record) {
+        if (!map || !opts.isShown()) return;
+        drawPanel();
+        if (pin?.shown !== record.id) pointAt(record);
+        pin.shown = record.id;
+      },
+      onClose() {
+        if (map) setPin(null);
+        setTimeout(drawPanel, 0);
+      },
+      actions: SHEET_ACTIONS
+    };
+    const findStructure = (id) => listAll().find((x) => String(x.id) === id) || listStops().find((point) => point.id === id)?.structure;
+    sheet.addTypes({
+      structure: { ...onMap, label: 'Structure', nameOf: ({ nom }) => nom, load: (id) => { const x = findStructure(id); return x && Data.withContacts(x, contacts); }, render: renderStructure },
+      address: { ...onMap, label: 'Adresse', nameOf: ({ label }) => label, load: (id) => places.get(id), render: renderAddress },
+      sources: {
+        label: 'Cartographie', nameOf: () => 'Sources de données',
+        load: () => ({ auto: loadsEsms }),
+        render: renderSources,
+        save(_, { auto }) {
+          loadsEsms = auto;
+          if (auto && selected.size) void loadSelection();
+          return { ok: true };
+        },
+        actions: {
+          reload: () => void loadSelection({ again: true }),
+          'pick-file': () => document.getElementById('side-carto-file').click(),
+          'remove-file': (_, { dataset }) => void removeFile(dataset.value),
+          geojson: exportGeoJson
+        },
+        inputs: { file: (_, field) => { const [file] = field.files; field.value = ''; void importFile(file); } }
+      }
+    });
+
+    // --- Rubrique --------------------------------------------------------------------------------------------------------------------------
+
+    /** Chaque présentation retrouve sa position sur la carte. */
+    function setView(next) {
+      if (next === view) return;
+      if (map) views[view] = [map.getCenter(), map.getZoom()];
+      view = next;
+      if (map) {
+        const layers = { structures: [cluster, nearLayer], trajet: [tripLayer] };
+        layers[view === 'trajet' ? 'structures' : 'trajet'].forEach((layer) => map.removeLayer(layer));
+        layers[view].forEach((layer) => map.addLayer(layer));
+        map.getContainer().classList.toggle('is-address', view === 'trajet');
+        restyle();
+        drawTrip();
+        if (views[view]) map.setView(...views[view], { animate: false });
+      }
+      tools.draw(section);
+    }
+
+    const ACTIONS = {
+      fit,
+      fullscreen: () => setFullscreen(!isFullscreen()),
+      sources: () => void sheet.open('sources'),
+      'remove-dep': (_, { dataset }) => void toggleDep(dataset.value),
+      'leave-near': leaveNear,
+      'all-themes'() {
+        if (active.size) active.clear(); else THEMES.forEach(([key]) => active.add(key));
+        tools.draw(section);
+      },
+      'open-structure': (_, { dataset }) => {
+        const x = findStructure(dataset.value);
+        cluster.zoomToShowLayer(markers.get(x), () => void sheet.open('structure', dataset.value));
+      },
+      'open-stop': (_, { dataset }) => void openPoint(listStops().find(({ id }) => id === dataset.value)),
+      'add-stop': (_, { dataset }) => {
+        addStop(places.get(dataset.value));
+        byId('address').focus();
+      },
+      'remove-stop': (_, { dataset }) => removeStop(dataset.value),
+      'clear-trip': clearTrip
+    };
+
+    const CHANGES = {
+      dep: ({ value }) => { if (value) void toggleDep(value); },
+      radius({ value }) {
+        radius = Number(value);
+        void showNear(near.point);
+      },
+      theme({ value, checked }) {
+        if (checked) active.add(value); else active.delete(value);
+        tools.draw(section);
+      },
+      'query-dep'({ value }) {
+        queryDep = value;
+        void search();
+      },
+      'trip-mode'({ value }) {
+        tripMode = value;
+        void computeTrip();
+      },
+      'trip-back'({ checked }) {
+        tripBack = checked;
+        void computeTrip();
+      },
+      fuel({ value }) {
+        fuel = { ...fuel, type: value, use: FUELS[value][1] };
+        void priceFuel();
+      },
+      'fuel-use'({ value }) {
+        fuel = { ...fuel, use: parseFloat(value) };
+        void priceFuel();
+      }
+    };
+
+    function bind(root) {
+      root.addEventListener('change', ({ target }) => CHANGES[target.dataset.carto]?.(target));
+      root.addEventListener('input', ({ target }) => { if (target.id === 'carto-address') typeQuery(target.value); });
+      root.addEventListener('keydown', ({ target, key }) => { if (key === 'Enter' && target.id === 'carto-address') byId('suggestions').querySelector('button')?.click(); });
+      // Avant les autres raccourcis : Échap ferme d'abord la fiche, puis quitte le plein écran.
+      document.addEventListener('keydown', ({ key }) => { if (key === 'Escape' && isFullscreen() && !sheet.getShown() && !document.querySelector('dialog[open]')) setFullscreen(false); }, true);
+      document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && isFullscreen()) setFullscreen(false); });
+      const side = document.getElementById('side-sheet');
+      const zoneOf = (event) => event.target.closest?.('.carto-drop');
+      side.addEventListener('dragover', (event) => {
+        const zone = zoneOf(event);
+        if (!zone) return;
+        event.preventDefault();
+        zone.classList.add('is-over');
+      });
+      side.addEventListener('dragleave', (event) => zoneOf(event)?.classList.remove('is-over'));
+      side.addEventListener('drop', (event) => {
+        const zone = zoneOf(event);
+        if (!zone) return;
+        event.preventDefault();
+        zone.classList.remove('is-over');
+        void importFile(event.dataTransfer.files[0]);
+      });
+    }
+
+    function createSection(sharedTools) {
+      tools = sharedTools;
+      section = {
+        key: 'cartography', root: 'global-cartography-section', content: 'carto-content', word: 'structure', suffix: 'e', title: 'Cartographie', create: '', search: 'Rechercher une structure',
+        views: [['structures', 'domain', 'Structures'], ['trajet', 'route', 'Adresses et trajet']],
+        viewId: (name) => `carto-view-${name}`,
+        getView: () => view,
+        setView,
+        sort: 'name',
+        sorts: { name: ['Nom', (a, b) => (near ? distanceTo(a) - distanceTo(b) : 0) || tools.byName(a.nom, b.nom)] },
+        showsSort: () => false,
+        showsTools: () => true,
+        drawsEmpty: () => true,
+        canCreate: () => false,
+        idOf: ({ id }) => String(id),
+        nameOf: ({ nom }) => nom,
+        texts: (x) => [x.nom, x.gestionnaire, x.commune, x.type, x.finess, TH[x.theme].label],
+        quickFilters: () => [],
+        filters: () => [],
+        keepsSummary: () => Boolean(near),
+        summarize: () => (near ? `Autour de ${esc(nameOf(near.point))}` : [...selected].map(depName).join(', ') || 'Structures importées'),
+        async load() {
+          await readSaved();
+          return listAll().filter(isInArea);
+        },
+        render(items) {
+          shown = items.filter(({ theme }) => active.has(theme));
+          return SKELETON;
+        },
+        onRendered() {
+          document.querySelector('#global-cartography-section [data-part="search"]').classList.toggle('hidden', view === 'trajet');
+          const isFirst = !map;
+          if (isFirst) initMap();
+          drawMarkers(shown);
+          drawPanel();
+          if (isFirst && imported.length) fit();
+        },
+        pageActions: () => [['database', 'Sources de données', () => sheet.open('sources')], ['download', 'Exporter en GeoJSON', exportGeoJson], null, ['help', 'Aide', opts.openHelp]],
+        actions: ACTIONS,
+        bind
+      };
+      return section;
+    }
+
+    return { createSection };
   }
 
   global.TaskMDACartography = { createModule };

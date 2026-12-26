@@ -80,7 +80,14 @@
       return nextRun;
     }
 
-    return { add, flush, list };
+    /** Dossier renommé ou déplacé : ce qui attendait `from` part vers `to`. */
+    function redirect(from, to) {
+      return inOrder(async () => {
+        for (const item of await opts.read()) if (item.folder === from) await opts.write({ ...item, folder: to });
+      });
+    }
+
+    return { add, flush, list, redirect };
   }
 
   global.TaskMDAOutbox = { createModule };

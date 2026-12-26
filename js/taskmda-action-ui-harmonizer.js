@@ -289,7 +289,7 @@
       if (!(el instanceof HTMLElement)) return false;
       if (el.closest('.sidebar')) return false;
       return el.matches(
-        'button.task-action-btn, button.card-quick-btn, button.workspace-action-inline, a.workspace-action-inline, button[data-action-kind], button[data-action-label], a[data-action-kind], a[data-action-label], button.taskmda-modal-close-btn, button.rgpd-open-btn, button[data-rgpd-context-action], button[id^="rgpd-"][id$="-btn"], button#rgpd-filters-reset'
+        'button.task-action-btn, button.card-quick-btn, button.workspace-action-inline, a.workspace-action-inline, button[data-action-kind], button[data-action-label], a[data-action-kind], a[data-action-label], button[data-rgpd-context-action]'
       );
     }
 
@@ -432,8 +432,7 @@
       if (!root?.querySelectorAll) return;
       const createButtonCatalog = [
         ['btn-create-user-group', 'Créer groupe utilisateurs'],
-        ['btn-add-project-documents', 'Ajouter document(s)'],
-        ['rgpd-new-btn', 'Nouvelle activité']
+        ['btn-add-project-documents', 'Ajouter document(s)']
       ];
       createButtonCatalog.forEach(([id, fallbackLabel]) => {
         const button = document.getElementById(id);
@@ -453,11 +452,7 @@
     function harmonizeSemanticActionButtons(root = document) {
       if (!root?.querySelectorAll) return;
       const actionButtonCatalog = [
-        ['btn-send-message', 'submit', 'Envoyer'],
-        ['btn-project-note-digest', 'convert', 'Digérer document'],
-        ['btn-project-doc-select-all', 'manage', 'Tout sélectionner'],
-        ['btn-project-doc-clear-selection', 'manage', 'Tout désélectionner'],
-        ['btn-save-doc-editor', 'save', 'Enregistrer']
+        ['btn-send-message', 'submit', 'Envoyer']
       ];
       actionButtonCatalog.forEach(([id, actionKind, fallbackLabel]) => {
         const button = document.getElementById(id);
@@ -508,12 +503,7 @@
         'button[data-action-kind]',
         'button[data-action-label]',
         'a[data-action-kind]',
-        'a[data-action-label]',
-        'button.taskmda-modal-close-btn',
-        'button.rgpd-open-btn',
-        'button[data-rgpd-context-action]',
-        'button[id^="rgpd-"][id$="-btn"]',
-        'button#rgpd-filters-reset'
+        'a[data-action-label]'
       ].join(', ');
       root.querySelectorAll(selectors).forEach((button) => {
         if (button instanceof HTMLElement && button.dataset.actionUtility === 'excluded') return;
@@ -548,24 +538,6 @@
     global.TaskMDARefreshIconTooltip = refreshIconTooltipLayerForTarget;
 
     return {
-      inferActionButtonKind,
-      inferActionButtonIcon,
-      sanitizeActionButtonLabel,
-      deriveActionButtonLabel,
-      ensureActionButtonDecor,
-      inferTooltipLabelFromIconToken,
-      inferTooltipLabelFromElement,
-      isEligibleIconTooltipElement,
-      ensureGlobalIconTooltips,
-      getIconTooltipLayer,
-      hideIconTooltipLayer,
-      positionIconTooltipLayer,
-      showIconTooltipLayer,
-      ensureIconTooltipLayerBindings,
-      harmonizeCreateCtaButtons,
-      harmonizeSemanticActionButtons,
-      harmonizeUtilityButtonsExclusions,
-      applyActionButtonsDisplayMode,
       scheduleActionButtonsDecorate,
       ensureActionButtonsObserver
     };

@@ -1,21 +1,7 @@
 (function initTaskMDAFeedDigestMimeModule(global) {
   'use strict';
 
-  const POSTAL_MIME_CDN_URL = 'https://esm.sh/postal-mime@2.4.4?bundle';
-  let postalMimeModulePromise = null;
-
   function createModule(options = {}) {
-    async function ensurePostalMimeModule() {
-      if (postalMimeModulePromise) return postalMimeModulePromise;
-      postalMimeModulePromise = import(POSTAL_MIME_CDN_URL)
-        .then((mod) => mod?.default || mod)
-        .catch((error) => {
-          console.warn('postal-mime CDN unavailable, fallback parser used:', error);
-          return null;
-        });
-      return postalMimeModulePromise;
-    }
-
     function normalizeEmailAddressField(value) {
       if (!value) return '';
       if (typeof value === 'string') return options.decodeMimeEncodedWords?.(value) || String(value);
@@ -58,9 +44,7 @@
 
     async function parseEmlDigestWithPostalMime(rawBytesOrText) {
       try {
-        const PostalMime = await ensurePostalMimeModule();
-        if (!PostalMime || typeof PostalMime.parse !== 'function') return null;
-        const parsed = await PostalMime.parse(rawBytesOrText);
+        const parsed = await global.PostalMimeModule.default.parse(rawBytesOrText);
         if (!parsed || typeof parsed !== 'object') return null;
         const sourceHtml = String(parsed.html || '').trim();
         const plainText = options.normalizeDigestText?.(String(parsed.text || '').trim()) || '';

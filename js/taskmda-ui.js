@@ -162,11 +162,19 @@
       if (type === 'checkbox') return [name, control.checked];
       return [name, type === 'password' ? control.value : control.value.trim()];
     }));
-    form.addEventListener('submit', (event) => {
-      const error = validate?.(readValues());
-      if (!error) return;
+    form.addEventListener('submit', async (event) => {
+      const checking = validate?.(readValues());
+      if (!checking) return;
       event.preventDefault();
-      dialog.querySelector('.question-error').textContent = error;
+      let error = checking;
+      if (typeof checking !== 'string') {
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = true;
+        error = await checking;
+        submit.disabled = false;
+      }
+      if (error) dialog.querySelector('.question-error').textContent = error;
+      else dialog.close('ok');
     });
     const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
     dialog.returnValue = '';
@@ -187,7 +195,7 @@
   /**
    * Pose une question ; les demandes simultanées passent l'une après l'autre. Renvoie `null` si la personne renonce,
    * sinon les valeurs de `fields` par nom (`{ name, label, type?, value?, options?, required?, readonly?, minlength?, placeholder? }`).
-   * `validate(valeurs)` renvoie un message d'erreur éventuel.
+   * `validate(valeurs)` renvoie un message d'erreur éventuel, tout de suite ou après une attente.
    */
   function ask(question) {
     const answer = lastQuestion.then(() => openQuestion(question));

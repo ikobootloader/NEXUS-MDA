@@ -102,14 +102,6 @@
     return labels[key] || labels.normale || 'Normale';
   }
 
-  function getProjectPriorityChipClass(value) {
-    const key = normalizeProjectPriority(value);
-    if (key === 'critique') return 'workspace-chip-priority-critique';
-    if (key === 'haute') return 'workspace-chip-priority-haute';
-    if (key === 'basse') return 'workspace-chip-priority-basse';
-    return 'workspace-chip-priority-normale';
-  }
-
   function normalizeTaskAutoArchiveSettings(rawValue, options) {
     const value = rawValue && typeof rawValue === 'object'
       ? rawValue
@@ -604,7 +596,6 @@
     sharingModeLabel,
     normalizeProjectPriority,
     getProjectPriorityLabel,
-    getProjectPriorityChipClass,
     normalizeWorkflowActionButtonsMode,
     normalizeTaskAutoArchiveSettings,
     formatFileSize,

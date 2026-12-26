@@ -116,7 +116,7 @@
     }
 
     const findDocument = async (id) => {
-      const record = (await opts.listDocuments()).find((doc) => doc.id === id);
+      const record = (await opts.listDocuments({ withUnlisted: true })).find((doc) => doc.id === id);
       return record && describeDocument(record, record.sourceProjectId ? await opts.getProjectState(record.sourceProjectId) : null);
     };
 
@@ -169,7 +169,8 @@
     async function addDocuments(files, { projectId, theme }) {
       if (projectId) {
         const added = await opts.addFilesToProject(projectId, files);
-        await run('document', files.length > 1 ? 'Documents ajoutés au projet' : 'Document ajouté au projet', added);
+        const isAdded = await run('document', files.length > 1 ? 'Documents ajoutés au projet' : 'Document ajouté au projet', added);
+        if (isAdded && added.docIds.length === 1) await sheet.open('document', `${projectId}:project-doc:${added.docIds[0]}`);
         return;
       }
       const stored = await storeFiles(files, { projectId: 'global', scope: 'global', rubric: 'global-doc-upload', theme: theme || DEFAULT_THEME });
@@ -236,7 +237,15 @@
       await run('note', isFavorite ? 'Note retirée des favoris' : 'Note ajoutée aux favoris', await api.notes.update(target, { favoriteAt: isFavorite ? null : Date.now() }));
     }
 
+    const pinNote = async (target, { pinnedAt }) => run('note', pinnedAt ? 'Note désépinglée' : 'Note épinglée', await api.notes.update(target, { pinnedAt: pinnedAt ? null : Date.now() }));
+    const archiveNote = async (target) => run('note', 'Note archivée', await api.notes.archive(target));
+    const restoreNote = async (target) => run('note', 'Note restaurée', await api.notes.restore(target));
     const removeNote = async (target) => run('note', 'Note supprimée', await api.notes.removeLater(target));
+
+    async function composeNote(projectId = null) {
+      const state = projectId && await opts.getProjectState(projectId);
+      await sheet.compose('note', {}, state ? { projectId, projectName: state.project.name, tasks: listTaskChoices(state) } : {});
+    }
 
     /** Une note commencée par un fichier ou un e-mail : son contenu arrive dans la nouvelle fiche. */
     async function importNote() {
@@ -309,14 +318,17 @@
       },
       downloadDocuments,
       downloadDocument: ({ record }) => opts.downloadDocument(record),
-      editDocument: opts.editDocument,
+      async editDocument(id) {
+        await sheet.open('document', id);
+        await sheet.editContent();
+      },
       copyDocumentPath,
       openTask: openDocumentTask,
       pickLinkedFiles: () => opts.pickLinkedFiles({ scope: 'global', projectId: 'global', rubric: 'global-doc-link' }),
       addDocuments,
       loadNotes,
       openNote: (target) => sheet.open('note', target),
-      createNote: () => sheet.compose('note'),
+      createNote: () => composeNote(),
       setNoteTheme: async ({ target }, theme) => run('note', 'Thématique modifiée', await api.notes.update(target, { theme })),
       removeNote,
       importNote,
@@ -356,17 +368,22 @@
       },
       async note(target, isFresh) {
         const record = await api.notes.get(target);
-        if (!record || record.archivedAt) return null;
         const projectId = target.projectId || null;
+        if (!record || (record.archivedAt && !projectId)) return null;
         const state = projectId ? await opts.getProjectState(projectId) : null;
         const documents = projectId ? opts.listProjectDocuments(state) : (await api.documents.list({ projects: false })).documents;
         const files = documents.filter((doc) => (doc.linkedNoteIds || []).includes(record.noteId)).map((doc) => ({ id: projectId ? `${projectId}:project-doc:${doc.docId}` : doc.id, name: doc.name }));
         return {
-          record, projectId, projectName: state?.project.name || '', canEdit: state ? opts.canManageProjectNote(record, state) : opts.canManageNote(record), files,
-          tasks: state ? state.tasks.map((task) => [task.taskId, task.title || 'Tâche']) : [], twin: isFresh && record.title ? await findTwin(record) : null
+          record, projectId, projectName: state?.project.name || '', canEdit: !record.archivedAt && (state ? opts.canManageProjectNote(record, state) : opts.canManageNote(record)), files,
+          canRestore: Boolean(record.archivedAt) && opts.canManageProjectNote(record, state),
+          tasks: state ? listTaskChoices(state) : [], twin: isFresh && record.title && !projectId ? await findTwin(record) : null
         };
-      }
+      },
+      /** Fichier qui n'est pas dans Documents : image d'un message, document retiré. `source` : `{ name, type, data }`, ou `{ name, read() }`. */
+      file: async (source) => ({ record: { name: source.name }, source, canEdit: false, projectId: null, tasks: [], files: [], summary: '' })
     };
+
+    const listTaskChoices = (state) => state.tasks.map((task) => [task.taskId, task.title || 'Tâche']);
 
     /** Autre note de même titre que la personne peut modifier. */
     async function findTwin({ noteId, title }) {
@@ -374,12 +391,13 @@
       return notes.find((note) => note.noteId !== noteId && !note.archivedAt && normalizeSearch(note.title || '') === normalizeSearch(title) && opts.canManageNote(note)) || null;
     }
 
-    async function create(kind, record, { hasFiles = false } = {}) {
+    async function create(kind, record, { hasFiles = false, projectId } = {}) {
       if (kind === 'event') {
         const created = await api.calendar.create({ ...record, theme: record.theme || DEFAULT_THEME });
         return created.ok ? { ...toUndoableEvent(created), target: created.calendarItem.id } : created;
       }
-      const created = await api.notes.create(record, { hasDocuments: hasFiles });
+      const { visibility, ...shared } = record; // dans un projet, la note est visible par ses membres
+      const created = await api.notes.create(projectId ? shared : record, { hasDocuments: hasFiles, projectId });
       return created.ok ? { ...created, target: toTargetNote(created) } : created;
     }
 
@@ -392,14 +410,17 @@
     /** Copie d'un passage de la note vers la description du projet ou d'une tâche. */
     async function copyPassage({ projectId, tasks }, passage) {
       const answer = await global.TaskMDAUI.ask({
-        title: 'Copier le passage choisi', confirmLabel: 'Copier', fields: [{
-          name: 'place', label: 'Ajouter à la description', type: 'select', value: '', options: [{ value: '', label: 'Du projet' }, ...tasks.map(([value, label]) => ({ value, label: `De la tâche : ${label}` }))]
-        }]
+        title: 'Copier dans une description', confirmLabel: 'Copier', fields: [
+          { name: 'place', label: 'Ajouter à la description', type: 'select', value: '', options: [{ value: '', label: 'Du projet' }, ...tasks.map(([value, label]) => ({ value, label: `De la tâche : ${label}` }))] },
+          ...(tasks.length ? [{ name: 'both', label: 'Et aussi à celle du projet, si une tâche est choisie', type: 'checkbox' }] : [])
+        ]
       });
-      if (answer) await opts.appendToDescription(projectId, answer.place, passage);
+      if (!answer) return;
+      await opts.appendToDescription(projectId, answer.place, passage);
+      if (answer.place && answer.both) await opts.appendToDescription(projectId, '', passage);
     }
 
-    function listActions({ kind, target, record, item, canEdit, projectId, projectName, tasks }, passage) {
+    function listActions({ kind, target, record, item, canEdit, canRestore, projectId, projectName, tasks }, passage) {
       const close = (action) => async () => { if (await action() !== false) await sheet.close(); };
       if (kind === 'event') {
         return [['content_copy', 'Dupliquer', () => duplicateEvent(record)], ...(canEdit ? [null, ['archive', 'Archiver', close(() => archiveEvent(target))], ['delete', 'Supprimer', close(() => removeEvent(target)), true]] : [])];
@@ -417,9 +438,19 @@
         ...(canEdit ? [['mail', 'Insérer un e-mail ou un fichier', opts.importIntoNote]] : []),
         ...(projectId ? [['content_paste_go', passage ? 'Copier le passage choisi…' : 'Copier toute la note…', () => copyPassage({ projectId, tasks }, passage || { text: opts.toPlainText(readNoteHtml(record)), html: readNoteHtml(record) })],
           ['folder_open', `Ouvrir le projet ${projectName}`, () => opts.openProject(projectId)]] : []),
+        ...(canRestore ? [['unarchive', 'Restaurer', async () => {
+          await sheet.close();
+          if (await restoreNote(target)) await sheet.open('note', target);
+        }]] : []),
+        ...(canEdit && projectId ? [
+          ['push_pin', record.pinnedAt ? 'Désépingler du projet' : 'Épingler dans le projet', () => pinNote(target, record)], ['archive', 'Archiver', close(() => archiveNote(target))]
+        ] : []),
         ...(canEdit ? [null, ['delete', 'Supprimer', close(() => removeNote(target)), true]] : [])
       ];
     }
+
+    /** Document avec son contenu : `{ name, type, data }`. */
+    const readDocument = async ({ kind, record, source }) => (kind !== 'file' ? (await opts.resolveDocument(record))?.doc : source.data ? source : source.read());
 
     /** Projet d'une cible : `{ projectId, noteId }`, ou identifiant `projet:…` d'un document. */
     const readProjectId = (target) => target?.projectId || (typeof target === 'string' && target.includes(':') ? target.split(':')[0] : null);
@@ -443,11 +474,12 @@
       },
       moveDocument: async (target, projectId) => moveDocument(await findDocument(target), projectId),
       pickLinkedFiles: (projectId) => opts.pickLinkedFiles({ scope: projectId ? 'project' : 'global', projectId: projectId || 'global', rubric: 'note-attachment' }),
-      openFile: (id) => sheet.open('document', id),
       openTask: ({ item, projectId, tasks }, taskId) => opts.openTask(opts.buildTaskRef({ sourceType: 'project', sourceProjectId: projectId, taskId: taskId || item?.record.taskId || tasks[0][0] })),
-      renderPreview: async (element, { record }) => opts.renderPreview(element, (await opts.resolveDocument(record))?.doc),
-      download: ({ record }) => opts.downloadDocument(record),
-      editContent: ({ record }) => opts.editDocument(record.id),
+      renderPreview: async (element, sheet) => opts.renderPreview(element, await readDocument(sheet)),
+      download: async (sheet) => (sheet.kind === 'file' ? opts.downloadFile(await readDocument(sheet)) : opts.downloadDocument(sheet.record)),
+      askConfirm: global.TaskMDAUI.askConfirm,
+      readDocument, openContent: opts.openContent,
+      saveContent: async (target, content) => opts.saveDocumentContent(await findDocument(target), content),
       refresh: (kind, target) => REFRESH[kind]({ projectId: readProjectId(target) })
     });
 
@@ -455,10 +487,15 @@
       sheet,
       createSections: (tools) => [global.TaskMDAAgenda.createSection(tools, { ...opts.calendarOptions, ...agenda }), ...global.TaskMDALibrary.createSections(tools, { ...opts.libraryOptions, ...library })],
       createEvent: (day = opts.toYmd(new Date())) => agenda.createEvent(day),
-      createNote: library.createNote,
+      createNote: composeNote,
       openEvent: agenda.openEvent,
       openNote: library.openNote,
-      openDocument: library.openDocument
+      openDocument: (id, back) => sheet.open('document', id, back),
+      openFile: (source) => sheet.open('file', source),
+      editDocument: library.editDocument,
+      pinNote, archiveNote, restoreNote, removeNote,
+      publishNote: async (target, isPublished) => run('note', isPublished ? 'Note retirée du fil d’info' : 'Note publiée dans le fil d’info', await api.notes.update(target, { shareToGlobalFeed: !isPublished })),
+      addToProject: (projectId, files) => addDocuments(files, { projectId })
     };
   }
 

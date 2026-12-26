@@ -29,6 +29,21 @@
     lieux: { scope: 'tool', title: 'Établissements et adresses', icon: 'location_on', also: 'annuaire finess viatrajectoire api' }
   };
   const PLACES = [['menu', 'Dans le menu'], ['recherche', 'Par la recherche'], ['masquee', 'Masquée']];
+  const RIGHT_REASONS = {
+    member: 'réservé aux membres du projet', manager: 'réservé aux propriétaires et managers', owner: 'réservé aux propriétaires',
+    author: 'élément d’une autre personne', archived: 'projet archivé pour tous'
+  };
+  const CHANGE_VERBS = { CREATE: 'création', UPDATE: 'modification', DELETE: 'suppression', ADD: 'ajout', REMOVE: 'retrait', MOVE: 'déplacement', SEND: 'envoi', LOCK: 'réservation', UNLOCK: 'fin de réservation' };
+  const CHANGE_THINGS = {
+    PROJECT: 'projet', TASK: 'tâche', MESSAGE: 'message', MEMBER: 'membre ou rôle', INVITE: 'invitation par e-mail', GROUP: 'groupe', USER_GROUP: 'membres d’un groupe',
+    THEME: 'thématique', DOCUMENT: 'document', NOTE: 'note', EPIC: 'chantier', FEATURE: 'lot', RESOURCE: 'élément', FEATURE_TO_EPIC: 'lot', TASK_TO_FEATURE: 'tâche'
+  };
+  /** `DELETE_TASK` : « tâche, suppression ». */
+  function describeChange(type) {
+    const [verb, ...thing] = type.split('_');
+    return `${CHANGE_THINGS[thing.join('_')]}, ${CHANGE_VERBS[verb]}`;
+  }
+
   const LEVELS = [['owner', 'Propriétaire'], ['manager', 'Manager'], ['member', 'Membre']];
   const ESSENTIAL = ['tasks', 'calendar', 'docs', 'messages', 'feed'];
   const PRESETS = {
@@ -144,7 +159,7 @@
       },
 
       droits() {
-        const { isAdmin, admin, superAdmin, people, lastSync, roles } = data;
+        const { isAdmin, canTakeOver, admin, superAdmin, people, lastSync, roles } = data;
         const choices = people.map(({ userId, name }) => [userId, name]);
         const syncText = `Les remettre à jour partout, après un import.${lastSync ? ` Dernière fois le ${formatDate(lastSync)}.` : ''}`;
         const renderRole = ({ roleKey, label, baseRole, isSystem }) => {
@@ -158,6 +173,9 @@
         return block('Administration', '',
           setting('Administrateur', 'Il modifie les réglages de l’équipe.', teamOnly(select('admin', choices, admin.id), admin.name), isAdmin ? 'set-admin' : '')
           + setting('Super-administrateur', 'Il voit et modifie tout, même les données des autres.', teamOnly(select('superAdmin', [['', 'Personne'], ...choices], superAdmin.id), superAdmin.name), isAdmin ? 'set-superAdmin' : '')
+          + (canTakeOver ? setting('Reprendre l’administration', isAdmin
+            ? 'Ce poste n’a pas votre clé d’administrateur. Restaurez plutôt une sauvegarde récente, si vous en avez une.'
+            : 'Seulement si l’administrateur ne peut plus utiliser l’application. Vos collègues devront l’accepter.', button('takeOver', 'Reprendre')) : '')
           + (isAdmin ? setting('Noms et e-mails', syncText, button('names', 'Mettre à jour') + (lastSync ? button('history', 'Historique') : '')) : ''))
           + block('Rôles dans les projets', `Chaque rôle donne les droits d’un des trois niveaux.${isAdmin ? ' Si vous changez un niveau, les membres qui ont déjà ce rôle gardent les droits reçus.' : ''}`,
             rows(roles.map(renderRole))
@@ -165,7 +183,7 @@
       },
 
       partage() {
-        const { folder, team } = data;
+        const { folder, team, overreach } = data;
         const isProtected = team === 'ready';
         const linked = !!folder.name;
         const teamTexts = {
@@ -182,6 +200,10 @@
             badge(folder.isConnected, folder.isConnected ? 'Relié' : linked ? 'À rouvrir' : 'Aucun') + button('folder', folder.isConnected ? 'Changer' : 'Choisir') + (folder.isConnected ? button('unlink', 'Délier') : ''))
           + (folder.isConnected && teamTexts ? setting('Mot de passe d’équipe', teamTexts[0], badge(isProtected, teamTexts[1]) + (canSetTeam ? button('teamPassword', teamTexts[2]) : ''))
             + setting('Anciens fichiers', older, (olderFiles == null ? '' : badge(olderFiles === 0, olderFiles === 0 ? 'À jour' : 'À chiffrer')) + (olderFiles === 0 ? '' : button('encrypt', 'Les chiffrer'))) : ''))
+          + (folder.isConnected ? block('Droits des changements reçus', 'En observation : rien n’est bloqué. Un changement de projet qui dépasse les droits de son auteur est seulement noté ici.',
+            overreach.length
+              ? `${rows(overreach.map(({ name, type, reason, projectName, at }) => `<li><div><span class="settings-name">${esc(`${name} : ${describeChange(type)}`)}</span><p>${esc([projectName, RIGHT_REASONS[reason], formatDate(at)].filter(Boolean).join(' · '))}</p></div></li>`))}<div class="settings-foot">${button('forgetOverreach', 'Vider la liste')}</div>`
+              : '<p class="settings-empty">Rien à signaler.</p>') : '')
           + block('', '', setting('Rejoindre un projet', 'Les invitations arrivent d’elles-mêmes. Sinon, demandez la phrase secrète du projet.', button('passphrase', 'Saisir une phrase secrète')));
       },
 

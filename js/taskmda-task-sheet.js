@@ -37,7 +37,7 @@
     let rgpdActivity = null;
     let deadlineMode = 'date';
     let shareFiles = true;
-    let textEdit = null; // { target, lockId, lockedAt, saved } pendant l'écriture de la description
+    let textEdit = null; // { target, lockId, lockedAt, session } pendant l'écriture de la description
     let openingText = false;
     let creating = false;
     let failed = false;
@@ -118,6 +118,8 @@
       }
       target.state = found.state || null;
       target.task = withWaiting(found.task, target.ref);
+      if (textEdit && textTimer) textEdit.session.notice(readDescription(target));
+      else if (textEdit) saveText();
       render();
     }
 
@@ -860,6 +862,8 @@
       else opts.renderText(task, view);
     }
 
+    const readDescription = ({ task }) => task.descriptionHtml || task.description || '';
+
     /** La description se réserve le temps de l'écriture, dans un projet partagé ; le reste de la tâche reste libre. */
     async function startText() {
       if (textEdit || openingText || !canEdit()) return;
@@ -876,8 +880,8 @@
         await reload();
         return;
       }
-      opts.editor.write(target.task.descriptionHtml || target.task.description || '');
-      textEdit = { target, lockId: lock.lockId, lockedAt: Date.now(), saved: opts.editor.read().html };
+      const editor = { ...opts.editor, read: () => opts.editor.read().html };
+      textEdit = { target, lockId: lock.lockId, lockedAt: Date.now(), session: global.TaskMDATextMerge.createSession(editor, readDescription(target)) };
       paint();
       opts.editor.focus(noteTextInput);
     }
@@ -893,14 +897,17 @@
       clearTimeout(textTimer);
       textTimer = 0;
       if (!textEdit) return;
-      const { target, lockId, saved } = textEdit;
-      const { html, text } = opts.editor.read();
-      if (html === saved) {
+      const { target, lockId, session } = textEdit;
+      // Deux personnes ont pu commencer à écrire avant que la réservation de l'une n'arrive chez l'autre.
+      if (session.receive(readDescription(target)) === 'merged') opts.notify('Un collègue a modifié cette description en même temps : vos deux textes sont réunis');
+      clearTimeout(textTimer); // écrire dans l'éditeur compte comme une saisie
+      textTimer = 0;
+      const descriptionHtml = session.take((html) => (isBlankText(html) ? '' : html));
+      if (descriptionHtml === null) {
         render();
         return;
       }
-      textEdit.saved = html;
-      void save({ description: text, descriptionHtml: isBlankText(html) ? '' : html }, { target });
+      void save({ description: opts.editor.read().text, descriptionHtml }, { target });
       if (lockId && Date.now() - textEdit.lockedAt > LOCK_RENEWAL) {
         textEdit.lockedAt = Date.now();
         void opts.lockText(target.projectId, target.task.taskId, lockId);
@@ -1065,7 +1072,7 @@
     }
 
     const openFile = (index) => opts.openFile(current.task.attachments[index], { projectId: current.projectId, taskId: current.task.taskId, index });
-    const openDocument = (docId) => opts.openDocument(projectDocuments().find((doc) => doc.docId === docId), current.projectId);
+    const openDocument = (docId) => opts.openDocument(projectDocuments().find((doc) => doc.docId === docId), { projectId: current.projectId, taskId: current.task.taskId });
 
     /** Fichier joint à un brouillon, retrouvé par son identifiant dans la description. */
     const findDraftFile = (id) => (current && isDraft() && current.task.attachments.find((file) => file.id === id)?.file) || null;
