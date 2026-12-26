@@ -1,5 +1,124 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (défauts trouvés en travaillant à plusieurs)
+
+Premier essai à plusieurs postes : six comptes fictifs, jusqu'à quatre à la fois, chacun dans son Chrome, avec un vrai dossier partagé. **Tous les postes doivent être mis à jour ensemble** : une version plus ancienne ne lit plus les nouveaux messages privés.
+
+- Note de projet ouverte par deux personnes : le texte du collègue s'affiche dans la fiche ouverte. Avant, il n'y paraissait pas et la frappe suivante l'effaçait, alors que l'écran indiquait « Enregistré ».
+- Texte écrit à deux en même temps (note, ou description commencée au même instant) : les changements sont réunis paragraphe par paragraphe, avec un message. Un paragraphe changé des deux côtés est gardé dans les deux versions. Le curseur reste à sa place.
+- Messages privés, à une personne ou à un groupe : chiffrés pour leurs seuls participants si l'équipe a un mot de passe. Avant, chaque poste en gardait une copie, seulement masquée à l'écran. Les anciens sont rechiffrés et ces copies effacées à la connexion.
+- Fil d'info : un projet partagé n'est annoncé à toute l'équipe que s'il est « Lisible par toute l'équipe » ; sinon, seuls ses membres voient ses annonces. Celles déjà envoyées sont retirées du dossier à la prochaine connexion de leur auteur, et disparaissent aussi chez les membres.
+- Fausses alertes « Changements mis de côté » : chaque poste réécrivait l'annonce des tâches de ses collègues, avec sa propre signature. Seul l'auteur l'envoie maintenant.
+- Discussion d'un projet : messages dans l'ordre d'écriture, le même sur tous les postes. Avant, chacun voyait d'abord les siens.
+- Dossier vide relié par deux personnes au même moment : une seule reste administratrice. Avant, les deux postes réécrivaient le fichier l'un après l'autre.
+- Limites : les fichiers joints à un message privé restent chiffrés avec la clé d'équipe, et l'on peut savoir qui écrit à qui. Un message privé n'est rechiffré que lorsqu'un de ses participants se connecte. Si la fiche est fermée aussitôt après la saisie, et qu'un collègue enregistre dans les mêmes secondes, le dernier enregistrement l'emporte encore.
+- Technique : nouveau module `taskmda-text-merge.js` ; `SHARING_VERSION` passe à 4. Tests : nouveaux fichiers `textes-a-deux.test.js` et `messages-prives.test.js`, contrôles ajoutés ou ajustés dans quatre autres. `navigateur.js` : la fermeture de Chrome n'interrompt plus un fichier de temps en temps. README : la commande de la suite complète fonctionne avec Node 22.
+- Suite complète dans Chrome : 578 sur 578. Scénarios rejoués à l'écran, sur des comptes créés avec l'ancienne version. Pas essayés : Windows, Edge, un vrai lecteur réseau, le Workflow et le RGPD à plusieurs.
+
+## Mise à jour incrémentale - Décembre 2026 (ouverture des PDF sécurisée)
+
+- Un PDF piégé ne peut plus exécuter de code quand l'application l'affiche, en fait une miniature ou en reprend le texte. Le moteur fourni (PDF.js 2.16.105) est touché par la faille CVE-2024-4367 ; l'option qui la rend possible est désactivée aux trois endroits où un PDF est ouvert.
+- L'affichage ne change pas : sur quatre PDF fictifs, les ordres de dessin sont identiques avec et sans l'option, et le moteur ne fabrique plus de code.
+- Tests : un contrôle ajouté à `reprise-fichiers.test.js`. Essai dans Chrome à faire.
+
+## Mise à jour incrémentale - Décembre 2026 (lecture des PDF et des e-mails sans Internet)
+
+- Reprendre le contenu d'un PDF ou d'un e-mail dans un texte ne télécharge plus de code depuis `esm.sh` : les deux bibliothèques sont fournies avec l'application, aux mêmes versions. La lecture est donc la même hors connexion.
+- Technique : `vendor/pdf2md.min.js` (pdf2md 0.2.2) et `vendor/postal-mime.min.js` (postal-mime 2.4.4), assemblées par esbuild. pdf2md utilise le moteur PDF déjà présent (`vendor/pdf.min.js`) au lieu d'en embarquer un second. Sur six PDF fictifs, le texte obtenu est identique à celui de la version d'origine.
+- Tests : nouveau fichier `reprise-fichiers.test.js` (4, sans navigateur), qui vérifie aussi qu'aucun code n'est chargé depuis Internet. Essai dans Chrome à faire.
+
+## Mise à jour incrémentale - Décembre 2026 (documentation remise à plat)
+
+- `README.md` recentré sur l'essentiel : installation, travail à plusieurs, fonctionnalités, sauvegarde, sécurité, confidentialité, limites et dépannage. La rubrique « Nouveautés récentes », qui en occupait la moitié, est retirée : ce fichier tient l'historique.
+- Nouveau fichier `ARCHITECTURE.md` pour la partie technique : modules, NexusAPI, base locale, dossier partagé et protocoles de sécurité.
+- Corrigé : le super-administrateur est désigné par compte et non par nom affiché ; une information modifiée est bien transmise aux collègues ; le dossier partagé est relu toutes les 5 secondes, pas seulement à l'ouverture ; sans mot de passe d'équipe, une partie des échanges est en clair.
+- Précisé : la reprise du contenu d'un PDF ou d'un e-mail dans un texte télécharge une bibliothèque depuis `esm.sh`. Le README indiquait que tous les composants étaient fournis avec l'application.
+- Retiré : la feuille de route du README et les « Prochaines évolutions possibles » de ce fichier, en grande partie réalisées ou incompatibles avec un fonctionnement sans serveur.
+
+## Mise à jour incrémentale - Décembre 2026 (écran vide après une fiche agrandie)
+
+- Écran vide en changeant de rubrique : une fiche agrandie, puis fermée, continuait de masquer le contenu sur un écran de plus de 1 240 pixels de large. Sont concernées les fiches de document, note et événement, du Fil d'info, du Workflow, et la fiche commune (RGPD, État du SI, Cartographie, aide). La règle d'affichage vérifie maintenant que la fiche est ouverte.
+- Tests : un contrôle ajouté à `dernieres-fenetres.test.js`, qui échoue sur la version précédente pour ces quatre fiches. En page simulée : `dernieres-fenetres` et `workflow` passent. Rendu à vérifier dans Chrome.
+
+## Mise à jour incrémentale - Décembre 2026 (droits observés à la réception)
+
+- Changements de projet reçus : l'application vérifie que leur auteur avait le droit de les faire. C'est une simple observation : rien n'est bloqué, tout s'applique comme avant.
+- Un changement qui dépasse les droits de son auteur est noté dans Réglages › Dossier partagé, « Droits des changements reçus » : la personne, l'action, le projet, la raison et la date. Aucune notification. « Vider la liste » masque ce qui a été lu.
+- Les règles sont celles de l'écran : rôle dans le projet, auteur de l'élément, responsable de la tâche, projet archivé pour tous. Les actions automatiques de l'application ne sont pas notées.
+- Un changement fait avant un changement de rôle ou un retrait, et reçu en retard, n'est pas noté. Un doute dû à l'ordre d'arrivée disparaît quand le projet est relu, à la connexion suivante.
+- Limites : seuls les changements signés sont observés, car l'auteur des autres n'est pas prouvé. Le Workflow et le remplacement de la clé d'un projet ne sont pas encore observés. Les 100 plus récents sont gardés, sur ce poste.
+- Technique : nouveau module `taskmda-rights.js`. Tests : nouveaux fichiers `droits-observes.test.js` (4, sans navigateur) et `droits-recus.test.js` (4). Sans navigateur : 57 contrôles sur 57. En page simulée, 14 fichiers liés au partage et aux projets : 159 contrôles réussis, 4 en échec, déjà connus de cette simulation. Six scénarios existants à plusieurs postes, repassés pour chercher de fausses alertes : aucune. Pas essayés : Chrome, un vrai dossier partagé, plusieurs postes réels.
+
+## Mise à jour incrémentale - Décembre 2026 (changements partagés signés)
+
+- Tout ce qu'un poste écrit dans le dossier partagé porte la signature de la personne : projets, messages, fil d'info, Workflow, notes, événements, documents hors projet, registre RGPD, clés et invitations.
+- À la réception, un changement écrit au nom d'un collègue, modifié après coup ou recopié d'un autre projet n'est pas appliqué. Il est mis de côté et signalé une fois dans les notifications.
+- Postes pas encore à jour : ils continuent de tout lire, et ce qu'ils écrivent est accepté tant que la personne n'a jamais signé. Ensuite, ses changements plus récents que sa mise à jour doivent être signés.
+- Nouvelle clé d'une personne (réinstallation, second ordinateur) : ses changements attendent, avec un bouton « Accepter » dans la notification. L'accord de l'administrateur vaut pour toute l'équipe, à la connexion suivante de chacun. Les anciennes clés restent valables : deux ordinateurs peuvent servir à la même personne.
+- Collègue réinstallé : l'inviter à un projet ou lui confier un rôle pose d'abord une question. Un seul accord vaut pour sa signature et pour ses invitations. Sa fiche, qui porte ses clés, n'est jamais acceptée sans signature si elle signe d'habitude.
+- Changements sans signature d'une personne qui signe d'habitude : « Accepter » les admet, sur ce poste seulement.
+- Messages hors projet : le texte garde la signature de son auteur quand un collègue y réagit, et chaque réaction porte celle de la personne. Si un poste pas à jour fait perdre ces signatures, l'auteur les remet.
+- Une information ou un élément d'un collègue ne peut être changé que par lui ou par un responsable de l'application ; l'annonce d'une tâche ou d'une note se retire toujours avec elle, et le registre RGPD reste ouvert à toute l'équipe.
+- Limites : la première clé vue pour une personne est retenue ; avec un mot de passe d'équipe, elle vient de sa fiche. Un changement sans signature et antidaté d'avant la mise à jour de la personne est accepté, car rien ne le distingue de l'historique. Le contenu des fichiers joints n'est pas signé. La signature n'empêche pas d'effacer des fichiers.
+- Pas encore vérifiés à la réception : les droits de la personne (étape 3). Un membre qui signe de son vrai nom un changement qu'il n'a pas le droit de faire est encore suivi.
+- Technique : nouveau module `taskmda-signatures.js`. Tests : nouveaux fichiers `signatures.test.js` (8, sans navigateur) et `changements-signes.test.js` (6). Sans navigateur : 53 contrôles sur 53. En page simulée, 22 fichiers : 289 contrôles réussis, 14 en échec, tous déjà connus de cette simulation. Pas essayés : Chrome, un vrai dossier partagé, plusieurs postes réels.
+
+## Mise à jour incrémentale - Décembre 2026 (fichier de l'administrateur signé)
+
+- Le fichier `config/app-branding.json` du dossier partagé, qui désigne l'administrateur et le super-administrateur et porte les réglages communs, est signé. Avant, le modifier avec un éditeur de texte suffisait pour se donner tous les droits.
+- Chaque personne reçoit une clé de signature (ECDSA P-256), créée sans rien demander et gardée chiffrée sur son poste. La clé publique est diffusée avec celle des invitations.
+- Un fichier modifié sans signature valable est laissé de côté et signalé dans les notifications ; le poste garde les réglages précédents. Le poste de l'administrateur le rétablit à sa prochaine connexion au dossier.
+- Fichier disparu, illisible ou remplacé par une ancienne version signée : le dernier fichier accepté est remis en place.
+- Seuls l'administrateur et le super-administrateur en place peuvent désigner les suivants. Un poste longtemps absent suit les désignations successives.
+- Clé changée après une réinstallation : l'administrateur la confirme avant de confier un rôle ; confirmée, elle vaut pour toute l'équipe.
+- Clé de l'administrateur perdue : « Reprendre l'administration », dans Réglages › Personnes et droits, visible seulement des postes qui n'ont pas cette clé. Chaque collègue l'accepte depuis ses notifications, ou l'autre responsable le fait pour tous. Si l'administrateur est toujours là, son poste refuse la reprise.
+- Un poste qui a changé un réglage commun hors connexion l'envoie maintenant à la connexion suivante ; avant, ce changement restait sur lui.
+- Limites : tous les postes doivent être à jour ; un poste neuf fait confiance au premier fichier signé qu'il lit ; tant que l'administrateur ne s'est pas connecté avec cette version, le fichier n'est pas signé ; sans mot de passe d'équipe, les clés ne circulent pas à l'avance, et la première signature au nom de la personne désignée est retenue. La signature n'empêche pas d'effacer des fichiers. Une même personne sur deux ordinateurs doit y restaurer la même sauvegarde pour administrer depuis les deux.
+- Pas encore signés : projets, messages, fil d'info, Workflow, notes, événements et registre RGPD (voir `DECISIONS_SECURITE.md`).
+- Technique : nouveau module `taskmda-admin-file.js`. Tests : nouveaux fichiers `administrateur.test.js` (9, sans navigateur) et `fichier-administrateur.test.js` (6). 45 contrôles OK sans navigateur. En page simulée, 13 fichiers lancés : les seuls échecs sont ceux que cette simulation donnait déjà avant ; un contrôle de `accueil-menu` (messages non lus) échoue de temps en temps, dans la version précédente aussi, et un de `membres` a échoué une fois sur quatre passages. Chrome non lancé ; vrai dossier partagé et plusieurs postes réels non essayés.
+
+## Mise à jour incrémentale - Décembre 2026 (petits défauts, fin du passage par NexusAPI, ménage)
+
+- Filtre de vocabulaire : il ne retire plus l'espace avant « ? » et « ! », et ne remplace que des mots entiers. Avant, « conséquences » devenait « personneéquences » et « conçu » « personneçu ». Un texte déjà enregistré ainsi n'est pas réparé.
+- Messages : deux réactions simultanées au même message sont gardées, hors projet et dans un projet, si tous les postes sont à jour.
+- Fil d'info : quand une tâche est supprimée ou sa création annulée, son annonce quitte le fil, chez les collègues aussi.
+- Dossier partagé renommé ou déplacé : la clé d'équipe est retrouvée. Si des envois attendent, l'application demande si c'est le même dossier, puis les y envoie.
+- `NexusAPI` : nouveaux domaines `groups`, `epics` (chantiers), `features` (lots) et `invites` (invitations par e-mail). Les écrans du projet et le groupe d'une tâche passent par eux ; plus aucun écran n'écrit lui-même dans un projet.
+- Chantiers et lots : glisser une tâche sur un chantier est refusé (« Lot introuvable ») ; avant, l'application annonçait un déplacement sans rien faire.
+- Invitation par e-mail acceptée : la personne est ajoutée comme par « Ajouter un membre » ; un collègue déjà connecté au dossier partagé est reconnu, au lieu d'une fiche en double.
+- Code mort supprimé après vérification : une quarantaine de fonctions sans appel, le bloc caché « Groupes utilisateurs », la navigation « Projet précédent / suivant » enfermée dans l'écran de démarrage (jamais visible) et 89 styles. Les styles restants sans usage direct servent à Quill, Leaflet et Tabulator, ou sont construits par le code.
+- Tests : nouveau fichier `organisation.test.js` (7) ; un contrôle ajouté dans `fusion.test.js`, deux dans `fil-partage.test.js`, un dans `partage-equipe.test.js`. 36 contrôles OK sans navigateur. En page simulée, 30 fichiers relancés : les seuls échecs sont ceux que cette simulation donnait déjà avant. Chrome non lancé, vrai dossier partagé non essayé.
+
+## Mise à jour incrémentale - Décembre 2026 (retours après l'harmonisation)
+
+- Notifications : « Voir mes tâches » ouvre Tâches avec le filtre « Mes tâches », y compris depuis un ancien rappel ; avant, elle menait à l'accueil. « Ouvrir la tâche » ouvre la fiche de la tâche, et l'alerte d'un dossier surveillé ouvre Réglages › Dossiers surveillés.
+- Tâches : « Nouvelle tâche » ouvre la fiche de création à droite. La ligne de saisie rapide reste en place.
+- Tâches : « Mes tâches » compte comme l'accueil et le rappel. Une tâche sans responsable y figure si elle est hors projet ou si vous l'avez créée.
+- Aperçu d'un document : un texte s'affiche dans la fiche, sans cadre ni barre de défilement à part. Un aperçu long est coupé, avec « Tout afficher » ; seule la fiche défile. Une page HTML garde son propre cadre.
+- Barres de défilement fines dans toute l'application, avec une seule règle et une couleur assez contrastée en clair et en sombre ; les 18 anciennes règles particulières sont supprimées.
+- Notes et Documents, y compris dans un projet : un clic n'importe où sur la carte ou la ligne ouvre la fiche, et plus seulement sur le titre. L'étoile, la thématique et le menu « Actions » gardent leur rôle.
+- PDF : « Zoom + » agrandit la page sans l'étirer. Agrandie, elle défile dans son cadre. La première page prend toute la largeur dès l'ouverture, et le bouton s'arrête quand l'agrandissement est au maximum.
+- Menu de gauche réduit : les sous-rubriques (Documents, Échanges, Organisation) gardent leur nom.
+- Tests : cinq contrôles ajoutés, deux adaptés. 35 contrôles OK sans navigateur. En page simulée, 17 fichiers relancés : les seuls échecs sont ceux que cette simulation donnait déjà avant. L'épaisseur des barres et le menu réduit ne se mesurent que dans Chrome, non lancé.
+
+## Mise à jour incrémentale - Décembre 2026 (État du SI, Cartographie, RGPD et dernières fenêtres)
+
+- État du SI : une ligne par logiciel ; une version se glisse d'un environnement à l'autre, avec « Annuler » ; présentation « Dates » ; lien ou note dans un seul champ. Une fiche, à droite, enregistre chaque champ aussitôt.
+- Cartographie : un clic sur un département le charge ou le retire. Une structure s'ajoute au trajet depuis sa fiche ; le trajet se recalcule à chaque changement. Une icône par thématique sur la carte. Sources de données et fichiers importés réunis dans une fiche.
+- RGPD : le registre est partagé avec l'équipe par le dossier partagé, chiffré ; une fiche peut rester pour soi. Chaque fiche liste ce qui manque et mène au champ. Six modèles, sous-traitants, duplication, ancienne valeur à rétablir, impression du registre.
+- RGPD, détection : elle propose, avec les mots trouvés, et ne crée plus rien d'elle-même. Une proposition s'ajoute au registre ou s'écarte (sur ce poste).
+- Notes et documents d'un projet : la même fiche que dans Notes et Documents, avec retour à la note ou à la tâche d'où l'on vient ; dépôt de fichiers n'importe où sur l'onglet. Un ancien brouillon de note est repris une fois.
+- Contenu d'un document (texte, CSS, CSV, Excel) modifié dans la fiche. Un classeur garde ses formules, dates et pourcentages, avant remplacés par des valeurs figées. Un code comme « 012 » garde son zéro.
+- Aide : recherche, et rubrique ouverte en premier. Conversion d'une tâche en projet, phrase secrète d'un projet et dossiers surveillés passent par les questions et fiches communes.
+- « Gérer les thématiques », dans Tâches, ouvre Réglages › Listes, où elles se gèrent déjà ; l'ancienne fenêtre est supprimée.
+- Corrections : changer les types suivis d'un dossier surveillé ne déclenche plus de fausses alertes ; Échap et Ctrl + K ne passent plus derrière une fenêtre ouverte.
+- Retirés, avec accord : indicateurs de l'État du SI et du RGPD ; boutons « Charger » et « Désélectionner » de la carte ; « Calculer le meilleur trajet » ; onglets « Activités », « Brouillons détectés » et « Contrôles » ; création automatique de brouillons ; pourcentage de confiance ; boutons « Enregistrer » des versions, du RGPD et des dossiers surveillés ; fenêtre de lecture d'un projet et zoom A- / A+.
+- Retirés aussi : le choix d'ouvrir ou non le projet issu d'une tâche (il s'ouvre toujours) ; la question avant de retirer un dossier surveillé (« Annuler » à la place) ; thématique, tâches et visibilité demandées avant d'ajouter un document à un projet (elles se règlent dans sa fiche, et il est visible par ses membres) ; la remarque ajoutée d'office à ces documents.
+- Limites : enregistrer le contenu d'un document remplace le fichier, sans « Annuler », et demande un dossier partagé ; couleurs, polices et graphiques d'un classeur ne sont pas gardés. Retirer un fichier d'une note ne retire que le lien. Tous les postes doivent être à jour et avoir le mot de passe d'équipe pour recevoir le registre RGPD.
+- Technique : nouveaux modules `taskmda-side-sheet.js`, `taskmda-si.js`, `taskmda-rgpd.js`, `taskmda-cartography-data.js`, `taskmda-doc-editor.js` et `taskmda-help.js` ; nouveau domaine `NexusAPI.rgpd`. Supprimés : `taskmda-notes-shared.js`, `taskmda-read-modal-zoom.js`, `taskmda-modal-ui-harmonizer.js`, les dernières fenêtres et leurs styles. Restent hors de `NexusAPI` : groupes, chantiers et lots, invitations par e-mail.
+- Tests : nouveaux fichiers `si-rgpd.test.js` (9), `cartographie.test.js` (6, sans aucun appel réel) et `dernieres-fenetres.test.js` (10) ; dix autres adaptés aux nouveaux écrans.
+- Tests automatisés : 35 contrôles OK sans navigateur (l'outil de test de Node 20 s'interrompt parfois sur `fichiers.test.js`, « Unable to deserialize cloned data » ; relancé, il passe). Contrôles d'écran lancés par fichier dans une page simulée, sans Chrome : 395 OK. Les 21 échecs sont ceux que cette simulation donnait déjà avant (accès 2, accueil-menu 4, affichage 4, ecran-projet 1, lecture 1, messages-calendrier 1, notes 1, palette 1, partage 2, questions 3, reactif 1). `lisibilite` et `hors-connexion` non lancés. Rendu jamais vu dans un navigateur ; ni vrai dossier partagé, ni plusieurs postes, ni vrais services de la carte.
+
 ## Mise à jour incrémentale - Décembre 2026 (Workflow)
 
 - Workflow passe de dix-sept vues à cinq parties : Organisation, Processus, Tâches, Référentiels et Suivi. Il reprend la barre des autres rubriques : chercher, filtres rapides, « Filtrer », présentations, grouper et trier.
@@ -3220,14 +3339,3 @@ Correctifs issus de la revue de code du 22/12/2026 (points 1 à 3).
 - **Zero-knowledge** : Le dossier partagé ne contient que des données chiffrées
 - **Clés en mémoire** : Jamais stockées sur disque
 - **Standards** : AES-256-GCM, PBKDF2-SHA256, OWASP 2024
-
----
-
-## Prochaines évolutions possibles
-
-- Modal "Rejoindre un projet partagé" avec scanner automatique
-- Export/import de clés (.key file)
-- Gestion des clés partagées (interface dédiée)
-- Rotation des clés
-- Révocation de membres
-- Notifications en temps réel
