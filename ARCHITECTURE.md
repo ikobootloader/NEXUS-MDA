@@ -69,7 +69,6 @@ Base IndexedDB `taskmda-team-standalone`, version de schéma `DB_VERSION = 23`, 
 |---|---|
 | `events`, `processedEvents` | Événements des projets, et événements déjà traités |
 | `localState` | État courant de chaque projet |
-| `snapshots` | Instantanés de projets |
 | `globalTasks`, `globalDocs`, `globalNotes`, `globalCalendarItems` | Tâches, documents, notes et événements hors projet |
 | `globalMessages`, `globalPosts` | Messagerie et fil d'info |
 | `globalThemes`, `globalGroups` | Thématiques et groupes |
@@ -194,8 +193,8 @@ Dans l'ordre de chargement.
 | `taskmda-team-folder.js` | Dossier partagé : liaison, clés de projet et chiffrement des fichiers joints |
 | `taskmda-team-sync.js` | Synchronisation des projets avec le dossier partagé : envoi, lecture, relecture dans l'ordre |
 | `taskmda-team-sharing.js` | Échanges d'équipe : file d'envoi, mot de passe d'équipe, signatures, droits, invitations et fichier de l'administrateur |
-| `taskmda-team-views.js` | Affichage des rubriques : onglets visibles, largeur, boutons d'action |
-| `taskmda-team-ui.js` | Interface commune : chargement, thème, menu latéral, messages à l'écran, infobulles |
+| `taskmda-team-views.js` | Affichage des rubriques : onglets visibles et largeur |
+| `taskmda-team-ui.js` | Interface commune : chargement, thème, menu latéral, messages à l'écran, impression |
 | `taskmda-team-transfer.js` | Sauvegarde, restauration et exports des données |
 | `taskmda-team-catalogs.js` | Listes communes : thématiques, groupes, logiciels, liens rapides et réglages d'équipe |
 | `taskmda-team-search.js` | Recherche de l'en-tête et palette de commandes |
@@ -241,15 +240,13 @@ Dans l'ordre de chargement.
 | Module | Rôle |
 |---|---|
 | `taskmda-shell.js` | Menu et navigation |
-| `taskmda-ui.js` | Messages, bandeau « Annuler », fenêtres de question |
+| `taskmda-ui.js` | Messages, bandeau « Annuler », fenêtres de question, enregistrement des champs |
 | `taskmda-theme.js` | Thème clair ou sombre |
-| `taskmda-action-ui-harmonizer.js` | Boutons d'action et infobulles |
 | `taskmda-lists.js` | Barre d'outils et listes communes aux rubriques |
 | `taskmda-side-sheet.js` | Fiche de droite commune (RGPD, État du SI, Cartographie, dossiers surveillés, aide) |
 | `taskmda-command-palette.js` | Recherche et commandes, `Ctrl + K` |
 | `taskmda-quick-entry.js` | Saisie d'une tâche en une ligne |
-| `taskmda-notifications.js` | Centre de notifications |
-| `taskmda-editor.js`, `taskmda-editor-interop.js` | Éditeur de texte enrichi, et insertion de contenus repris |
+| `taskmda-editor.js` | Éditeur de texte enrichi (Quill) |
 | `taskmda-help.js` | Aide intégrée |
 
 ### Rubriques
@@ -268,11 +265,9 @@ Dans l'ordre de chargement.
 | `taskmda-items.js`, `taskmda-item-sheet.js` | Lien avec NexusAPI, et fiche d'un événement, d'un document ou d'une note |
 | `taskmda-note-export.js` | Exports des notes |
 | `taskmda-doc.js`, `taskmda-doc-editor.js`, `taskmda-document-trash.js` | Versement et aperçu, modification du contenu, corbeille |
-| `taskmda-messenger.js`, `taskmda-global.js` | Messagerie, réactions et documents cités |
+| `taskmda-messenger.js` | Messagerie |
 | `taskmda-feed.js`, `taskmda-feed-sheet.js` | Fil d'info |
-| `taskmda-feed-digest-ui.js`, `taskmda-feed-digest-editor.js`, `taskmda-feed-digest-content.js`, `taskmda-feed-digest-mime.js`, `taskmda-feed-digest-pdf.js` | Reprise du contenu d'un fichier ou d'un e-mail dans un texte |
-| `taskmda-global-doc-ref-utils.js` | Références de documents dans un texte |
-| `taskmda-comms-ui.js` | Accès aux rubriques de communication |
+| `taskmda-feed-digest-mime.js`, `taskmda-feed-digest-pdf.js` | Lecture d'un e-mail et d'un PDF, pour les reprendre dans un texte |
 | `taskmda-workflow.js`, `taskmda-workflow-screen.js`, `taskmda-workflow-sheet.js` | Règles, rubrique et fiche du Workflow |
 | `taskmda-workflow-exports.js`, `taskmda-workflow-sample.js` | Exports et jeu d'exemple du Workflow |
 | `taskmda-si.js` | État du SI |
@@ -285,7 +280,6 @@ Dans l'ordre de chargement.
 | Module | Rôle |
 |---|---|
 | `taskmda-settings.js` | Pages des Réglages |
-| `taskmda-admin-ui.js` | Accès aux rubriques d'administration |
 | `taskmda-email-generator.js` | E-mails types |
 | `taskmda-file-watcher.js` | Dossiers surveillés |
 | `taskmda-via-annuaire.js` | Établissements et adresses |

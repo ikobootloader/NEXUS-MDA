@@ -63,7 +63,7 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 
 - Résumé de la journée, tâches à faire, agenda, derniers échanges, projets et liens d'accès rapide.
 - Actualités majeures : ce qu'il reste à lire du Fil d'info, classé selon ce qui concerne chacun, avec la raison. Une actualité lue laisse sa place ; elle revient quand sa date approche, ou si elle est corrigée.
-- `Ctrl + K` : chercher dans toute l'application, ouvrir une rubrique ou créer un élément.
+- `Ctrl + K` : chercher dans toute l'application, ouvrir une rubrique ou créer un élément. Chaque mot est cherché séparément.
 - La plupart des changements sont enregistrés aussitôt et s'annulent pendant 8 secondes.
 - La fiche de droite s'élargit ou se resserre en tirant son bord gauche ; un double-clic rend la taille d'origine.
 - Thème clair ou sombre, affichage adapté au téléphone et à la tablette.

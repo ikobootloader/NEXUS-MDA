@@ -14,19 +14,13 @@
   <link href="vendor/leaflet.css" rel="stylesheet">
   <link href="vendor/maplibre-gl.css" rel="stylesheet">
   <script>
-    window.uuidv4 = function() {
-      return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function(c) {
-        const r = Math.random() * 16 | 0;
-        const v = c === "x" ? r : (r & 0x3 | 0x8);
-        return v.toString(16);
-      });
-    };
+    window.uuidv4 = () => crypto.randomUUID();
   </script>
-  <link rel="stylesheet" href="css/taskmda-palette.css?v=20261223-01">
-  <link rel="stylesheet" href="css/taskmda-team.css?v=20261227-90">
+  <link rel="stylesheet" href="css/taskmda-palette.css?v=20261227-96">
+  <link rel="stylesheet" href="css/taskmda-team.css?v=20261227-96">
   <link rel="stylesheet" href="css/taskmda-workflow.css?v=20261227-95">
-  <link rel="stylesheet" href="css/taskmda-utilities.css?v=20261226-20">
-  <script src="js/taskmda-crypto.js?v=20261226-30"></script>
+  <link rel="stylesheet" href="css/taskmda-utilities.css?v=20261227-96">
+  <script src="js/taskmda-crypto.js?v=20261227-96"></script>
 </head>
 <body>
   <header class="topbar">
@@ -50,7 +44,7 @@
         <span class="material-symbols-outlined text-base" aria-hidden="true">backup</span>
         <span data-backup-alert-label></span>
       </button>
-      <button id="btn-folder-menu" class="topbar-btn" type="button" popovertarget="folder-menu" data-action-utility="excluded">
+      <button id="btn-folder-menu" class="topbar-btn" type="button" popovertarget="folder-menu">
         <span id="sync-status" class="sync-status is-disconnected">Non connecté</span>
         <span id="bg-sync-indicator" class="bg-sync-indicator is-idle" aria-live="polite" title="Rien à partager">
           <span class="material-symbols-outlined bg-sync-icon" aria-hidden="true">sync</span>
@@ -58,25 +52,25 @@
       </button>
       <div id="folder-menu" class="popup-menu" popover>
         <p id="folder-menu-name" class="popup-menu-note">Aucun dossier partagé relié</p>
-        <button id="btn-reopen-folder" type="button" class="hidden" popovertarget="folder-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">folder_shared</span><span>Rouvrir le dossier</span></button>
-        <button id="btn-link-folder" type="button" popovertarget="folder-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">folder_open</span><span id="btn-link-folder-label">Lier un dossier</span></button>
-        <button id="btn-unlink-folder" type="button" class="hidden" popovertarget="folder-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">link_off</span><span>Délier le dossier</span></button>
+        <button id="btn-reopen-folder" type="button" class="hidden" popovertarget="folder-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">folder_shared</span><span>Rouvrir le dossier</span></button>
+        <button id="btn-link-folder" type="button" popovertarget="folder-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">folder_open</span><span id="btn-link-folder-label">Lier un dossier</span></button>
+        <button id="btn-unlink-folder" type="button" class="hidden" popovertarget="folder-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">link_off</span><span>Délier le dossier</span></button>
       </div>
       <button id="btn-notifications" class="topbar-btn relative" aria-label="Notifications">
         <span class="material-symbols-outlined text-xl">notifications</span>
         <span id="notif-badge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">0</span>
       </button>
-      <button id="btn-account-menu" class="topbar-btn" type="button" popovertarget="account-menu" aria-label="Mon compte" title="Mon compte" data-action-utility="excluded">
+      <button id="btn-account-menu" class="topbar-btn" type="button" popovertarget="account-menu" aria-label="Mon compte" title="Mon compte">
         <span id="user-avatar" class="user-avatar"><span class="material-symbols-outlined" aria-hidden="true">person</span></span>
       </button>
       <div id="account-menu" class="popup-menu" popover>
         <div id="user-info" class="hidden">
           <p id="user-name" class="popup-menu-note"></p>
-          <button id="btn-edit-user-name" type="button" popovertarget="account-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">person</span><span>Mon profil</span></button>
+          <button id="btn-edit-user-name" type="button" popovertarget="account-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">person</span><span>Mon profil</span></button>
         </div>
-        <button id="btn-theme-toggle" type="button" data-action-utility="excluded"><span id="theme-toggle-icon" class="material-symbols-outlined" aria-hidden="true">dark_mode</span><span id="theme-toggle-label">Mode sombre</span></button>
-        <button id="btn-open-app-help" type="button" popovertarget="account-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">help</span><span>Aide</span></button>
-        <button id="btn-user-logout" type="button" class="hidden" popovertarget="account-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">logout</span><span>Se déconnecter</span></button>
+        <button id="btn-theme-toggle" type="button"><span id="theme-toggle-icon" class="material-symbols-outlined" aria-hidden="true">dark_mode</span><span id="theme-toggle-label">Mode sombre</span></button>
+        <button id="btn-open-app-help" type="button" popovertarget="account-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">help</span><span>Aide</span></button>
+        <button id="btn-user-logout" type="button" class="hidden" popovertarget="account-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">logout</span><span>Se déconnecter</span></button>
       </div>
     </div>
   </header>
@@ -94,49 +88,15 @@
     </div>
   </div>
 
-  <div id="setup-screen" class="hidden p-6">
-    <div class="panel setup-card">
-      <div class="flex flex-col md:flex-row gap-8">
-        <div class="md:w-1/2">
-          <h1 class="section-title text-3xl font-extrabold text-primary mb-3">Configurer NEXUS MDA</h1>
-          <p class="text-slate-600 mb-4">Version finale solo + collaboratif, sans serveur, avec chiffrement local et E2E.</p>
-          <ul class="space-y-3 text-sm">
-            <li class="bg-surface-low rounded-xl p-3"><strong>1.</strong> Ouvrir dans Chrome/Edge</li>
-            <li class="bg-surface-low rounded-xl p-3"><strong>2.</strong> Choisir un dossier partagé</li>
-            <li class="bg-surface-low rounded-xl p-3"><strong>3.</strong> Créer des projets privés ou partagés</li>
-          </ul>
-          <p id="setup-error" class="hidden mt-4 text-red-700 font-semibold"></p>
-            </div>
-          </div>
-        <div class="md:w-1/2 flex flex-col justify-center">
-          <button id="btn-select-folder" class="btn-primary py-4 px-5 text-white text-lg font-bold rounded-xl">
-            Sélectionner le dossier partagé
-          </button>
-          <button id="btn-continue-local" class="mt-3 py-3 px-5 rounded-xl border border-slate-300 text-slate-700 text-base font-semibold bg-white hover:bg-slate-50">
-            Continuer sans dossier partagé (visibilité privée)
-          </button>
-          <p class="text-xs text-slate-500 mt-3">
-            Compatibilité: Chrome/Edge modernes (File System Access API).
-          </p>
-          <p class="text-xs text-slate-500 mt-2">
-            Application créée par Frédérick MURAT - licence MIT - 2026
-          </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <main id="main-content" class="hidden app-shell">
     <aside id="sidebar" class="sidebar">
-      <button id="btn-create" type="button" class="sidebar-cta" popovertarget="create-menu" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">add</span><span class="sidebar-btn-label">Nouveau</span></button>
+      <button id="btn-create" type="button" class="sidebar-cta" popovertarget="create-menu"><span class="material-symbols-outlined" aria-hidden="true">add</span><span class="sidebar-btn-label">Nouveau</span></button>
       <div id="create-menu" class="popup-menu" popover>
-        <button data-create="task" type="button" data-hub-tab="tasks" popovertarget="create-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">task_alt</span><span>Tâche</span></button>
-        <button id="btn-create-project" type="button" popovertarget="create-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">create_new_folder</span><span>Projet</span></button>
-        <button data-create="note" type="button" data-hub-tab="notes" popovertarget="create-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">sticky_note_2</span><span>Note</span></button>
-        <button data-create="event" type="button" data-hub-tab="calendar" popovertarget="create-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">event</span><span>Événement</span></button>
-        <button data-create="message" type="button" data-hub-tab="messages" popovertarget="create-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">chat</span><span>Message</span></button>
+        <button data-create="task" type="button" data-hub-tab="tasks" popovertarget="create-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">task_alt</span><span>Tâche</span></button>
+        <button id="btn-create-project" type="button" popovertarget="create-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">create_new_folder</span><span>Projet</span></button>
+        <button data-create="note" type="button" data-hub-tab="notes" popovertarget="create-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">sticky_note_2</span><span>Note</span></button>
+        <button data-create="event" type="button" data-hub-tab="calendar" popovertarget="create-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">event</span><span>Événement</span></button>
+        <button data-create="message" type="button" data-hub-tab="messages" popovertarget="create-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">chat</span><span>Message</span></button>
       </div>
       <nav class="sidebar-nav" aria-label="Menu principal">
         <a href="#" id="nav-dashboard" class="nav-link active"><span class="material-symbols-outlined" aria-hidden="true">home</span><span class="nav-link-label">Accueil</span></a>
@@ -147,7 +107,7 @@
         <a href="#" data-nav-group="exchanges" id="nav-exchanges" class="nav-link"><span class="material-symbols-outlined" aria-hidden="true">forum</span><span class="nav-link-label">Échanges</span><span id="nav-exchanges-count" class="nav-count hidden"></span></a>
         <a href="#" data-nav-group="organisation" id="nav-organisation" class="nav-link"><span class="material-symbols-outlined" aria-hidden="true">schema</span><span class="nav-link-label">Organisation</span></a>
         <a href="#" id="nav-settings" class="nav-link sidebar-nav-end"><span class="material-symbols-outlined" aria-hidden="true">tune</span><span class="nav-link-label">Réglages</span></a>
-        <button id="btn-sidebar-collapse" type="button" class="nav-link" data-action-utility="excluded"><span id="sidebar-collapse-icon" class="material-symbols-outlined" aria-hidden="true">left_panel_close</span><span id="sidebar-collapse-label" class="nav-link-label">Réduire</span></button>
+        <button id="btn-sidebar-collapse" type="button" class="nav-link"><span id="sidebar-collapse-icon" class="material-symbols-outlined" aria-hidden="true">left_panel_close</span><span id="sidebar-collapse-label" class="nav-link-label">Réduire</span></button>
       </nav>
     </aside>
 
@@ -171,35 +131,35 @@
 
         <div id="home" class="home">
           <h1 id="home-title"></h1>
-          <div class="home-intro"><p id="home-summary" aria-live="polite"></p><button type="button" id="home-news-jump" class="home-link hidden" data-action-utility="excluded"></button></div>
+          <div class="home-intro"><p id="home-summary" aria-live="polite"></p><button type="button" id="home-news-jump" class="home-link hidden"></button></div>
           <div data-quick-entry="global"></div>
           <div class="home-columns">
             <section id="my-day" class="panel home-block">
-              <div class="home-block-head"><h2>Mes tâches</h2><button type="button" class="home-link" data-action-utility="excluded" data-home-open="tasks">Toutes les tâches</button></div>
+              <div class="home-block-head"><h2>Mes tâches</h2><button type="button" class="home-link" data-home-open="tasks">Toutes les tâches</button></div>
               <div id="my-day-groups"></div>
             </section>
             <div class="home-side">
             <section id="home-agenda" class="panel home-block">
-              <div class="home-block-head"><h2>Agenda</h2><button type="button" class="home-link" data-action-utility="excluded" data-home-open="calendar">Calendrier</button></div>
+              <div class="home-block-head"><h2>Agenda</h2><button type="button" class="home-link" data-home-open="calendar">Calendrier</button></div>
               <ul id="home-agenda-list"></ul>
             </section>
             <section id="home-exchanges" class="panel home-block">
-              <div class="home-block-head"><h2>Échanges</h2><button type="button" class="home-link" data-action-utility="excluded" data-home-open="messages">Messagerie</button></div>
+              <div class="home-block-head"><h2>Échanges</h2><button type="button" class="home-link" data-home-open="messages">Messagerie</button></div>
               <ul id="home-exchanges-list"></ul>
             </section>
             <section id="dashboard-quick-links" class="panel home-block hidden">
-              <div class="home-block-head"><h2>Accès rapides</h2><button type="button" class="home-link" data-action-utility="excluded" data-home-open="quick-links">Modifier</button></div>
+              <div class="home-block-head"><h2>Accès rapides</h2><button type="button" class="home-link" data-home-open="quick-links">Modifier</button></div>
               <div id="dashboard-quick-links-list" class="dashboard-quick-links-list"></div>
             </section>
             </div>
           </div>
             <section id="home-projects" class="panel home-block">
-              <div class="home-block-head"><h2>Mes projets</h2><button type="button" class="home-link" data-action-utility="excluded" data-home-open="projects">Tous les projets</button></div>
+              <div class="home-block-head"><h2>Mes projets</h2><button type="button" class="home-link" data-home-open="projects">Tous les projets</button></div>
               <ul id="home-projects-list"></ul>
             </section>
 
           <section id="dashboard-news" class="panel home-block hidden">
-            <div class="home-block-head"><h2>Actualités majeures</h2><button type="button" class="home-link hidden" data-action-utility="excluded" data-news-all>Tout marquer comme lu</button><button type="button" class="home-link" data-action-utility="excluded" data-home-open="feed">Fil d’info</button></div>
+            <div class="home-block-head"><h2>Actualités majeures</h2><button type="button" class="home-link hidden" data-news-all>Tout marquer comme lu</button><button type="button" class="home-link" data-home-open="feed">Fil d’info</button></div>
             <div id="dashboard-news-list"></div>
           </section>
         </div>
@@ -207,11 +167,6 @@
         <section id="projects-list" class="project-screen list-screen hidden" aria-label="Projets"></section>
 
         <div id="global-hub" class="mt-0 hidden">
-          <div class="global-hub-head mb-1">
-            <h3 id="global-hub-title" class="section-title text-2xl font-extrabold mb-0">Vue transverse</h3>
-            <p id="global-hub-subtitle" class="text-sm text-slate-500">Tous projets confondus, y compris les éléments hors projet.</p>
-          </div>
-
           <section id="global-tasks-section" class="project-screen list-screen hidden" aria-label="Tâches">
             <input type="file" id="global-import-tasks-file" accept="application/json,.json" class="hidden" aria-label="Sélectionner fichier JSON à importer" />
           </section>
@@ -235,6 +190,10 @@
             <section id="global-docs-section" class="project-screen list-screen hidden" aria-label="Documents"></section>
 
         <div id="global-settings-section" class="settings-screen hidden">
+          <header class="settings-intro">
+            <h3 class="section-title text-2xl font-extrabold mb-0">Réglages</h3>
+            <p class="text-sm text-slate-500">Chaque réglage est enregistré aussitôt.</p>
+          </header>
           <nav class="settings-nav" aria-label="Réglages">
             <div class="settings-search">
               <span class="material-symbols-outlined" aria-hidden="true">search</span>
@@ -252,8 +211,8 @@
               <section class="panel settings-block">
                 <div class="settings-bar">
                   <select id="email-generator-template-select" class="project-input" aria-label="Modèle"></select>
-                  <button type="button" id="btn-email-generator-new-template" class="home-link" data-action-utility="excluded">Nouveau modèle</button>
-                  <button type="button" id="btn-email-generator-delete-template" class="home-link" data-action-utility="excluded">Supprimer</button>
+                  <button type="button" id="btn-email-generator-new-template" class="home-link">Nouveau modèle</button>
+                  <button type="button" id="btn-email-generator-delete-template" class="home-link">Supprimer</button>
                 </div>
                 <div class="settings-columns">
                   <div class="settings-form">
@@ -269,13 +228,13 @@
                       <span class="settings-name" id="email-generator-editor-label">Message</span>
                       <div class="settings-editor">
                         <div id="email-generator-toolbar" class="settings-toolbar" role="group" aria-label="Mise en forme">
-                          <button type="button" data-email-cmd="bold" data-action-utility="excluded" aria-label="Gras" title="Gras"><span class="material-symbols-outlined" aria-hidden="true">format_bold</span></button>
-                          <button type="button" data-email-cmd="italic" data-action-utility="excluded" aria-label="Italique" title="Italique"><span class="material-symbols-outlined" aria-hidden="true">format_italic</span></button>
-                          <button type="button" data-email-cmd="underline" data-action-utility="excluded" aria-label="Souligné" title="Souligné"><span class="material-symbols-outlined" aria-hidden="true">format_underlined</span></button>
-                          <button type="button" data-email-cmd="insertUnorderedList" data-action-utility="excluded" aria-label="Liste à puces" title="Liste à puces"><span class="material-symbols-outlined" aria-hidden="true">format_list_bulleted</span></button>
-                          <button type="button" data-email-cmd="insertOrderedList" data-action-utility="excluded" aria-label="Liste numérotée" title="Liste numérotée"><span class="material-symbols-outlined" aria-hidden="true">format_list_numbered</span></button>
-                          <button type="button" data-email-cmd="createLink" data-action-utility="excluded" aria-label="Lien" title="Lien"><span class="material-symbols-outlined" aria-hidden="true">link</span></button>
-                          <button type="button" data-email-cmd="removeFormat" data-action-utility="excluded" aria-label="Effacer la mise en forme" title="Effacer la mise en forme"><span class="material-symbols-outlined" aria-hidden="true">format_clear</span></button>
+                          <button type="button" data-email-cmd="bold" aria-label="Gras" title="Gras"><span class="material-symbols-outlined" aria-hidden="true">format_bold</span></button>
+                          <button type="button" data-email-cmd="italic" aria-label="Italique" title="Italique"><span class="material-symbols-outlined" aria-hidden="true">format_italic</span></button>
+                          <button type="button" data-email-cmd="underline" aria-label="Souligné" title="Souligné"><span class="material-symbols-outlined" aria-hidden="true">format_underlined</span></button>
+                          <button type="button" data-email-cmd="insertUnorderedList" aria-label="Liste à puces" title="Liste à puces"><span class="material-symbols-outlined" aria-hidden="true">format_list_bulleted</span></button>
+                          <button type="button" data-email-cmd="insertOrderedList" aria-label="Liste numérotée" title="Liste numérotée"><span class="material-symbols-outlined" aria-hidden="true">format_list_numbered</span></button>
+                          <button type="button" data-email-cmd="createLink" aria-label="Lien" title="Lien"><span class="material-symbols-outlined" aria-hidden="true">link</span></button>
+                          <button type="button" data-email-cmd="removeFormat" aria-label="Effacer la mise en forme" title="Effacer la mise en forme"><span class="material-symbols-outlined" aria-hidden="true">format_clear</span></button>
                         </div>
                         <div id="email-generator-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="email-generator-editor-label"></div>
                       </div>
@@ -283,12 +242,9 @@
                     <div>
                       <p class="settings-muted">Insérer dans le message</p>
                       <div id="email-generator-variables" class="settings-chips">
-                        <button type="button" data-email-variable="app_name" data-action-utility="excluded">Nom de l’application</button>
-                        <button type="button" data-email-variable="user_name" data-action-utility="excluded">Mon nom</button>
-                        <button type="button" data-email-variable="date" data-action-utility="excluded">Date du jour</button>
-                        <button type="button" data-email-variable="project_name" data-action-utility="excluded">Projet</button>
-                        <button type="button" data-email-variable="task_title" data-action-utility="excluded">Tâche</button>
-                        <button type="button" data-email-variable="status" data-action-utility="excluded">Statut</button>
+                        <button type="button" data-email-variable="app_name">Nom de l’application</button>
+                        <button type="button" data-email-variable="user_name">Mon nom</button>
+                        <button type="button" data-email-variable="date">Date du jour</button>
                       </div>
                     </div>
                   </div>
@@ -296,8 +252,8 @@
                     <h5>Aperçu</h5>
                     <div id="email-generator-preview" class="settings-letter"></div>
                     <div class="settings-bar">
-                      <button type="button" id="btn-email-generator-copy" class="home-link" data-action-utility="excluded">Copier</button>
-                      <button type="button" id="btn-email-generator-open-mailto" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold" data-action-utility="excluded">Ouvrir dans la messagerie</button>
+                      <button type="button" id="btn-email-generator-copy" class="home-link">Copier</button>
+                      <button type="button" id="btn-email-generator-open-mailto" class="btn-primary px-4 py-2 rounded-lg text-white text-sm font-semibold">Ouvrir dans la messagerie</button>
                     </div>
                   </div>
                 </div>
@@ -309,15 +265,15 @@
                 <p class="settings-lead">Vous êtes prévenu quand un fichier change dans l’un de ces dossiers, tant que l’application est ouverte.</p>
                 <ul id="file-watchers-list" class="settings-rows"></ul>
                 <p id="file-watchers-empty" class="settings-empty">Aucun dossier surveillé.</p>
-                <div class="settings-foot"><button type="button" id="btn-create-file-watcher" class="home-link" data-action-utility="excluded">Surveiller un dossier</button></div>
+                <div class="settings-foot"><button type="button" id="btn-create-file-watcher" class="home-link">Surveiller un dossier</button></div>
               </section>
             </div>
 
             <div id="settings-tool-lieux" class="hidden" data-tool="lieux">
               <section class="panel settings-block">
                 <div class="project-segment settings-segment" role="group" aria-label="Chercher">
-                  <button type="button" id="btn-annuaire-subtab-esms" data-action-utility="excluded">Un établissement</button>
-                  <button type="button" id="btn-annuaire-subtab-addresses" data-action-utility="excluded">Une adresse</button>
+                  <button type="button" id="btn-annuaire-subtab-esms">Un établissement</button>
+                  <button type="button" id="btn-annuaire-subtab-addresses">Une adresse</button>
                 </div>
                 <div id="annuaire-subpanel-esms">
                   <div class="settings-add">
@@ -334,8 +290,8 @@
                   </div>
                   <div class="settings-results-head">
                     <p id="via-annuaire-live-meta" role="status"></p>
-                    <button type="button" id="btn-via-annuaire-live-prev" class="settings-remove" data-action-utility="excluded" aria-label="Page précédente" disabled><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
-                    <button type="button" id="btn-via-annuaire-live-next" class="settings-remove" data-action-utility="excluded" aria-label="Page suivante" disabled><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
+                    <button type="button" id="btn-via-annuaire-live-prev" class="settings-remove" aria-label="Page précédente" disabled><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
+                    <button type="button" id="btn-via-annuaire-live-next" class="settings-remove" aria-label="Page suivante" disabled><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
                   </div>
                   <div id="via-annuaire-live-results"></div>
                   <label class="settings-check"><input type="checkbox" id="via-annuaire-live-audit">Afficher le contrôle des fiches</label>
@@ -368,7 +324,7 @@
                 </div>
                 <div class="setting">
                   <div><label class="settings-name" for="via-annuaire-ror-apikey-input">Clé d’accès</label><p>Selon votre contrat avec l’Annuaire Santé.</p></div>
-                  <div class="setting-control"><input type="password" id="via-annuaire-ror-apikey-input" class="project-input" autocomplete="off"><button type="button" id="btn-via-annuaire-ror-test" class="home-link" data-action-utility="excluded">Tester</button></div>
+                  <div class="setting-control"><input type="password" id="via-annuaire-ror-apikey-input" class="project-input" autocomplete="off"><button type="button" id="btn-via-annuaire-ror-test" class="home-link">Tester</button></div>
                 </div>
               </section>
             </div>
@@ -377,22 +333,23 @@
         </div>
 
         <div id="project-detail" class="project-screen hidden">
-          <button id="btn-back-to-dashboard" type="button" class="project-back" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span>Projets</span></button>
+          <button id="btn-back-to-dashboard" type="button" class="project-back"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span>Projets</span></button>
 
           <header class="project-header">
             <h1 id="project-title"></h1>
-            <button id="btn-pin-project" type="button" class="project-icon-btn" aria-pressed="false" aria-label="Épingler en tête de l'accueil" title="Épingler en tête de l'accueil" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">push_pin</span></button>
-            <button id="btn-add-task" type="button" class="btn-primary project-main-btn" data-action-utility="excluded">Nouvelle tâche</button>
-            <button id="btn-project-menu" type="button" class="project-icon-btn" popovertarget="project-menu" aria-label="Autres actions du projet" title="Autres actions" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+            <div id="inline-save-indicator" class="inline-save-indicator" aria-live="polite"></div>
+            <button id="btn-pin-project" type="button" class="project-icon-btn" aria-pressed="false" aria-label="Épingler en tête de l'accueil" title="Épingler en tête de l'accueil"><span class="material-symbols-outlined" aria-hidden="true">push_pin</span></button>
+            <button id="btn-add-task" type="button" class="btn-primary project-main-btn">Nouvelle tâche</button>
+            <button id="btn-project-menu" type="button" class="project-icon-btn" popovertarget="project-menu" aria-label="Autres actions du projet" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
             <div id="project-menu" class="popup-menu" popover>
-              <button id="btn-edit-project" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">edit</span><span>Modifier le projet</span></button>
-              <button id="btn-mark-project-done" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">task_alt</span><span>Marquer comme réalisé</span></button>
-              <button id="btn-email-project-status" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">mail</span><span>Envoyer l’état du projet par e-mail</span></button>
-              <button id="btn-email-project-complete" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">mark_email_read</span><span>Annoncer la fin du projet par e-mail</span></button>
+              <button id="btn-edit-project" type="button" popovertarget="project-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">edit</span><span>Modifier le projet</span></button>
+              <button id="btn-mark-project-done" type="button" popovertarget="project-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">task_alt</span><span>Marquer comme réalisé</span></button>
+              <button id="btn-email-project-status" type="button" popovertarget="project-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">mail</span><span>Envoyer l’état du projet par e-mail</span></button>
+              <button id="btn-email-project-complete" type="button" popovertarget="project-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">mark_email_read</span><span>Annoncer la fin du projet par e-mail</span></button>
               <hr>
-              <button id="btn-archive-project" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">archive</span><span>Archiver pour moi</span></button>
-              <button id="btn-archive-project-all" type="button" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span><span>Archiver pour tous</span></button>
-              <button id="btn-delete-project" type="button" class="is-danger" popovertarget="project-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">delete</span><span>Supprimer</span></button>
+              <button id="btn-archive-project" type="button" popovertarget="project-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">archive</span><span>Archiver pour moi</span></button>
+              <button id="btn-archive-project-all" type="button" popovertarget="project-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span><span>Archiver pour tous</span></button>
+              <button id="btn-delete-project" type="button" class="is-danger" popovertarget="project-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">delete</span><span>Supprimer</span></button>
             </div>
           </header>
           <div class="project-summary">
@@ -404,22 +361,22 @@
           </div>
           <div id="project-archive-notice" class="project-notice hidden" role="status">
             <p><span id="project-readonly-banner" class="hidden"></span> <span id="project-overview-badges"></span></p>
-            <button id="btn-restore-project" type="button" class="btn-primary project-main-btn hidden" data-action-utility="excluded">Restaurer</button>
+            <button id="btn-restore-project" type="button" class="btn-primary project-main-btn hidden">Restaurer</button>
           </div>
           <div id="project-lock-warning" class="project-notice hidden"></div>
 
           <div id="project-tabs" class="project-tabs" role="tablist" aria-label="Rubriques du projet">
-            <button id="view-overview" type="button" role="tab" data-project-view="overview" aria-controls="project-panel-overview" aria-selected="false" data-action-utility="excluded">Aperçu</button>
-            <button id="view-tasks" type="button" role="tab" data-project-view="tasks" aria-controls="project-panel-tasks" aria-selected="false" data-action-utility="excluded">Tâches <span class="project-tab-count" id="project-tasks-count">0</span></button>
-            <button id="view-library" type="button" role="tab" data-project-view="library" aria-controls="project-panel-library" aria-selected="false" data-action-utility="excluded">Documents et notes</button>
-            <button id="view-chat" type="button" role="tab" data-project-view="chat" aria-controls="project-panel-chat" aria-selected="false" data-action-utility="excluded">Discussion</button>
-            <button id="view-team" type="button" role="tab" data-project-view="team" aria-controls="project-panel-team" aria-selected="false" data-action-utility="excluded"><span id="project-team-label">Équipe et réglages</span></button>
+            <button id="view-overview" type="button" role="tab" data-project-view="overview" aria-controls="project-panel-overview" aria-selected="false">Aperçu</button>
+            <button id="view-tasks" type="button" role="tab" data-project-view="tasks" aria-controls="project-panel-tasks" aria-selected="false">Tâches <span class="project-tab-count" id="project-tasks-count">0</span></button>
+            <button id="view-library" type="button" role="tab" data-project-view="library" aria-controls="project-panel-library" aria-selected="false">Documents et notes</button>
+            <button id="view-chat" type="button" role="tab" data-project-view="chat" aria-controls="project-panel-chat" aria-selected="false">Discussion</button>
+            <button id="view-team" type="button" role="tab" data-project-view="team" aria-controls="project-panel-team" aria-selected="false"><span id="project-team-label">Équipe et réglages</span></button>
           </div>
 
           <section id="project-panel-overview" class="project-overview hidden" role="tabpanel" aria-labelledby="view-overview">
             <div class="project-stack">
               <section class="panel home-block">
-                <div class="home-block-head"><h2>À faire ensuite</h2><button type="button" class="home-link" data-project-view="tasks" data-action-utility="excluded">Toutes les tâches</button></div>
+                <div class="home-block-head"><h2>À faire ensuite</h2><button type="button" class="home-link" data-project-view="tasks">Toutes les tâches</button></div>
                 <div id="project-next-tasks"></div>
               </section>
               <section class="panel home-block">
@@ -430,16 +387,16 @@
             </div>
             <div class="project-stack">
               <section class="panel home-block">
-                <div class="home-block-head"><h2>Équipe</h2><button type="button" class="home-link" data-project-view="team" data-action-utility="excluded">Voir l’équipe</button></div>
+                <div class="home-block-head"><h2>Équipe</h2><button type="button" class="home-link" data-project-view="team">Voir l’équipe</button></div>
                 <ul id="project-overview-team"></ul>
                 <p id="project-created" class="home-row-text"></p>
               </section>
               <section class="panel home-block">
-                <div class="home-block-head"><h2>Derniers documents</h2><button type="button" class="home-link" data-project-view="library" data-action-utility="excluded">Tout voir</button></div>
+                <div class="home-block-head"><h2>Derniers documents</h2><button type="button" class="home-link" data-project-view="library">Tout voir</button></div>
                 <ul id="project-latest-documents"></ul>
               </section>
               <section id="project-overview-journal" class="panel home-block">
-                <div class="home-block-head"><h2>Activité</h2><button id="view-activity" type="button" class="home-link" data-project-view="activity" data-action-utility="excluded">Tout le journal</button></div>
+                <div class="home-block-head"><h2>Activité</h2><button id="view-activity" type="button" class="home-link" data-project-view="activity">Tout le journal</button></div>
                 <ul id="project-latest-activity"></ul>
               </section>
             </div>
@@ -449,24 +406,24 @@
             <div data-quick-entry="project" class="hidden"></div>
             <div class="project-tools">
               <div class="project-segment" role="group" aria-label="Présentation des tâches">
-                <button id="view-kanban" type="button" data-project-view="kanban" aria-pressed="false" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">view_kanban</span>Tableau</button>
-                <button id="view-list" type="button" data-project-view="list" aria-pressed="false" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">view_list</span>Liste</button>
-                <button id="view-cards" type="button" data-project-view="cards" aria-pressed="false" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">grid_view</span>Cartes</button>
-                <button id="view-gantt" type="button" data-project-view="gantt" aria-pressed="false" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">view_timeline</span>Planning</button>
-                <button id="view-timeline" type="button" data-project-view="timeline" aria-pressed="false" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>Calendrier</button>
+                <button id="view-kanban" type="button" data-project-view="kanban" aria-pressed="false"><span class="material-symbols-outlined" aria-hidden="true">view_kanban</span>Tableau</button>
+                <button id="view-list" type="button" data-project-view="list" aria-pressed="false"><span class="material-symbols-outlined" aria-hidden="true">view_list</span>Liste</button>
+                <button id="view-cards" type="button" data-project-view="cards" aria-pressed="false"><span class="material-symbols-outlined" aria-hidden="true">grid_view</span>Cartes</button>
+                <button id="view-gantt" type="button" data-project-view="gantt" aria-pressed="false"><span class="material-symbols-outlined" aria-hidden="true">view_timeline</span>Planning</button>
+                <button id="view-timeline" type="button" data-project-view="timeline" aria-pressed="false"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>Calendrier</button>
               </div>
               <span class="project-tools-end">
-                <button id="btn-project-compact" type="button" class="project-icon-btn" aria-pressed="false" aria-label="Affichage compact" title="Affichage compact" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">density_small</span></button>
-                <button id="btn-project-work-focus" type="button" class="project-icon-btn" aria-pressed="false" aria-label="Plein écran" title="Plein écran" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
+                <button id="btn-project-compact" type="button" class="project-icon-btn" aria-pressed="false" aria-label="Affichage compact" title="Affichage compact"><span class="material-symbols-outlined" aria-hidden="true">density_small</span></button>
+                <button id="btn-project-work-focus" type="button" class="project-icon-btn" aria-pressed="false" aria-label="Plein écran" title="Plein écran"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
               </span>
             </div>
             <div class="project-tools">
               <input id="project-task-search" type="search" class="project-input is-search" placeholder="Rechercher une tâche" aria-label="Rechercher une tâche">
-              <button type="button" class="project-chip" data-quick-filter="mine" aria-pressed="false" data-action-utility="excluded">Mes tâches</button>
-              <button type="button" class="project-chip" data-quick-filter="late" aria-pressed="false" data-action-utility="excluded">En retard</button>
-              <button type="button" class="project-chip" data-quick-filter="urgent" aria-pressed="false" data-action-utility="excluded">Urgentes</button>
-              <button type="button" class="project-chip" data-quick-filter="done" aria-pressed="false" data-action-utility="excluded">Terminées</button>
-              <button id="btn-project-filters" type="button" class="project-chip" popovertarget="project-filters-menu" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">tune</span><span>Filtrer</span></button>
+              <button type="button" class="project-chip" data-quick-filter="mine" aria-pressed="false">Mes tâches</button>
+              <button type="button" class="project-chip" data-quick-filter="late" aria-pressed="false">En retard</button>
+              <button type="button" class="project-chip" data-quick-filter="urgent" aria-pressed="false">Urgentes</button>
+              <button type="button" class="project-chip" data-quick-filter="done" aria-pressed="false">Terminées</button>
+              <button id="btn-project-filters" type="button" class="project-chip" popovertarget="project-filters-menu"><span class="material-symbols-outlined" aria-hidden="true">tune</span><span>Filtrer</span></button>
               <div id="project-filters-menu" class="popup-menu" popover>
                 <label class="project-field">Responsable<select id="project-task-assignee-kind" class="project-input"><option value="all">Tout le monde</option></select></label>
                 <label class="project-field">Statut<select id="project-task-status" class="project-input"><option value="all">Tous</option><option value="todo">À faire</option><option value="en-cours">En cours</option><option value="suspendu">Suspendu</option><option value="termine">Terminé</option></select></label>
@@ -475,10 +432,10 @@
                 <label class="project-field">Chantier<select id="project-task-filter-epic" class="project-input"><option value="all">Tous</option></select></label>
                 <label class="project-field">Lot<select id="project-task-filter-feature" class="project-input"><option value="all">Tous</option></select></label>
               </div>
-              <button type="button" class="home-link hidden" data-clear-filters data-action-utility="excluded">Effacer les filtres</button>
+              <button type="button" class="home-link hidden" data-clear-filters>Effacer les filtres</button>
             </div>
             <div id="project-tasks-view" class="project-stack"></div>
-            <button id="view-archives" type="button" class="home-link project-archives-toggle hidden" aria-expanded="false" aria-controls="archives-section" data-action-utility="excluded"></button>
+            <button id="view-archives" type="button" class="home-link project-archives-toggle hidden" aria-expanded="false" aria-controls="archives-section"></button>
             <section id="archives-section" class="panel home-block hidden">
               <div class="home-block-head"><h2>Tâches archivées</h2></div>
               <div id="archived-tasks-container"></div>
@@ -488,14 +445,14 @@
           <section id="project-panel-library" class="project-stack hidden" role="tabpanel" aria-labelledby="view-library">
             <div class="project-tools">
               <div class="project-segment" role="group" aria-label="Contenu affiché">
-                <button type="button" data-project-view="library" aria-pressed="false" data-action-utility="excluded">Tout</button>
-                <button id="view-docs" type="button" data-project-view="docs" aria-pressed="false" data-action-utility="excluded">Documents</button>
-                <button id="view-notes" type="button" data-project-view="notes" aria-pressed="false" data-action-utility="excluded">Notes</button>
+                <button type="button" data-project-view="library" aria-pressed="false">Tout</button>
+                <button id="view-docs" type="button" data-project-view="docs" aria-pressed="false">Documents</button>
+                <button id="view-notes" type="button" data-project-view="notes" aria-pressed="false">Notes</button>
               </div>
               <span class="project-tools-end">
-                <button id="btn-project-docs-trash" type="button" class="document-removal-btn hidden" data-action-utility="excluded"></button>
-                <button id="btn-project-note-new" type="button" class="project-chip" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">add</span><span>Nouvelle note</span></button>
-                <button id="btn-project-doc-new" type="button" class="btn-primary project-main-btn" popovertarget="project-item-menu" data-action-utility="excluded">Ajouter un document</button>
+                <button id="btn-project-docs-trash" type="button" class="document-removal-btn hidden"></button>
+                <button id="btn-project-note-new" type="button" class="project-chip"><span class="material-symbols-outlined" aria-hidden="true">add</span><span>Nouvelle note</span></button>
+                <button id="btn-project-doc-new" type="button" class="btn-primary project-main-btn" popovertarget="project-item-menu">Ajouter un document</button>
                 <input id="project-doc-files" type="file" class="hidden" multiple aria-label="Choisir des documents">
               </span>
             </div>
@@ -518,10 +475,10 @@
               <label class="project-chip"><input id="chat-filter-mine" type="checkbox"> Mes messages</label>
               <span class="project-tools-end">
                 <span class="home-row-text">Messages : <span id="project-kpi-messages">0</span></span>
-                <button id="btn-project-chat-menu" type="button" class="project-icon-btn" popovertarget="project-chat-menu" aria-label="Autres actions de la discussion" title="Autres actions" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+                <button id="btn-project-chat-menu" type="button" class="project-icon-btn" popovertarget="project-chat-menu" aria-label="Autres actions de la discussion" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
               </span>
               <div id="project-chat-menu" class="popup-menu" popover>
-                <button id="btn-delete-project-conversation" type="button" class="is-danger" popovertarget="project-chat-menu" popovertargetaction="hide" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">delete</span><span>Supprimer la conversation</span></button>
+                <button id="btn-delete-project-conversation" type="button" class="is-danger" popovertarget="project-chat-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">delete</span><span>Supprimer la conversation</span></button>
               </div>
             </div>
             <div id="messages-container" class="discussion-messages"></div>
@@ -538,21 +495,23 @@
               <div class="discussion-composer-input-row">
                 <div id="message-input" class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary discussion-rich-input" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Taper un message..."></div>
                 <div class="discussion-composer-actions">
-                  <button id="btn-toggle-emoji-picker" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="default" aria-label="Ouvrir le sélecteur d'émojis" title="Émojis">
+                  <button id="btn-toggle-emoji-picker" type="button" class="project-icon-btn" aria-label="Ouvrir le sélecteur d'émojis" title="Émojis">
                     <span class="material-symbols-outlined">sentiment_satisfied</span>
                   </button>
-                  <button id="btn-toggle-message-files" type="button" class="task-action-btn task-action-btn-subtle" data-action-kind="default" aria-label="Ajouter des fichiers" title="Fichiers">
+                  <button id="btn-toggle-message-files" type="button" class="project-icon-btn" aria-label="Ajouter des fichiers" title="Fichiers">
                     <span class="material-symbols-outlined">add</span>
                   </button>
-                  <button id="btn-send-message" class="btn-primary discussion-send-btn text-white font-semibold rounded-lg" data-action-kind="submit" data-action-label="Envoyer" data-ui-tooltip="Envoyer" aria-label="Envoyer le message" title="Envoyer">
-                    <span class="material-symbols-outlined taskmda-action-icon">send</span>
+                  <button id="btn-send-message" class="btn-primary discussion-send-btn text-white font-semibold rounded-lg" aria-label="Envoyer le message" title="Envoyer">
+                    <span class="material-symbols-outlined">send</span>
                   </button>
                 </div>
               </div>
               <div id="emoji-picker-panel" class="hidden emoji-picker-panel" aria-label="Sélecteur d'émojis"></div>
               <div id="message-files-panel" class="discussion-files-panel hidden">
-                <div class="discussion-files-dropzone">
-                  <input id="message-files" type="file" multiple class="js-file-drop-input w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-sm" data-drop-host=".discussion-files-dropzone" data-drop-label="Deposez des fichiers pour ce message">
+                <div class="file-drop-host">
+                  <div class="file-drop-title"><span class="material-symbols-outlined" aria-hidden="true">upload_file</span><span>Zone de dépôt</span></div>
+                  <input id="message-files" type="file" multiple aria-label="Fichiers à joindre" class="js-file-drop-input w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-sm">
+                  <p class="file-drop-hint">Déposez des fichiers pour ce message</p>
                 </div>
                 <div id="message-files-list" class="text-xs text-slate-500 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">Aucun fichier sélectionné</div>
               </div>
@@ -567,47 +526,47 @@
                 <input id="member-name-input" type="text" list="member-name-options" class="project-input" placeholder="Nom du membre" aria-label="Nom du membre">
                 <datalist id="member-name-options"></datalist>
                 <select id="member-role-input" class="project-input" aria-label="Rôle"><option value="member">Membre</option><option value="manager">Manager</option><option value="owner">Propriétaire</option></select>
-                <button id="btn-add-member" type="button" class="btn-primary project-main-btn" data-action-utility="excluded">Ajouter</button>
+                <button id="btn-add-member" type="button" class="btn-primary project-main-btn">Ajouter</button>
               </div>
             </section>
-            <details data-manage id="project-setting-invites" class="panel home-block project-setting">
+            <details data-manage class="panel home-block project-setting">
               <summary><span><strong>Inviter par e-mail</strong><span class="home-row-text">Pour une personne qui n’utilise pas encore l’application</span></span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
               <div class="project-form">
                 <input id="invite-name-input" type="text" class="project-input" placeholder="Nom" aria-label="Nom de la personne invitée">
                 <input id="invite-email-input" type="email" class="project-input" placeholder="Adresse e-mail professionnelle" aria-label="Adresse e-mail professionnelle">
                 <select id="invite-type-input" class="project-input" aria-label="Type"><option value="user">Utilisateur</option><option value="agent">Agent</option></select>
                 <select id="invite-role-input" class="project-input" aria-label="Rôle"><option value="member">Membre</option><option value="manager">Manager</option><option value="owner">Propriétaire</option></select>
-                <button id="btn-send-invite" type="button" class="btn-primary project-main-btn" data-action-utility="excluded">Inviter</button>
+                <button id="btn-send-invite" type="button" class="btn-primary project-main-btn">Inviter</button>
               </div>
               <div id="project-invites-list" class="space-y-2"></div>
               <div class="project-form">
                 <label class="project-check-label"><input id="project-attach-email-include-passphrase" type="checkbox"> Inclure la phrase secrète dans l’e-mail (moins sûr)</label>
-                <button id="btn-email-shared-attach" type="button" class="project-chip" data-action-utility="excluded">Préparer l’e-mail d’invitation</button>
+                <button id="btn-email-shared-attach" type="button" class="project-chip">Préparer l’e-mail d’invitation</button>
               </div>
             </details>
-            <details id="project-setting-groups" class="panel home-block project-setting">
+            <details class="panel home-block project-setting">
               <summary><span><strong>Groupes</strong><span id="project-groups-summary" class="home-row-text"></span></span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
               <div id="project-groups-list" class="space-y-2"></div>
               <div class="project-form" data-manage>
                 <input id="group-name-input" type="text" class="project-input" placeholder="Nom du groupe" aria-label="Nom du groupe">
                 <input id="group-description-input" type="text" class="project-input" placeholder="Description courte" aria-label="Description du groupe">
                 <select id="group-members-input" multiple class="project-input is-multiple" aria-label="Membres du groupe"></select>
-                <button id="btn-create-group" type="button" class="btn-primary project-main-btn" data-action-utility="excluded">Créer le groupe</button>
+                <button id="btn-create-group" type="button" class="btn-primary project-main-btn">Créer le groupe</button>
               </div>
             </details>
-            <details id="project-setting-themes" class="panel home-block project-setting">
+            <details class="panel home-block project-setting">
               <summary><span><strong>Thématiques</strong><span id="project-themes-summary" class="home-row-text"></span></span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
               <div id="project-themes-list" class="flex flex-wrap gap-2"></div>
               <div class="project-form" data-manage>
                 <input id="theme-name-input" type="text" class="project-input" placeholder="Ex. : Juridique, RH, Budget" aria-label="Nouvelle thématique">
-                <button id="btn-add-theme" type="button" class="btn-primary project-main-btn" data-action-utility="excluded">Ajouter</button>
+                <button id="btn-add-theme" type="button" class="btn-primary project-main-btn">Ajouter</button>
               </div>
             </details>
-            <details id="project-setting-structure" class="panel home-block project-setting">
+            <details class="panel home-block project-setting">
               <summary><span><strong>Chantiers et lots</strong><span id="project-structure-summary" class="home-row-text"></span></span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
               <div id="project-hierarchy-panel" class="space-y-3"></div>
             </details>
-            <details id="project-setting-permissions" class="panel home-block project-setting">
+            <details class="panel home-block project-setting">
               <summary><span><strong>Qui peut faire quoi</strong><span id="project-permission-role" class="home-row-text"></span></span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
               <div class="overflow-x-auto">
                 <table class="project-permissions">
@@ -622,7 +581,7 @@
           <div id="project-item-menu" class="popup-menu" popover></div>
         </div>
         <dialog id="project-journal" class="task-export project-journal" aria-labelledby="project-journal-title">
-          <div class="home-block-head"><h2 id="project-journal-title">Journal du projet</h2><button type="button" class="project-icon-btn" data-close aria-label="Fermer" title="Fermer" data-action-utility="excluded"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div>
+          <div class="home-block-head"><h2 id="project-journal-title">Journal du projet</h2><button type="button" class="project-icon-btn" data-close aria-label="Fermer" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div>
           <div class="project-tools">
             <select id="activity-filter-type" class="project-input" aria-label="Type d’activité"><option value="all">Toutes les activités</option><option value="task">Tâches</option><option value="document">Documents</option><option value="note">Notes</option><option value="message">Messages</option><option value="member">Membres</option><option value="structure">Groupes, thématiques, chantiers</option><option value="project">Projet</option></select>
             <select id="activity-filter-author" class="project-input" aria-label="Auteur"><option value="all">Tous les auteurs</option></select>
@@ -635,14 +594,14 @@
     <aside id="task-sheet" class="task-sheet hidden" tabindex="-1" aria-label="Fiche de tâche">
       <header class="task-sheet-head">
         <div class="task-sheet-bar">
-          <button id="task-sheet-project" type="button" class="project-back" data-sheet="project" data-action-utility="excluded"></button>
+          <button id="task-sheet-project" type="button" class="project-back" data-sheet="project"></button>
           <span id="task-sheet-state" class="task-sheet-state" role="status"></span>
-          <button id="task-sheet-previous" type="button" class="project-icon-btn" data-sheet="open" data-action-utility="excluded" aria-label="Tâche précédente" title="Tâche précédente"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</span></button>
-          <button id="task-sheet-next" type="button" class="project-icon-btn" data-sheet="open" data-action-utility="excluded" aria-label="Tâche suivante" title="Tâche suivante"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span></button>
-          <button id="task-sheet-expand" type="button" class="project-icon-btn" data-sheet="expand" data-action-utility="excluded" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
-          <button id="task-sheet-actions-button" type="button" class="project-icon-btn" popovertarget="task-sheet-actions" data-action-utility="excluded" aria-label="Autres actions sur la tâche" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+          <button id="task-sheet-previous" type="button" class="project-icon-btn" data-sheet="open" aria-label="Tâche précédente" title="Tâche précédente"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</span></button>
+          <button id="task-sheet-next" type="button" class="project-icon-btn" data-sheet="open" aria-label="Tâche suivante" title="Tâche suivante"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span></button>
+          <button id="task-sheet-expand" type="button" class="project-icon-btn" data-sheet="expand" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
+          <button id="task-sheet-actions-button" type="button" class="project-icon-btn" popovertarget="task-sheet-actions" aria-label="Autres actions sur la tâche" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
           <div id="task-sheet-actions" class="popup-menu" popover></div>
-          <button type="button" class="project-icon-btn" data-sheet="close" data-action-utility="excluded" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+          <button type="button" class="project-icon-btn" data-sheet="close" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
         </div>
         <div class="task-sheet-title-row">
           <input id="task-sheet-done" type="checkbox" class="project-check" aria-label="Tâche réalisée">
@@ -655,29 +614,12 @@
           <section id="task-sheet-text-block" class="home-block" aria-labelledby="task-sheet-text-title">
             <div class="home-block-head">
               <h2 id="task-sheet-text-title">Description</h2>
-              <button id="task-sheet-text-edit" type="button" class="home-link" data-sheet="edit-text" data-action-utility="excluded">Modifier</button>
+              <button id="task-sheet-text-edit" type="button" class="home-link" data-sheet="edit-text">Modifier</button>
             </div>
             <p id="task-sheet-text-busy" class="task-sheet-busy hidden" role="status"></p>
             <div id="task-sheet-text" class="task-sheet-text markdown-content"></div>
             <div id="task-sheet-editor" class="project-editor-wrap hidden">
-              <input id="task-description-image-input" type="file" accept="image/*" class="hidden">
-              <div class="project-editor-toolbar project-editor-toolbar-fallback">
-                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
-                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="task-description-editor" data-editor-action="h1" title="Titre 1">H1</button>
-                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="task-description-editor" data-editor-action="h2" title="Titre 2">H2</button>
-                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="task-description-editor" data-editor-action="h3" title="Titre 3">H3</button>
-                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="ol" title="Liste numérotée"><span class="material-symbols-outlined">format_list_numbered</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="emoji" title="Emoji"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-file-input="task-description-image-input" data-editor-action="image" title="Insérer image"><span class="material-symbols-outlined">image</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="video" title="Insérer vidéo"><span class="material-symbols-outlined">smart_display</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="align-left" title="Aligner à gauche"><span class="material-symbols-outlined">format_align_left</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="align-center" title="Centrer"><span class="material-symbols-outlined">format_align_center</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="task-description-editor" data-editor-action="align-right" title="Aligner à droite"><span class="material-symbols-outlined">format_align_right</span></button>
-              </div>
-              <div id="task-description-editor" class="project-description-editor task-description-editor" contenteditable="true" aria-label="Description tâche (éditeur riche)"></div>
-              <textarea id="task-description" rows="3" class="hidden"></textarea>
+              <div id="task-description-editor" class="project-description-editor task-description-editor" aria-label="Description tâche (éditeur riche)"></div>
             </div>
           </section>
           <section id="task-sheet-subtasks" class="home-block" aria-label="Sous-tâches"></section>
@@ -690,8 +632,8 @@
       </div>
       <footer id="task-sheet-foot" class="task-sheet-foot hidden">
         <p>Le titre suffit. Le reste peut attendre.</p>
-        <button type="button" class="home-link" data-sheet="close" data-action-utility="excluded">Annuler</button>
-        <button id="task-sheet-create" type="button" class="btn-primary project-main-btn" data-sheet="create" data-action-utility="excluded">Créer la tâche</button>
+        <button type="button" class="home-link" data-sheet="close">Annuler</button>
+        <button id="task-sheet-create" type="button" class="btn-primary project-main-btn" data-sheet="create">Créer la tâche</button>
       </footer>
       <div id="task-sheet-dates" class="popup-menu task-sheet-dates" popover></div>
       <div id="task-sheet-more" class="popup-menu" popover></div>
@@ -706,7 +648,7 @@
         <div class="task-sheet-bar">
           <h2 id="project-sheet-kind" class="sheet-kind">Nouveau projet</h2>
           <span id="project-sheet-state" class="task-sheet-state" role="status"></span>
-          <button type="button" class="project-icon-btn" data-act="close" data-action-utility="excluded" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+          <button type="button" class="project-icon-btn" data-act="close" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
         </div>
         <div class="task-sheet-title-row">
           <textarea id="project-sheet-name" class="sheet-name" rows="1" aria-label="Nom du projet" placeholder="Nom du projet"></textarea>
@@ -717,29 +659,12 @@
         <section id="project-sheet-text-block" class="home-block hidden" aria-labelledby="project-sheet-text-title">
           <div class="home-block-head">
             <h2 id="project-sheet-text-title">Description</h2>
-            <button id="project-sheet-text-edit" type="button" class="home-link" data-act="edit-text" data-action-utility="excluded">Modifier</button>
+            <button id="project-sheet-text-edit" type="button" class="home-link" data-act="edit-text">Modifier</button>
           </div>
           <p id="project-sheet-text-busy" class="task-sheet-busy hidden" role="status"></p>
           <div id="project-sheet-text" class="task-sheet-text is-editable markdown-content"></div>
           <div id="project-sheet-editor" class="project-editor-wrap hidden">
-            <input id="project-description-image-input" type="file" accept="image/*" multiple class="hidden">
-            <div class="project-editor-toolbar project-editor-toolbar-fallback">
-                <button type="button" class="project-editor-btn" data-editor-target="project-description-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="project-description-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
-                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="project-description-editor" data-editor-action="h1" title="Titre 1">H1</button>
-                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="project-description-editor" data-editor-action="h2" title="Titre 2">H2</button>
-                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="project-description-editor" data-editor-action="h3" title="Titre 3">H3</button>
-                <button type="button" class="project-editor-btn" data-editor-target="project-description-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="project-description-editor" data-editor-action="ol" title="Liste numérotée"><span class="material-symbols-outlined">format_list_numbered</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="project-description-editor" data-editor-action="emoji" title="Emoji"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="project-description-editor" data-editor-file-input="project-description-image-input" data-editor-action="image" title="Insérer image"><span class="material-symbols-outlined">image</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="project-description-editor" data-editor-action="video" title="Insérer vidéo"><span class="material-symbols-outlined">smart_display</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="project-description-editor" data-editor-action="align-left" title="Aligner à gauche"><span class="material-symbols-outlined">format_align_left</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="project-description-editor" data-editor-action="align-center" title="Centrer"><span class="material-symbols-outlined">format_align_center</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="project-description-editor" data-editor-action="align-right" title="Aligner à droite"><span class="material-symbols-outlined">format_align_right</span></button>
-              </div>
-            <div id="project-description-editor" class="project-description-editor task-description-editor" contenteditable="true" aria-label="Description du projet"></div>
-            <textarea id="project-description-input" class="hidden"></textarea>
+            <div id="project-description-editor" class="project-description-editor task-description-editor" aria-label="Description du projet"></div>
           </div>
         </section>
         <section id="project-sheet-infos" class="home-block task-sheet-infos" aria-label="Informations"></section>
@@ -747,8 +672,8 @@
       </div>
       <footer id="project-sheet-foot" class="task-sheet-foot hidden">
         <p>Le nom suffit. Le reste peut attendre.</p>
-        <button type="button" class="home-link" data-act="close" data-action-utility="excluded">Annuler</button>
-        <button id="project-sheet-create" type="button" class="btn-primary project-main-btn" data-act="create" data-action-utility="excluded">Créer le projet</button>
+        <button type="button" class="home-link" data-act="close">Annuler</button>
+        <button id="project-sheet-create" type="button" class="btn-primary project-main-btn" data-act="create">Créer le projet</button>
       </footer>
       <datalist id="project-sheet-people-options"></datalist>
       <datalist id="project-sheet-theme-options"></datalist>
@@ -757,13 +682,13 @@
     <aside id="item-sheet" class="task-sheet hidden" tabindex="-1" aria-labelledby="item-sheet-kind">
       <header class="task-sheet-head">
         <div class="task-sheet-bar">
-          <button id="item-sheet-back" type="button" class="project-icon-btn hidden" data-act="back" data-action-utility="excluded" aria-label="Revenir à la fiche précédente"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
+          <button id="item-sheet-back" type="button" class="project-icon-btn hidden" data-act="back" aria-label="Revenir à la fiche précédente"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
           <h2 id="item-sheet-kind" class="sheet-kind">Note</h2>
           <span id="item-sheet-state" class="task-sheet-state" role="status"></span>
-          <button id="item-sheet-large" type="button" class="project-icon-btn" data-act="large" data-action-utility="excluded" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
-          <button id="item-sheet-menu-button" type="button" class="project-icon-btn" data-act="menu" popovertarget="item-sheet-menu" data-action-utility="excluded" aria-label="Autres actions" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+          <button id="item-sheet-large" type="button" class="project-icon-btn" data-act="large" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
+          <button id="item-sheet-menu-button" type="button" class="project-icon-btn" data-act="menu" popovertarget="item-sheet-menu" aria-label="Autres actions" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
           <div id="item-sheet-menu" class="popup-menu" popover></div>
-          <button id="item-sheet-close" type="button" class="project-icon-btn" data-act="close" data-action-utility="excluded" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+          <button id="item-sheet-close" type="button" class="project-icon-btn" data-act="close" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
         </div>
         <div class="task-sheet-title-row">
           <textarea id="item-sheet-name" class="sheet-name" rows="1"></textarea>
@@ -773,30 +698,13 @@
         <section id="item-sheet-notice" class="home-block item-sheet-notice hidden" role="status"></section>
         <section id="item-sheet-preview-block" class="home-block hidden" aria-label="Aperçu">
           <div id="item-sheet-preview" class="item-sheet-preview"></div>
-          <button id="item-sheet-preview-fold" type="button" class="home-link hidden" data-act="fold" data-action-utility="excluded">Tout afficher</button>
+          <button id="item-sheet-preview-fold" type="button" class="home-link hidden" data-act="fold">Tout afficher</button>
           <div id="item-sheet-preview-tools" class="item-sheet-tools"></div>
         </section>
         <section id="item-sheet-text-block" class="home-block hidden" aria-label="Texte">
           <div id="item-sheet-text" class="task-sheet-text markdown-content hidden"></div>
             <div id="item-sheet-editor" class="project-editor-wrap">
-              <input id="global-note-content-image-input" type="file" accept="image/*" multiple class="hidden">
-              <div class="project-editor-toolbar project-editor-toolbar-fallback">
-                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
-                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-note-content-editor" data-editor-action="h1" title="Titre 1">H1</button>
-                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-note-content-editor" data-editor-action="h2" title="Titre 2">H2</button>
-                <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-note-content-editor" data-editor-action="h3" title="Titre 3">H3</button>
-                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="ol" title="Liste numérotée"><span class="material-symbols-outlined">format_list_numbered</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="emoji" title="Emoji"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-file-input="global-note-content-image-input" data-editor-action="image" title="Insérer image"><span class="material-symbols-outlined">image</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="video" title="Insérer vidéo"><span class="material-symbols-outlined">smart_display</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="align-left" title="Aligner à gauche"><span class="material-symbols-outlined">format_align_left</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="align-center" title="Centrer"><span class="material-symbols-outlined">format_align_center</span></button>
-                <button type="button" class="project-editor-btn" data-editor-target="global-note-content-editor" data-editor-action="align-right" title="Aligner à droite"><span class="material-symbols-outlined">format_align_right</span></button>
-              </div>
-              <div id="global-note-content-editor" class="project-description-editor task-description-editor" contenteditable="true" aria-label="Texte de la note"></div>
-              <textarea id="global-note-content" rows="5" class="hidden"></textarea>
+              <div id="global-note-content-editor" class="project-description-editor task-description-editor" aria-label="Texte de la note"></div>
             </div>
         </section>
         <section id="item-sheet-infos" class="home-block task-sheet-infos" aria-label="Informations"></section>
@@ -804,8 +712,8 @@
       </div>
       <footer id="item-sheet-foot" class="task-sheet-foot hidden">
         <p>Le titre et la date suffisent. Le reste peut attendre.</p>
-        <button type="button" class="home-link" data-act="close" data-action-utility="excluded">Annuler</button>
-        <button type="button" class="btn-primary project-main-btn" data-act="create" data-action-utility="excluded">Créer l’événement</button>
+        <button type="button" class="home-link" data-act="close">Annuler</button>
+        <button type="button" class="btn-primary project-main-btn" data-act="create">Créer l’événement</button>
       </footer>
       <datalist id="item-sheet-theme-options"></datalist>
       <datalist id="item-sheet-tag-options"></datalist>
@@ -814,13 +722,13 @@
     <aside id="workflow-sheet" class="task-sheet hidden" tabindex="-1" aria-labelledby="workflow-sheet-kind">
       <header class="task-sheet-head">
         <div class="task-sheet-bar">
-          <button id="workflow-sheet-back" type="button" class="project-icon-btn hidden" data-act="back" data-action-utility="excluded" aria-label="Revenir à la fiche précédente"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
+          <button id="workflow-sheet-back" type="button" class="project-icon-btn hidden" data-act="back" aria-label="Revenir à la fiche précédente"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
           <h2 id="workflow-sheet-kind" class="sheet-kind">Fiche</h2>
           <span id="workflow-sheet-state" class="task-sheet-state" role="status"></span>
-          <button id="workflow-sheet-large" type="button" class="project-icon-btn" data-act="large" data-action-utility="excluded" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
-          <button id="workflow-sheet-menu-button" type="button" class="project-icon-btn" data-menu="item" popovertarget="workflow-sheet-menu" data-action-utility="excluded" aria-label="Autres actions" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+          <button id="workflow-sheet-large" type="button" class="project-icon-btn" data-act="large" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
+          <button id="workflow-sheet-menu-button" type="button" class="project-icon-btn" data-menu="item" popovertarget="workflow-sheet-menu" aria-label="Autres actions" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
           <div id="workflow-sheet-menu" class="popup-menu list-menu" popover></div>
-          <button id="workflow-sheet-close" type="button" class="project-icon-btn" data-act="close" data-action-utility="excluded" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+          <button id="workflow-sheet-close" type="button" class="project-icon-btn" data-act="close" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
         </div>
         <div class="task-sheet-title-row">
           <textarea id="workflow-sheet-name" class="sheet-name" rows="1" aria-label="Nom" placeholder="Nom"></textarea>
@@ -833,21 +741,13 @@
         <section id="workflow-sheet-text-block" class="home-block hidden" aria-label="Mode opératoire">
           <div class="home-block-head"><h2>Mode opératoire</h2><span id="workflow-sheet-version" class="task-sheet-empty"></span></div>
           <div id="workflow-sheet-text-tools" class="project-tools">
-            <button id="workflow-sheet-reading" type="button" class="home-link" data-act="reading" data-action-utility="excluded">Lire</button>
-            <button id="workflow-sheet-procedures" type="button" class="home-link" data-menu="procedures" popovertarget="workflow-sheet-menu" data-action-utility="excluded">Lien vers une procédure</button>
+            <button id="workflow-sheet-reading" type="button" class="home-link" data-act="reading">Lire</button>
+            <button id="workflow-sheet-procedures" type="button" class="home-link" data-menu="procedures" popovertarget="workflow-sheet-menu">Lien vers une procédure</button>
           </div>
           <nav id="workflow-sheet-contents" class="flow-contents hidden" aria-label="Sommaire"></nav>
           <div id="workflow-sheet-text" class="task-sheet-text markdown-content hidden"></div>
           <div id="workflow-sheet-editor" class="project-editor-wrap">
-            <input id="workflow-procedure-image-input" type="file" accept="image/*" multiple class="hidden">
-            <div class="project-editor-toolbar project-editor-toolbar-fallback">
-              <button type="button" class="project-editor-btn" data-editor-target="workflow-procedure-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="workflow-procedure-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
-              <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="workflow-procedure-editor" data-editor-action="h2" title="Titre de partie">H2</button>
-              <button type="button" class="project-editor-btn" data-editor-target="workflow-procedure-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
-            </div>
-            <div id="workflow-procedure-editor" class="project-description-editor task-description-editor" contenteditable="true" aria-label="Mode opératoire"></div>
-            <textarea id="workflow-procedure-text" rows="5" class="hidden"></textarea>
+            <div id="workflow-procedure-editor" class="project-description-editor task-description-editor" aria-label="Mode opératoire"></div>
           </div>
         </section>
         <div id="workflow-sheet-parts" class="task-sheet-stack hidden"></div>
@@ -857,21 +757,21 @@
       </div>
       <footer id="workflow-sheet-foot" class="task-sheet-foot hidden">
         <p id="workflow-sheet-foot-text"></p>
-        <button type="button" class="home-link" data-act="close" data-action-utility="excluded">Annuler</button>
-        <button type="button" class="btn-primary project-main-btn" data-act="create" data-action-utility="excluded">Créer</button>
+        <button type="button" class="home-link" data-act="close">Annuler</button>
+        <button type="button" class="btn-primary project-main-btn" data-act="create">Créer</button>
       </footer>
     </aside>
 
     <aside id="side-sheet" class="task-sheet hidden" tabindex="-1" aria-labelledby="side-sheet-kind">
       <header class="task-sheet-head">
         <div class="task-sheet-bar">
-          <button id="side-sheet-back" type="button" class="project-icon-btn hidden" data-act="back" data-action-utility="excluded" aria-label="Revenir à la fiche précédente"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
+          <button id="side-sheet-back" type="button" class="project-icon-btn hidden" data-act="back" aria-label="Revenir à la fiche précédente"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
           <h2 id="side-sheet-kind" class="sheet-kind">Fiche</h2>
           <span id="side-sheet-state" class="task-sheet-state" role="status"></span>
-          <button id="side-sheet-large" type="button" class="project-icon-btn" data-act="large" data-action-utility="excluded" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
-          <button id="side-sheet-menu-button" type="button" class="project-icon-btn" data-menu popovertarget="side-sheet-menu" data-action-utility="excluded" aria-label="Autres actions" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+          <button id="side-sheet-large" type="button" class="project-icon-btn" data-act="large" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
+          <button id="side-sheet-menu-button" type="button" class="project-icon-btn" data-menu popovertarget="side-sheet-menu" aria-label="Autres actions" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
           <div id="side-sheet-menu" class="popup-menu list-menu" popover></div>
-          <button id="side-sheet-close" type="button" class="project-icon-btn" data-act="close" data-action-utility="excluded" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+          <button id="side-sheet-close" type="button" class="project-icon-btn" data-act="close" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
         </div>
         <div class="task-sheet-title-row">
           <textarea id="side-sheet-name" class="sheet-name" rows="1" aria-label="Nom"></textarea>
@@ -883,8 +783,8 @@
       </div>
       <footer id="side-sheet-foot" class="task-sheet-foot hidden">
         <p id="side-sheet-foot-text"></p>
-        <button type="button" class="home-link" data-act="close" data-action-utility="excluded">Annuler</button>
-        <button type="button" class="btn-primary project-main-btn" data-act="create" data-action-utility="excluded">Créer</button>
+        <button type="button" class="home-link" data-act="close">Annuler</button>
+        <button type="button" class="btn-primary project-main-btn" data-act="create">Créer</button>
       </footer>
     </aside>
 
@@ -892,10 +792,10 @@
       <header class="task-sheet-head">
         <div class="task-sheet-bar">
           <h2 id="feed-sheet-kind" class="sheet-kind">Information</h2>
-          <button id="feed-sheet-large" type="button" class="project-icon-btn" data-act="large" data-action-utility="excluded" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
-          <button id="feed-sheet-menu-button" type="button" class="project-icon-btn" data-act="menu" popovertarget="feed-sheet-menu" data-action-utility="excluded" aria-label="Autres actions" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
+          <button id="feed-sheet-large" type="button" class="project-icon-btn" data-act="large" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
+          <button id="feed-sheet-menu-button" type="button" class="project-icon-btn" data-act="menu" popovertarget="feed-sheet-menu" aria-label="Autres actions" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
           <div id="feed-sheet-menu" class="popup-menu" popover></div>
-          <button id="feed-sheet-close" type="button" class="project-icon-btn" data-act="close" data-action-utility="excluded" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+          <button id="feed-sheet-close" type="button" class="project-icon-btn" data-act="close" aria-label="Fermer la fiche" title="Fermer"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
         </div>
         <div class="task-sheet-title-row">
           <textarea id="feed-sheet-name" class="sheet-name" rows="1" aria-label="Titre" placeholder="Titre, facultatif"></textarea>
@@ -905,28 +805,11 @@
         <section id="feed-sheet-read" class="home-block feed-sheet-read" aria-label="Texte"></section>
         <section id="feed-sheet-text-block" class="home-block" aria-label="Texte">
           <div id="feed-sheet-editor" class="project-editor-wrap">
-            <input id="global-feed-image-input" type="file" accept="image/*" multiple class="hidden">
-            <div class="project-editor-toolbar project-editor-toolbar-fallback">
-              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="bold" title="Gras"><span class="material-symbols-outlined">format_bold</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="italic" title="Italique"><span class="material-symbols-outlined">format_italic</span></button>
-              <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-feed-editor" data-editor-action="h1" title="Titre 1">H1</button>
-              <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-feed-editor" data-editor-action="h2" title="Titre 2">H2</button>
-              <button type="button" class="project-editor-btn project-editor-btn-text" data-editor-target="global-feed-editor" data-editor-action="h3" title="Titre 3">H3</button>
-              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="ul" title="Liste"><span class="material-symbols-outlined">format_list_bulleted</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="ol" title="Liste numérotée"><span class="material-symbols-outlined">format_list_numbered</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="emoji" title="Emoji"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-file-input="global-feed-image-input" data-editor-action="image" title="Insérer image"><span class="material-symbols-outlined">image</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="video" title="Insérer vidéo"><span class="material-symbols-outlined">smart_display</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="align-left" title="Aligner à gauche"><span class="material-symbols-outlined">format_align_left</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="align-center" title="Centrer"><span class="material-symbols-outlined">format_align_center</span></button>
-              <button type="button" class="project-editor-btn" data-editor-target="global-feed-editor" data-editor-action="align-right" title="Aligner à droite"><span class="material-symbols-outlined">format_align_right</span></button>
-            </div>
-            <div id="global-feed-editor" class="project-description-editor task-description-editor" contenteditable="true" aria-label="Texte de l’information"></div>
-            <textarea id="global-feed-input" rows="5" class="hidden"></textarea>
+            <div id="global-feed-editor" class="project-description-editor task-description-editor" aria-label="Texte de l’information"></div>
           </div>
           <div class="feed-sheet-tools">
-            <button id="feed-sheet-mention" type="button" class="home-link" data-act="mention" data-action-utility="excluded">Mentionner une personne</button>
-            <button id="feed-sheet-all-tools" type="button" class="home-link" data-act="all-tools" data-action-utility="excluded" aria-expanded="false" aria-controls="feed-sheet-editor">Plus de mise en forme</button>
+            <button id="feed-sheet-mention" type="button" class="home-link" data-act="mention">Mentionner une personne</button>
+            <button id="feed-sheet-all-tools" type="button" class="home-link" data-act="all-tools" aria-expanded="false" aria-controls="feed-sheet-editor">Plus de mise en forme</button>
           </div>
           <div id="feed-sheet-people" class="popup-menu" popover aria-label="Personnes à mentionner"></div>
           <div id="feed-sheet-files"></div>
@@ -937,8 +820,8 @@
       </div>
       <footer id="feed-sheet-foot" class="task-sheet-foot hidden">
         <p id="feed-sheet-hint"></p>
-        <button type="button" class="home-link" data-act="close" data-action-utility="excluded">Annuler</button>
-        <button id="feed-sheet-publish" type="button" class="btn-primary project-main-btn" data-act="publish" data-action-utility="excluded">Publier</button>
+        <button type="button" class="home-link" data-act="close">Annuler</button>
+        <button id="feed-sheet-publish" type="button" class="btn-primary project-main-btn" data-act="publish">Publier</button>
       </footer>
     </aside>
   </main>
@@ -958,7 +841,7 @@
           <label class="block text-sm font-semibold mb-2 text-gray-700">Mot de passe</label>
           <div class="relative">
             <input id="lockPassword" type="password" class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-primary transition-colors">
-            <button id="toggleLockPassword" type="button" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-primary"><span class="material-symbols-outlined">visibility</span></button>
+            <button id="toggleLockPassword" type="button" aria-label="Afficher ou masquer le mot de passe" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-primary"><span class="material-symbols-outlined">visibility</span></button>
           </div>
         </div>
         <div id="lockConfirmWrap" class="hidden"><label class="block text-sm font-semibold mb-2 text-gray-700">Confirmer</label><input id="lockConfirm" type="password" class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-primary transition-colors"></div>
@@ -982,113 +865,103 @@
   </div>
 
   <script src="js/taskmda-libraries.js?v=20261226-20"></script>
-  <script src="js/taskmda-ui.js?v=20261226-01"></script>
-  <script src="js/taskmda-theme.js?v=20261224-01"></script>
-  <script src="js/taskmda-notifications.js?v=20261226-40"></script>
-  <script src="js/taskmda-recurrence.js?v=20261226-40"></script>
-  <script src="js/taskmda-tasks.js?v=20261226-20"></script>
-  <script src="js/taskmda-editor.js?v=20261226-40"></script>
-  <script src="js/taskmda-editor-interop.js?v=20261226-04"></script>
-  <script src="js/taskmda-workflow.js?v=20261227-95"></script>
-  <script src="js/taskmda-workflow-sample.js?v=20261225-07"></script>
-  <script src="js/taskmda-workflow-screen.js?v=20261227-95"></script>
-  <script src="js/taskmda-workflow-sheet.js?v=20261226-40"></script>
-  <script src="js/taskmda-workflow-exports.js?v=20261227-95"></script>
-  <script src="js/taskmda-shell.js?v=20261227-70"></script>
-  <script src="js/taskmda-project.js?v=20261226-20"></script>
-  <script src="js/taskmda-project-screen.js?v=20261226-20"></script>
-  <script src="js/taskmda-task-sheet.js?v=20261227-30"></script>
-  <script src="js/taskmda-project-sheet.js?v=20261227-30"></script>
-  <script src="js/taskmda-lists.js?v=20261227-10"></script>
-  <script src="js/taskmda-agenda.js?v=20261225-04"></script>
-  <script src="js/taskmda-library.js?v=20261226-03"></script>
-  <script src="js/taskmda-item-sheet.js?v=20261227-30"></script>
-  <script src="js/taskmda-feed-sheet.js?v=20261227-50"></script>
-  <script src="js/taskmda-feed.js?v=20261227-90"></script>
-  <script src="js/taskmda-messenger.js?v=20261227-80"></script>
-  <script src="js/taskmda-note-export.js?v=20261226-20"></script>
-  <script src="js/taskmda-doc-editor.js?v=20261226-20"></script>
-  <script src="js/taskmda-items.js?v=20261226-01"></script>
-  <script src="js/taskmda-side-sheet.js?v=20261226-01"></script>
-  <script src="js/taskmda-rgpd.js?v=20261227-90"></script>
-  <script src="js/taskmda-evolutions.js?v=20261227-90"></script>
-  <script src="js/taskmda-si.js?v=20261227-90"></script>
-  <script src="js/taskmda-project-members-domain.js?v=20261226-20"></script>
-  <script src="js/taskmda-task-lifecycle-domain.js?v=20261226-20"></script>
-  <script src="js/taskmda-doc.js?v=20261226-20"></script>
-  <script src="js/taskmda-app-init.js?v=20261227-70"></script>
-  <script src="js/taskmda-comms-ui.js?v=20261225-05"></script>
-  <script src="js/taskmda-admin-ui.js?v=20261226-01"></script>
-  <script src="js/taskmda-hierarchy.js?v=20261226-04"></script>
-  <script src="js/taskmda-document-storage.js?v=20261224-02"></script>
-  <script src="js/taskmda-global.js?v=20261226-01"></script>
-  <script src="js/taskmda-email-generator.js?v=20261225-01"></script>
-  <script src="js/taskmda-core-utils.js?v=20261226-40"></script>
+  <script src="js/taskmda-ui.js?v=20261227-96"></script>
+  <script src="js/taskmda-theme.js?v=20261227-96"></script>
+  <script src="js/taskmda-recurrence.js?v=20261227-96"></script>
+  <script src="js/taskmda-tasks.js?v=20261227-96"></script>
+  <script src="js/taskmda-editor.js?v=20261227-96"></script>
+  <script src="js/taskmda-workflow.js?v=20261227-96"></script>
+  <script src="js/taskmda-workflow-sample.js?v=20261227-96"></script>
+  <script src="js/taskmda-workflow-screen.js?v=20261227-96"></script>
+  <script src="js/taskmda-workflow-sheet.js?v=20261227-96"></script>
+  <script src="js/taskmda-workflow-exports.js?v=20261227-96"></script>
+  <script src="js/taskmda-shell.js?v=20261227-96"></script>
+  <script src="js/taskmda-project.js?v=20261227-96"></script>
+  <script src="js/taskmda-project-screen.js?v=20261227-96"></script>
+  <script src="js/taskmda-task-sheet.js?v=20261227-96"></script>
+  <script src="js/taskmda-project-sheet.js?v=20261227-96"></script>
+  <script src="js/taskmda-lists.js?v=20261227-96"></script>
+  <script src="js/taskmda-agenda.js?v=20261227-96"></script>
+  <script src="js/taskmda-library.js?v=20261227-96"></script>
+  <script src="js/taskmda-item-sheet.js?v=20261227-96"></script>
+  <script src="js/taskmda-feed-sheet.js?v=20261227-96"></script>
+  <script src="js/taskmda-feed.js?v=20261227-96"></script>
+  <script src="js/taskmda-messenger.js?v=20261227-96"></script>
+  <script src="js/taskmda-note-export.js?v=20261227-96"></script>
+  <script src="js/taskmda-doc-editor.js?v=20261227-96"></script>
+  <script src="js/taskmda-items.js?v=20261227-96"></script>
+  <script src="js/taskmda-side-sheet.js?v=20261227-96"></script>
+  <script src="js/taskmda-rgpd.js?v=20261227-96"></script>
+  <script src="js/taskmda-evolutions.js?v=20261227-96"></script>
+  <script src="js/taskmda-si.js?v=20261227-96"></script>
+  <script src="js/taskmda-project-members-domain.js?v=20261227-96"></script>
+  <script src="js/taskmda-task-lifecycle-domain.js?v=20261227-96"></script>
+  <script src="js/taskmda-doc.js?v=20261227-96"></script>
+  <script src="js/taskmda-app-init.js?v=20261227-96"></script>
+  <script src="js/taskmda-hierarchy.js?v=20261227-96"></script>
+  <script src="js/taskmda-document-storage.js?v=20261227-96"></script>
+  <script src="js/taskmda-email-generator.js?v=20261227-96"></script>
+  <script src="js/taskmda-core-utils.js?v=20261227-96"></script>
   <script src="js/taskmda-help.js?v=20261227-95"></script>
-  <script src="js/taskmda-file-watcher.js?v=20261226-40"></script>
-  <script src="js/taskmda-cartography-data.js?v=20261226-20"></script>
-  <script src="js/taskmda-cartography.js?v=20261226-20"></script>
-  <script src="js/taskmda-via-annuaire.js?v=20261226-20"></script>
-  <script src="js/taskmda-action-ui-harmonizer.js?v=20261226-04"></script>
-  <script src="js/taskmda-global-doc-ref-utils.js?v=20261225-05"></script>
-  <script src="js/taskmda-feed-digest-ui.js?v=20261226-04"></script>
-  <script src="js/taskmda-feed-digest-editor.js?v=20261226-01"></script>
-  <script src="js/taskmda-feed-digest-mime.js?v=20261226-20"></script>
-  <script src="js/taskmda-feed-digest-pdf.js?v=20261226-20"></script>
-  <script src="js/taskmda-feed-digest-content.js?v=20261226-04"></script>
-  <script src="js/taskmda-backup.js?v=20261226-20"></script>
+  <script src="js/taskmda-file-watcher.js?v=20261227-96"></script>
+  <script src="js/taskmda-cartography-data.js?v=20261227-96"></script>
+  <script src="js/taskmda-cartography.js?v=20261227-96"></script>
+  <script src="js/taskmda-via-annuaire.js?v=20261227-96"></script>
+  <script src="js/taskmda-feed-digest-mime.js?v=20261227-96"></script>
+  <script src="js/taskmda-feed-digest-pdf.js?v=20261227-96"></script>
+  <script src="js/taskmda-backup.js?v=20261227-96"></script>
   <script src="js/taskmda-outbox.js?v=20261226-40"></script>
-  <script src="js/taskmda-team-exchange.js?v=20261226-40"></script>
-  <script src="js/taskmda-invitations.js?v=20261226-08"></script>
+  <script src="js/taskmda-team-exchange.js?v=20261227-96"></script>
+  <script src="js/taskmda-invitations.js?v=20261227-96"></script>
   <script src="js/taskmda-admin-file.js?v=20261226-07"></script>
   <script src="js/taskmda-signatures.js?v=20261226-06"></script>
-  <script src="js/taskmda-event-order.js?v=20261226-01"></script>
+  <script src="js/taskmda-event-order.js?v=20261227-96"></script>
   <script src="js/taskmda-rights.js?v=20261226-40"></script>
   <script src="js/taskmda-shared-items.js?v=20261226-01"></script>
   <script src="js/taskmda-list-merge.js?v=20261226-06"></script>
   <script src="js/taskmda-text-merge.js?v=20261226-01"></script>
   <script src="js/taskmda-record-merge.js?v=20261224-01"></script>
-  <script src="js/taskmda-api.js?v=20261227-90"></script>
+  <script src="js/taskmda-api.js?v=20261227-96"></script>
   <script src="js/taskmda-quick-entry.js?v=20261223-04"></script>
   <script src="js/taskmda-command-palette.js?v=20261223-01"></script>
   <script src="js/taskmda-my-day.js?v=20261224-03"></script>
-  <script src="js/taskmda-news.js?v=20261227-50"></script>
-  <script src="js/taskmda-home.js?v=20261224-01"></script>
-  <script src="js/taskmda-task-export.js?v=20261226-20"></script>
-  <script src="js/taskmda-document-trash.js?v=20261225-04"></script>
-  <script src="js/taskmda-settings.js?v=20261227-70"></script>
-  <script src="js/taskmda-team-base.js?v=20261227-10"></script>
-  <script src="js/taskmda-team-state.js?v=20261227-50"></script>
-  <script src="js/taskmda-team-events.js?v=20261226-20"></script>
-  <script src="js/taskmda-team-identity.js?v=20261226-20"></script>
-  <script src="js/taskmda-team-folder.js?v=20261227-70"></script>
-  <script src="js/taskmda-team-sync.js?v=20261227-70"></script>
-  <script src="js/taskmda-team-sharing.js?v=20261226-40"></script>
-  <script src="js/taskmda-team-views.js?v=20261227-95"></script>
-  <script src="js/taskmda-team-ui.js?v=20261227-70"></script>
-  <script src="js/taskmda-team-transfer.js?v=20261226-40"></script>
-  <script src="js/taskmda-team-catalogs.js?v=20261227-90"></script>
-  <script src="js/taskmda-team-search.js?v=20261226-20"></script>
-  <script src="js/taskmda-team-home.js?v=20261227-90"></script>
-  <script src="js/taskmda-team-notifications.js?v=20261226-40"></script>
-  <script src="js/taskmda-team-deadlines.js?v=20261226-40"></script>
-  <script src="js/taskmda-team-richtext.js?v=20261226-40"></script>
-  <script src="js/taskmda-team-rights.js?v=20261226-20"></script>
-  <script src="js/taskmda-team-projects.js?v=20261227-30"></script>
-  <script src="js/taskmda-team-project-page.js?v=20261227-30"></script>
-  <script src="js/taskmda-team-hierarchy.js?v=20261226-20"></script>
-  <script src="js/taskmda-team-notes.js?v=20261226-20"></script>
-  <script src="js/taskmda-team-docx.js?v=20261226-40"></script>
-  <script src="js/taskmda-team-tasks.js?v=20261227-30"></script>
-  <script src="js/taskmda-team-documents.js?v=20261226-20"></script>
-  <script src="js/taskmda-team-messages.js?v=20261226-20"></script>
-  <script src="js/taskmda-team-digest.js?v=20261226-20"></script>
-  <script src="js/taskmda-team-feed.js?v=20261227-90"></script>
-  <script src="js/taskmda-team-workflow.js?v=20261227-95"></script>
-  <script src="js/taskmda-team-accounts.js?v=20261227-90"></script>
-  <script src="js/taskmda-team-import.js?v=20261226-20"></script>
-  <script src="js/taskmda-team-attachments.js?v=20261226-20"></script>
-  <script src="js/taskmda-team.js?v=20261227-90"></script>
-  <script src="js/taskmda-team-start.js?v=20261227-70"></script>
+  <script src="js/taskmda-news.js?v=20261227-96"></script>
+  <script src="js/taskmda-home.js?v=20261227-96"></script>
+  <script src="js/taskmda-task-export.js?v=20261227-96"></script>
+  <script src="js/taskmda-document-trash.js?v=20261227-96"></script>
+  <script src="js/taskmda-settings.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-base.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-state.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-events.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-identity.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-folder.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-sync.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-sharing.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-views.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-ui.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-transfer.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-catalogs.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-search.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-home.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-notifications.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-deadlines.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-richtext.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-rights.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-projects.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-project-page.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-hierarchy.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-notes.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-docx.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-tasks.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-documents.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-messages.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-digest.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-feed.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-workflow.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-accounts.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-import.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-attachments.js?v=20261227-96"></script>
+  <script src="js/taskmda-team.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-start.js?v=20261227-96"></script>
 </body>
 </html>

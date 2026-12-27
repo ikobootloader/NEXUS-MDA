@@ -1,5 +1,56 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (revue complète : corrections, vitesse et code allégé)
+
+Suite de la revue du 27 décembre : ses constats sont traités, du plus grave au plus léger.
+
+### Pertes de données et partage
+
+- Dossier partagé coupé pendant une relecture : le projet reste tel quel, au lieu de perdre le travail des collègues.
+- Retraits, rôles, chantiers, lots, thématiques et changements portant la même date donnent le même résultat sur tous les postes. Le journal d'un projet montre aussi les actions des collègues.
+- Documents : un contenu ne peut plus être écrit dans un autre document ; l'ancien fichier n'est effacé qu'une fois le nouveau enregistré ; modifier un document cité dans le Fil d'info ne l'efface plus chez les collègues.
+- Une saisie en cours survit au changement d'un collègue : description, correction d'un message, nom de groupe, chantiers et lots.
+- « Créer » ou « Envoyer » pressé deux fois ne fait plus de doublon. « Annuler » ne détruit plus le texte d'une information. Importer deux fois le même fichier de tâches garde ce qui a été ajouté dans NEXUS.
+- Tâche convertie en projet : répétition, échéance, tiers, logiciel et référence suivent.
+- Dossiers surveillés : la surveillance reprend après un e-mail ou une fermeture, prévient si l'accès est perdu, comprend les motifs de noms, et garde ses données chiffrées.
+
+### « Et si ? », Workflow, État du SI et RGPD
+
+- Sans aucun délai connu, la page ne dit plus que rien ne bloque. Une personne sans accès valable n'est plus proposée en relais. Mettre à jour le plan garde les textes corrigés à la main. Les liens entre procédures s'impriment normalement.
+- Un processus remis en revue repart sans les anciens accords. Changer les règles de validation ne fige plus une revue.
+- Exports tableur : une formule saisie dans un champ n'est jamais exécutée.
+- RGPD : deux éléments de même nom ne sont plus confondus.
+- Accès et plans de contingence : chaque action est écrite une fois dans le journal du Workflow, et non plus aussi dans deux journaux que rien n'affichait. Les anciennes lignes restent dans la base.
+- L'interrupteur « Un niveau après l'autre » est retiré : il ne changeait rien.
+
+### Autres corrections
+
+- Recherche : chaque mot est cherché séparément, partout. Celle de l'en-tête et celle de la rubrique se complètent. Entrée n'ouvre plus un résultat de la recherche précédente.
+- Export Word : citations, sous-titres, tableaux, code, images, liens et puces sont gardés. Texte simple : les paragraphes ne sont plus collés.
+- Reprise d'un fichier ou d'un e-mail : plus de contenu en double, date et liens présents.
+- E-mails types : toutes les variables donnent une valeur. Notifications : le jour est indiqué, et une alerte répétée est à jour.
+- Changement d'heure de mars : une tâche due le lendemain n'est plus annoncée pour le jour même.
+- Tableur : un résultat est recalculé quand une cellule change. Export annuel : ordre des dates corrigé.
+- Établissements : choix handicap ou personnes âgées corrigé, contrôle des fiches débloqué, départements complets. Import : le zéro initial du numéro FINESS est gardé.
+- Cartographie : adresses cherchées auprès du seul service de la Géoplateforme ; l'ancien, `api-adresse.data.gouv.fr`, est arrêté depuis janvier 2026.
+- Ouverture impossible : un message l'explique, au lieu d'une page vide.
+
+### Vitesse
+
+- Recevoir un historique : l'état du projet est lu et écrit une fois pour tout le lot, et l'écran est redessiné une fois.
+- Les projets dont le poste n'a pas la clé, et les messages inchangés, ne sont plus relus ni réécrits en continu. Les échanges de plus de 30 jours sont contrôlés une fois par minute.
+- Premier raccordement : les anciens messages ne donnent plus une notification chacun.
+- Workflow, État du SI, RGPD et la recherche ne relisent plus toute la base à chaque geste.
+
+### Code
+
+- Dix fichiers retirés : `taskmda-action-ui-harmonizer.js`, `taskmda-admin-ui.js`, `taskmda-comms-ui.js`, `taskmda-editor-interop.js`, `taskmda-feed-digest-content.js`, `taskmda-feed-digest-editor.js`, `taskmda-feed-digest-ui.js`, `taskmda-global.js`, `taskmda-global-doc-ref-utils.js`, `taskmda-notifications.js`.
+- Le réglage « Boutons d'action » est retiré avec eux : il n'agissait plus ni sur les cartes ni dans les listes.
+- Réécrits plus simplement : éditeur de texte, export Word, reprise de fichiers, établissements, archivage automatique. Une seule fonction pour imprimer, une pour enregistrer les champs d'une fiche, une pour déposer des fichiers.
+- Styles : règles, couleurs et animations inutilisées retirées.
+- Au total, 370 Ko et 7 700 lignes de JavaScript en moins. Le schéma de la base ne change pas (`DB_VERSION = 23`).
+- Tests : nouveaux fichiers `pertes-donnees.test.js`, `textes-exports.test.js` et `etablissements.test.js`.
+
 ## Mise à jour incrémentale - Décembre 2026 (Workflow : « Et si ? »)
 
 - Workflow › Suivi › « Et si ? » : on choisit un logiciel, toute l'informatique ou une personne, puis une durée. La page montre les étapes bloquées, celles qui peuvent attendre, celles qui ont une solution, et qui prévenir. Le menu d'un logiciel ou d'un agent y mène aussi.
