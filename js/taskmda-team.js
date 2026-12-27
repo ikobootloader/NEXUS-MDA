@@ -622,11 +622,11 @@ feedRuntime = window.TaskMDAFeed.createModule({
       if (doc && (isShared || !doc.linkedNoteIds?.length)) await nexusApi.documents.update(id, { sharingMode: isShared ? 'shared' : 'private' }, { silent: true });
     }
   },
-  findMentions: async (html) => [...extractMentionedUserIdsFromText(html, await buildGlobalMentionCatalog())],
+  findMentions: async (html) => [...extractMentionedUserIdsFromText(getProjectDescriptionPlainText(html), await buildGlobalMentionCatalog())],
   summarize: (content) => computeGlobalFeedPostAutoSummary({ content }),
   async loadPeople() {
     const { users } = await buildGlobalMentionCatalog();
-    return users.filter(({ userId }) => !getCurrentUserIdAliases().has(userId)).map(({ name }) => name).sort((a, b) => a.localeCompare(b, 'fr'));
+    return users.filter(({ userId }) => !getCurrentUserIdAliases().has(userId)).map(({ choice }) => choice).sort((a, b) => a.localeCompare(b, 'fr'));
   },
   async loadLinkChoices() {
     const [projects, tasks, events] = await Promise.all([getAllProjects(), getGlobalTasksList(), nexusApi.calendar.list()]);
@@ -700,7 +700,7 @@ messengerRuntime = window.TaskMDAMessenger.createModule({
   isMe: (userId) => userId === currentUser.userId,
   isAdmin: isSuperAdmin,
   getUserName: (userId, fallbackName) => resolveKnownUserIdentity(userId, fallbackName).name,
-  loadPeople: getKnownUsersForGlobalGroups,
+  loadPeople: listPeopleToChoose,
   loadGroups: loadMessageGroups,
   loadProjects: async () => [...(await nexusApi.tasks.list()).stateByProjectId.values()].filter(({ project }) => !getProjectArchiveDate(project)),
   openProject: async (projectId) => {
@@ -1027,6 +1027,7 @@ const projectMembersDomainRuntime = window.TaskMDAProjectMembersDomain.createMod
   showToast,
   showProjectDetail,
   getProjectMembersResolved,
+  listPeopleToChoose,
   renderProjectGroupMemberSelect,
   fallbackDirectoryName,
   escapeHtml,

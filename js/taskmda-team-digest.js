@@ -147,9 +147,9 @@ function buildDigestContentHtml(digest, file, isFull) {
     <p><strong>Source :</strong> ${DIGEST_LABELS[digest.kind] || 'Document'}, repris le ${new Date().toLocaleString('fr-FR')}</p>`);
 }
 
-function pickFiles(accept) {
+function pickFiles(accept, multiple = true) {
   return new Promise((resolve) => {
-    const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept });
+    const input = Object.assign(document.createElement('input'), { type: 'file', multiple, accept });
     input.addEventListener('change', () => resolve([...input.files]));
     input.addEventListener('cancel', () => resolve([]));
     input.click();

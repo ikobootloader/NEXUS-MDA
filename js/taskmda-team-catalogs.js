@@ -70,6 +70,42 @@ async function getKnownUsersForGlobalGroups() {
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
 }
 
+/**
+ * Personnes à proposer dans une liste, avec le nom à y montrer (`choice`). Des homonymes y sont distingués par leur service
+ * ou leur poste dans Workflow, sinon par la fin de leur identifiant ; les autres gardent leur nom.
+ */
+async function distinguishPeople(people) {
+  const myOtherIds = new Set([...getCurrentUserIdAliases()].filter((id) => id !== currentUser.userId));
+  const shown = people.filter(({ userId }) => !myOtherIds.has(userId));
+  const homonyms = [...Map.groupBy(shown, ({ name }) => normalizeSearch(name).trim()).values()].filter((group) => group.length > 1);
+  if (!homonyms.length) return shown.map((person) => ({ ...person, choice: person.name }));
+  const [agents, services, titles] = await Promise.all(['workflowAgents', 'workflowServices', 'workflowJobTitles'].map((storeName) => getAllDecrypted(storeName, 'id')));
+  const agentOf = ({ agentId, userId }) => agents.find(({ id, metadata }) => id === agentId || (userId && metadata?.userId === userId));
+  const nameIn = (rows, id) => rows.find((row) => row.id === id)?.name;
+  const choices = new Map();
+  const outdated = new Set();
+  homonyms.forEach((group) => {
+    // Un collègue ajouté par son nom avant sa première connexion a une fiche provisoire : elle s'efface devant son vrai compte.
+    const accounts = new Set(invitations.findByName(group[0].name).map(({ userId }) => userId));
+    const isProvisional = (person) => accounts.size > 0 && !accounts.has(person.userId) && person.userId !== currentUser.userId && !agentOf(person);
+    const distinct = group.filter((person) => !isProvisional(person));
+    group.filter(isProvisional).forEach((person) => outdated.add(person));
+    if (distinct.length < 2) return;
+    const clues = distinct.map((person) => {
+      const agent = agentOf(person);
+      return [nameIn(services, agent?.serviceId), nameIn(titles, agent?.titleRefId) || agent?.title];
+    });
+    distinct.forEach((person, index) => {
+      if (person.userId === currentUser.userId) return; // sur son propre poste, chacun garde son nom
+      const clue = clues[index].find((value, rank) => value && clues.every((other, place) => place === index || other[rank] !== value));
+      choices.set(person, `${person.name} (${String(clue || `compte ${(person.userId || person.agentId).slice(-4)}`).replace(/[[\]]/g, '')})`);
+    });
+  });
+  return shown.filter((person) => !outdated.has(person)).map((person) => ({ ...person, choice: choices.get(person) || person.name }));
+}
+
+const listPeopleToChoose = async () => distinguishPeople(await getKnownUsersForGlobalGroups());
+
 async function deleteGlobalThemeByKey(themeKey) {
   if (!isValidIdbKey(themeKey)) return;
   await changeSharedRows(['globalThemes'], (tx) => tx.remove('globalThemes', themeKey));
@@ -287,7 +323,7 @@ async function ensureWorkflowSoftwareFiches(names = []) {
     const key = softwareNameKey(name);
     if (!key || known.has(key)) continue;
     known.add(key);
-    const row = window.TaskMDASi.buildSoftware(name, key);
+    const row = window.TaskMDASi.buildSoftware(name, key, [...(existing || []), ...created]);
     await putWorkflowRowAndShare('workflowSoftware', row, 'id');
     created.push(row);
   }

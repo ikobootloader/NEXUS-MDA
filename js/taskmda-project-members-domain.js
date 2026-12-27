@@ -35,26 +35,25 @@
       await opts.showProjectDetail?.(state.project.projectId);
     }
 
-    /** Ajoute une personne au projet, sans l'inviter ; renvoie le membre, ou `null` si c'est refusé. */
+    /** Ajoute une personne au projet, sans l'inviter ; `name` : son nom, tel que les listes le montrent. Renvoie le membre, ou `null` si c'est refusé. */
     async function addMemberByName(state, name, roleKey = 'member', email = '') {
       const { projectId } = state.project;
       const users = await opts.getAllDecrypted?.('users', 'userId') || [];
       const directoryUsers = await opts.getAllDecrypted?.('directoryUsers', 'userId') || [];
-      // Un collègue déjà connecté au dossier partagé passe avant une fiche locale de même nom, qui n'est pas forcément la sienne.
-      const reachable = opts.invitations.findByName(name);
-      if (reachable.length > 1) {
-        opts.showToast?.(`Plusieurs collègues s’appellent « ${name} » : demandez-leur de préciser leur nom dans leur profil`);
+      const isSame = (a, b) => opts.normalizeSearch(a).trim() === opts.normalizeSearch(b).trim();
+      const people = await opts.listPeopleToChoose();
+      const chosen = people.find(({ choice }) => isSame(choice, name));
+      if (!chosen && people.some((person) => isSame(person.name, name))) {
+        opts.showToast(`Plusieurs personnes s’appellent « ${name} » : choisissez dans la liste`);
         return null;
       }
-      const isWanted = (entry) => (reachable.length
-        ? entry?.userId === reachable[0].userId
-        : opts.normalizeSearch?.(entry?.name || '') === opts.normalizeSearch?.(name));
-      if (reachable.length && (state.members || []).some((m) => m.userId !== reachable[0].userId && opts.normalizeSearch(m.displayName) === opts.normalizeSearch(name))) {
+      if (chosen && (state.members || []).some((m) => m.userId !== chosen.userId && isSame(m.displayName, chosen.name) && !people.some(({ userId }) => userId === m.userId))) {
         opts.showToast(`« ${name} » figure déjà dans le projet sous une ancienne fiche : retirez-la, puis ajoutez la personne de nouveau`);
         return null;
       }
+      const isWanted = ({ userId }) => userId === chosen?.userId;
       const known = users.find(isWanted);
-      const source = known || reachable[0] || directoryUsers.find(isWanted) || { userId: opts.uuidv4(), name, email };
+      const source = known || directoryUsers.find(isWanted) || chosen || { userId: opts.uuidv4(), name, email };
       const user = known || { userId: source.userId, name: source.name, email: source.email || '', createdAt: Date.now() };
       const added = await opts.members.add(projectId, { userId: user.userId, displayName: user.name }, roleKey);
       if (!added.ok) return null;
@@ -109,12 +108,15 @@
       await opts.refreshMemberViews({ projectId });
     }
 
+    /** Nom d'un membre dans une liste : des homonymes y sont distingués. */
+    const choiceOf = (people, member) => people.find(({ userId }) => userId === member.userId)?.choice || member.displayNameResolved;
     const plural = (count, one, many) => `${count} ${count > 1 ? many : one}`;
     let handoverDialog = null;
 
     /** Que faire des tâches en cours ? Renvoie les options du retrait, ou `null` si la personne renonce. */
     async function askHandover(name, count, userId) {
       const members = (await opts.getProjectMembersResolved(getCurrentProjectState())).filter((member) => member.userId !== userId);
+      const people = await opts.listPeopleToChoose();
       const { escapeHtml } = opts;
       handoverDialog ||= global.TaskMDAUI.createDialog('member-removal');
       handoverDialog.innerHTML = `
@@ -125,7 +127,7 @@
             <select id="member-removal-handover" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
               <option value="keep">Ne rien changer</option>
               <option value="none">Laisser sans responsable</option>
-              <optgroup label="Membres du projet">${members.map((member) => `<option value="user:${escapeHtml(member.userId)}">${escapeHtml(member.displayNameResolved)}</option>`).join('')}</optgroup>
+              <optgroup label="Membres du projet">${members.map((member) => `<option value="user:${escapeHtml(member.userId)}">${escapeHtml(choiceOf(people, member))}</option>`).join('')}</optgroup>
             </select>
           </div>
           <div class="task-export-actions">
@@ -194,7 +196,8 @@
       addBtn.classList.toggle('opacity-50', !canManage);
       nameInput.disabled = !canManage;
       roleInput.disabled = !canManage;
-      await renderMemberDirectoryAutocomplete(state);
+      const people = await opts.listPeopleToChoose();
+      renderMemberDirectoryAutocomplete(state, people);
 
       if (members.length === 0) {
         container.innerHTML = '<p class="text-sm text-slate-500">Aucun membre dans ce projet.</p>';
@@ -205,8 +208,7 @@
       const isShared = state?.project?.sharingMode === 'shared';
       const invitationLabels = { sent: 'Invitation envoyée', declined: 'Invitation déclinée', unreachable: 'Invitation à sa première connexion' };
       container.innerHTML = members.map((member) => {
-        const displayName = opts.escapeHtml?.(member.displayNameResolved || opts.fallbackDirectoryName?.(member.userId) || member.userId)
-          || (member.displayNameResolved || opts.fallbackDirectoryName?.(member.userId) || member.userId);
+        const displayName = opts.escapeHtml(choiceOf(people, member));
         const current = assignableRoles.find((item) => item.roleKey === (member.roleKey || member.role) && (item.isSystem || item.baseRole === member.role));
         // Habilitation supprimée, ou dont les droits ont changé depuis : affichée telle qu'attribuée.
         const outdated = current ? '' : `<option value="" selected disabled>${opts.escapeHtml(getMemberRoleLabel(member))}</option>`;
@@ -240,19 +242,13 @@
       }).join('');
     }
 
-    async function renderMemberDirectoryAutocomplete(state) {
+    function renderMemberDirectoryAutocomplete(state, people) {
       const input = document.getElementById('member-name-input');
       const list = document.getElementById('member-name-options');
       if (!input || !list) return;
-      const directoryUsers = await opts.getAllDecrypted?.('directoryUsers', 'userId');
       const existingMemberIds = new Set((state?.members || []).map((m) => m.userId));
-      const names = Array.from(new Set(
-        (directoryUsers || [])
-          .filter((u) => u && u.userId && !existingMemberIds.has(u.userId))
-          .map((u) => String(u.name || '').trim())
-          .filter(Boolean)
-      )).sort((a, b) => a.localeCompare(b, 'fr'));
-      list.innerHTML = names.map((name) => `<option value="${opts.escapeHtml?.(name) || name}"></option>`).join('');
+      list.innerHTML = people.filter(({ userId }) => !existingMemberIds.has(userId))
+        .map(({ choice }) => `<option value="${opts.escapeHtml(choice)}"></option>`).join('');
     }
 
     function getAssignableProjectRolesForUser(state = getCurrentProjectState()) {

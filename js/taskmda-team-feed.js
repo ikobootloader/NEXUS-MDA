@@ -10,54 +10,27 @@ function normalizeMentionHandle(value) {
   return noAccent.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'agent';
 }
 
+/** Personnes que l'on peut citer, avec leur identifiant de mention (`handle`), et recherche de celles que désigne une mention. */
 async function buildGlobalMentionCatalog(knownUsers = null) {
-  const users = knownUsers || await getKnownUsersForGlobalGroups();
-  const byHandle = new Map();
-  const byDisplayName = new Map();
-  const byUserId = new Map();
-  const used = new Set();
-  users.forEach((user) => {
-    const userId = String(user?.userId || '').trim();
-    if (!userId) return;
-    const displayName = String(user?.name || fallbackDirectoryName(userId)).trim();
-    if (!displayName) return;
-    let handle = normalizeMentionHandle(displayName);
-    if (!handle) handle = `agent-${userId.slice(0, 6)}`;
-    let suffix = 2;
-    let unique = handle;
-    while (used.has(unique)) {
-      unique = `${handle}-${suffix++}`;
-    }
-    used.add(unique);
-    const row = { userId, name: displayName, email: String(user?.email || ''), handle: unique };
-    byHandle.set(unique, row);
-    byDisplayName.set(normalizeSearch(displayName), row);
-    byUserId.set(userId, row);
-  });
-  return { byHandle, byDisplayName, byUserId, users: Array.from(byUserId.values()) };
+  const users = (await distinguishPeople(knownUsers || await getKnownUsersForGlobalGroups())).map((user) => ({ ...user, handle: normalizeMentionHandle(user.choice) }));
+  /** Un nom que rien ne distingue désigne tous ses homonymes : mieux vaut prévenir une personne de trop que d'en oublier une. */
+  const findByName = (text) => {
+    const isSame = (value, searched) => normalizeSearch(value).trim() === normalizeSearch(searched).trim();
+    const found = users.filter(({ choice }) => isSame(choice, text));
+    return found.length ? found : users.filter(({ name }) => isSame(name, text) || isSame(name, text.replace(/ \([^()]*\)$/, '')));
+  };
+  const findByHandle = (text) => {
+    const handle = normalizeMentionHandle(text);
+    const found = users.filter((user) => user.handle === handle);
+    return found.length ? found : users.filter(({ name }) => normalizeMentionHandle(name) === handle);
+  };
+  return { users, find: (name, handle) => (name ? findByName(name) : findByHandle(handle)) };
 }
 
-function extractMentionedUserIdsFromText(content, catalog) {
-  const text = String(content || '');
-  const ids = new Set();
-  if (!catalog) return ids;
+// `@[Nom]`, ou `@identifiant` tapé à la main ; une adresse e-mail n'est pas une mention.
+const MENTION_PATTERN = /@\[([^\]]+)\]|(?<![\w.-])@([a-z0-9][a-z0-9._-]{1,30})/gi;
 
-  const handleRegex = /(?<![\w.-])@([a-z0-9][a-z0-9._-]{1,30})/gi;
-  let match = null;
-  while ((match = handleRegex.exec(text)) !== null) {
-    const handle = normalizeMentionHandle(match[1]);
-    const user = catalog.byHandle.get(handle);
-    if (user?.userId) ids.add(user.userId);
-  }
-
-  const bracketRegex = /@\[([^\]]{2,80})\]/g;
-  while ((match = bracketRegex.exec(text)) !== null) {
-    const key = normalizeSearch(match[1]);
-    const user = catalog.byDisplayName.get(key);
-    if (user?.userId) ids.add(user.userId);
-  }
-  return ids;
-}
+const extractMentionedUserIdsFromText = (text, catalog) => new Set([...text.matchAll(MENTION_PATTERN)].flatMap(([, name, handle]) => catalog.find(name, handle).map(({ userId }) => userId)));
 
 function renderGlobalFeedContentHtml(content, catalog) {
   const raw = String(content || '');
@@ -68,27 +41,17 @@ function renderGlobalFeedContentHtml(content, catalog) {
   const replaceMentionsInTextNode = (textNode) => {
     const text = String(textNode?.textContent || '');
     if (!text || !text.includes('@')) return;
-    const mentionRegex = /@\[(.+?)\]|(?<![\w.-])@([a-z0-9][a-z0-9._-]{1,30})/gi;
-    let match = null;
     let cursor = 0;
     const parts = [];
 
-    while ((match = mentionRegex.exec(text)) !== null) {
-      const start = Number(match.index || 0);
-      const end = start + String(match[0] || '').length;
-      if (start > cursor) {
-        parts.push(document.createTextNode(text.slice(cursor, start)));
-      }
-      const bracketName = String(match[1] || '').trim();
-      const handleRaw = String(match[2] || '').trim();
-      let mentionLabel = '';
-      if (bracketName) {
-        const user = catalog?.byDisplayName?.get(normalizeSearch(bracketName));
-        mentionLabel = user ? `@${user.name} (@${user.handle})` : `@${bracketName}`;
-      } else {
-        const user = catalog?.byHandle?.get(normalizeMentionHandle(handleRaw));
-        mentionLabel = user ? `@${user.name} (@${user.handle})` : `@${handleRaw}`;
-      }
+    for (const match of text.matchAll(MENTION_PATTERN)) {
+      const end = match.index + match[0].length;
+      if (match.index > cursor) parts.push(document.createTextNode(text.slice(cursor, match.index)));
+      const [, name, handle] = match;
+      const found = catalog.find(name, handle);
+      const [user] = found;
+      const isAlone = found.length === 1 && user.choice === user.name;
+      const mentionLabel = isAlone ? `@${user.name} (@${user.handle})` : `@${name || (found.length === 1 ? user.choice : handle)}`;
       const mentionEl = document.createElement('span');
       mentionEl.className = 'feed-mention';
       mentionEl.textContent = mentionLabel;

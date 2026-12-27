@@ -257,7 +257,8 @@ function buildTaskStatusTransitionChanges(task, targetStatus, options = {}) {
           deadlineMonth: null,
           deadlineYear: null,
           deadlineStart: null,
-          deadlineEnd: null
+          deadlineEnd: null,
+          ...(task.subtasks?.some(({ done }) => done) && { subtasks: task.subtasks.map((subtask) => (subtask.done ? { ...subtask, done: false } : subtask)) })
         },
         recurringRolloverApplied: true,
         nextDueDate,

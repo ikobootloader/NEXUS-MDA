@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  const { TYPES, FIELDS, STATUS_CODES, CODES, idList, labelOf, optionsOf, actionLabel, targetOf, fieldOf, isEmpty, toYmd, parseYmd, formatDay, today, inDays, countOf, nameList } = global.TaskMDAWorkflow;
+  const { TYPES, FIELDS, STATUS_CODES, CODES, idList, labelOf, optionsOf, actionLabel, targetOf, fieldOf, isEmpty, toYmd, parseYmd, formatDay, today, inDays, countOf, nameList, baseOf, groupByBase } = global.TaskMDAWorkflow;
   const PAGE_SIZE = 50;
   const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
@@ -183,6 +183,7 @@
     };
     const sortsOf = (kind) => (kind === 'task' ? ['due', 'priority', 'recent', 'name'] : STATUS_CODES[kind] ? ['name', 'status', 'recent'] : ['name', 'recent']);
     const sortOf = (kind) => { const key = kind === 'task' ? screen.taskSort : screen.sort; return sortsOf(kind).includes(key) ? key : 'name'; };
+    const findBase = (software) => baseOf(software, rows.software);
     const sorted = (kind) => kept(kind).sort((a, b) => SORTS[sortOf(kind)][1](kind)(a, b) || byName(kind)(a, b));
 
     const choices = (kind) => list(kind).map((row) => [row.id, nameIn(kind, row)]).sort((a, b) => a[1].localeCompare(b[1], 'fr'));
@@ -242,7 +243,7 @@
       },
       template: (template) => [details(template.description, template.parentTemplateId && `Variante de « ${nameOf('template', template.parentTemplateId) || 'modèle supprimé'} »`, countOf((template.templateSteps || []).length, 'étape')), [tag('templateStatus', template.status), escapeHtml(nameOf('agent', template.ownerAgentId)), `v${template.version || 1}`]],
       procedure: (procedure) => [details(procedure.summary), [`v${procedure.version || 1}`, countOf(idList(procedure.steps).length, 'étape'), countOf(tasksOf('procedure', procedure).length, 'tâche')]],
-      software: (software) => [details(software.category, software.description), [escapeHtml(flow.versionsOf(software).find(({ environment }) => environment === 'production')?.version || 'Inconnue'), escapeHtml(countOf(flow.accessesOf(software.id).filter((access) => !flow.isRevoked(access)).length, 'accès', 'accès')), countOf(tasksOf('software', software).length, 'tâche')]],
+      software: (software) => [details(findBase(software) && `Module de ${findBase(software).name}`, software.category, software.description), [escapeHtml(flow.currentVersionOf(software)?.version || 'Inconnue'), escapeHtml(countOf(flow.accessesOf(software.id).filter((access) => !flow.isRevoked(access)).length, 'accès', 'accès')), countOf(tasksOf('software', software).length, 'tâche')]],
       jobTitle: (jobTitle) => [details(jobTitle.description, jobTitle.active === false && 'N’est plus proposé'), [countOf(rows.agents.filter((agent) => agent.titleRefId === jobTitle.id).length, 'agent'), escapeHtml(jobTitle.category || '')]],
       role: (role) => [details(role.description), [people(rows.agents.filter((agent) => idList(agent.roleIds).includes(role.id)).map(({ id }) => id)), escapeHtml(nameOf('service', role.serviceId) || 'Tous')]],
       contingencyPlan(plan) {
@@ -254,10 +255,10 @@
     const columnsHtml = (columns) => columns.map((column, index) => `<span${index ? ' class="is-wide"' : ''}>${column}</span>`).join('');
     function renderRow(kind, row) {
       const [sub, columns] = LINES[kind](row);
-      return `<div class="flow-row${chosenClass(row)}" id="flow-${escapeHtml(row.id)}" data-item="${kind}:${escapeHtml(row.id)}" style="--columns:${columns.length}">${chosen ? chooser(row, nameIn(kind, row)) : badge(kind, row)}<div>${link(kind, row.id)}${sub}</div>${columnsHtml(columns)}${menuButton('item', `${kind}:${row.id}`, nameIn(kind, row))}</div>`;
+      return `<div class="flow-row${chosenClass(row)}${kind === 'software' && findBase(row) ? ' is-module' : ''}" id="flow-${escapeHtml(row.id)}" data-item="${kind}:${escapeHtml(row.id)}" style="--columns:${columns.length}">${chosen ? chooser(row, nameIn(kind, row)) : badge(kind, row)}<div>${link(kind, row.id)}${sub}</div>${columnsHtml(columns)}${menuButton('item', `${kind}:${row.id}`, nameIn(kind, row))}</div>`;
     }
     function renderList(kind) {
-      const items = sorted(kind);
+      const items = kind === 'software' ? groupByBase(sorted(kind), findBase) : sorted(kind);
       if (!items.length) return nothing(TYPES[kind].label.toLowerCase());
       const { html, more } = limited(items, kind, (row) => renderRow(kind, row));
       return `<section class="panel home-block"><div class="flow-row is-titles" style="--columns:${COLUMNS[kind].length}" aria-hidden="true"><span></span><span>Nom</span>${columnsHtml(COLUMNS[kind])}<span></span></div>${html}</section>${more}`;
@@ -684,8 +685,12 @@
     const setDue = (id, dueDate) => settle(flow.change('task', id, { dueDate }, `« ${nameOf('task', id)} » : ${dueDate ? formatDay(dueDate).toLowerCase() : 'sans échéance'}`));
 
     async function removeItems(kind, ids) {
-      const { blocked, notes } = flow.describeRemoval(kind, ids);
-      if (!blocked && notes.length && !await global.TaskMDAUI.askDelete(`${ids.length > 1 ? `Supprimer ces ${ids.length} éléments ?` : `Supprimer « ${nameOf(kind, ids[0])} » ?`}\n${notes.join(' ')}`)) return;
+      const { blocked, notes } = flow.describeRemoval(kind, ids, kind === 'software' ? await opts.loadSoftwareTasks() : []);
+      if (blocked) {
+        opts.notify(blocked);
+        return;
+      }
+      if (notes.length && !await global.TaskMDAUI.askDelete(`${ids.length > 1 ? `Supprimer ces ${ids.length} éléments ?` : `Supprimer « ${nameOf(kind, ids[0])} » ?`}\n${notes.join(' ')}`)) return;
       const result = await settle(flow.remove(kind, ids));
       if (result.ok && chosen) { chosen.clear(); draw(); }
     }
@@ -768,7 +773,7 @@
         printable && ['picture_as_pdf', `Exporter en PDF : ${printable.toLowerCase()}`, () => askPrint(printable)],
         partOf(view) === 'supervision' && ['download', 'Exporter les accès (tableur)', () => opts.files.saveAccess(keepsAccess)],
         ['download', 'Exporter Workflow', askExport],
-        ...(canEdit() ? [null, ['sync', 'Relier les agents à leur compte', () => settle(flow.linkAccounts())]] : []),
+        ...(canEdit() ? [['upload', 'Importer dans Workflow', askImport], null, ['sync', 'Relier les agents à leur compte', () => settle(flow.linkAccounts())]] : []),
         ...(flow.isAdmin() ? [['science', 'Ajouter le jeu d’exemple', askSample]] : [])
       ];
     }
@@ -783,6 +788,22 @@
       const answer = await global.TaskMDAUI.ask({ title: 'Exporter Workflow', confirmLabel: 'Exporter', fields: [{ name: 'content', label: 'Contenu', type: 'select', value: 'model:json', options: toOptions([
         ['model:json', 'Toute l’organisation et les processus (données JSON)'], ['governance:csv', 'Validations et accès (tableur)'], ['governance:json', 'Validations et accès (données JSON)'], ['synthesis:csv', 'Synthèse des processus (tableur)']]) }] });
       if (answer) opts.files.saveFile(...answer.content.split(':'));
+    }
+    /** Avant d'écrire, montre tout ce qui s'ajoute et ce qui est déjà là. */
+    async function askImport() {
+      const [file] = await opts.pickFiles('.json,application/json', false);
+      if (!file) return;
+      const data = await file.text().then(JSON.parse).catch(() => null);
+      const model = flow.compareModel(data);
+      if (!model.added.length) {
+        opts.notify(model.known.length ? 'Tout le contenu de ce fichier est déjà dans Workflow' : 'Ce fichier ne contient pas de données Workflow');
+        return;
+      }
+      const describe = (entries) => Object.keys(TYPES).map((kind) => [kind, entries.filter(([type]) => type === kind).map(([, name]) => name)]).filter(([, names]) => names.length)
+        .map(([kind, names]) => `${TYPES[kind].label} (${names.length}) : ${names.join(', ')}`).join('\n');
+      const added = model.added.map(([kind, row]) => [kind, nameIn(kind, row)]);
+      const question = `Importer ${countOf(added.length, 'fiche')} dans Workflow ?\n${describe(added)}${model.known.length ? `\n\nDéjà là, laissé tel quel :\n${describe(model.known)}` : ''}\n\nLes processus, modèles et plans arrivent en brouillon. L’import est partagé avec l’équipe, et s’annule d’un clic juste après.`;
+      if (await global.TaskMDAUI.askConfirm(question, { confirmLabel: 'Importer' })) await settle(flow.importModel(model));
     }
     async function askSample() {
       if (await global.TaskMDAUI.askConfirm('Ajouter le jeu d’exemple ?\nDes services, agents, processus et tâches fictifs s’ajoutent aux vôtres, sans rien remplacer, y compris chez vos collègues. À réserver aux essais.', { confirmLabel: 'Ajouter' })) await settle(flow.addSample());

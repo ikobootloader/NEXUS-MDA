@@ -56,7 +56,7 @@ tr{break-inside:avoid} .meta{font-size:12px;color:#475569;margin-bottom:8px}`;
         + table('Processus suivis', ['Processus', 'Statut'], rows.processes.filter((process) => process.ownerAgentId === row.id).map((process) => [process.title, labelOf('processStatus', process.status)]), 'Aucun processus')
         + table('Étapes confiées', ['Étape', 'Processus', 'Type'], stepLines(rows.steps.filter((step) => step.ownerAgentId === row.id)), 'Aucune étape')
         + table('Tâches', ['Tâche', 'Statut', 'Priorité'], rows.tasks.filter((task) => task.ownerAgentId === row.id).map((task) => [task.title, labelOf('taskStatus', task.status), labelOf('priority', task.priority)]), 'Aucune tâche')],
-      software: (row) => [[`Catégorie : ${row.category || '-'}`],
+      software: (row) => [[`Catégorie : ${row.category || '-'}`, ...(row.parentId ? [`Fait partie de : ${nameOf('software', row.parentId) || '-'}`] : [])],
         paragraph('Description', row.description) + paragraph('Documentation', idList(row.documentationLinks).join(' | '))
         + table('Procédures', ['Procédure', 'Périmètre'], rows.procedures.filter((procedure) => cites(procedure, 'linkedSoftwareIds', row.id)).map((procedure) => [procedure.title, procedure.scope]), 'Aucune procédure')
         + table('Étapes', ['Étape', 'Processus', 'Type'], stepLines(rows.steps.filter((step) => cites(step, 'linkedSoftwareIds', row.id))), 'Aucune étape')
@@ -132,7 +132,7 @@ tr{break-inside:avoid} .meta{font-size:12px;color:#475569;margin-bottom:8px}`;
 
     const FILES = {
       model: {
-        json: () => saveJson(`workflow-model-${stamp()}`, { schemaVersion: 2, ...Object.fromEntries(['communities', 'services', 'groups', 'agents', 'roles', 'processes', 'steps', 'flows', 'templates', 'tasks', 'procedures', 'software', 'jobTitles', 'metrics'].map((key) => [key, rows[key]])) })
+        json: () => saveJson(`workflow-model-${stamp()}`, { schemaVersion: 2, ...Object.fromEntries(['communities', 'services', 'groups', 'agents', 'roles', 'processes', 'steps', 'flows', 'templates', 'tasks', 'procedures', 'software', 'jobTitles', 'contingencyPlans', 'contingencyActions', 'metrics'].map((key) => [key, rows[key]])) })
       },
       governance: {
         json: () => saveJson(`workflow-governance-${stamp()}`, { processes: governance(), permissions: { assignments: rows.permissionAssignments, requests: rows.permissionRequests, reviews: rows.permissionReviews }, metrics: rows.metrics }),

@@ -7,6 +7,7 @@
   'use strict';
 
   const { countOf, icon, describeDate, capitalize } = global.TaskMDAProjectScreen;
+  const { baseOf, groupByBase, newestFirst, describeCitingTasks } = global.TaskMDAWorkflow;
   const ENVIRONMENTS = [['production', 'Production', 'verified'], ['recette', 'Recette', 'fact_check'], ['test', 'Test', 'science']];
   const UPCOMING_DAYS = 30;
   const DOCS_THEME = 'État du SI';
@@ -16,7 +17,39 @@
   const envLabel = (env) => ENVIRONMENTS.find(([key]) => key === env)?.[1] || 'Environnement non précisé';
   const inEnv = (env) => `en ${envLabel(env).toLowerCase()}`;
   const listOf = (value) => (Array.isArray(value) ? value : []);
-  const newestFirst = (a, b) => b.date.localeCompare(a.date) || Number(b.updatedAt || 0) - Number(a.updatedAt || 0);
+
+  /** Compare les nombres de deux numéros de version : 9.2 vient avant 9.10, et 9.2.0 vaut 9.2. */
+  function isOlder(version, other) {
+    const [left, right] = [version, other].map((text) => String(text).match(/\d+/g)?.map(Number) || []);
+    const index = Array.from({ length: Math.max(left.length, right.length) }).findIndex((_, rank) => (left[rank] || 0) !== (right[rank] || 0));
+    return index >= 0 && (left[index] || 0) < (right[index] || 0);
+  }
+
+  /** Socle et modules d'un logiciel : ceux dont une version peut demander une version minimale (`needs` : `{ [fiche]: version }`). */
+  const relativesOf = ({ base, modules }) => [base, ...modules].filter(Boolean);
+  /** Ce qui manque à une version à cette date, dans cet environnement. Rien si l'autre version n'y est pas connue. */
+  function listGaps(row, { needs }, env, date) {
+    return relativesOf(row).flatMap((other) => {
+      const least = needs?.[other.record.id];
+      const found = least && other.versions.find((entry) => envOf(entry) === env && entry.date <= date)?.version;
+      return found && isOlder(found, least) ? [{ name: other.name, least, found }] : [];
+    });
+  }
+  /** Une phrase par version trop ancienne. Une version prévue se juge à sa date, les autres aujourd'hui, même pour un environnement où elles ne sont pas encore. */
+  function describeGaps(row, entry, env, today) {
+    const isPlanned = envOf(entry) === env && entry.date > today;
+    return listGaps(row, entry, env, isPlanned ? entry.date : today).map(({ name, least, found }) => `${row.name} ${entry.version} demande ${name} ${least} au moins ${inEnv(env)} : ${found} y ${isPlanned ? `sera en place le ${entry.date.split('-').reverse().join('/')}` : 'est en place'}.`);
+  }
+
+  /** Versions en place, prévues, ou en validation avant la production, qui demandent plus que ce qui est là. */
+  function listWarnings(row, today) {
+    const found = ENVIRONMENTS.flatMap(([env]) => {
+      const { current, next } = row.envs[env];
+      const isWaiting = env !== 'production' && current && !row.versions.some((entry) => envOf(entry) === 'production' && entry.version === current.version);
+      return [current, next].filter(Boolean).flatMap((entry) => describeGaps(row, entry, env, today)).concat(isWaiting ? describeGaps(row, current, 'production', today) : []);
+    });
+    return [...new Set(found)];
+  }
 
   /**
    * Un logiciel par nom : fiches du Workflow, et noms que seules des versions ou des tâches portent encore. Un ancien nom mène au nom actuel.
@@ -40,7 +73,7 @@
     });
     versions.filter(({ version }) => String(version || '').trim()).forEach((entry) => rowOf(entry.softwareName)?.versions.push({ ...entry, date: entry.effectiveDate || '' }));
     tasks.forEach((task) => rowOf(task.softwareName)?.tasks.push(task));
-    return [...rows.values()].map((row) => {
+    const all = [...rows.values()].map((row) => {
       row.versions.sort(newestFirst);
       const envs = Object.fromEntries(ENVIRONMENTS.map(([env]) => {
         const list = row.versions.filter((entry) => envOf(entry) === env);
@@ -54,21 +87,31 @@
         comingSoon: next && next.date <= horizon ? next : null
       };
     });
+    all.forEach((row) => {
+      const base = row.record && baseOf(row.record, software);
+      row.base = (base && all.find((other) => other !== row && other.key === keyOf(base.name))) || null;
+    });
+    all.forEach((row) => Object.assign(row, { parentId: row.base?.record.id || '', modules: all.filter(({ base }) => base === row) }));
+    all.forEach((row) => { row.warnings = listWarnings(row, today); });
+    return all;
   }
 
-  /** Fiche Workflow d'un logiciel. L'identifiant vient du nom : deux postes qui la créent produisent la même. */
+  /** Fiche Workflow d'un logiciel ; `known` : fiches existantes. L'identifiant vient du nom : deux postes qui la créent produisent la même. */
   const MODEL_STORES = ['workflowSoftware', 'softwareVersions', 'workflowEvolutions', 'workflowAgents', 'workflowProcedures', 'workflowServices', 'workflowGroups'];
   const NEWS_STORES = ['workflowEvolutions', 'workflowAgents']; // les agents disent qui peut trier
 
-  function buildSoftware(name, key) {
+  function buildSoftware(name, key, known) {
     const hexKey = Array.from(new TextEncoder().encode(key), (byte) => byte.toString(16).padStart(2, '0')).join('');
     const now = Date.now();
-    return { id: `wf-software-auto-${hexKey}`, name, description: '', category: 'Métier', linkedTaskIds: [], linkedProcedureIds: [], documentationLinks: [], metadata: { createdFrom: 'software-version' }, createdAt: now, updatedAt: now };
+    const root = `wf-software-auto-${hexKey}`;
+    let [id, rank] = [root, 2];
+    while (known.some((software) => software.id === id)) { id = `${root}-${rank}`; rank += 1; } // fiche renommée depuis : elle garde son identifiant
+    return { id, name, description: '', category: 'Métier', linkedTaskIds: [], linkedProcedureIds: [], documentationLinks: [], metadata: { createdFrom: 'software-version' }, createdAt: now, updatedAt: now };
   }
 
   /**
    * - `api` : `NexusAPI.workflow` ; `tasksApi`, `loadTasks()` : tâches ouvertes qui citent un logiciel ; `openTask(task)` ;
-   * - `prepare()` : rattrapages du poste avant la lecture ; `getFlow()` : règles du Workflow (renommer un logiciel) ;
+   * - `prepare()` : rattrapages du poste avant la lecture ; `getFlow()` : règles du Workflow (renommer ou supprimer un logiciel) ;
    * - `sheet` : fiche commune ; `offerUndo(message, result, refresh)`, `notify`, `print(page)`, `isShown()`, `refreshFeed()` ;
    * - `postsApi`, `openProcedure(id)` : pour les évolutions métier (`taskmda-evolutions.js`) ;
    * - `listDocuments()`, `addFiles(inputId, theme)` : `{ ids, discard() }` ou `null` ; `openDocument(id)`, `openWorkflow()`, `openHelp()`.
@@ -120,34 +163,69 @@
 
     // --- Gestes ---------------------------------------------------------------------------------------------------------
 
+    const newSoftware = (name, key) => buildSoftware(name, key, api.list('workflowSoftware'));
+
     /** `change(entry)` renvoie la version modifiée. */
     const editVersion = (id, change) => api.run((tx) => tx.put('softwareVersions', { ...change(tx.get('softwareVersions', id)), updatedBy: opts.getMyId() }));
 
     /** Une version d'un logiciel encore inconnu crée aussi sa fiche dans Workflow. */
-    function addVersion({ softwareName, version, environment, effectiveDate, notes }) {
+    function addVersion({ softwareName, version, environment, effectiveDate, notes, needs = {} }) {
       const name = softwareName.trim();
       const key = opts.simplify(name).trim();
       const row = findRow(key);
       const id = opts.uuid();
       return api.run((tx) => {
-        if (!row?.record) tx.put('workflowSoftware', buildSoftware(row?.name || name, key));
-        tx.put('softwareVersions', { softwareId: id, softwareName: row?.name || name, version, notes, environment, effectiveDate, docIds: [], links: [], workNotes: [], createdAt: Date.now(), updatedBy: opts.getMyId() });
+        if (!row?.record) tx.put('workflowSoftware', newSoftware(row?.name || name, key));
+        tx.put('softwareVersions', { softwareId: id, softwareName: row?.name || name, version, notes, needs, environment, effectiveDate, docIds: [], links: [], workNotes: [], createdAt: Date.now(), updatedBy: opts.getMyId() });
       }).then((result) => ({ ...result, id }));
     }
 
     /** La version est aussi inscrite dans l'autre environnement, à la date du jour ; l'historique garde les deux. */
-    function passVersion({ version, notes, row }, env) {
+    async function passVersion(entry, env) {
+      const { version, notes, needs, row } = entry;
       if (row.versions.some((entry) => envOf(entry) === env && entry.version === version)) {
         opts.notify(`${version} est déjà ${inEnv(env)}`);
         return undefined;
       }
-      return offer(`${row.name} ${version} passe ${inEnv(env)}`, addVersion({ softwareName: row.name, version, notes: notes || '', environment: env, effectiveDate: today() }));
+      const gaps = describeGaps(row, entry, env, today());
+      if (gaps.length && !await global.TaskMDAUI.askConfirm(`Passer ${row.name} ${version} ${inEnv(env)} ?\n${gaps.join(' ')}`, { confirmLabel: 'Passer quand même' })) return undefined;
+      return offer(`${row.name} ${version} passe ${inEnv(env)}`, addVersion({ softwareName: row.name, version, needs, notes: notes || '', environment: env, effectiveDate: today() }));
     }
 
     async function removeVersion({ softwareId, docIds }) {
       const { id } = sheet.getShown() || {};
       if (id === softwareId) await sheet.close();
       return offer(listOf(docIds).length ? 'Version supprimée. Ses fichiers restent dans Documents.' : 'Version supprimée', api.run((tx) => tx.remove('softwareVersions', softwareId)));
+    }
+
+    /** Même suppression que dans Workflow ; un nom peut n'avoir que des versions. */
+    async function removeSoftware({ key, name, record, versions, tasks }) {
+      const flow = await opts.getFlow();
+      const { blocked, notes } = record ? flow.describeRemoval('software', [record.id], tasks) : { blocked: tasks.length ? describeCitingTasks(name, tasks.length) : '', notes: ['Ses versions seront supprimées.'] };
+      if (blocked) {
+        opts.notify(blocked);
+        return;
+      }
+      if (notes.length && !await global.TaskMDAUI.askDelete(`Supprimer « ${name} » ?\n${notes.join(' ')}`)) return;
+      if (sheet.getShown()?.id === key) await sheet.close();
+      await offer(`${name} supprimé`, record ? flow.remove('software', [record.id]) : api.run((tx) => versions.forEach(({ softwareId }) => tx.remove('softwareVersions', softwareId))));
+    }
+
+    /** Un nom déjà connu est rattaché, avec ses versions ; sinon une fiche est créée. */
+    async function addModule(row, field) {
+      const name = field.value.trim();
+      if (!name) return;
+      field.value = '';
+      const key = opts.simplify(name).trim();
+      const known = findRow(key);
+      if (known && (known.key === row.key || known.base || known.modules.length)) {
+        opts.notify(known.base ? `${known.name} est déjà un module de ${known.base.name}` : `${known.name} ne peut pas être un module de ${row.name}`);
+        return;
+      }
+      await offer(`${known?.name || name} est un module de ${row.name}`, api.run((tx) => {
+        const base = row.record || tx.put('workflowSoftware', newSoftware(row.name, row.key));
+        tx.put('workflowSoftware', { ...(known?.record || newSoftware(known?.name || name, key)), parentId: base.id });
+      }));
     }
 
     const composeVersion = (values = {}) => sheet.compose('version', values);
@@ -157,13 +235,15 @@
       null, ['delete', 'Supprimer', () => removeVersion(entry), true]
     ] : []);
 
+    const softwareActions = (row) => (canEdit() ? [null, ['delete', 'Supprimer', () => removeSoftware(row), true]] : []);
+
     async function exportPdf() {
-      const all = [...await load()].sort((a, b) => tools.byName(a.name, b.name));
+      const all = groupByBase([...await load()].sort((a, b) => tools.byName(a.name, b.name)), ({ base }) => base);
       const cell = ({ envs }, env) => {
         const { current, next } = envs[env];
         return `<td>${current ? `<strong>${escapeHtml(current.version)}</strong><br><small>${current.date ? `depuis le ${current.date.split('-').reverse().join('/')}` : 'date non précisée'}</small>` : '—'}${next ? `<div class="next">À venir : ${escapeHtml(next.version)} le ${next.date.split('-').reverse().join('/')}</div>` : ''}</td>`;
       };
-      const lines = all.map((row) => `<tr><td><strong>${escapeHtml(row.name)}</strong>${row.category ? `<br><small>${escapeHtml(row.category)}</small>` : ''}${row.inValidation ? '<div class="flag">Évolution en validation</div>' : ''}
+      const lines = all.map((row) => `<tr><td><strong>${escapeHtml(row.name)}</strong>${row.base ? `<br><small>Module de ${escapeHtml(row.base.name)}</small>` : ''}${row.category ? `<br><small>${escapeHtml(row.category)}</small>` : ''}${row.inValidation ? '<div class="flag">Évolution en validation</div>' : ''}${row.warnings.map((text) => `<div class="flag">${escapeHtml(text)}</div>`).join('')}
         ${row.tasks.length ? `<ul>${row.tasks.map((task) => `<li>${escapeHtml(task.title || 'Tâche')}</li>`).join('')}</ul>` : ''}</td>${ENVIRONMENTS.map(([env]) => cell(row, env)).join('')}</tr>`).join('');
       opts.print({
         title: 'État du SI', isLandscape: true,
@@ -192,7 +272,7 @@
         showsSort: () => view === 'environments',
         idOf: ({ key }) => key,
         nameOf: ({ name }) => name,
-        texts: ({ name, category, versions }) => [name, category, ...versions.flatMap(({ version, notes }) => [version, notes])],
+        texts: ({ name, category, versions, base }) => [name, category, base?.name, ...versions.flatMap(({ version, notes }) => [version, notes])],
         quickFilters: () => [
           ['validation', 'En validation', ({ inValidation }) => inValidation],
           ['soon', `Mise en production sous ${UPCOMING_DAYS} jours`, ({ comingSoon }) => Boolean(comingSoon)],
@@ -213,7 +293,8 @@
         itemActions: ({ key, name }) => [
           ['open_in_full', 'Ouvrir', () => sheet.open('software', key)],
           ...(canEdit() ? [['add', 'Ajouter une version', () => composeVersion({ softwareName: name })]] : []),
-          ['add_task', 'Nouvelle tâche', () => opts.composeTask({ softwareName: name })]
+          ['add_task', 'Nouvelle tâche', () => opts.composeTask({ softwareName: name })],
+          ...softwareActions(findRow(key))
         ],
         pageActions: () => [['picture_as_pdf', 'Exporter en PDF', exportPdf], ['schema', 'Ouvrir les logiciels de Workflow', opts.openWorkflow], null, ['help', 'Aide', opts.openHelp]]
       };
@@ -278,16 +359,19 @@
       return `<div class="si-cell" data-env="${env}"><span class="si-env">${label}</span>${now}${later}${add}</div>`;
     }
 
+    const warningHtml = (text) => `<p class="si-warning">${icon('warning')} ${escapeHtml(text)}</p>`;
+
     function renderEnvironments(items) {
-      const { html, more } = tools.renderLimited(section, items, 'software', 50, (row) => {
+      const { html, more } = tools.renderLimited(section, groupByBase(items, ({ base }) => base), 'software', 50, (row) => {
         const name = escapeHtml(row.name);
         const tags = [
           row.inValidation && '<span class="flow-tag is-warning">En validation</span>',
           row.comingSoon && `<span class="flow-tag">Production : ${formatDay(row.comingSoon.date).toLowerCase()}</span>`
         ].filter(Boolean).join(' ');
-        return `<article class="si-row" data-item="${escapeHtml(row.key)}"><div class="project-task-main"><button type="button" class="project-task-title" data-act="open" data-focus="open:${escapeHtml(row.key)}">${name}</button>
-          <p class="list-details">${row.category ? `<span>${escapeHtml(capitalize(row.category))}</span>` : ''}${row.tasks.length ? `<span>${icon('task_alt')} ${countOf(row.tasks.length, 'tâche')}</span>` : ''}</p>${tags}</div>
-          ${ENVIRONMENTS.map((env) => renderCell(row, env)).join('')}${tools.menuButtonHtml(section, 'item-menu', row.key, name)}</article>`;
+        const links = row.base ? `Module de ${row.base.name}` : row.modules.length ? countOf(row.modules.length, 'module') : '';
+        return `<article class="si-row${row.base && items.includes(row.base) ? ' is-module' : ''}" data-item="${escapeHtml(row.key)}"><div class="project-task-main"><button type="button" class="project-task-title" data-act="open" data-focus="open:${escapeHtml(row.key)}">${name}</button>
+          <p class="list-details">${links ? `<span>${icon('extension')} ${escapeHtml(links)}</span>` : ''}${row.category ? `<span>${escapeHtml(capitalize(row.category))}</span>` : ''}${row.tasks.length ? `<span>${icon('task_alt')} ${countOf(row.tasks.length, 'tâche')}</span>` : ''}</p>${tags}</div>
+          ${ENVIRONMENTS.map((env) => renderCell(row, env)).join('')}${tools.menuButtonHtml(section, 'item-menu', row.key, name)}${row.warnings.map(warningHtml).join('')}</article>`;
       });
       return `<section class="panel home-block"><div class="si-row is-titles"><span>Logiciel</span>${ENVIRONMENTS.map(([, label, symbol]) => `<span>${icon(symbol)} ${label}</span>`).join('')}<span></span></div>${html}</section>${more}`;
     }
@@ -321,7 +405,11 @@
       }).join('');
       const tasks = row.tasks.map((task, index) => `<li><input type="checkbox" class="project-check" data-input="task-done" data-index="${index}" id="side-task-${index}" aria-label="Terminer ${escapeHtml(task.title)}"><div class="project-task-main">
         <button type="button" class="project-task-title" data-act="open-task" data-index="${index}">${escapeHtml(task.title || 'Tâche')}</button><p class="list-details">${escapeHtml(task.sourceProjectName || '')}</p></div></li>`).join('');
-      return `${ui.block('', ui.text('category', 'Catégorie'))}${environments}
+      const bases = row.modules.length ? [] : rows.filter(({ key, record, base }) => record && !base && key !== row.key).map(({ record }) => [record.id, record.name]).sort((a, b) => tools.byName(a[1], b[1]));
+      const modules = [...row.modules].sort((a, b) => tools.byName(a.name, b.name)).map(({ key, name, envs }) => `<li><div class="project-task-main">${ui.link('software', key, name)}<p class="list-details">${escapeHtml(envs.production.current ? `${envs.production.current.version} en production` : 'Aucune version en production')}</p></div></li>`).join('');
+      const addModuleField = canWrite ? `<input class="project-input" id="side-new-module" data-input="new-module" list="side-new-module-list" placeholder="Ajouter un module, puis Entrée" aria-label="Ajouter un module" autocomplete="off">${ui.datalist('new-module', rows.filter((other) => other !== row && !other.base && !other.modules.length).map(({ name }) => name))}` : '';
+      return `${ui.block('', `${ui.text('category', 'Catégorie')}${bases.length ? ui.choice('parentId', 'Fait partie de', [['', 'Aucun'], ...bases]) : ''}${row.warnings.map(warningHtml).join('')}`)}${environments}
+        ${!row.base && (modules || canWrite) ? ui.block('Modules', `${modules ? `<ul class="side-rows">${modules}</ul>` : ''}${addModuleField}`) : ''}
         ${ui.block('Tâches', `${tasks ? `<ul class="side-rows">${tasks}</ul>` : ''}<input class="project-input" id="side-new-task" data-input="new-task" placeholder="Ajouter une tâche, puis Entrée" aria-label="Ajouter une tâche" autocomplete="off">`)}
         ${evolutions.renderLinked(ui, ({ software }) => Boolean(row.record) && software?.record === row.record)}
         <section class="home-block">${ui.folded('versions', `Historique (${row.versions.length})`, `<ul class="side-rows is-dated">${row.versions.map((entry) => renderLine({ name: '' }, entry, 'data-open="version"')).join('')}</ul>`)}</section>`;
@@ -342,7 +430,16 @@
       const software = ui.isNew() ? ui.text('softwareName', 'Logiciel', { hint: 'Choisir, ou écrire un nouveau nom', list: rows.map(({ name }) => name) }) : `<p>${ui.link('software', entry.row.key, entry.row.name)}</p>`;
       const main = ui.block('', `${software}<div class="side-pair">${ui.choice('environment', 'Environnement', environments)}${ui.text('effectiveDate', 'En place le', { type: 'date' })}</div>
         ${entry.effectiveDate > today() ? '<p class="task-sheet-empty">Date future : la version s’affiche « à venir » jusque-là.</p>' : ''}${ui.area('notes', 'Notes', 'Nouveautés, correctifs, ticket de l’éditeur')}`);
-      return main + (ui.isNew() ? '' : renderPieces(entry, ui) + evolutions.renderLinked(ui, ({ versionId }) => versionId === entry.softwareId));
+      return main + (ui.isNew() ? '' : renderNeeds(entry, ui) + renderPieces(entry, ui) + evolutions.renderLinked(ui, ({ versionId }) => versionId === entry.softwareId));
+    }
+
+    /** Version minimale du socle pour un module ; de chaque module pour un socle. */
+    function renderNeeds(entry, ui) {
+      const others = relativesOf(entry.row);
+      return others.length ? ui.block('Compatibilité', `${others.map(({ name, record, versions }) => {
+        const id = `needs-${record.id}`;
+        return ui.field(id, `${escapeHtml(name)}, version minimale`, `<input class="project-input" id="side-${escapeHtml(id)}" data-input="needs" data-value="${escapeHtml(record.id)}" value="${escapeHtml(entry.needs?.[record.id] || '')}" placeholder="Aucune exigence" list="side-${escapeHtml(id)}-list" autocomplete="off"${canEdit() ? '' : ' disabled'}>${ui.datalist(id, [...new Set(versions.map(({ version }) => version))])}`);
+      }).join('')}${(envOf(entry) ? describeGaps(entry.row, entry, envOf(entry), today()) : []).map(warningHtml).join('')}`) : '';
     }
 
     function renderPieces(entry, ui) {
@@ -391,6 +488,7 @@
         nameOf: ({ name }) => name,
         load: (key) => loadIfNeeded(() => findRow(key)),
         render: renderSoftware,
+        menu: softwareActions,
         async save(key, changes, { record, name }) {
           if (changes.name) {
             const next = opts.simplify(changes.name).trim();
@@ -403,7 +501,7 @@
             if (result.ok && next !== key) await sheet.open('software', next, { isBack: true });
             return result;
           }
-          const result = await api.run((tx) => tx.put('workflowSoftware', { ...(record || buildSoftware(name, key)), ...changes }));
+          const result = await api.run((tx) => tx.put('workflowSoftware', { ...(record || newSoftware(name, key)), ...changes }));
           await refresh();
           return result;
         },
@@ -414,6 +512,7 @@
         },
         inputs: {
           'new-task': addTask,
+          'new-module': addModule,
           'task-done': ({ tasks }, { dataset }) => void offer('Tâche terminée', opts.tasksApi.setStatus(opts.buildTaskRef(tasks[Number(dataset.index)]), 'termine'))
         }
       },
@@ -442,7 +541,7 @@
           'remove-piece': ({ softwareId }, { dataset: { kind, value } }) => void offer(kind === 'docIds' ? 'Fichier retiré ; il reste dans Documents' : kind === 'links' ? 'Lien retiré' : 'Note supprimée',
             editVersion(softwareId, (entry) => ({ ...entry, [kind]: listOf(entry[kind]).filter((piece) => String(piece.id ?? piece) !== value) })))
         },
-        inputs: { piece: addPiece, files: (entry, field) => void addFiles(entry, field) }
+        inputs: { needs: ({ softwareId }, { dataset, value }) => void offer('Compatibilité enregistrée', editVersion(softwareId, (entry) => ({ ...entry, needs: { ...entry.needs, [dataset.value]: value.trim() } }))), piece: addPiece, files: (entry, field) => void addFiles(entry, field) }
       }
     });
 
@@ -463,5 +562,5 @@
     };
   }
 
-  global.TaskMDASi = { createModule, buildSoftware };
+  global.TaskMDASi = { createModule, buildSoftware, isOlder };
 }(window));

@@ -109,11 +109,14 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 - Processus dessinés sur leur schéma, avec branches, conditions, modèles, variantes et validation à plusieurs niveaux.
 - Suivi : validations à donner, accès aux logiciels à revoir, fiches incomplètes, chiffres et journal.
 - Et si ? : étapes bloquées par la panne d'un logiciel, de toute l'informatique ou par une absence, selon la durée. Solutions prévues, étapes sans solution, personnes à prévenir, plan de contingence et pages à garder sur papier.
+- Importer une organisation depuis un fichier JSON, avec aperçu et annulation ; l'export JSON de Workflow donne un fichier de même format.
 
 ### État du SI
 
 - Pour chaque logiciel, versions en production, en recette et en test, versions à venir et tâches liées.
 - Fichiers, liens et notes joints à chaque version ; export PDF.
+- Modules rattachés à un logiciel (SOLIS et ses modules métiers, par exemple), avec leurs propres versions et l'alerte quand un module et son socle ne sont pas compatibles.
+- Suppression d'un logiciel avec sa fiche Workflow et ses versions, sauf si une tâche ouverte le cite ou s'il a des modules.
 - Évolutions métier : ce qu'un texte réglementaire, la CNSA ou l'éditeur change dans le travail, pour qui, depuis quand, et si le logiciel suit. Consigne en attendant, procédures à réviser, annonce dans le Fil d'info, export PDF de la liste ou d'une fiche.
 - À trier : les actualités de la CNSA se relèvent, ici ou depuis le Fil d'info, par copier-coller de sa page de données ; celles qui citent les MDPH sont gardées, sans jamais proposer deux fois la même. NEXUS ne se connecte pas au site de la CNSA.
 

@@ -393,12 +393,12 @@ async function updateProjectFields(projectId, changes) {
 async function loadProjectForSheet(projectId) {
   const state = await getProjectState(projectId);
   if (!state?.project || state.project.deletedAt || !canEditProjectMeta(state)) return null;
-  const [members, key] = await Promise.all([getProjectMembersResolved(state), getDecrypted('sharedKeys', projectId, 'projectId')]);
+  const [members, key, people] = await Promise.all([getProjectMembersResolved(state), getDecrypted('sharedKeys', projectId, 'projectId'), listPeopleToChoose()]);
   return {
     state,
     project: { ...state.project, sharingMode: normalizeSharingMode(state.project.sharingMode, 'private') },
     members: members.map((member) => ({
-      userId: member.userId, name: member.displayNameResolved, isMe: member.userId === currentUser.userId, canRemove: canManageProjectMember(member, null, state)
+      userId: member.userId, name: people.find(({ userId }) => userId === member.userId)?.choice || member.displayNameResolved, isMe: member.userId === currentUser.userId, canRemove: canManageProjectMember(member, null, state)
     })),
     groups: (state.groups || []).map((group) => ({ value: group.groupId, name: group.name })),
     themes: state.themes || [],
@@ -409,11 +409,12 @@ async function loadProjectForSheet(projectId) {
 }
 
 async function loadProjectSheetChoices() {
-  await Promise.all([refreshKnownUsersCache(), refreshGlobalTaxonomyCache()]);
+  const [people] = await Promise.all([listPeopleToChoose(), refreshGlobalTaxonomyCache()]);
   const byName = (a, b) => a.localeCompare(b, 'fr');
-  const users = Array.from(knownUsersCache.values()).filter((user) => user.name && user.userId !== currentUser.userId);
+  const users = people.filter((user) => user.userId !== currentUser.userId);
   return {
-    people: Array.from(new Set(users.map((user) => user.name))).sort(byName),
+    people: users.map((user) => user.choice).sort(byName),
+    homonyms: people.filter(({ name, choice }) => choice !== name).map(({ name }) => name),
     groups: groupCatalog.filter((group) => group.groupKey && group.name).map((group) => ({ value: `global:${group.groupKey}`, name: group.name })),
     themes: uniqueThemeNames(globalThemeCatalog.map((theme) => theme.name)).sort(byName)
   };

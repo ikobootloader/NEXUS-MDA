@@ -239,6 +239,8 @@ function createWorkflowRuntime() {
     getDefaultView: () => getDefaultTab('workflow'),
     onPartShown: setActiveWorkflowSidebarGroup,
     files: window.TaskMDAWorkflowExports.createModule(flow, { notify: showToast, sanitizeHtml: sanitizeRichTextHtmlPreserve, print: printHtml, download: downloadBlobFile }),
+    pickFiles,
+    loadSoftwareTasks: listSoftwareTasks,
     openDatedTask: openDatedTaskForWorkflowTask,
     open: (kind, id) => sheet.open(kind, id),
     compose: (kind, values) => sheet.compose(kind, values),

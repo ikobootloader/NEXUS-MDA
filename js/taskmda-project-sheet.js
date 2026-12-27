@@ -29,7 +29,7 @@
     // { projectId, project, state, members, groups, themes, files, phrase, hasKey } ; `projectId` est vide pour un brouillon
     let current = null;
     let turn = 0; // dernière ouverture demandée
-    let choices = { people: [], groups: [], themes: [] };
+    let choices = { people: [], homonyms: [], groups: [], themes: [] };
     let deadlineMode = 'date';
     let textEdit = null; // { target, lockId, lockedAt, saved } pendant l'écriture de la description
     let openingText = false;
@@ -354,6 +354,10 @@
       const group = findName(freeGroups(), name);
       if (isInTeam(name) || (!group && findName(current.groups, name))) {
         opts.notify(`${name} est déjà dans l’équipe`);
+        return;
+      }
+      if (!group && findName(choices.homonyms, name)) {
+        opts.notify(`Plusieurs personnes s’appellent « ${name} » : choisissez dans la liste`);
         return;
       }
       if (isDraft()) {

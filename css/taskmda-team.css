@@ -9618,6 +9618,24 @@ button.messenger-quote:hover {
   margin-top: 6px;
 }
 
+.si-row.is-module > .project-task-main {
+  padding-left: 22px;
+}
+
+.si-warning {
+  grid-column: 1 / -1;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--project-today-soft);
+  color: var(--project-today);
+  font-size: 13px;
+}
+
+.si-warning .material-symbols-outlined {
+  font-size: 17px;
+  vertical-align: -4px;
+}
+
 .si-cell {
   position: relative;
   display: grid;

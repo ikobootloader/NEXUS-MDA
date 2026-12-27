@@ -165,6 +165,10 @@ button.flow-strong:hover {
   overflow-wrap: anywhere;
 }
 
+.flow-row.is-module {
+  padding-left: 32px;
+}
+
 .flow-row.is-chosen {
   background: var(--project-soft);
 }
@@ -381,6 +385,11 @@ details.flow-node > div {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.flow-links .project-status {
+  flex: none;
+  width: auto;
 }
 
 .flow-links small {

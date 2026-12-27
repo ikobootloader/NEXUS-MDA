@@ -69,6 +69,9 @@
       'Glissez une version vers un autre environnement pour l’y faire passer.',
       'Une version datée dans le futur s’affiche « à venir » ; la présentation « Dates » les range par jour.',
       'Fichiers, liens et notes se joignent à chaque version.',
+      'Modules d’un logiciel : ajoutez-les dans la fiche du socle, ou choisissez « Fait partie de » dans celle du module. Chacun garde ses versions, ses tâches et ses accès.',
+      '« Compatibilité », dans la fiche d’une version : version minimale du socle pour un module, ou de chaque module pour un socle. NEXUS prévient en orange, sans bloquer.',
+      'Supprimer un logiciel, depuis son menu ou sa fiche, retire aussi ses versions et sa fiche Workflow. Impossible tant qu’une tâche ouverte le cite ou qu’il a des modules, ici comme dans Workflow.',
       '« Évolutions métier » montre ce qu’un texte, la CNSA ou l’éditeur change dans le travail. En orange : la règle s’applique, le logiciel ne suit pas encore.',
       'Une évolution se relie à un logiciel, à la version qui l’applique et aux procédures à réviser ; elle s’annonce dans le Fil d’info et s’exporte en PDF.',
       '« À trier » : copiez la page de données de la CNSA et collez-la ; NEXUS garde les actualités qui citent les MDPH. Le relevé se fait aussi depuis le Fil d’info.'

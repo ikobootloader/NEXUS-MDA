@@ -82,7 +82,7 @@
   // Journal : une action ancienne ou inconnue s'affiche sans « _ ».
   const ACTIONS = {
     create: 'Création', update: 'Modification', delete: 'Suppression', restore: 'Restauration', restore_fields: 'Champ rétabli',
-    undo: 'Changement annulé', seed: 'Initialisation', seed_sample_org_model: 'Jeu d’exemple ajouté',
+    undo: 'Changement annulé', seed: 'Initialisation', seed_sample_org_model: 'Jeu d’exemple ajouté', model_import: 'Organisation importée',
     create_task_quick: 'Création rapide de tâche', task_update: 'Modification de tâche', task_started: 'Tâche démarrée',
     checklist_completed: 'Liste cochée', task_approved: 'Tâche validée', task_status_move_kanban: 'Changement de statut',
     task_create_from_contingency: 'Tâche créée depuis un plan de contingence',
@@ -170,7 +170,7 @@
       ['summary', 'Résumé', 'long'], ['scope', 'Périmètre', 'text'], ['trigger', 'Déclencheur', 'text', '+'], ['steps', 'Étapes', 'words'], ['exceptions', 'Exceptions', 'words', '+'], ['risks', 'Risques', 'words', '+'],
       ['linkedSoftwareIds', 'Logiciels', '@software*', '+'], ['linkedTaskIds', 'Tâches', '@task*', '+'], ['linkedGlobalDocIds', 'Documents', 'docs', '+'], ...LINKS, ['attachments', 'Références', 'words', '+']
     ],
-    software: [['description', 'Description', 'long'], ['category', 'Catégorie', 'text'], ['documentationLinks', 'Documentation', 'words', '+']],
+    software: [['description', 'Description', 'long'], ['category', 'Catégorie', 'text'], ['parentId', 'Fait partie de', '@software'], ['documentationLinks', 'Documentation', 'words', '+']],
     contingencyPlan: [
       ['description', 'Description', 'long'], ['criticality', 'Criticité', '=level'], ['ownerAgentId', 'Responsable', '@agent'], ['backupAgentId', 'Suppléant', '@agent'], ['serviceId', 'Service', '@service'], ['nextReviewDate', 'Prochaine revue', 'date'],
       ['triggerConditions', 'Quand le déclencher', 'long'], ['impacts', 'Impacts', 'long', '+'], ['code', 'Code', 'text', '+'], ['scope', 'Périmètre', 'text', '+'], ['readinessLevel', 'Préparation fixée à la main, en %', 'number', '+'],
@@ -231,6 +231,30 @@
   const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b) || (isEmpty(a) && isEmpty(b));
   const countOf = (count, singular, plural = `${singular}s`) => `${count} ${count > 1 ? plural : singular}`;
   const nameList = (names) => names.join(', ');
+
+  /**
+   * Socle dont un logiciel est un module, ou `null`. Un seul niveau, même quand deux postes ont rattaché des logiciels en même temps :
+   * le module d'un module revient au premier socle, et deux logiciels qui se citent l'un l'autre se départagent par leur identifiant.
+   */
+  function baseOf(software, all) {
+    const path = [software];
+    for (let next; (next = all.find(({ id }) => id === path.at(-1).parentId));) {
+      const start = path.findIndex(({ id }) => id === next.id);
+      if (start < 0) path.push(next);
+      else {
+        path.push(path.slice(start).reduce((a, b) => (a.id < b.id ? a : b)));
+        break;
+      }
+    }
+    return path.at(-1).id === software.id ? null : path.at(-1);
+  }
+  /** Range chaque élément juste après son socle, s'il est dans la même liste ; `findBase(élément)` le renvoie. */
+  const groupByBase = (items, findBase) => items.filter((item) => !items.includes(findBase(item))).flatMap((item) => [item, ...items.filter((other) => findBase(other) === item)]);
+
+  /** Versions d'un logiciel, de la plus récente à la plus ancienne ; celles sans date viennent à la fin. */
+  const newestFirst = (a, b) => (b.effectiveDate || '').localeCompare(a.effectiveDate || '') || Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0);
+  /** Une tâche ouverte ferait réapparaître le logiciel dans l'État du SI. */
+  const describeCitingTasks = (name, count) => `Suppression impossible : ${countOf(count, 'tâche ouverte cite', 'tâches ouvertes citent')} encore « ${name} ». Terminez-les ou changez leur logiciel.`;
 
   function createModule(opts) {
     const { data, uuid, getUserId } = opts;
@@ -311,11 +335,20 @@
       return actions.length ? Math.round((actions.filter(({ status }) => status === 'done').length / actions.length) * 100) : 0;
     }
 
+    /** Nom et anciens noms d'un logiciel, sauf ceux qu'une autre fiche a repris : même règle que l'État du SI. */
+    function listSoftwareNames({ id, name, metadata }) {
+      const taken = new Set(rows.software.filter((other) => other.id !== id).map((other) => normalize(other.name)));
+      return new Set([normalize(name), ...idList(metadata?.aliases).map(normalize).filter((alias) => alias && !taken.has(alias))]);
+    }
     function versionsOf(software) {
-      // Nom exact ou ancien nom : même règle que l'État du SI.
-      const names = new Set([software.name, ...idList(software.metadata?.aliases)].map(normalize).filter(Boolean));
-      return rows.softwareVersions.filter((entry) => names.has(normalize(entry.softwareName)))
-        .sort((a, b) => Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0));
+      const names = listSoftwareNames(software);
+      return rows.softwareVersions.filter((entry) => names.has(normalize(entry.softwareName))).sort(newestFirst);
+    }
+    const currentVersionOf = (software) => versionsOf(software).find(({ environment, effectiveDate }) => environment === 'production' && (effectiveDate || '') <= today());
+    /** Versions qui ne sont qu'à ces logiciels : un homonyme garde les siennes. */
+    function ownVersionsOf(ids) {
+      const kept = new Set(rows.software.filter(({ id }) => !ids.includes(id)).flatMap(versionsOf).map(({ softwareId }) => softwareId));
+      return rows.software.filter(({ id }) => ids.includes(id)).flatMap(versionsOf).filter(({ softwareId }, index, all) => !kept.has(softwareId) && all.findIndex((entry) => entry.softwareId === softwareId) === index);
     }
 
     /** Règles de validation complètes, quelle que soit l'ancienneté de la fiche. */
@@ -500,6 +533,8 @@
       if (kind === 'service') both('relatedServiceIds', 'workflowServices', 'relatedServiceIds');
       if (kind === 'group') both('memberAgentIds', 'workflowAgents', 'groupIds');
       if (kind === 'agent') both('groupIds', 'workflowGroups', 'memberAgentIds');
+      // Les versions suivent le nouveau nom : l'ancien peut servir à un autre logiciel.
+      if (kind === 'software' && before && after && before.name !== after.name) ownVersionsOf([id]).forEach((entry) => tx.put('softwareVersions', { ...entry, softwareName: after.name }));
     }
 
     const changedKeys = (before, after) => [...new Set([...Object.keys(before), ...Object.keys(after)])]
@@ -556,19 +591,23 @@
 
     // --- Suppression --------------------------------------------------------------------------------------------------
 
-    /** Ce qui empêche la suppression, ou ce qu'elle emporte : `{ blocked, notes }`. */
-    function describeRemoval(kind, ids) {
+    /** Ce qui empêche la suppression, ou ce qu'elle emporte : `{ blocked, notes }`. `openTasks` : tâches ouvertes qui citent un logiciel. */
+    function describeRemoval(kind, ids, openTasks = []) {
       const inside = kind === 'process' ? rows.steps.filter((step) => ids.includes(step.processId)).map(({ id }) => id) : ids;
       const links = ids.flatMap((id) => citedBy(kind, id)).filter((link) => !ids.includes(link.id) && !inside.includes(link.id));
       const others = new Set(links.map((link) => link.id)).size;
       if (kind === 'jobTitle' && others) return { blocked: `Suppression impossible : ce poste est encore attribué à ${countOf(others, 'agent')}.`, notes: [] };
-      const versions = kind === 'software' ? ids.flatMap((id) => versionsOf(get('software', id))).length : 0;
+      const [cited] = kind === 'software' ? rows.software.filter(({ id }) => ids.includes(id)).map((software) => [software.name, openTasks.filter(({ softwareName }) => listSoftwareNames(software).has(normalize(softwareName))).length]).filter(([, count]) => count) : [];
+      if (cited) return { blocked: describeCitingTasks(...cited), notes: [] };
+      const modules = kind === 'software' ? rows.software.filter((software) => ids.includes(baseOf(software, rows.software)?.id) && !ids.includes(software.id)).map(({ name }) => name).sort((a, b) => a.localeCompare(b, 'fr')) : [];
+      if (modules.length) return { blocked: `Suppression impossible : il reste ${countOf(modules.length, 'module')} à détacher ou à supprimer d’abord (${nameList(modules)}).`, notes: [] };
+      const versions = kind === 'software' ? ownVersionsOf(ids).length : 0;
       const parts = (CHILDREN[kind] || []).filter(([store]) => !store.endsWith('Audit') && kind !== 'step').some(([store, key]) => data.list(store).some((row) => ids.includes(row[key])));
       return { blocked: '', notes: [
         kind === 'process' && parts && 'Ses étapes et ses liaisons seront supprimées aussi.',
         kind === 'contingencyPlan' && parts && 'Ses actions, exercices et revues seront supprimés aussi.',
         kind === 'software' && parts && 'Ses profils, accès et demandes seront supprimés aussi.',
-        versions && `Ses versions restent dans l’État du SI ; la fiche reviendra si une nouvelle version y est enregistrée sous ce nom.`,
+        versions && `${versions > 1 ? `Ses ${versions} versions seront supprimées` : 'Sa version sera supprimée'} aussi, dans Workflow et dans l’État du SI.`,
         others && `${countOf(others, 'autre fiche', 'autres fiches')} ${others > 1 ? 'restent' : 'reste'}, sans ce lien.`
       ].filter(Boolean) };
     }
@@ -584,7 +623,7 @@
       REFERENCES.filter(([, , target]) => target === kind).forEach(([owner, key]) => {
         const { store } = TYPES[owner];
         data.list(store).filter((other) => other.id !== id && idList(other[key]).includes(id))
-          .forEach((other) => tx.put(store, { ...other, [key]: Array.isArray(other[key]) ? other[key].filter((item) => item !== id) : null }));
+          .forEach((other) => tx.put(store, { ...other, [key]: Array.isArray(other[key]) ? other[key].filter((item) => item !== id) : key === 'parentId' ? row.parentId || null : null }));
       });
       if (kind === 'agent') rows.contingencyActions.filter((action) => action.ownerAgentId === id).forEach((action) => tx.put('workflowContingencyActions', { ...action, ownerAgentId: null }));
       if (kind === 'role') rows.processes.filter((process) => JSON.stringify(process.validation || {}).includes(id)).forEach((process) => {
@@ -600,7 +639,11 @@
     function remove(kind, ids) {
       const { blocked } = describeRemoval(kind, ids);
       if (blocked) return refuse(blocked);
-      return run((tx) => ids.forEach((id) => erase(tx, kind, id)), ids.length > 1 ? `${countOf(ids.length, 'élément supprimé', 'éléments supprimés')}` : `Supprimé : ${nameOf(kind, ids[0])}`);
+      const versions = kind === 'software' ? ownVersionsOf(ids) : [];
+      return run((tx) => {
+        versions.forEach(({ softwareId }) => tx.remove('softwareVersions', softwareId));
+        ids.forEach((id) => erase(tx, kind, id));
+      }, ids.length > 1 ? `${countOf(ids.length, 'élément supprimé', 'éléments supprimés')}` : `Supprimé : ${nameOf(kind, ids[0])}`);
     }
 
     // --- Historique d'une fiche ---------------------------------------------------------------------------------------
@@ -1004,13 +1047,13 @@
     const missingName = (missing) => { const [kind, id] = splitMissing(missing); return kind === 'all' ? 'Arrêt de toute l’informatique' : `${kind === 'agent' ? 'Absence' : 'Panne'} : ${nameOf(kind, id)}`; };
 
     /**
-     * Étapes touchées quand `missing` manque : `software:<id>`, `agent:<id>` ou `all:`.
+     * Étapes touchées quand `missing` manque : `software:<id>` (et ses modules), `agent:<id>` ou `all:`.
      * `solution` vide : rien n'est prévu, et `why` dit pourquoi un recours connu ne marche pas.
      */
     function impactsOf(missing) {
       const [missingKind, missingId] = splitMissing(missing);
       const isAgent = missingKind === 'agent';
-      const isDown = (id) => missingKind === 'all' || (!isAgent && id === missingId);
+      const isDown = (id) => missingKind === 'all' || (!isAgent && (id === missingId || baseOf(get('software', id) || {}, rows.software)?.id === missingId));
       const namesOf = (ids) => nameList(ids.map((id) => nameOf('software', id)));
       return rows.processes.filter(({ status }) => status !== 'archived').flatMap((process) => stepsOf(process.id).flatMap((step) => {
         const [holders, needed] = [holdersOf(step), softwareIdsOf(step)];
@@ -1191,6 +1234,53 @@
       }, `${countOf(matches.length, 'agent relié', 'agents reliés')} : ${nameList(matches.map(([agent]) => agent.displayName))}`);
     }
 
+    // --- Import -------------------------------------------------------------------------------------------------------
+
+    // Un nom courant peut servir ailleurs : « Secrétariat » d'un autre service est un autre groupe.
+    const PLACES = { group: ['serviceId'], role: ['serviceId'], task: ['processId', 'serviceId'] };
+    const IMPORTED_PARTS = { process: [['steps', 'processId'], ['flows', 'processId']], contingencyPlan: [['contingencyActions', 'planId']] };
+
+    /**
+     * Compare un fichier d'« Exporter Workflow » à ce qui existe. `added` : `[sorte, fiche]` à créer ; `known` : `[sorte, nom]` déjà là,
+     * reconnu par son identifiant, ou par son nom au même endroit ; `parts` : `[liste, fiche]`, étapes, liaisons et actions de ce qui est créé.
+     */
+    function compareModel(data) {
+      const [added, known, parts, sameAs] = [[], [], [], new Map()];
+      const rowsOf = (key) => (Array.isArray(data?.[key]) ? data[key] : []).filter((row) => row?.id);
+      Object.keys(TYPES).filter((kind) => kind !== 'step').forEach((kind) => rowsOf(KEYS[kind]).forEach((row) => {
+        const name = nameIn(kind, row);
+        if (!name) return;
+        const isElsewhere = (item) => (PLACES[kind] || []).some((key) => row[key] && item[key] && (sameAs.get(row[key]) || row[key]) !== item[key]);
+        const existing = get(kind, row.id) || list(kind).find((item) => normalize(nameIn(kind, item)) === normalize(name) && !isElsewhere(item));
+        if (!existing) { added.push([kind, row]); return; }
+        sameAs.set(row.id, existing.id);
+        known.push([kind, name]);
+      }));
+      Object.entries(IMPORTED_PARTS).forEach(([kind, lists]) => {
+        const ids = new Set(added.filter(([type]) => type === kind).map(([, row]) => row.id));
+        lists.forEach(([key, parent]) => rowsOf(key).filter((row) => ids.has(row[parent])).forEach((row) => parts.push([key, row])));
+      });
+      // Les fiches créées citent celles qui étaient déjà là, sous leur identifiant d'ici.
+      const relink = (row) => JSON.parse(JSON.stringify(row), (key, value) => (typeof value === 'string' && sameAs.get(value)) || value);
+      return { added: added.map(([kind, row]) => [kind, relink(row)]), known, parts: parts.map(([key, row]) => [key, relink(row)]) };
+    }
+
+    /** Un import ne donne aucun droit et ne vaut pas validation : processus, modèles et plans arrivent en brouillon. */
+    function importModel({ added, parts }) {
+      return run((tx) => {
+        const saved = added.map(([kind, row]) => {
+          const next = { ...row, createdAt: Date.now() };
+          if (['process', 'template', 'contingencyPlan'].includes(kind)) next.status = 'draft';
+          if (kind === 'process') next.validation = { ...validationOf(row), level: 0, approvers: [] };
+          if (kind === 'agent') next.canEditWorkflow = false;
+          return [kind, tx.put(TYPES[kind].store, next)];
+        });
+        parts.forEach(([key, row]) => tx.put(`workflow${ROWS[key]}`, { ...row, createdAt: Date.now() }));
+        saved.forEach(([kind, row]) => { syncOthers(tx, kind, null, row); trace(tx, 'create', kind, null, row); });
+        log(tx, 'model_import', 'workflow', 'import', { count: saved.length });
+      }, countOf(added.length, 'fiche importée', 'fiches importées'));
+    }
+
     function addSample() {
       if (rows.communities.some((row) => row.metadata?.sampleDatasetKey)) return refuse('Le jeu d’exemple est déjà là.');
       const { lists, counts, key } = global.TaskMDAWorkflowSample.build({ uuid, userId: getUserId() });
@@ -1202,18 +1292,18 @@
 
     return Object.freeze({
       rows, load, list, get, read, nameIn, nameOf, canEdit, isManager, isAdmin, listUsers, userName, isMe, myAgents, jobTitleOf, serviceIdsOf, groupsOf,
-      isOpen, isLate, stepsOf, flowsOf, isAssigned, actionsOf, activationOf, exercisesOf, reviewsOf, partsOf, readinessOf, alertsOf, versionsOf, validationOf, nextLevelOf, canApprove, canReject, missingIn, hasProcedure, strayGroupsOf,
+      isOpen, isLate, stepsOf, flowsOf, isAssigned, actionsOf, activationOf, exercisesOf, reviewsOf, partsOf, readinessOf, alertsOf, versionsOf, currentVersionOf, validationOf, nextLevelOf, canApprove, canReject, missingIn, hasProcedure, strayGroupsOf,
       FAMILIES, relations, citedBy, historyOf, change, changeMany, create, describeRemoval, remove, restoreField,
       addStep, linkSteps, changeFlow, removeFlow, relink, moveStep, duplicateStep, addBranches,
       changeRules, submitProcess, approveProcess, rejectProcess, setTemplateStatus, createTemplate, createVariant, createFromTemplate, saveVersion, removeVersion,
       beneficiaryOf, profilesOf, accessesOf, requestsOf, isRevoked, isExpired, pendingReviewOf, addProfile, addAccess, setAccessStatus, addRequest, requestMoves, moveRequest, reviewAccess, removePart,
       softwareIdsOf, holdersOf, missingName, impactsOf, impactState, waitText, byService, impactPlanOf, saveImpactPlan, gapTaskOf, addGapTasks,
-      addPlanPart, changeAction, raiseAction, startPlan, closePlan, listTodo, measure, saveMetrics, lastWeek, listRisks, linkAccounts, addSample
+      addPlanPart, changeAction, raiseAction, startPlan, closePlan, listTodo, measure, saveMetrics, lastWeek, listRisks, linkAccounts, compareModel, importModel, addSample
     });
   }
 
   global.TaskMDAWorkflow = {
     createModule, isWorkflowManagerForIdentity, canAgentEditWorkflow, getWorkflowAgentsForIdentity,
-    PROCEDURE_LINKS, normalize, idList, TYPES, FIELDS, STATUS_CODES, BLANK, CODES, labelOf, optionsOf, actionLabel, targetOf, isListKind, isEmpty, fieldOf, isSame, toYmd, parseYmd, formatDay, today, inDays, countOf, nameList
+    PROCEDURE_LINKS, normalize, idList, TYPES, FIELDS, STATUS_CODES, BLANK, CODES, labelOf, optionsOf, actionLabel, targetOf, isListKind, isEmpty, fieldOf, isSame, toYmd, parseYmd, formatDay, today, inDays, countOf, nameList, baseOf, groupByBase, newestFirst, describeCitingTasks
   };
 }(window));

@@ -237,7 +237,7 @@
       const fill = (id, options) => {
         byId(id).innerHTML = options.map(([value, label = '']) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join('');
       };
-      fill('task-sheet-people-options', [...choices.people.map(({ name, label }) => [name, label]), ...choices.groups.map(({ name }) => [name, 'Groupe'])]);
+      fill('task-sheet-people-options', [...choices.people.map(({ choice, label }) => [choice, label]), ...choices.groups.map(({ name }) => [name, 'Groupe'])]);
       fill('task-sheet-theme-options', choices.themes.map((name) => [name]));
       fill('task-sheet-software-options', choices.software.map((name) => [name]));
       fill('task-sheet-third-party-options', choices.thirdParties.map((name) => [name]));
@@ -489,9 +489,9 @@
       const editable = canEdit();
       const row = (picture, name, detail, remove) => `<li class="project-person">${picture}<div class="project-task-main"><span class="home-row-title">${escapeHtml(name)}</span><span class="project-task-details">${escapeHtml(detail)}</span></div>${editable ? remove : ''}</li>`;
       const rows = listAssignees().map((person, index) => {
-        const known = choices.people.find((item) => (person.userId && item.userId === person.userId) || (person.agentId && item.agentId === person.agentId));
+        const known = knownOf(person);
         const detail = known?.label || person.email || (person.userId ? 'Membre' : person.agentId ? 'Agent' : 'Nom libre');
-        return row(opts.renderPeople([{ userId: person.userId, name: person.name }], 1), person.name, detail, removeButton('remove-person', index, `Retirer ${person.name}`));
+        return row(opts.renderPeople([{ userId: person.userId, name: person.name }], 1), known?.choice || person.name, detail, removeButton('remove-person', index, `Retirer ${person.name}`));
       });
       const groupName = opts.getGroupName(task, current.state) || task.groupName;
       if (groupName) rows.push(row(`<span class="task-sheet-group">${icon('group')}</span>`, groupName, 'Groupe', removeButton('remove-group', '', `Retirer le groupe ${groupName}`)));
@@ -503,10 +503,12 @@
       return { assignees, assignee: assignees[0]?.name || '', assigneeUserId: assignees[0]?.userId || null };
     }
 
-    const isSamePerson = (a, b) => (a.agentId && a.agentId === b.agentId) || (a.userId && a.userId === b.userId)
-      || normalizeSearch(a.name) === normalizeSearch(b.name);
+    const hasSameId = (a, b) => (a.agentId && a.agentId === b.agentId) || (a.userId && a.userId === b.userId);
+    const knownOf = (person) => choices.people.find((item) => hasSameId(item, person));
+    const isHomonym = (person) => { const known = knownOf(person); return known && known.choice !== known.name; };
+    const isSamePerson = (a, b) => hasSameId(a, b) || (!isHomonym(a) && !isHomonym(b) && normalizeSearch(a.name) === normalizeSearch(b.name));
     const mergePeople = (people, others) => others.reduce((all, person) => (all.some((item) => isSamePerson(item, person)) ? all : [...all, person]), people);
-    const findPerson = (name) => choices.people.find((person) => normalizeSearch(person.name) === normalizeSearch(name));
+    const findPerson = (name) => choices.people.find((person) => normalizeSearch(person.choice) === normalizeSearch(name));
     const findGroup = (name) => choices.groups.find((group) => normalizeSearch(group.name) === normalizeSearch(name));
 
     async function addPerson(text) {
@@ -521,6 +523,10 @@
         return;
       }
       const known = findPerson(name);
+      if (!known && choices.people.some((person) => normalizeSearch(person.name) === normalizeSearch(name))) {
+        opts.notify(`Plusieurs personnes s’appellent « ${name} » : choisissez dans la liste`);
+        return;
+      }
       const person = known ? { agentId: known.agentId || null, userId: known.userId || null, name: known.name } : { userId: null, ...opts.parsePerson(name) };
       const people = listAssignees();
       if (people.some((item) => isSamePerson(item, person))) {

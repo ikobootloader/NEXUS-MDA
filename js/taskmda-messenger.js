@@ -99,7 +99,7 @@
         if (conversation) add(conversation).messages.push(describeMessage(record));
       });
       started.forEach(add);
-      people.filter(({ userId }) => !isMe(userId)).forEach(({ userId, name }) => add(describePerson(userId, name)));
+      people.filter(({ userId }) => !isMe(userId)).forEach(({ userId, name, choice }) => { add(describePerson(userId, name)).name = choice; });
       states.forEach((state) => {
         const { projectId, name } = state.project;
         const id = `${PROJECT_PREFIX}${projectId}`;
@@ -573,7 +573,7 @@
       });
       dialog.innerHTML = `<form method="dialog"><h3 id="new-message-title" class="text-lg font-extrabold">Nouveau message</h3>
         <input type="search" class="project-input is-search" placeholder="Rechercher une personne ou un groupe" aria-label="Rechercher une personne ou un groupe" autofocus>
-        <div class="messenger-people">${others.length ? `<h4>Personnes</h4>${others.map(({ userId, name }) => option('person', userId, name, '', renderPerson(userId, name))).join('')}` : '<p>Personne d’autre n’est encore connu sur ce poste.</p>'}
+        <div class="messenger-people">${others.length ? `<h4>Personnes</h4>${others.map(({ userId, name, choice }) => option('person', userId, choice, '', renderPerson(userId, name))).join('')}` : '<p>Personne d’autre n’est encore connu sur ce poste.</p>'}
           ${groups.length ? `<h4>Groupes</h4>${groups.map(({ key, name, detail }) => option('group', key, name, detail, `<span class="messenger-avatar is-place" aria-hidden="true">${icon('group')}</span>`)).join('')}` : ''}</div>
         <p class="question-text">Plusieurs personnes se retrouvent dans une même conversation. Pour écrire à tout le monde, choisissez « Toute l’équipe » dans la liste.</p>
         <p class="question-error" role="alert"></p>

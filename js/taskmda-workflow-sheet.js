@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  const { PROCEDURE_LINKS, TYPES, FIELDS, BLANK, CODES, idList, labelOf, optionsOf, actionLabel, targetOf, isListKind, isEmpty, isSame, toYmd, formatDay, today, inDays, countOf, nameList, normalize } = global.TaskMDAWorkflow;
+  const { PROCEDURE_LINKS, TYPES, FIELDS, BLANK, CODES, idList, labelOf, optionsOf, actionLabel, targetOf, isListKind, isEmpty, isSame, toYmd, formatDay, today, inDays, countOf, nameList, normalize, baseOf } = global.TaskMDAWorkflow;
   const { createMenu, icon, escapeHtml, optionsHtml, textButton, iconButton, tag, details, newLabel } = global.TaskMDAWorkflowScreen;
   const NAME_DELAY = 900;
   const TEXT_DELAY = 10000; // le mode opératoire part dans le dossier partagé à chaque enregistrement
@@ -327,6 +327,8 @@
         ? `<button type="button" data-take="${key}" data-value="${escapeHtml(value)}" aria-label="Retirer ${escapeHtml(label)}" title="Retirer">${icon('close')}</button>` : ''}</li>`).join('')}</ul>` : '';
     }
     const picker = (key, label, choices) => (canEdit() && choices.length ? `<select id="workflow-sheet-${key}" class="project-input" data-put="${key}" aria-label="Ajouter : ${label.toLowerCase()}"><option value="">Ajouter</option>${optionsHtml(choices)}</select>` : '');
+    /** Un seul niveau : un socle qui a des modules n'entre pas dans un autre, et un module n'en contient pas. */
+    const listBases = () => (rows.software.some((software) => baseOf(software, rows.software)?.id === current.id) ? [] : choicesOf('software').filter(([id]) => id === read('parentId') || !baseOf(get('software', id), rows.software)));
     const byLabel = (choices) => choices.sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'fr'));
     const choicesOf = (kind) => byLabel(flow.list(kind).filter((item) => item.id !== current.id).map((item) => [item.id, nameIn(kind, item) || 'Sans nom']));
 
@@ -354,7 +356,7 @@
         return info(label, key, (pills(key, ids.map((id) => [id, nameOf(target, id) || 'Élément supprimé', get(target, id) && target])) || (canEdit() ? '' : '<p class="task-sheet-empty">Aucun</p>')) + picker(key, label, choicesOf(target).filter(([id]) => !ids.includes(id))));
       }
       if (target) {
-        const free = target === 'jobTitle' ? choicesOf(target).filter(([id]) => id === value || get(target, id).active !== false) : choicesOf(target);
+        const free = target === 'jobTitle' ? choicesOf(target).filter(([id]) => id === value || get(target, id).active !== false) : key === 'parentId' ? listBases() : choicesOf(target);
         const known = !value || get(target, value) || String(value).startsWith('user:') ? free : [[value, 'Élément supprimé'], ...free];
         // Un membre de NEXUS sans fiche agent peut être responsable : sa fiche est créée, sans aucun droit.
         const members = sort === 'owner' ? flow.listUsers().filter(([userId]) => !rows.agents.some((agent) => agent.metadata?.userId === userId)) : [];

@@ -229,16 +229,20 @@ function composeTask(prefill = {}, projectId = null) {
 
 /** Listes proposées dans la fiche de tâche ; `state` est vide hors projet, `isDraft` ajoute le choix du projet. */
 async function loadTaskChoices(state, isDraft) {
-  const [{ people, themes }, software, tasks, projects] = await Promise.all([
-    loadQuickEntryContext(state), siRuntime.listNames(), getGlobalTasksList(), isDraft ? getAllProjectStates() : [], refreshKnownUsersCache()
+  const [{ people: teammates, themes }, software, tasks, projects, known] = await Promise.all([
+    loadQuickEntryContext(state), siRuntime.listNames(), getGlobalTasksList(), isDraft ? getAllProjectStates() : [], listPeopleToChoose()
   ]);
+  const choiceOf = new Map(known.map(({ userId, choice }) => [userId, choice]));
+  const people = (await distinguishPeople(teammates)).map((person) => ({ ...person, choice: choiceOf.get(person.userId) || person.choice }));
   const roles = new Map((state?.members || []).map((member) => [member.userId, getProjectRoleLabel(member.role)]));
   const describe = (person) => {
     if (person.agentId) return 'Agent';
     return roles.get(person.userId) || 'Vous';
   };
   const named = new Set(people.map((person) => normalizeSearch(person.name)));
-  const colleagues = Array.from(knownUsersCache.values()).filter(({ name }) => name && !named.has(normalizeSearch(name)));
+  const present = new Set(people.map((person) => person.userId));
+  // Un homonyme d'un membre reste proposé : ce n'est pas la même personne.
+  const colleagues = known.filter(({ userId, name, choice }) => !present.has(userId) && (choice !== name || !named.has(normalizeSearch(name))));
   const projectGroups = state?.groups || [];
   const groupKeys = new Set(projectGroups.map((group) => normalizeCatalogKey(group.name)));
   const lots = (state?.features || []).filter((feature) => feature.status !== 'archived');
@@ -248,7 +252,7 @@ async function loadTaskChoices(state, isDraft) {
   return {
     people: [
       ...people.map((person) => ({ ...person, label: describe(person) })),
-      ...colleagues.map(({ name }) => ({ name, label: 'Collègue' }))
+      ...colleagues.map(({ userId, name, choice }) => ({ userId, name, choice, label: 'Collègue' }))
     ],
     groups: state ? [
       ...projectGroups.map((group) => ({ value: group.groupId, name: group.name })),

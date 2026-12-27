@@ -64,7 +64,7 @@ let homePeople = [];
 async function refreshHome() {
   if (!isHomeVisible()) return;
   try {
-    homePeople = await getKnownUsersForGlobalGroups();
+    homePeople = await listPeopleToChoose();
     homePosts = nexusApi.posts.list();
     await Promise.all([home.render(), renderDashboardQuickLinks(), news.render()]);
   } catch (error) {

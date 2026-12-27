@@ -1,5 +1,54 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (revue des logiciels, des modules et de l'import)
+
+- Réutiliser l'ancien nom d'un logiciel renommé n'écrase plus sa fiche : une autre fiche est créée. Au renommage, les versions suivent le nouveau nom.
+- Supprimer un logiciel ne retire que ses versions : celles d'un doublon, ou d'un logiciel qui a repris son ancien nom, restent.
+- Workflow montre la version en place en production, comme État du SI, et non la dernière modifiée ni une version à venir. Dans la fiche, les versions sont rangées par date.
+- Import : un groupe, un rôle ou une tâche de même nom dans un autre service ou un autre processus est une autre fiche. Un seul fichier peut être choisi.
+- Modules rattachés sur deux postes en même temps : le module d'un module revient au premier socle, et tout rattachement proposé s'affiche.
+- Workflow refuse, comme État du SI, de supprimer un logiciel cité par une tâche ouverte, et dit combien de tâches le citent.
+- Code : la règle « un seul niveau de modules » est écrite une seule fois, et les alertes de compatibilité n'ont plus qu'une phrase.
+- Tests : `modules.test.js`, `workflow.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (modules d'un logiciel)
+
+- Un logiciel peut faire partie d'un autre : SOLIS et ses modules MDPH, ASG, par exemple. Un module reste un logiciel complet, avec ses versions, ses tâches, ses procédures, ses accès et ses évolutions métier, et évolue à son rythme. Un seul niveau : un module n'a pas de module.
+- État du SI : modules rangés sous leur socle, dans la liste et dans l'export PDF. Bloc « Modules » dans la fiche du socle : un nom déjà connu est rattaché avec ses versions, un nouveau crée la fiche. « Fait partie de » dans la fiche du module, ici et dans Workflow.
+- Compatibilité, dans la fiche d'une version : version minimale du socle pour un module, et de chaque module pour un socle. NEXUS signale en orange une version en place, prévue ou en validation qui demande plus que ce qui est là, et demande confirmation avant de la faire passer. Il ne bloque jamais.
+- Les numéros de version se comparent nombre par nombre : 9.10 vient après 9.2, et 9.2.0 vaut 9.2.
+- Workflow, « Et si ? » : la panne d'un socle touche aussi les étapes qui demandent un de ses modules ; celle d'un module ne touche que lui.
+- Un socle qui a encore des modules ne se supprime pas : il faut d'abord les détacher ou les supprimer.
+- Tests : nouveau fichier `modules.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (supprimer un logiciel depuis État du SI)
+
+- État du SI : « Supprimer » dans le menu d'un logiciel et dans sa fiche. Sa fiche Workflow, ses accès et toutes ses versions partent ensemble, après confirmation, et reviennent avec « Annuler ». Les fichiers joints restent dans Documents.
+- Un logiciel supprimé dans Workflow avant cette mise à jour, mais resté dans la liste à cause de ses versions, peut maintenant en être retiré.
+- Tant qu'une tâche ouverte cite le logiciel, la suppression est refusée et NEXUS dit pourquoi : la tâche le ferait réapparaître.
+- Workflow : supprimer un logiciel retire aussi ses versions, au lieu de les laisser dans État du SI. NEXUS les compte avant de confirmer.
+- Tests : `si-rgpd.test.js`, `workflow.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (importer une organisation dans Workflow)
+
+- Workflow, menu « … » : « Importer dans Workflow » charge un fichier JSON décrivant une organisation (services, groupes, postes, rôles, logiciels, procédures, processus et leurs étapes, tâches, plans de contingence). Un aperçu liste ce qui sera ajouté et ce qui est déjà là. L'import se fait en une fois et s'annule d'un clic juste après.
+- Une fiche déjà présente, reconnue à son identifiant ou à son nom, est laissée telle quelle : importer deux fois le même fichier n'ajoute rien.
+- Les processus, modèles et plans importés arrivent en brouillon, sans validation. Un agent importé ne reçoit pas le droit de modifier Workflow. Sans ce droit, l'import n'est pas proposé.
+- L'export JSON de Workflow contient aussi les plans de contingence et leurs actions : ce fichier peut être importé sur un autre poste.
+- Plan de contingence : le titre des actions s'affichait une lettre par ligne dans la fiche. C'est corrigé.
+- Tests : `workflow.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (homonymes et tâches répétées)
+
+- Fil d'info : quand deux personnes portent le même nom, la liste ouverte par `@` ajoute ce qui les distingue, par exemple « Marie Durand (Accueil) ». C'est leur service dans Workflow, sinon leur poste, sinon la fin de l'identifiant du compte. Seule la personne choisie est prévenue. Rien ne change pour les autres noms.
+- Un nom d'homonyme écrit sans cette précision dans une mention prévient toutes les personnes qui le portent, au lieu d'une seule prise au hasard.
+- Même distinction pour les responsables d'une tâche et les membres d'un projet, dans la fiche et dans l'onglet Équipe. Un nom qui désigne plusieurs personnes y est refusé : il faut choisir dans la liste. Deux homonymes peuvent être responsables de la même tâche, ou membres du même projet.
+- Messagerie : même distinction dans « Nouveau message », dans la liste des conversations, dans leur titre et à l'accueil.
+- Un collègue hors du projet choisi comme responsable est désormais relié à son compte, et non plus à son seul nom : la tâche figure dans « Mes tâches » chez lui s'il a accès au projet.
+- Une personne ajoutée par son nom avant sa première connexion n'est pas prise pour un homonyme : sa fiche provisoire s'efface devant son vrai compte.
+- Tâche répétée : quand elle passe à la date suivante, ses sous-tâches repartent décochées. « Annuler » les recoche.
+- Tests : `messagerie-fil.test.js`, `projet.test.js`, `fiche-tache.test.js`, `invitations.test.js`.
+
 ## Mise à jour incrémentale - Décembre 2026 (revue complète : corrections, vitesse et code allégé)
 
 Suite de la revue du 27 décembre : ses constats sont traités, du plus grave au plus léger.

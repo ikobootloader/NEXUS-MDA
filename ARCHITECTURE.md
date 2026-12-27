@@ -72,7 +72,7 @@ Base IndexedDB `taskmda-team-standalone`, version de schéma `DB_VERSION = 23`, 
 | `globalTasks`, `globalDocs`, `globalNotes`, `globalCalendarItems` | Tâches, documents, notes et événements hors projet |
 | `globalMessages`, `globalPosts` | Messagerie et fil d'info |
 | `globalThemes`, `globalGroups` | Thématiques et groupes |
-| `workflow*`, `softwareVersions` | Workflow et versions de logiciels |
+| `workflow*`, `softwareVersions` | Workflow et versions de logiciels. `workflowSoftware.parentId` : socle d'un module ; `softwareVersions.needs` : version minimale demandée, par fiche logiciel |
 | `workflowEvolutions` | Évolutions métier, nouveautés à trier ou sans effet, et dernière visite des sites suivis (champ `kind`) |
 | `rgpd*` | Registre RGPD, modèles, liens et journal |
 | `fileWatchers`, `fileWatcherSnapshots`, `fileWatcherEvents` | Dossiers surveillés |
