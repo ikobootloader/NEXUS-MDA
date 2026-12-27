@@ -30,13 +30,16 @@ function registerDuplicateTaskCreateDiagnostic(taskId, event, reason = 'duplicat
   duplicateTaskCreateDiagnostics.set(key, marker);
 }
 
+const FOLDER_ACCESS = { mode: 'readwrite' };
+
 async function selectSharedFolder() {
   if (!isFileSystemSupported()) {
     throw new Error('File System Access API non supporté');
   }
 
-  const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-  const permission = await dirHandle.requestPermission({ mode: 'readwrite' });
+  const savedHandle = await getSavedSharedFolderHandle();
+  const dirHandle = await window.showDirectoryPicker({ id: 'nexus-mda-partage', ...FOLDER_ACCESS, ...(savedHandle && { startIn: savedHandle }) });
+  const permission = await dirHandle.requestPermission(FOLDER_ACCESS);
 
   if (permission !== 'granted') {
     throw new Error('Permission refusée');
@@ -743,8 +746,45 @@ function askCollaborativeReload(sourceLabel = 'liaison') {
   );
 }
 
+/** Accès au dossier mémorisé : `granted`, refusé, ou `late` si le navigateur ne peut plus poser la question. */
+async function askFolderAccess(handle) {
+  const permission = await handle.queryPermission(FOLDER_ACCESS);
+  if (permission !== 'prompt') return permission;
+  try {
+    return await handle.requestPermission(FOLDER_ACCESS);
+  } catch (error) {
+    // Le navigateur n'accepte cette demande que dans les secondes qui suivent un geste.
+    if (error.name === 'SecurityError') return 'late';
+    throw error;
+  }
+}
+
+let folderAccess = null; // demande posée à la connexion
+
+/** Dès le mot de passe accepté : après le chargement des données, le navigateur refuserait de poser la question. */
+function askFolderAccessOnLogin() {
+  folderAccess = isFileSystemSupported()
+    ? getSavedSharedFolderHandle().then((handle) => handle && askFolderAccess(handle)).catch(() => 'late') : null;
+}
+
+/** Un clic suffit pour que le navigateur puisse demander l'accès. */
+async function offerFolderReopening() {
+  const accepted = await window.TaskMDAUI.askConfirm(
+    `Rouvrir le dossier partagé « ${getSharedFolderName()} » ?\n\nVotre navigateur demande ensuite votre accord : choisissez « Autoriser ». Sans lui, vos changements restent sur ce poste.`,
+    { confirmLabel: 'Rouvrir', cancelLabel: 'Plus tard' }
+  );
+  if (accepted) await reopenSharedFolder();
+}
+
+async function reopenSharedFolder() {
+  if (!await getSavedSharedFolderHandle()) return handleSelectFolder();
+  await runWithLoading(tryConnectSavedFolder);
+}
+
 async function tryConnectSavedFolder() {
   cancelReconnection();
+  const asked = folderAccess;
+  folderAccess = null;
   if (!isFileSystemSupported()) return false;
   const savedHandle = await getSavedSharedFolderHandle();
   if (!savedHandle) {
@@ -752,12 +792,10 @@ async function tryConnectSavedFolder() {
     return false;
   }
   try {
-    let permission = await savedHandle.queryPermission({ mode: 'readwrite' });
-    if (permission === 'prompt') {
-      permission = await savedHandle.requestPermission({ mode: 'readwrite' });
-    }
-    if (permission !== 'granted') {
+    const access = await (asked || askFolderAccess(savedHandle));
+    if (access !== 'granted') {
       updateFolderButtons();
+      if (access === 'late') void offerFolderReopening();
       return false;
     }
     // En reconnexion automatique, ne pas reconstruire le local par défaut.

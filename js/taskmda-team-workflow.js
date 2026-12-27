@@ -210,7 +210,7 @@ async function getWorkflowRuntime() {
 /** Rattrapages du poste avant d'afficher les logiciels. */
 async function prepareSoftware() {
   await backfillWorkflowSoftwareFromVersions();
-  await shareExistingSoftwareVersionsOnce();
+  await shareExistingSiRowsOnce();
 }
 
 async function renderWorkflowWorkspace() {
@@ -243,10 +243,10 @@ function createWorkflowRuntime() {
     matchesQuery,
     getGlobalQuery: () => globalSearchQuery,
     renderPeople: renderParticipantsStack,
-    isViewAllowed: (view) => isTabEnabled('workflow', view),
+    isViewAllowed: (view) => isTabEnabled('workflow', view) && (view !== 'whatif' || flow.isManager()),
     getDefaultView: () => getDefaultTab('workflow'),
     onPartShown: setActiveWorkflowSidebarGroup,
-    files: window.TaskMDAWorkflowExports.createModule(flow, { notify: showToast }),
+    files: window.TaskMDAWorkflowExports.createModule(flow, { notify: showToast, sanitizeHtml: sanitizeRichTextHtmlPreserve }),
     openDatedTask: openDatedTaskForWorkflowTask,
     open: (kind, id) => sheet.open(kind, id),
     compose: (kind, values) => sheet.compose(kind, values),

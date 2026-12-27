@@ -196,8 +196,8 @@
         if (olderFiles === 0) older = 'Aucun fichier à chiffrer pour vous dans ce dossier.';
         if (olderFiles > 0) older = `${olderFiles} fichier${s(olderFiles)} ajouté${s(olderFiles)} avant le chiffrement reste${olderFiles > 1 ? 'nt' : ''} lisible${s(olderFiles)} dans le dossier.`;
         return block('', '',
-          setting('Dossier relié à ce poste', linked ? `${esc(folder.name)}${folder.isConnected ? '' : '. Il n’est pas ouvert pour le moment.'}` : 'Sans dossier, vous travaillez seul sur ce poste.',
-            badge(folder.isConnected, folder.isConnected ? 'Relié' : linked ? 'À rouvrir' : 'Aucun') + button('folder', folder.isConnected ? 'Changer' : 'Choisir') + (folder.isConnected ? button('unlink', 'Délier') : ''))
+          setting('Dossier relié à ce poste', linked ? `${esc(folder.name)}${folder.isConnected ? '' : '. Il n’est pas ouvert : le navigateur demande votre accord à chaque ouverture de NEXUS.'}` : 'Sans dossier, vous travaillez seul sur ce poste.',
+            badge(folder.isConnected, folder.isConnected ? 'Relié' : linked ? 'À rouvrir' : 'Aucun') + (linked && !folder.isConnected ? button('reopen', 'Rouvrir') : '') + button('folder', linked ? 'Changer' : 'Choisir') + (linked ? button('unlink', 'Délier') : ''))
           + (folder.isConnected && teamTexts ? setting('Mot de passe d’équipe', teamTexts[0], badge(isProtected, teamTexts[1]) + (canSetTeam ? button('teamPassword', teamTexts[2]) : ''))
             + setting('Anciens fichiers', older, (olderFiles == null ? '' : badge(olderFiles === 0, olderFiles === 0 ? 'À jour' : 'À chiffrer')) + (olderFiles === 0 ? '' : button('encrypt', 'Les chiffrer'))) : ''))
           + (folder.isConnected ? block('Droits des changements reçus', 'Un changement de projet qui dépasse les droits de son auteur n’est pas appliqué. Il est noté ici. Cela arrive aussi de bonne foi, à quelqu’un qui ignore encore que son rôle vient de changer.',
@@ -508,7 +508,7 @@
     const LEAVE = new Set(['write', 'openGroups', 'passphrase', 'wipe']);
 
     // Après ceux-ci, les fichiers à chiffrer sont à recompter.
-    const RECOUNT = new Set(['folder', 'unlink', 'teamPassword', 'encrypt']);
+    const RECOUNT = new Set(['folder', 'reopen', 'unlink', 'teamPassword', 'encrypt']);
 
     /** Hors de la file : fermer la fenêtre de Windows sans choisir ne bloque rien. */
     function pickFile(accept, receive) {

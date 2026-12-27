@@ -58,6 +58,12 @@ async function refreshGlobalTaxonomyCache() {
     .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
 }
 
+/** Change des fiches communes d'un seul geste ; les droits sont déjà vérifiés par l'appelant. */
+async function changeSharedRows(storeNames, work) {
+  await nexusApi.workflow.load(storeNames);
+  return nexusApi.workflow.run(work, { system: true });
+}
+
 /** Une thématique déjà au catalogue n'est pas réécrite : chaque écriture part à toute l'équipe. `renames` : l'écriture choisie remplace l'ancienne. */
 async function upsertGlobalTheme(theme, { renames = false } = {}) {
   const name = String(theme || '').trim();
@@ -65,12 +71,7 @@ async function upsertGlobalTheme(theme, { renames = false } = {}) {
   if (!themeKey) return;
   const existing = await getDecrypted('globalThemes', themeKey, 'themeKey');
   if (existing && (!renames || existing.name === name)) return;
-  await putWorkflowRowAndShare('globalThemes', {
-    themeKey,
-    name,
-    createdAt: existing?.createdAt || Date.now(),
-    updatedAt: Date.now()
-  }, 'themeKey');
+  await changeSharedRows(['globalThemes'], (tx) => tx.put('globalThemes', { themeKey, name, createdAt: existing?.createdAt || Date.now() }));
 }
 
 async function getKnownUsersForGlobalGroups() {
@@ -82,12 +83,12 @@ async function getKnownUsersForGlobalGroups() {
 
 async function deleteGlobalThemeByKey(themeKey) {
   if (!isValidIdbKey(themeKey)) return;
-  await removeWorkflowRowAndShare('globalThemes', themeKey);
+  await changeSharedRows(['globalThemes'], (tx) => tx.remove('globalThemes', themeKey));
 }
 
 async function deleteGlobalGroupByKey(groupKey) {
   if (!isValidIdbKey(groupKey)) return;
-  await deleteFromStore('globalGroups', groupKey);
+  await changeSharedRows(['globalGroups'], (tx) => tx.remove('globalGroups', groupKey));
 }
 
 async function repairGlobalGroupsMembersFromProjects() {
@@ -127,23 +128,17 @@ async function repairGlobalGroupsMembersFromProjects() {
     });
   }
 
-  let updates = 0;
+  const repaired = [];
   for (const group of emptyGroups) {
     const key = String(group.groupKey || '').trim();
     if (!key) continue;
     const membersSet = membersByGroupKey.get(key);
     const memberUserIds = membersSet ? Array.from(membersSet) : [];
     if (memberUserIds.length === 0) continue;
-    await putEncrypted('globalGroups', {
-      ...group,
-      memberUserIds,
-      members: memberUserIds,
-      updatedAt: Date.now()
-    }, 'groupKey');
-    updates += 1;
+    repaired.push({ ...group, memberUserIds, members: memberUserIds });
   }
-
-  return updates;
+  if (repaired.length) await changeSharedRows(['globalGroups'], (tx) => repaired.forEach((group) => tx.put('globalGroups', group)));
+  return repaired.length;
 }
 
 /** Nom, couleurs, administration et rôles : communs à l'équipe, modifiés par l'administrateur. */
@@ -263,6 +258,7 @@ function softwareNamesOf(item) {
 }
 
 const SOFTWARE_VERSIONS_SHARED_KEY = 'taskmda_software_versions_shared_v1';
+const EVOLUTIONS_SHARED_KEY = 'taskmda_evolutions_shared_v1';
 const SHARED_THEMES_ONCE_KEY = 'taskmda_global_themes_shared_v1';
 
 /**
@@ -279,10 +275,11 @@ async function shareExistingRowsOnce(storeName, idField, flagKey) {
   return (rows || []).length;
 }
 
-/** Versions de l'État du SI : envoi unique par un profil autorisé à saisir. */
-async function shareExistingSoftwareVersionsOnce() {
-  if (!sharedFolderHandle || !(await canEditSiVersions())) return 0;
-  return shareExistingRowsOnce('softwareVersions', 'softwareId', SOFTWARE_VERSIONS_SHARED_KEY);
+/** Versions et évolutions de l'État du SI : envoi unique par un profil autorisé à saisir. */
+async function shareExistingSiRowsOnce() {
+  if (!sharedFolderHandle || !(await canEditSiVersions())) return;
+  await shareExistingRowsOnce('softwareVersions', 'softwareId', SOFTWARE_VERSIONS_SHARED_KEY);
+  await shareExistingRowsOnce('workflowEvolutions', 'id', EVOLUTIONS_SHARED_KEY);
 }
 
 /** Thématiques : envoi unique par tout poste (leur création est ouverte à tous). */

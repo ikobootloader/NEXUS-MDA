@@ -19,6 +19,7 @@ document.getElementById('btn-open-app-help').addEventListener('click', helpRunti
 document.getElementById('btn-sidebar-collapse')?.addEventListener('click', toggleSidebarCollapsed);
 
 // UI Global Dashboard & Tasks
+document.getElementById('btn-reopen-folder').addEventListener('click', reopenSharedFolder);
 document.getElementById('btn-link-folder')?.addEventListener('click', handleSelectFolder);
 document.getElementById('btn-unlink-folder')?.addEventListener('click', handleContinueWithoutFolder);
 document.getElementById('project-invitations').addEventListener('click', answerInvitation);
@@ -75,6 +76,7 @@ document.getElementById('btn-edit-user-name').addEventListener('click', () => { 
 initQuickEntryBars();
 myDay.bindDom();
 home.bindDom();
+news.bindDom();
 document.getElementById('btn-add-task').addEventListener('click', () => composeTask({}, currentProjectId));
 
 document.getElementById('btn-project-docs-trash').addEventListener('click', () => documentTrash.open(currentProjectId));
@@ -131,6 +133,20 @@ document.addEventListener('keydown', (event) => {
   if (String(event.key || '').toLowerCase() === 'escape') {
     hideTaskTitleContextMenu();
   }
+});
+
+/** Le contenu défile dans sa zone : sans élément choisi, ou depuis le menu et l'en-tête, le clavier la fait défiler comme il ferait défiler la page. */
+document.addEventListener('keydown', (event) => {
+  const { key, target } = event;
+  if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || document.querySelector('dialog[open], :popover-open')) return;
+  if (target !== document.body && !(target instanceof Element && target.closest('.sidebar, .topbar') && !target.matches('input, select, textarea'))) return;
+  const content = document.querySelector('.content');
+  const page = content.clientHeight * 0.9;
+  const steps = { PageDown: page, PageUp: -page, Home: -content.scrollHeight, End: content.scrollHeight, ArrowDown: 40, ArrowUp: -40 };
+  const step = key === ' ' && target === document.body ? (event.shiftKey ? -page : page) : steps[key];
+  if (!step) return;
+  event.preventDefault();
+  content.scrollBy({ top: step });
 });
 
 document.getElementById('message-input').addEventListener('keydown', async (e) => {

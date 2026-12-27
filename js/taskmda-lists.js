@@ -528,6 +528,8 @@
       part(section, 'summary').innerHTML = hasItems || section.keepsSummary?.() ? `<span>${section.summarize(section.items)}</span>${late ? `<button type="button" class="list-late" data-act="late" data-focus="late" data-action-utility="excluded">${late} en retard</button>` : ''}` : '';
       part(section, 'tools').classList.toggle('hidden', !hasItems && !section.showsTools());
       part(section, 'heading-new').classList.toggle('hidden', !section.canCreate());
+      part(section, 'heading-new').textContent = section.create;
+      Object.assign(part(section, 'search'), { placeholder: section.search, ariaLabel: section.search });
       part(section, 'page-menu').classList.toggle('hidden', !hasItems && !section.keepsMenu);
       part(section, 'quick').innerHTML = section.quickFilters().map(([key, label]) => `<button type="button" class="project-chip" data-act="quick" data-key="${key}" data-focus="quick:${key}" aria-pressed="${section.quick.has(key)}" data-action-utility="excluded">${label}</button>`).join('');
       const count = activeChoices(section).length;
@@ -968,7 +970,7 @@
     /** `describe(tools)` renvoie les rubriques à ajouter : ce qui les distingue, avec les morceaux communs pour les dessiner. */
     function addSections(describe) {
       const added = describe({
-        textButton, optionsHtml, statusHtml, menuButtonHtml, chooseHtml, chosenClass, renderLimited, renderMonth, listThemes, moveTask, byName, readQuery, fillMenu, draw, render
+        textButton, optionsHtml, statusHtml, menuButtonHtml, chooseHtml, chosenClass, renderLimited, renderMonth, listThemes, moveTask, byName, readQuery, clearFilters, fillMenu, draw, render
       });
       added.forEach((section) => sections.push(Object.assign(section, { ...newState(), ...section })));
       return added;

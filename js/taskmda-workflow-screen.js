@@ -15,7 +15,7 @@
     processes: ['Processus', 'schema', ['processes', 'templates']],
     pilotage: ['Tâches', 'task_alt', ['tasks', 'kanban', 'timeline']],
     referentiels: ['Référentiels', 'library_books', ['procedures', 'software', 'jobTitles', 'roles', 'contingency']],
-    supervision: ['Suivi', 'monitoring', ['governance', 'analytics', 'permissions', 'journal']]
+    supervision: ['Suivi', 'monitoring', ['governance', 'whatif', 'analytics', 'permissions', 'journal']]
   };
   // Vue -> libellé, icône, sorte d'éléments listés.
   const VIEWS = {
@@ -23,7 +23,7 @@
     processes: ['Processus', 'schema', 'process'], templates: ['Modèles', 'content_copy', 'template'],
     tasks: ['Liste', 'view_list', 'task'], kanban: ['Tableau', 'view_kanban', 'task'], timeline: ['Calendrier', 'calendar_month', 'task'],
     procedures: ['Procédures', 'article', 'procedure'], software: ['Logiciels', 'computer', 'software'], jobTitles: ['Postes', 'work', 'jobTitle'], roles: ['Rôles', 'badge', 'role'], contingency: ['Contingence', 'emergency_home', 'contingencyPlan'],
-    governance: ['À traiter', 'inbox'], analytics: ['Chiffres', 'bar_chart'], permissions: ['Habilitations', 'key'], journal: ['Journal', 'history']
+    governance: ['À traiter', 'inbox'], whatif: ['Et si ?', 'alt_route'], analytics: ['Chiffres', 'bar_chart'], permissions: ['Habilitations', 'key'], journal: ['Journal', 'history']
   };
   // Où se montre chaque sorte d'éléments, pour « Aussi trouvé ».
   const HOME_VIEW = { service: 'organization', agent: 'agents', process: 'processes', template: 'templates', task: 'tasks', procedure: 'procedures', software: 'software', jobTitle: 'jobTitles', role: 'roles', contingencyPlan: 'contingency' };
@@ -123,7 +123,7 @@
     const quick = new Map(); // vue -> filtres rapides
     const limits = new Map(); // listes prolongées
     const folded = new Set(); // branches et groupes repliés
-    const screen = { sort: 'name', taskSort: 'due', group: 'when', showsDone: false, month: today().slice(0, 7), zoom: 1, around: '', accessBy: 'software' };
+    const screen = { sort: 'name', taskSort: 'due', group: 'when', showsDone: false, month: today().slice(0, 7), zoom: 1, around: '', accessBy: 'software', missing: '', outage: 24 };
 
     const kindOf = () => VIEWS[view][2] || '';
     const quickOf = () => { if (!quick.has(view)) quick.set(view, new Set()); return quick.get(view); };
@@ -185,10 +185,10 @@
     const sortOf = (kind) => { const key = kind === 'task' ? screen.taskSort : screen.sort; return sortsOf(kind).includes(key) ? key : 'name'; };
     const sorted = (kind) => kept(kind).sort((a, b) => SORTS[sortOf(kind)][1](kind)(a, b) || byName(kind)(a, b));
 
+    const choices = (kind) => list(kind).map((row) => [row.id, nameIn(kind, row)]).sort((a, b) => a[1].localeCompare(b[1], 'fr'));
     function filtersOf() {
-      const choices = (kind) => list(kind).map((row) => [row.id, nameIn(kind, row)]).sort((a, b) => a[1].localeCompare(b[1], 'fr'));
       const where = [['service', 'Service', choices('service')], ['group', 'Groupe', choices('group')], ['agent', 'Agent', choices('agent')]];
-      if (['map', 'governance', 'jobTitles'].includes(view)) return [];
+      if (['map', 'governance', 'whatif', 'jobTitles'].includes(view)) return [];
       if (view === 'roles') return [where[0]];
       if (view === 'journal') return [['entity', 'Élément', Object.entries(TYPES).map(([key, { label }]) => [key, label])], ['author', 'Par', flow.listUsers()]];
       if (view === 'permissions') return [['software', 'Logiciel', choices('software')], ['beneficiary', 'Pour', Object.entries(CODES.beneficiary)], ['request', 'Demandes', Object.entries(CODES.requestStatus)]];
@@ -440,12 +440,65 @@
     }
     const toTasks = (options = {}) => () => goTo('tasks', { showsDone: false, ...options });
 
+    /** `[libellé, valeur, geste]` ; un quatrième élément dit si la tuile est choisie. */
+    const tiles = (items) => `<div class="flow-tiles">${items.map(([label, value, run, isPressed]) => `<button type="button" class="flow-tile" data-action-utility="excluded"${isPressed === undefined ? '' : ` aria-pressed="${isPressed}"`} ${gesture(run)}><strong>${value}</strong><span>${label}</span></button>`).join('')}</div>`;
+
+    // Couleur d'une étape touchée ; une étape qui peut attendre reste neutre.
+    const IMPACT_TONES = { blocked: 'bad', unknown: 'warning', covered: 'good' };
+    /** Et si un logiciel s'arrêtait, si une personne manquait ? */
+    function renderWhatIf() {
+      const groups = [['Un logiciel s’arrête', 'software'], ['Une personne est indisponible', 'agent']].map(([label, kind]) => [label, choices(kind).map(([id, name]) => [`${kind}:${id}`, name])]);
+      const known = groups.flatMap(([, items]) => items);
+      const steps = rows.processes.filter(({ status }) => status !== 'archived').flatMap(({ id }) => flow.stepsOf(id));
+      if (!steps.length || !known.length) return block('Et si ?', '<p>Décrivez d’abord un processus et ses étapes, avec leur rôle et leurs logiciels : cette page en déduit ce qu’une panne ou une absence arrête.</p>');
+      const isGap = (impact) => ['blocked', 'unknown'].includes(flow.impactState(impact, screen.outage));
+      const fragile = known.map(([key]) => [key, flow.impactsOf(key).filter(isGap).length]).filter(([, count]) => count).sort((a, b) => b[1] - a[1]);
+      if (screen.missing !== 'all:' && !known.some(([key]) => key === screen.missing)) screen.missing = (fragile[0] || known[0])[0];
+      const { missing, outage } = screen;
+      const isAgent = missing.startsWith('agent:');
+      const outageText = labelOf('outage', outage);
+      const impacts = flow.impactsOf(missing);
+      const byStep = new Map(impacts.map((impact) => [impact.step.id, impact]));
+      const stateOf = (stepId) => (byStep.has(stepId) ? flow.impactState(byStep.get(stepId), outage) : '');
+      const gaps = impacts.filter(isGap);
+      const waiting = gaps.filter(({ step }) => !flow.gapTaskOf(missing, step));
+      const silent = steps.filter((step) => !(isAgent ? flow.holdersOf(step) : flow.softwareIdsOf(step)).length).length;
+      const note = (text) => `<p class="project-task-details">${text}</p>`;
+
+      const drawStep = (step, index, all, flows) => {
+        const state = stateOf(step.id);
+        const isLinked = index > 0 && flows.some((line) => line.fromStepId === all[index - 1].id && line.toStepId === step.id);
+        return `<li class="flow-impact${state ? ` is-${state}` : ''}${isLinked ? ` is-linked${stateOf(all[index - 1].id) === 'blocked' ? ' is-cut' : ''}` : ''}">${link('step', step.id, 'flow-strong')}<small>${escapeHtml(nameOf('role', step.roleId) || nameOf('agent', step.ownerAgentId))}</small>${state
+          ? `${tag('impact', state, IMPACT_TONES[state])}<small>${escapeHtml(byStep.get(step.id).solution || flow.waitText(step))}</small>` : '<small>Continue</small>'}</li>`;
+      };
+      const processes = [...new Set(impacts.map(({ process }) => process))].filter((process) => matches([process.title, ...flow.stepsOf(process.id).map(({ title }) => title)])).map((process) => {
+        const flows = flow.flowsOf(process.id);
+        return block(link('process', process.id, 'flow-strong'), `<ol class="flow-impacts">${flow.stepsOf(process.id).map((step, index, all) => drawStep(step, index, all, flows)).join('')}</ol>`, flows.some(({ fromStepId }) => stateOf(fromStepId) === 'blocked') ? note('Ce qui suit une étape bloquée attend aussi.') : '');
+      });
+
+      const options = groups.map(([label, items]) => `<optgroup label="${label}">${optionsHtml(items, missing)}</optgroup>`).join('') + optionsHtml([['all:', 'Toute l’informatique']], missing);
+      const durations = tiles(Object.entries(CODES.outage).map(([hours, label]) => {
+        const count = impacts.filter((impact) => flow.impactState(impact, Number(hours)) === 'blocked').length;
+        return [count ? `<span class="is-late">${countOf(count, 'étape bloquée', 'étapes bloquées')}</span>` : 'rien ne bloque', label, () => { screen.outage = Number(hours); draw(); }, Number(hours) === outage];
+      }));
+      const tools = impacts.length ? `<div class="project-tools">${textButton('Exporter en PDF', gesture(() => opts.files.printImpacts(missing, outageText)))}${canEdit() ? `<button type="button" class="btn-primary project-main-btn" data-action-utility="excluded" ${gesture(() => openCreated('contingencyPlan', settle(flow.saveImpactPlan(missing))))}>${flow.impactPlanOf(missing) ? 'Mettre à jour le plan' : 'Enregistrer comme plan'}</button>` : ''}</div>` : '';
+      const row = (title, text, end = '') => `<li><div>${title}${note(text)}</div>${end}</li>`;
+      const gapRows = gaps.map(({ step, why }) => row(link('step', step.id), `${escapeHtml(why)} ${flow.waitText(step)}.`, flow.gapTaskOf(missing, step) ? '<small>Tâche créée</small>' : ''));
+      const callRows = flow.byService(impacts).map(([service, , agents]) => row(`<strong>${escapeHtml(service)}</strong>`, agents.map((agent) => `${escapeHtml(agent.displayName)} ${escapeHtml(agent.phoneInternal || agent.email || '')}`).join('<br>') || 'Personne d’autre'));
+      const fragileRows = fragile.filter(([key]) => key !== missing).slice(0, 3).map(([key, count]) => row(`<button type="button" class="project-task-title" data-action-utility="excluded" ${gesture(() => { screen.missing = key; draw(); })}>${escapeHtml(flow.missingName(key))}</button>`, `${countOf(count, 'étape')} sans solution`));
+      const listOf = (title, items, end = '') => (items.length ? block(title, `<ul class="flow-links">${items.join('')}</ul>${end}`) : '');
+      return block(`Et si <select class="project-input" data-missing data-focus="missing" aria-label="Ce qui manque">${options}</select> ${isAgent ? 'était indisponible' : 's’arrêtait'}, pendant :`,
+        `${durations}${missing === 'all:' ? '<p>Ce jour-là, NEXUS serait arrêté aussi : exportez ces pages à l’avance et gardez-les sur papier.</p>' : ''}${silent ? note(`Comptées comme non touchées, faute ${isAgent ? 'de rôle ou d’agent' : 'de logiciel'} indiqué : ${countOf(silent, 'étape')}.`) : ''}`, tools)
+        + `<div class="flow-whatif"><div class="project-stack">${processes.join('') || block(impacts.length ? 'Aucun processus ne correspond' : 'Aucune étape touchée', note(impacts.length ? 'Changez la recherche.' : `Aucun processus ne cite ${isAgent ? 'cette personne' : 'ce logiciel'}.`))}</div>
+          <div class="project-stack">${impacts.length && !gaps.length ? block('Sans solution', `<p>Rien ne reste sans réponse pendant ${outageText.toLowerCase()}.</p>`) : ''}${listOf(titled('Sans solution', gaps.length), gapRows, waiting.length && canEdit() ? `<button type="button" class="project-chip" data-action-utility="excluded" ${gesture(() => settle(flow.addGapTasks(missing, waiting)))}>${icon('add_task')}Créer ${countOf(waiting.length, 'tâche')}</button>` : '')}
+          ${listOf('Qui prévenir', callRows)}${listOf('Autres points fragiles', fragileRows)}</div></div>`;
+    }
+
     function renderFigures() {
       const [tasks, processes, plans] = [list('task').filter((row) => passes('task', row)), list('process').filter((row) => passes('process', row)), list('contingencyPlan').filter((row) => passes('contingencyPlan', row))];
       const steps = processes.flatMap(({ id }) => flow.stepsOf(id));
       const kept = Object.fromEntries(['service', 'group', 'agent'].filter((key) => filters[key]).map((key) => [key, filters[key]])); // le filtre suit jusqu'à la liste
       const count = (items, test) => items.filter(test).length;
-      const tiles = (items) => `<div class="flow-tiles">${items.map(([label, value, run]) => `<button type="button" class="flow-tile" data-action-utility="excluded" ${gesture(run)}><strong>${value}</strong><span>${label}</span></button>`).join('')}</div>`;
       const bars = (title, items) => {
         const max = Math.max(1, ...items.map(([, value]) => value));
         return `<div><h3>${title}</h3><div class="flow-bars">${items.map(([label, value, run]) => { const element = run ? 'button' : 'div'; return `<${element}${run ? ` type="button" data-action-utility="excluded" ${gesture(run)}` : ''} class="flow-bar" title="${escapeHtml(label)} : ${value}"><span>${escapeHtml(label)}</span><span class="flow-gauge"><i style="width:${(value / max) * 100}%"></i></span><b>${value}</b></${element}>`; }).join('') || '<p class="project-task-details">Rien à montrer.</p>'}</div></div>`;
@@ -457,7 +510,6 @@
       const risks = flow.listRisks();
       const measures = flow.measure();
       const evolution = [['process_published', 'Processus publiés'], ['process_review', 'Processus en revue'], ['step_unassigned', 'Étapes sans rôle ni agent'], ['software_without_procedure', 'Logiciels sans procédure']].map(([key, label]) => [label, flow.lastWeek(key), measures[key]]).filter(([, before]) => before);
-      const softwareIdsOf = (process) => idList(flow.stepsOf(process.id).flatMap((step) => [...idList(step.linkedSoftwareIds), ...idList(get('procedure', step.linkedProcedureId)?.linkedSoftwareIds)]));
       return block('Tâches', `${tiles([
         ['Tâches', tasks.length, toTasks({ filter: kept, showsDone: true })], ['Terminées', `${tasks.length ? Math.round((count(tasks, (task) => !flow.isOpen(task)) / tasks.length) * 100) : 0} %`, taskStatus('done')], ['En retard', count(tasks, flow.isLate), toTasks({ filter: kept, only: ['late'] })],
         ['Bloquées', count(tasks, ({ status }) => status === 'blocked'), taskStatus('blocked')], ['À valider', count(tasks, ({ status }) => status === 'ready_for_review'), taskStatus('ready_for_review')], ['Priorité haute', count(tasks, (task) => task.priority === 'high' && flow.isOpen(task)), toTasks({ filter: kept, only: ['high'] })]
@@ -467,7 +519,7 @@
           ['Publiés', count(processes, ({ status }) => status === 'published'), toProcesses({ filter: { status: 'published' } })], ['En revue', count(processes, ({ status }) => status === 'review'), toProcesses({ filter: { status: 'review' } })], ['Incomplets', count(processes, (process) => flow.missingIn(process).length), toProcesses({ only: ['incomplete'] })],
           ['Étapes par processus', processes.length ? (steps.length / processes.length).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : 0, toProcesses()], ['Tâches hors processus', count(tasks, (task) => !get('process', task.processId)), toTasks({ filter: kept, group: 'process' })], ['Logiciels sans procédure', measures.software_without_procedure, () => goTo('software', { only: ['bare'] })]
         ])}<div class="flow-charts">${bars('Par service', rows.services.map((service) => [service.name, count(processes, ({ serviceId }) => serviceId === service.id), toProcesses({ filter: { service: service.id } })]))}
-          ${bars('Étapes par personne', byAgent((id) => count(steps, ({ ownerAgentId }) => ownerAgentId === id)).map(([name, value]) => [name, value]))}${bars('Logiciels par processus', processes.map((process) => [process.title, softwareIdsOf(process).length]))}</div>
+          ${bars('Étapes par personne', byAgent((id) => count(steps, ({ ownerAgentId }) => ownerAgentId === id)).map(([name, value]) => [name, value]))}${bars('Logiciels par processus', processes.map((process) => [process.title, idList(flow.stepsOf(process.id).flatMap(flow.softwareIdsOf)).length]))}</div>
           ${risks.length ? `<h3>Passages à surveiller</h3>${table(['De', 'Vers', 'Pourquoi'], risks.map(({ from, to, causes }) => [link('step', from.id), link('step', to.id), nameList(causes)]))}` : ''}`)
         + block('Plans de contingence', tiles([
           ['Plans', plans.length, toPlans()], ['Critiques', count(plans, ({ criticality }) => criticality === 'critical'), toPlans({ only: ['critical'] })], ['Déclenchés', count(plans, ({ status }) => status === 'active'), toPlans({ filter: { status: 'active' } })],
@@ -520,7 +572,7 @@
       }).join('')}</ul>`)).join('') + (entries.length > limit ? textButton(`Afficher la suite (${entries.length - limit})`, `data-act="more" data-value="journal" data-size="${limit + PAGE_SIZE}"`) : '');
     }
 
-    const DRAWINGS = { organigram: renderOrganigram, organization: renderTree, map: renderLinks, tasks: renderTasks, kanban: renderBoard, timeline: renderCalendar, governance: renderTodo, analytics: renderFigures, permissions: renderAccess, journal: renderJournal };
+    const DRAWINGS = { organigram: renderOrganigram, organization: renderTree, map: renderLinks, tasks: renderTasks, kanban: renderBoard, timeline: renderCalendar, governance: renderTodo, whatif: renderWhatIf, analytics: renderFigures, permissions: renderAccess, journal: renderJournal };
 
     // --- Page ---------------------------------------------------------------------------------------------------------
 
@@ -662,6 +714,13 @@
       show('map');
     }
 
+    async function showWhatIf(missing) {
+      await opts.closeSheet();
+      screen.missing = missing;
+      box('search').value = '';
+      show('whatif');
+    }
+
     /** Actions d'un élément, dans la liste comme dans la fiche. */
     function actionsOf(kind, id, isOpen = false) {
       const row = get(kind, id);
@@ -689,6 +748,7 @@
       return [
         !isOpen && ['open_in_full', 'Ouvrir', () => opts.open(kind, id)],
         ['hub', 'Voir ses liens', () => showLinks(kind, id)],
+        ['software', 'agent'].includes(kind) && opts.isViewAllowed('whatif') && ['alt_route', kind === 'agent' ? 'Et si cette personne manquait ?' : 'Et si ce logiciel s’arrêtait ?', () => showWhatIf(`${kind}:${id}`)],
         kind === 'task' && ['add_task', 'Créer la tâche dans Tâches', () => opts.openDatedTask(row)],
         ...(editable ? extra[kind]?.() || [] : []),
         opts.files.hasSheet(kind) && ['picture_as_pdf', 'Exporter la fiche en PDF', () => opts.files.printSheet(kind, id)],
@@ -774,6 +834,7 @@
       else if (dataset.part === 'group') { screen.group = value; draw(); }
       else if (dataset.part === 'sort') { screen[kindOf() === 'task' ? 'taskSort' : 'sort'] = value; draw(); }
       else if ('around' in dataset) { screen.around = value; draw(); }
+      else if ('missing' in dataset) { screen.missing = value; draw(); }
       else if (dataset.choose) { chosen[target.checked ? 'add' : 'delete'](dataset.choose); draw(); }
       else if ('choiceStatus' in dataset && value) {
         const ids = [...chosen];

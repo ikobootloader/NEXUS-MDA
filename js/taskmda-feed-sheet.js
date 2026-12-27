@@ -22,6 +22,7 @@
   function createModule(opts) {
     const { api, escapeHtml, editor } = opts;
     let current = null; // { mode, item, draft, before }
+    let turn = 0; // dernière ouverture demandée
     let stored = null; // brouillon d'une nouvelle information
     let draftOwner = '';
     let choices = { units: [], links: {}, people: [] };
@@ -94,10 +95,16 @@
 
     async function open(postId) {
       if (current?.mode === 'read' && current.item.id === postId) return;
-      await leave();
+      turn += 1;
+      const mine = turn;
       const item = await opts.find(postId);
-      if (!item) opts.notify('Information introuvable');
-      else await begin({ mode: 'read', item });
+      if (mine !== turn) return;
+      if (!item) {
+        opts.notify('Information introuvable');
+        return;
+      }
+      await leave({ isReplaced: true });
+      if (mine === turn) await begin({ mode: 'read', item });
     }
 
     async function compose() {
@@ -105,13 +112,15 @@
         byId('name').focus();
         return;
       }
-      await leave();
+      turn += 1;
+      await leave({ isReplaced: true });
       await loadDraft();
       await begin({ mode: 'write', draft: stored || newDraft() });
     }
 
     async function edit(item) {
-      await leave();
+      turn += 1;
+      await leave({ isReplaced: true });
       const { record } = item;
       const links = Object.fromEntries((record.refs || []).filter(({ type }) => type in LINKS).map((ref) => [ref.type, ref]));
       const draft = {
@@ -125,7 +134,8 @@
     }
 
     async function begin(sheet) {
-      opener = document.activeElement;
+      const root = document.getElementById('feed-sheet');
+      if (document.activeElement !== document.body && !root.contains(document.activeElement)) opener = document.activeElement;
       await opts.closeOthers();
       current = sheet;
       added.clear();
@@ -134,7 +144,6 @@
       const name = byId('name');
       name.readOnly = !writes;
       name.value = writes ? sheet.draft.title : '';
-      const root = document.getElementById('feed-sheet');
       root.classList.remove('hidden', 'is-large');
       byId('large').setAttribute('aria-pressed', 'false');
       byId('body').scrollTop = 0;
@@ -151,6 +160,7 @@
       opts.redraw();
       if (!writes) {
         byId('close').focus({ preventScroll: true });
+        void opts.onRead(sheet.item.id);
         return;
       }
       name.focus({ preventScroll: true });
@@ -160,14 +170,20 @@
       paint();
     }
 
-    /** Ferme sans publier : un brouillon est gardé, une modification abandonnée se récupère. */
-    async function leave() {
-      if (!current) return;
+    /** Ferme sans publier : un brouillon est gardé, une modification abandonnée se récupère. `isReplaced` : la fiche reste affichée, une autre information la remplit. */
+    async function leave({ isReplaced = false } = {}) {
+      const isClosing = !isReplaced && !document.getElementById('feed-sheet').classList.contains('hidden');
+      if (isClosing) turn += 1; // une ouverture encore en lecture est abandonnée
+      if (!current) {
+        if (isClosing) hide();
+        return;
+      }
       const sheet = current;
       clearTimeout(draftTimer);
       if (isWriting()) capture();
       current = null;
-      hide();
+      if (isReplaced) hidePeople();
+      else hide();
       if (sheet.mode === 'write') {
         await storeDraft(sheet.draft);
         if (stored) opts.notify('Brouillon gardé sur ce poste');
@@ -221,6 +237,7 @@
         const saved = mode === 'edit' ? await api.update(item.id, record) : await api.create(record);
         if (!saved.ok) return;
         await opts.shareDocuments(record.linkedDocIds, !draft.isTargeted);
+        await opts.onRead(mode === 'edit' ? item.id : saved.post.postId); // son auteur la connaît déjà
         clearTimeout(draftTimer);
         if (current === sheet) {
           current = null;

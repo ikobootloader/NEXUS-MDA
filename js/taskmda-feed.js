@@ -9,7 +9,7 @@
   const PAGE_SIZE = 12;
   const LONG_TEXT = 280;
   const NOTE_REFS = ['global-note', 'project-note'];
-  const LINKS = { project: ['folder', 'Projet'], task: ['task_alt', 'Tâche'], 'calendar-info': ['event', 'Événement'] };
+  const LINKS = { project: ['folder', 'Projet'], task: ['task_alt', 'Tâche'], 'calendar-info': ['event', 'Événement'], evolution: ['published_with_changes', 'Évolution métier'], triage: ['inbox', 'À trier'] };
 
   const formatTime = (time) => new Date(time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   /** « Aujourd’hui », « Hier », ou la date en toutes lettres. */
@@ -27,6 +27,7 @@
     let tools = null;
     let isOpen = () => false; // la fiche affiche-t-elle ce brouillon ?
     const unfolded = new Set(); // textes longs affichés en entier
+    let collected = { canCollect: false, visitedOn: '', records: [] }; // actualités de la CNSA relevées
 
     // --- Contenu d'une information -------------------------------------------------------------------------------------
 
@@ -35,8 +36,8 @@
 
     /** Ce que chaque information a besoin de connaître autour d'elle. */
     async function loadContext() {
-      const [audience, catalog, documents] = await Promise.all([opts.loadAudience(), opts.loadMentions(), opts.listDocuments()]);
-      return { audience, catalog, documents };
+      const [audience, catalog, documents, news] = await Promise.all([opts.loadAudience(), opts.loadMentions(), opts.listDocuments(), opts.readNews()]);
+      return { audience, catalog, documents, news };
     }
 
     /** Fichiers joints : ceux de ce poste s'ouvrent dans l'aperçu, les autres se téléchargent depuis le dossier partagé. */
@@ -51,7 +52,15 @@
       ];
     }
 
-    function describePost(post, { audience, catalog, documents }) {
+    /** Une information tirée d'une actualité relevée mène à son tri, ou à l'évolution qu'elle est devenue. */
+    function findNewsLink({ content, refs }, { records, canCollect }) {
+      const addresses = new Set(Array.from((content || '').matchAll(/href="([^"]+)"/g), ([, address]) => address.replace(/&amp;/g, '&')));
+      const found = records.find(({ link }) => link && addresses.has(link));
+      if (found?.kind === 'evolution' && !(refs || []).some(({ id }) => id === found.id)) return [{ type: 'evolution', id: found.id, label: 'Voir ce qui change' }];
+      return found?.kind === 'news' && canCollect ? [{ type: 'triage', id: found.id, label: 'À trier' }] : [];
+    }
+
+    function describePost(post, { audience, catalog, documents, news }) {
       const sourceNote = /^(global|project)-note:(.+)$/.exec(post.sourceEventId || '');
       const note = findRef(post, NOTE_REFS) || (sourceNote && { type: `${sourceNote[1]}-note`, id: sourceNote[2], label: '' });
       const isAuto = !note && Boolean(post.isAuto || post.sourceEventId);
@@ -60,7 +69,7 @@
       const body = note ? raw.replace(/^🗒️[^\n]*\n*/u, '') : raw;
       const html = opts.renderContent(isHtml(body) ? body : opts.toHtml(body), catalog);
       const units = post.audienceUnits || [];
-      const links = Object.keys(LINKS).flatMap((type) => (post.refs || []).filter((ref) => ref.type === type && ref.id));
+      const links = Object.keys(LINKS).flatMap((type) => (post.refs || []).filter((ref) => ref.type === type && ref.id)).concat(findNewsLink(post, news));
       const [task, project] = [findRef(post, ['task']), findRef(post, ['project'])];
       return {
         id: post.postId, record: post, note, isAuto, html, links, units, project, task,
@@ -74,6 +83,7 @@
 
     async function load() {
       const [posts, context] = await Promise.all([api.list(), loadContext(), sheet.loadDraft()]);
+      collected = context.news;
       return posts.map((post) => describePost(post, context));
     }
 
@@ -207,7 +217,7 @@
         open: (item) => sheet.open(item.id),
         startNew: () => sheet.compose(),
         itemActions: (item) => [['open_in_full', 'Ouvrir', () => sheet.open(item.id)], ...listActions(item)],
-        pageActions: () => [['mail', 'Résumer un fichier ou un e-mail', () => sheet.composeFromFile()]],
+        pageActions: () => [['mail', 'Résumer un fichier ou un e-mail', () => sheet.composeFromFile()], ...(collected.canCollect ? [['content_paste', 'Relever les actualités de la CNSA', opts.collectNews]] : [])],
         actions: {
           unfold(_, button) {
             const id = button.closest('[data-item]').dataset.item;
@@ -216,6 +226,8 @@
           },
           reference: runLink,
           file: runLink,
+          'collect-news': () => { void opts.collectNews(); },
+          triage: () => { void opts.openReference('triage'); },
           'draft-resume': () => { void sheet.compose(); },
           'draft-drop': () => { void sheet.dropDraft(); }
         }
@@ -267,6 +279,17 @@
         ${tools.textButton('Reprendre', 'data-act="draft-resume" data-focus="draft-resume"')}${tools.textButton('Supprimer', 'data-act="draft-drop"')}</section>`;
     }
 
+    /** Pour qui peut trier : où en est le relevé des actualités de la CNSA. */
+    function renderNewsBar() {
+      if (!collected.canCollect) return '';
+      const { visitedOn, records } = collected;
+      const waiting = records.filter(({ kind }) => kind === 'news').length;
+      const age = visitedOn && daysBetween(new Date(`${visitedOn}T00:00`), new Date());
+      const when = !visitedOn ? 'pas encore relevées' : `relevées ${age === 0 ? 'aujourd’hui' : age === 1 ? 'hier' : `il y a ${age} jours`}`;
+      return `<section class="panel home-block feed-news" id="feed-news">${icon('rss_feed')}<p><strong>Actualités de la CNSA</strong> ${when}</p>
+        ${waiting ? tools.textButton(`${waiting} à trier`, 'data-act="triage" data-focus="triage"') : ''}${tools.textButton('Relever', 'data-act="collect-news" data-focus="collect-news"')}</section>`;
+    }
+
     /** Publications en blocs, activité automatique en lignes, jour par jour. */
     function renderFeed(items) {
       const view = section.getView();
@@ -295,7 +318,7 @@
       });
       flush();
       const empty = `<section class="panel home-block project-empty">Aucune information ne correspond.${tools.textButton('Tout afficher', view === 'all' ? 'data-act="clear"' : 'data-act="view" data-view="all"')}</section>`;
-      return `<div class="feed">${renderDraft()}${blocks.join('') || (section.items.length ? empty : '')}${more}</div>`;
+      return `<div class="feed">${view === 'auto' ? '' : renderNewsBar()}${renderDraft()}${blocks.join('') || (section.items.length ? empty : '')}${more}</div>`;
     }
 
     const sheet = global.TaskMDAFeedSheet.createModule({
@@ -307,6 +330,8 @@
     return {
       sheet,
       createSection,
+      /** `context` : `audience`, `catalog` et `documents` déjà connus de l'appelant. */
+      describe: (posts, context) => posts.map((post) => describePost(post, context)),
       /** Ouvre le fil, puis l'information. */
       async openPost(postId) {
         await opts.showFeed();

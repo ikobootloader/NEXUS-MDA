@@ -271,7 +271,6 @@ window.setProjectMemberRole = async (userId, role) => {
 
 /** Ouvre la fiche d'une nouvelle tâche, dans un projet ou hors projet ; `prefill` : valeurs proposées. */
 function composeTask(prefill = {}, projectId = null) {
-  void closeOtherSheets(taskSheetRuntime);
   void taskSheetRuntime.compose(prefill, projectId);
 }
 

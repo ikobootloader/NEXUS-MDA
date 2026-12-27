@@ -72,6 +72,7 @@ const VIEW_SECTION_META = {
       roles: { label: 'Rôles', buttonId: 'workflow-view-roles' },
       contingency: { label: 'Contingence', buttonId: 'workflow-view-contingency' },
       governance: { label: 'À traiter', buttonId: 'workflow-view-governance' },
+      whatif: { label: 'Et si ?', buttonId: 'workflow-view-whatif' },
       analytics: { label: 'Chiffres', buttonId: 'workflow-view-analytics' },
       permissions: { label: 'Habilitations', buttonId: 'workflow-view-permissions' },
       journal: { label: 'Journal', buttonId: 'workflow-view-journal' }
@@ -102,7 +103,7 @@ const DEFAULT_VIEW_OPTIONS = {
     globalTasks: { defaultTab: 'kanban', tabs: { kanban: true, list: true, cards: true, calendar: true, archives: true } },
     globalNotes: { defaultTab: 'cards', tabs: { cards: true, list: true } },
     project: { defaultTab: 'kanban', tabs: { overview: true, cards: true, list: true, kanban: true, gantt: true, timeline: true, notes: true, chat: true, docs: true, activity: true, archives: true } },
-    workflow: { defaultTab: 'organigram', tabs: { map: true, organization: true, organigram: true, agents: true, processes: true, templates: true, tasks: true, kanban: true, timeline: true, procedures: true, software: true, jobTitles: true, roles: true, contingency: true, analytics: true, governance: true, permissions: true, journal: true } },
+    workflow: { defaultTab: 'organigram', tabs: { map: true, organization: true, organigram: true, agents: true, processes: true, templates: true, tasks: true, kanban: true, timeline: true, procedures: true, software: true, jobTitles: true, roles: true, contingency: true, analytics: true, governance: true, whatif: true, permissions: true, journal: true } },
     globalCalendar: { defaultTab: 'grid', tabs: { grid: true, week: true, year: true, list: true } },
     globalFeed: { defaultTab: 'all', tabs: { all: true, manual: true, auto: true } }
   },

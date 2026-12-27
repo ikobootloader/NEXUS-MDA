@@ -125,12 +125,12 @@
     const getCurrent = () => findConversation(currentId);
     const findMessage = (id) => getCurrent()?.messages.find((message) => message.id === id);
     const targetOf = ({ id, projectId }) => ({ messageId: id, ...(projectId ? { projectId } : {}) });
-    const isPhone = () => global.matchMedia('(max-width: 767px)').matches;
+    const isNarrow = () => document.querySelector('.content').clientWidth <= 700; // liste ou conversation, pas les deux ; même seuil que la feuille de style
 
     /** La conversation affichée est lue ; un repère garde la place des nouveaux messages. */
     function markShownRead() {
       const conversation = getCurrent();
-      if (conversation?.unread && (isOpen || !isPhone())) {
+      if (conversation?.unread && (isOpen || !isNarrow())) {
         newSince ||= conversation.lastRead || 1;
         markRead(conversation);
       }

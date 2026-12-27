@@ -10,8 +10,8 @@ function normalizeMentionHandle(value) {
   return noAccent.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'agent';
 }
 
-async function buildGlobalMentionCatalog() {
-  const users = await getKnownUsersForGlobalGroups();
+async function buildGlobalMentionCatalog(knownUsers = null) {
+  const users = knownUsers || await getKnownUsersForGlobalGroups();
   const byHandle = new Map();
   const byDisplayName = new Map();
   const byUserId = new Map();
@@ -312,6 +312,7 @@ async function convertLocalGroupsToWorkflow(groupKeys = null) {
     return 0;
   }
   const wanted = Array.isArray(groupKeys) ? new Set(groupKeys) : null;
+  const changedGroups = new Set();
   const localGroups = ((await getAllDecrypted('globalGroups', 'groupKey')) || [])
     .filter((group) => group?.groupKey && (!wanted || wanted.has(group.groupKey)));
   if (!localGroups.length) return 0;
@@ -391,28 +392,22 @@ async function convertLocalGroupsToWorkflow(groupKeys = null) {
     }
     group.memberAgentIds = Array.from(memberAgentIds);
     group.updatedAt = stamp;
-    await putWorkflowRowAndShare('workflowGroups', group, 'id');
+    changedGroups.add(group);
     keyMap.set(local.groupKey, `group:${group.id}`);
   }
-  for (const agent of changedAgents) {
-    await putWorkflowRowAndShare('workflowAgents', agent, 'id');
-  }
-  for (const [storeName, rows] of [['workflowTasks', workflowTasks], ['workflowProcedures', procedures]]) {
-    for (const row of (rows || [])) {
-      const keys = listFeedUnitIds(row?.linkedGroupKeys);
-      if (!keys.some((key) => keyMap.has(key))) continue;
-      await putWorkflowRowAndShare(storeName, {
-        ...row,
-        linkedGroupKeys: Array.from(new Set(keys.map((key) => keyMap.get(key) || key))),
-        updatedAt: stamp
-      }, 'id');
+  const converted = await changeSharedRows(['workflowGroups', 'workflowAgents', 'workflowTasks', 'workflowProcedures', 'globalGroups'], (tx) => {
+    changedGroups.forEach((group) => tx.put('workflowGroups', group));
+    changedAgents.forEach((agent) => tx.put('workflowAgents', agent));
+    for (const [storeName, rows] of [['workflowTasks', workflowTasks], ['workflowProcedures', procedures]]) {
+      for (const row of (rows || [])) {
+        const keys = listFeedUnitIds(row?.linkedGroupKeys);
+        if (keys.some((key) => keyMap.has(key))) tx.put(storeName, { ...row, linkedGroupKeys: Array.from(new Set(keys.map((key) => keyMap.get(key) || key))) });
+      }
     }
-  }
-  for (const local of localGroups) {
-    await deleteFromStore('globalGroups', local.groupKey);
-  }
+    localGroups.forEach((local) => tx.remove('globalGroups', local.groupKey));
+  });
   await refreshGlobalTaxonomyCache();
-  return localGroups.length;
+  return converted.ok ? localGroups.length : 0;
 }
 
 function getFeedPostAudience(post) {
@@ -516,6 +511,7 @@ function resolveWorkflowStoreByEntityType(entityType) {
     contingency_audit: 'workflowContingencyAudit',
     // Versions logicielles de l'État du SI : partagées par le même canal que le Workflow.
     software_version: 'softwareVersions',
+    evolution: 'workflowEvolutions',
     // Thématiques globales : référentiel de classement commun à tous les postes.
     global_theme: 'globalThemes',
     // Réglages choisis par l'administrateur (TEAM_SETTINGS).
@@ -564,6 +560,7 @@ function resolveWorkflowEntityTypeByStoreName(storeName) {
     workflowContingencyReviews: 'contingency_review',
     workflowContingencyAudit: 'contingency_audit',
     softwareVersions: 'software_version',
+    workflowEvolutions: 'evolution',
     globalThemes: 'global_theme',
     appSettings: 'team_setting'
   };
@@ -575,6 +572,7 @@ async function syncWorkflowFromSharedFolder() {
   let loaded = 0;
   const referentialStoresLoaded = new Set();
   const teamSettingsLoaded = new Set();
+  let hasEvolutions = false;
   try {
     for await (const payload of teamExchange.readNew('workflow')) {
       const changeId = String(payload.changeId || '').trim();
@@ -593,6 +591,7 @@ async function syncWorkflowFromSharedFolder() {
       if (!changed) continue;
       loaded += 1;
       if (storeName === 'appSettings') teamSettingsLoaded.add(entityId);
+      else if (storeName === 'workflowEvolutions') hasEvolutions = true;
       else if (WORKFLOW_SHARED_ID_FIELDS[storeName]) referentialStoresLoaded.add(storeName);
     }
     await shareTeamSettingsOnce();
@@ -609,6 +608,10 @@ async function syncWorkflowFromSharedFolder() {
     await refreshGlobalTaxonomyCache();
     if ((referentialStoresLoaded.has('softwareVersions') || referentialStoresLoaded.has('workflowSoftware')) && isGlobalViewActive('si')) await listsRuntime.render('si');
   }
+  if (hasEvolutions && isGlobalViewActive('si')) {
+    await listsRuntime.render('si');
+    await sideSheet.refresh();
+  } else if (hasEvolutions && isGlobalFeedViewActive()) await renderGlobalFeed();
   if (teamSettingsLoaded.has('team:menu')) await loadViewOptions();
   if (teamSettingsLoaded.has('team:links')) await renderDashboardQuickLinks();
   if (teamSettingsLoaded.size > 0) await renderGlobalSettings();
@@ -673,6 +676,12 @@ async function openGlobalFeedReference(type, refId) {
   } else if (type === 'calendar-info') {
     await showGlobalWorkspace('calendar');
     await itemsRuntime.openEvent(id);
+  } else if (type === 'evolution') {
+    await showGlobalWorkspace('si');
+    await siRuntime.openEvolution(id);
+  } else if (type === 'triage') {
+    await showGlobalWorkspace('si');
+    siRuntime.openTriage();
   }
 }
 

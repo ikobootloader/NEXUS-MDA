@@ -165,6 +165,7 @@
         if (lockBtn) {
           lockBtn.onclick = () => {
             global.TaskMDACrypto.submitPassword(async () => {
+              opts.askFolderAccessOnLogin();
               await initApp();
             });
           };
@@ -208,6 +209,7 @@
           lockBtn.onclick = () => {
             global.TaskMDACrypto.submitPassword(async (result) => {
               if (!hasSalt && result && !result.isNewUser) return;
+              opts.askFolderAccessOnLogin();
               if (!hasSalt) {
                 opts.showRecoveryKeyInstructions?.(result?.recoveryCode || '', 'Clé de récupération initiale');
               }

@@ -186,6 +186,7 @@
         ...blankTask(), theme: state?.themes?.[0] || '', ...fields,
         ...(dueDate ? toDeadline('date', dueDate) : {}), ...(assignees ? toAssignees(assignees) : {})
       };
+      await opts.closeOthers();
       begin({ ref: '', projectId, state, task });
       byId('task-sheet-title').focus();
     }
@@ -199,6 +200,7 @@
         else hide();
         return;
       }
+      await opts.closeOthers();
       begin({ ref, projectId: found.projectId || null, state: found.state || null, task: withWaiting(found.task, ref) });
       byId('task-sheet').focus({ preventScroll: true });
     }

@@ -379,6 +379,12 @@ async function startPolling() {
     if (pollTickRunning) return;
     pollTickRunning = true;
     try {
+      // Le navigateur peut retirer l'accès à un onglet resté longtemps en arrière-plan.
+      if (await sharedFolderHandle.queryPermission(FOLDER_ACCESS) !== 'granted') {
+        await releaseSharedFolder();
+        void offerFolderReopening();
+        return;
+      }
       for (const [projectId] of projectFolders) {
         const received = await receiveEvents(await readEventsFromSharedFolder(projectId, true)); // onlyNew = true
         received.forEach((event) => notifyNewEvent(projectId, event));

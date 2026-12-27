@@ -19,13 +19,13 @@
   const CHANNEL_NAME = 'nexus-mda-data';
   const TASK_STORES = ['localState', 'globalTasks'];
   const CACHED_STORES = [...TASK_STORES, 'globalNotes', 'globalDocs', 'globalMessages', 'globalCalendarItems', 'globalPosts', 'rgpdActivities'];
-  // Magasins du Workflow, avec leur clé. Les versions de logiciels sont aussi celles de l'État du SI ; des quatre derniers magasins, seuls les renvois vers Workflow sont écrits ici.
+  // Magasins du Workflow, avec leur clé. Les versions de logiciels et les évolutions métier sont celles de l'État du SI ; des quatre derniers magasins, seuls les renvois vers Workflow sont écrits ici.
   const WORKFLOW_STORES = {
     ...Object.fromEntries(['Communities', 'Services', 'Groups', 'Agents', 'Roles', 'JobTitles', 'Processes', 'ProcessSteps', 'Flows', 'ProcessTemplates', 'Tasks', 'Procedures', 'Software',
       'PermissionProfiles', 'PermissionAssignments', 'PermissionRequests', 'PermissionReviews', 'PermissionAudit',
       'ContingencyPlans', 'ContingencyActions', 'ContingencyActivations', 'ContingencyExercises', 'ContingencyReviews', 'ContingencyAudit',
       'Metrics', 'Audit', 'History'].map((name) => [`workflow${name}`, 'id'])),
-    softwareVersions: 'softwareId',
+    softwareVersions: 'softwareId', workflowEvolutions: 'id',
     globalTasks: 'id', globalDocs: 'id', globalThemes: 'themeKey', globalGroups: 'groupKey'
   };
   const WORKFLOW_LOGS = ['workflowAudit', 'workflowHistory', 'workflowPermissionAudit', 'workflowContingencyAudit'];
@@ -1102,6 +1102,21 @@
       return found.ok ? activityWriter.removeLater(found, options) : found;
     }
 
+    /** Éléments écartés des propositions, sur ce poste ; `ref` : `{ entityType, entityId }`. */
+    const dismissalId = ({ entityType, entityId }) => `rgpd-dismissed-${entityType}-${entityId}`;
+    const listDismissed = async () => (await opts.readAll('rgpdLinks')).filter(({ linkType }) => linkType === 'dismissed');
+
+    async function dismissActivitySource({ entityType, entityId }, options = {}) {
+      const id = dismissalId({ entityType, entityId });
+      try {
+        await opts.writeActivityLink({ id, activityId: null, entityType, entityId, linkType: 'dismissed', updatedAt: Date.now() });
+        return { ok: true, id, undo: async () => { await opts.deleteActivityLink(id); return { ok: true, id }; } };
+      } catch (error) {
+        console.error('[NexusAPI] élément non écarté', error);
+        return refuse('failed', options);
+      }
+    }
+
     // ------------------------------------------------------------------- Projets
 
     const PROJECT_RIGHTS = {
@@ -1557,9 +1572,8 @@
       workflowRows.set(storeName, !row ? rows.filter((item) => !isSame(item)) : rows.some(isSame) ? rows.map((item) => (isSame(item) ? row : item)) : [...rows, row]);
     }
 
-    /** Relit tout. Une écriture commencée entre-temps fait recommencer : un ancien état ne doit pas revenir. */
-    async function loadWorkflow() {
-      const names = Object.keys(WORKFLOW_STORES);
+    /** Relit tout, ou seulement ces magasins. Une écriture commencée entre-temps fait recommencer : un ancien état ne doit pas revenir. */
+    async function loadWorkflow(names = Object.keys(WORKFLOW_STORES)) {
       let turn;
       do {
         await workflowWrites;
@@ -1706,7 +1720,7 @@
         restore: (target, options) => updateNote(target, { archivedAt: null }, options),
         remove: removeNote, removeLater: removeNoteLater
       }),
-      rgpd: Object.freeze({ list: listActivities, create: createActivity, update: updateActivity, remove: removeActivity, removeLater: removeActivityLater }),
+      rgpd: Object.freeze({ list: listActivities, create: createActivity, update: updateActivity, remove: removeActivity, removeLater: removeActivityLater, listDismissed, dismiss: dismissActivitySource }),
       workflow: Object.freeze({
         load: loadWorkflow, list: (storeName) => workflowRows.get(storeName), get: findWorkflowRow, run: runWorkflow, canEdit: canEditWorkflow
       }),

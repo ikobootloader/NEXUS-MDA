@@ -66,7 +66,11 @@
     requestStatus: { draft: 'Brouillon', submitted: 'Soumise', approved: 'Approuvée', rejected: 'Refusée', executed: 'Appliquée' },
     sensitivity: { normal: 'Normales', sensitive: 'Sensibles', critical: 'Critiques' },
     beneficiary: { agent: 'Agents', group: 'Groupes', role: 'Rôles', user: 'Membres' },
-    environment: { production: 'Production', recette: 'Recette', test: 'Test' }
+    environment: { production: 'Production', recette: 'Recette', test: 'Test' },
+    // « Et si ? » : les deux durées sont en heures.
+    wait: { 0: 'Rien du tout', 4: 'Une demi-journée', 24: '1 jour', 48: '2 jours', 168: '1 semaine', 240: '10 jours', 504: '3 semaines' },
+    outage: { 2: '2 heures', 24: '1 jour', 72: '3 jours', 336: '2 semaines' },
+    impact: { blocked: 'Bloquée', unknown: 'Délai inconnu', waiting: 'Peut attendre', covered: 'Solution prévue' }
   };
   const labelOf = (kind, code) => CODES[kind][code] || String(code || '');
   /** Choix d'une liste ; `value`, s'il est inconnu, y est ajouté pour ne pas être perdu. */
@@ -150,6 +154,7 @@
     ],
     step: [
       ['stepType', 'Type', '=stepType'], ['roleId', 'Rôle attendu', '@role'], ['ownerAgentId', 'Agent, facultatif', 'owner'], ['estimatedDurationMinutes', 'Durée, en minutes', 'number'],
+      ['waitHours', 'Peut attendre', '=wait'], ['fallbackProcedureId', 'Si le logiciel s’arrête', '@procedure'],
       ['description', 'Description', 'long', '+'], ['serviceId', 'Service', '@service', '+'], ['groupId', 'Groupe', '@group', '+'], ['linkedProcedureId', 'Procédure', '@procedure', '+'], ['linkedSoftwareIds', 'Logiciels', '@software*', '+'], ['linkedTaskId', 'Tâche', '@task', '+']
     ],
     template: [
@@ -264,6 +269,8 @@
     const nameIn = (kind, row) => String(row?.[TYPES[kind].name] || (kind === 'template' ? row?.title : '') || '').trim();
     const nameOf = (kind, id) => { const row = get(kind, id); return row ? nameIn(kind, row) || 'Sans nom' : ''; };
     const canEdit = () => data.canEdit();
+    /** Gestionnaire de Workflow, ou responsable d'un service ou d'une communauté. */
+    const isManager = () => canEdit() || [...rows.services, ...rows.communities].some(({ managerAgentId }) => isMe(managerAgentId));
     const isAdmin = () => opts.isAdmin();
 
     /** Membres de NEXUS connus de ce poste. */
@@ -768,7 +775,7 @@
         sourceProcessId: process.id, validation: { ...validationOf(process), level: 0, approvers: [] },
         templateSteps: steps.map((step, index) => ({
           title: step.title || '', stepType: step.stepType || 'action', description: step.description || '', roleId: step.roleId || null, linkedProcedureId: step.linkedProcedureId || null,
-          linkedSoftwareIds: idList(step.linkedSoftwareIds), estimatedDurationMinutes: Number(step.estimatedDurationMinutes) || 0, order: index + 1
+          waitHours: step.waitHours || '', fallbackProcedureId: step.fallbackProcedureId || null, linkedSoftwareIds: idList(step.linkedSoftwareIds), estimatedDurationMinutes: Number(step.estimatedDurationMinutes) || 0, order: index + 1
         })),
         templateFlows: flowsOf(process.id).map((flow) => ({ fromStepOrder: orderOf(flow.fromStepId), toStepOrder: orderOf(flow.toStepId), flowType: flow.flowType || 'sequence', condition: flow.condition || '', label: flow.label || '' }))
       };
@@ -1005,6 +1012,82 @@
       ].filter(Boolean).map(([text, isSevere]) => ({ text, isSevere }));
     }
 
+    // --- Et si ? ------------------------------------------------------------------------------------------------------
+
+    const softwareIdsOf = (step) => idList([...idList(step.linkedSoftwareIds), ...idList(get('procedure', step.linkedProcedureId)?.linkedSoftwareIds)]);
+    /** Agents qui font une étape : celui qu'elle nomme, et ceux qui tiennent son rôle. */
+    const holdersOf = (step) => rows.agents.filter((agent) => agent.id === step.ownerAgentId || (step.roleId && idList(agent.roleIds).includes(step.roleId)));
+    /** Un logiciel dont aucun accès n'est enregistré est supposé ouvert à tous. */
+    function canUse(agent, softwareId) {
+      const accesses = accessesOf(softwareId);
+      const names = [agent.id, agent.metadata?.userId, ...idList(agent.roleIds), ...groupsOf(agent).map(({ id }) => id)];
+      return !accesses.length || idList(agent.softwareIds).includes(softwareId) || accesses.some((access) => names.includes(access.beneficiaryId) && !['revoked', 'suspended'].includes(access.status) && !isExpired(access));
+    }
+    const splitMissing = (missing) => missing.split(/:(.*)/);
+    const missingName = (missing) => { const [kind, id] = splitMissing(missing); return kind === 'all' ? 'Arrêt de toute l’informatique' : `${kind === 'agent' ? 'Absence' : 'Panne'} : ${nameOf(kind, id)}`; };
+
+    /**
+     * Étapes touchées quand `missing` manque : `software:<id>`, `agent:<id>` ou `all:`.
+     * `solution` vide : rien n'est prévu, et `why` dit pourquoi un recours connu ne marche pas.
+     */
+    function impactsOf(missing) {
+      const [missingKind, missingId] = splitMissing(missing);
+      const isAgent = missingKind === 'agent';
+      const isDown = (id) => missingKind === 'all' || (!isAgent && id === missingId);
+      const namesOf = (ids) => nameList(ids.map((id) => nameOf('software', id)));
+      return rows.processes.filter(({ status }) => status !== 'archived').flatMap((process) => stepsOf(process.id).flatMap((step) => {
+        const [holders, needed] = [holdersOf(step), softwareIdsOf(step)];
+        if (isAgent ? !holders.some(({ id }) => id === missingId) : !needed.some(isDown)) return [];
+        const impact = { step, process, serviceId: step.serviceId || process.serviceId, holders: holders.filter(({ id }) => id !== missingId), solution: '', fallback: null, why: '' };
+        if (isAgent) {
+          const lacks = impact.holders.map((agent) => [agent.displayName, needed.filter((id) => !canUse(agent, id))]);
+          const ready = lacks.filter(([, ids]) => !ids.length).map(([name]) => name);
+          if (ready.length) impact.solution = `Relais : ${nameList(ready)}`;
+          else impact.why = lacks.map(([name, ids]) => `${name} n’a pas accès à ${namesOf(ids)}.`).join(' ') || 'Personne d’autre ne la fait.';
+          return [impact];
+        }
+        const fallback = get('procedure', step.fallbackProcedureId);
+        const alsoDown = idList(fallback?.linkedSoftwareIds).filter(isDown);
+        if (alsoDown.length) impact.why = `« ${fallback.title} » demande aussi ${namesOf(alsoDown)}.`;
+        else if (fallback) Object.assign(impact, { solution: fallback.title, fallback });
+        return [impact];
+      }));
+    }
+    const impactState = ({ solution, step }, hours) => (solution ? 'covered' : isEmpty(step.waitHours) ? 'unknown' : Number(step.waitHours) < hours ? 'blocked' : 'waiting');
+    const waitText = ({ waitHours }) => (isEmpty(waitHours) ? 'Délai à fixer' : Number(waitHours) ? `Tient ${labelOf('wait', waitHours).toLowerCase()}` : 'Ne peut pas attendre');
+    const whatToDo = ({ solution, step }) => solution || `rien de prévu (${waitText(step).toLowerCase()})`;
+    /** `[service, étapes touchées, agents à prévenir]`. */
+    const byService = (impacts) => idList(impacts.map(({ serviceId }) => serviceId || '-')).map((id) => {
+      const own = impacts.filter(({ serviceId }) => (serviceId || '-') === id);
+      return [nameOf('service', id) || 'Sans service', own, [...new Set(own.flatMap(({ holders }) => holders))]];
+    });
+
+    const impactPlanOf = (missing) => rows.contingencyPlans.find((plan) => plan.metadata?.missing === missing && plan.status !== 'archived');
+    /** Un plan, une action par étape touchée. À la mise à jour, le plan, les actions ajoutées à la main et les responsables choisis restent. */
+    function saveImpactPlan(missing) {
+      const plan = impactPlanOf(missing);
+      const extra = { id: plan?.id };
+      const known = plan ? actionsOf(plan.id) : [];
+      const impacts = impactsOf(missing);
+      const [kind, id] = splitMissing(missing);
+      return run((tx) => {
+        if (!plan) extra.id = build(tx, 'contingencyPlan', { title: missingName(missing), softwareId: kind === 'software' ? id : null, metadata: { missing } }).id;
+        let order = Math.max(0, ...known.map((action) => Number(action.order) || 0));
+        impacts.forEach((impact) => {
+          const before = known.find((action) => action.metadata?.stepId === impact.step.id);
+          const title = `${impact.step.title} : ${whatToDo(impact)}`;
+          if (before?.title === title) return;
+          tx.put('workflowContingencyActions', before ? { ...before, title } : { id: newId('cont-action'), planId: extra.id, title, ownerAgentId: impact.holders[0]?.id || null, order: order += 1, status: 'todo', metadata: { stepId: impact.step.id }, createdAt: Date.now() });
+        });
+        known.filter(({ metadata }) => metadata?.stepId && !impacts.some(({ step }) => step.id === metadata.stepId)).forEach((action) => tx.remove('workflowContingencyActions', action.id));
+      }, plan ? 'Plan mis à jour' : 'Plan ajouté à Contingence').then((result) => ({ ...result, ...extra }));
+    }
+
+    const gapTaskOf = (missing, step) => rows.tasks.find((task) => task.metadata?.gap === `${missing}/${step.id}` && isOpen(task));
+    const addGapTasks = (missing, impacts) => run((tx) => impacts.forEach(({ step, process, why }) => build(tx, 'task', {
+      title: `Préparer « ${step.title} » (${missingName(missing)})`, description: `${why} ${waitText(step)}, sans solution prévue.`.trim(), processId: process.id, serviceId: process.serviceId || null, ownerAgentId: process.ownerAgentId || null, metadata: { gap: `${missing}/${step.id}` }
+    })), countOf(impacts.length, 'tâche créée', 'tâches créées'));
+
     // --- À traiter ----------------------------------------------------------------------------------------------------
 
     /** Tout ce qui attend un geste : `{ block, severe, mine, kind, id, title, text, actions: [[libellé, geste]] }`. */
@@ -1138,12 +1221,13 @@
     }
 
     return Object.freeze({
-      rows, load, list, get, read, nameIn, nameOf, canEdit, isAdmin, listUsers, userName, isMe, myAgents, jobTitleOf, serviceIdsOf, groupsOf,
+      rows, load, list, get, read, nameIn, nameOf, canEdit, isManager, isAdmin, listUsers, userName, isMe, myAgents, jobTitleOf, serviceIdsOf, groupsOf,
       isOpen, isLate, stepsOf, flowsOf, isAssigned, actionsOf, activationOf, exercisesOf, reviewsOf, partsOf, readinessOf, alertsOf, versionsOf, validationOf, nextLevelOf, canApprove, canReject, missingIn, hasProcedure, strayGroupsOf,
       FAMILIES, relations, citedBy, historyOf, change, changeMany, create, describeRemoval, remove, restoreField,
       addStep, linkSteps, changeFlow, removeFlow, relink, moveStep, duplicateStep, addBranches,
       changeRules, submitProcess, approveProcess, rejectProcess, setTemplateStatus, createTemplate, createVariant, createFromTemplate, saveVersion, removeVersion,
       beneficiaryOf, profilesOf, accessesOf, requestsOf, isRevoked, isExpired, pendingReviewOf, addProfile, addAccess, setAccessStatus, addRequest, requestMoves, moveRequest, reviewAccess, removePart,
+      softwareIdsOf, holdersOf, missingName, impactsOf, impactState, waitText, byService, impactPlanOf, saveImpactPlan, gapTaskOf, addGapTasks,
       addPlanPart, changeAction, raiseAction, startPlan, closePlan, listTodo, measure, saveMetrics, lastWeek, listRisks, linkAccounts, addSample
     });
   }

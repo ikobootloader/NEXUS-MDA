@@ -139,7 +139,6 @@
   /**
    * - `api` : `NexusAPI.rgpd` ; `sheet` : fiche commune ; `offerUndo(message, result, refresh)`, `notify` ;
    * - `loadSources()` : `[{ ref, title, text }]`, tout ce que l'application contient et qui peut être lié ; `openSource(ref)` ;
-   * - `loadDismissed()`, `dismiss(ref)`, `restoreDismissed(ref)` : propositions écartées sur ce poste ;
    * - `loadLog()`, `log(action, details)` : journal de ce poste (exports, suppressions, anciennes versions) ;
    * - `getUserName(userId, name)`, `matchesQuery`, `simplify(text)`, `toCsv`, `download(content, name, type)`, `print(html)`, `loadArchive()` : contrôles d'avant, joints à l'export ;
    * - `onLinksChanged()` : les cartes « Fiche RGPD » des autres écrans sont à relire.
@@ -209,7 +208,7 @@
     // --- Détection : ce que l'application contient et qui n'est ni au registre, ni écarté ---------------------------------
 
     async function detect(activities) {
-      const [found, dismissed] = await Promise.all([opts.loadSources(), opts.loadDismissed()]);
+      const [found, dismissed] = await Promise.all([opts.loadSources(), api.listDismissed()]);
       const known = [...dismissed, ...activities.flatMap(({ sourceRefs }) => sourceRefs)];
       sources = found;
       findings = found.filter(({ ref }) => !known.some((other) => isSameRef(other, ref)))
@@ -231,8 +230,7 @@
     }
 
     async function dismiss({ ref }) {
-      await opts.dismiss(ref);
-      await offer('Élément écarté : il ne sera plus proposé', { ok: true, undo: async () => { await opts.restoreDismissed(ref); return { ok: true }; } });
+      await offer('Élément écarté : il ne sera plus proposé', await api.dismiss(ref));
     }
 
     // --- Export et impression --------------------------------------------------------------------------------------------

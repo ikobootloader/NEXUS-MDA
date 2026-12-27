@@ -596,7 +596,6 @@ async function convertTaskToProject(taskRef, options = {}) {
 }
 
 async function openGlobalTaskDetails(taskRef) {
-  void closeOtherSheets(taskSheetRuntime);
   await taskSheetRuntime.open(taskRef);
 }
 

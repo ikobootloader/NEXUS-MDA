@@ -96,7 +96,7 @@
   color: var(--project-late);
 }
 
-:is(.flow-row, .flow-table, .flow-links, .flow-details, #workflow-sheet) .is-late {
+:is(.flow-row, .flow-table, .flow-links, .flow-details, .flow-tile, #workflow-sheet) .is-late {
   color: var(--project-late);
 }
 
@@ -427,6 +427,97 @@ details.flow-node > div {
 .flow-tile span {
   color: var(--text-secondary);
   font-size: 13px;
+}
+
+/* Et si ? : une tuile par durée, puis les étapes reliées ; la liaison est coupée après une étape bloquée */
+.flow-tile[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--project-soft);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.flow-tile[aria-pressed] strong {
+  font-size: 18px;
+}
+
+.home-block-head:has([data-missing]) {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.flow-links + .project-chip,
+.flow-tiles ~ p {
+  margin-top: 12px;
+}
+
+.flow-whatif {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 312px;
+  align-items: start;
+  gap: 16px;
+}
+
+.flow-impacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
+  gap: 12px 22px;
+  overflow-x: clip;
+}
+
+.flow-impact {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--project-border);
+  border-radius: 12px;
+  background: var(--project-hollow);
+  overflow-wrap: anywhere;
+}
+
+.flow-impact small {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.flow-impact .flow-tag {
+  padding: 0;
+  background: none;
+}
+
+.flow-impact.is-linked::before {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 1px);
+  width: 22px;
+  border-top: 2px solid var(--project-strong);
+  content: "";
+}
+
+.flow-impact.is-cut::before {
+  border-top: 2px dashed var(--project-late);
+}
+
+.flow-impact.is-blocked {
+  border-color: var(--project-late);
+  background: var(--project-late-soft);
+}
+
+.flow-impact.is-unknown {
+  border-style: dashed;
+  background: var(--project-notice);
+}
+
+.flow-impact.is-waiting {
+  border-color: var(--project-strong);
+  background: var(--project-surface);
+}
+
+.flow-impact.is-covered {
+  border-color: var(--project-done);
+  background: var(--project-done-soft);
 }
 
 .flow-charts {
@@ -767,7 +858,8 @@ button.flow-bar:hover {
     display: none;
   }
 
-  .flow-around {
+  .flow-around,
+  .flow-whatif {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -776,7 +868,7 @@ button.flow-bar:hover {
   }
 }
 
-@media (max-width: 760px) {
+@container content-area (max-width: 640px) {
   .flow-row {
     grid-template-columns: 34px minmax(0, 1fr) 34px;
   }
@@ -796,11 +888,13 @@ button.flow-bar:hover {
     padding-left: 12px;
   }
 
-  #workflow-sheet.is-large .flow-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .flow-bar {
     grid-template-columns: 96px minmax(0, 1fr) 28px;
+  }
+}
+
+@container sheet (max-width: 760px) {
+  #workflow-sheet.is-large .flow-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

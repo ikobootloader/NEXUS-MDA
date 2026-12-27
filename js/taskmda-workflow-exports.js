@@ -55,7 +55,7 @@ tr{break-inside:avoid} .meta{font-size:12px;color:#475569;margin-bottom:8px}`;
   const toCsv = (lines) => `\ufeff${lines.map((cells) => cells.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(';')).join('\n')}`;
   const isoOf = (...times) => { const time = Number(times.find(Boolean) || 0); return time ? new Date(time).toISOString() : ''; };
 
-  function createModule(flow, { notify }) {
+  function createModule(flow, { notify, sanitizeHtml }) {
     const { rows, nameOf } = flow;
     const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
 
@@ -120,6 +120,17 @@ tr{break-inside:avoid} .meta{font-size:12px;color:#475569;margin-bottom:8px}`;
       const name = nameOf(kind, id);
       const [facts, body] = SHEETS[kind](flow.get(kind, id));
       print(page(name, `<h1>${escapeHtml(name)}</h1><p class="meta">${escapeHtml([`Export du ${new Date().toLocaleString('fr-FR')}`, ...facts].join(' | '))}</p>${body}`), notify);
+    }
+
+    /** « Et si ? » sur papier : une page par service, à garder hors de l'ordinateur. */
+    function printImpacts(missing, duration) {
+      const title = flow.missingName(missing);
+      print(page(title, flow.byService(flow.impactsOf(missing)).map(([service, impacts, agents]) => `<section><h1>${escapeHtml(title)}</h1><p class="meta">${escapeHtml(`${service} | Prévu pour ${duration.toLowerCase()} | Imprimé le ${new Date().toLocaleDateString('fr-FR')}`)}</p>
+        ${table('À faire', ['Étape', 'Pendant ce temps', 'Délai'], impacts.map(({ step, solution, fallback, why }) => [step.title, [solution || `${why} Rien n’est prévu : prévenir le responsable.`.trim(), ...idList(fallback?.steps).map((line, index) => `${index + 1}. ${line}`)].join('\n'), flow.waitText(step)]), '')}
+        ${[...new Set(impacts.map(({ fallback }) => fallback))].filter((procedure) => procedure?.wikiBodyHtml).map((procedure) => `<h2>${escapeHtml(procedure.title)}</h2>${sanitizeHtml(procedure.wikiBodyHtml)}`).join('')}
+        ${table('Qui appeler', ['Nom', 'Téléphone'], agents.map((agent) => [agent.displayName, [agent.phoneInternal, agent.phoneMobile, agent.phoneFixed].filter(Boolean).join(', ')]), 'Personne d’autre')}
+        ${table('À reporter au retour', ['Dossier', 'Ce qui a été fait', 'Reporté le'], Array(10).fill(['\n', ' ', ' ']), '')}</section>`).join(''),
+      `<style>${SHEET_CSS} section{break-after:page} section:last-child{break-after:auto} td{white-space:pre-line;vertical-align:top}</style>`), notify);
     }
 
     function savePlan(id) {
@@ -195,7 +206,7 @@ tr{break-inside:avoid} .meta{font-size:12px;color:#475569;margin-bottom:8px}`;
       ]);
     }
 
-    return { printSheet, savePlan, printView, saveAccess, saveFile: (content, format) => FILES[content][format](), hasSheet: (kind) => kind in SHEETS };
+    return { printSheet, printImpacts, savePlan, printView, saveAccess, saveFile: (content, format) => FILES[content][format](), hasSheet: (kind) => kind in SHEETS };
   }
 
   global.TaskMDAWorkflowExports = { createModule };

@@ -157,6 +157,7 @@ async function upsertWorkflowAgentFromCurrentUserProfile() {
 
   if (linkedAgents.length) {
     let firstId = null;
+    const changedAgents = [];
     for (const linked of linkedAgents) {
       const next = { ...linked };
       let changed = false;
@@ -183,12 +184,10 @@ async function upsertWorkflowAgentFromCurrentUserProfile() {
         next.metadata = { ...(next.metadata || {}), userId };
         changed = true;
       }
-      if (changed) {
-        next.updatedAt = Date.now();
-        await putWorkflowRowAndShare('workflowAgents', next, 'id');
-      }
+      if (changed) changedAgents.push(next);
       if (!firstId) firstId = String(next.id || '').trim() || null;
     }
+    if (changedAgents.length) await changeSharedRows(['workflowAgents'], (tx) => changedAgents.forEach((agent) => tx.put('workflowAgents', agent)));
     return firstId;
   }
 
@@ -212,7 +211,7 @@ async function upsertWorkflowAgentFromCurrentUserProfile() {
     createdAt: nowTs,
     updatedAt: nowTs
   };
-  await putWorkflowRowAndShare('workflowAgents', created, 'id');
+  await changeSharedRows(['workflowAgents'], (tx) => tx.put('workflowAgents', created));
   return String(created.id || '').trim() || null;
 }
 
@@ -454,7 +453,7 @@ async function hardSyncIdentitySnapshotsForAllUsers() {
     updatedGlobalTasks += 1;
   }
 
-  let updatedWorkflowAgents = 0;
+  const renamedAgents = [];
   const workflowAgents = await getAllDecrypted('workflowAgents', 'id');
   for (const agent of (workflowAgents || [])) {
     if (!agent || typeof agent !== 'object') continue;
@@ -475,10 +474,9 @@ async function hardSyncIdentitySnapshotsForAllUsers() {
       changed = true;
     }
     if (!changed) continue;
-    nextAgent.updatedAt = Date.now();
-    await putWorkflowRowAndShare('workflowAgents', nextAgent, 'id');
-    updatedWorkflowAgents += 1;
+    renamedAgents.push(nextAgent);
   }
+  if (renamedAgents.length) await changeSharedRows(['workflowAgents'], (tx) => renamedAgents.forEach((agent) => tx.put('workflowAgents', agent)));
 
   return {
     usersResolved: identityByUserId.size,
@@ -486,7 +484,7 @@ async function hardSyncIdentitySnapshotsForAllUsers() {
     updatedLocalMembers,
     updatedLocalTasks,
     updatedGlobalTasks,
-    updatedWorkflowAgents
+    updatedWorkflowAgents: renamedAgents.length
   };
 }
 

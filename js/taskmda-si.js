@@ -1,6 +1,7 @@
 /**
  * État du SI : la version en place et la prochaine de chaque logiciel, par environnement. La rubrique s'ajoute à `taskmda-lists.js`,
  * les fiches Logiciel et Version à `taskmda-side-sheet.js`. Logiciels et versions sont ceux du Workflow (`NexusAPI.workflow`).
+ * Deux présentations, « Évolutions métier » et « À trier », viennent de `taskmda-evolutions.js`.
  */
 (function (global) {
   'use strict';
@@ -56,6 +57,8 @@
   }
 
   /** Fiche Workflow d'un logiciel. L'identifiant vient du nom : deux postes qui la créent produisent la même. */
+  const NEWS_STORES = ['workflowEvolutions', 'workflowAgents']; // les agents disent qui peut trier
+
   function buildSoftware(name, key) {
     const hexKey = Array.from(new TextEncoder().encode(key), (byte) => byte.toString(16).padStart(2, '0')).join('');
     const now = Date.now();
@@ -65,7 +68,8 @@
   /**
    * - `api` : `NexusAPI.workflow` ; `tasksApi`, `loadTasks()` : tâches ouvertes qui citent un logiciel ; `openTask(task)` ;
    * - `prepare()` : rattrapages du poste avant la lecture ; `getFlow()` : règles du Workflow (renommer un logiciel) ;
-   * - `sheet` : fiche commune ; `offerUndo(message, result, refresh)`, `notify`, `print(page)`, `isShown()` ;
+   * - `sheet` : fiche commune ; `offerUndo(message, result, refresh)`, `notify`, `print(page)`, `isShown()`, `refreshFeed()` ;
+   * - `postsApi`, `openProcedure(id)` : pour les évolutions métier (`taskmda-evolutions.js`) ;
    * - `listDocuments()`, `addFiles(inputId, theme)` : `{ ids, discard() }` ou `null` ; `openDocument(id)`, `openWorkflow()`, `openHelp()`.
    */
   function createModule(opts) {
@@ -91,11 +95,13 @@
       const [tasks, docs] = await Promise.all([opts.loadTasks(), opts.listDocuments(), api.load()]);
       documents = new Map(docs.map((doc) => [doc.id, doc]));
       rows = buildModel({ software: api.list('workflowSoftware'), versions: api.list('softwareVersions'), tasks, today: today(), horizon: inDays(UPCOMING_DAYS), simplify: opts.simplify });
+      evolutions.update();
       return rows;
     }
 
     const refresh = async () => {
       if (opts.isShown()) await tools.render(section);
+      else await opts.refreshFeed(); // un relevé ou une annonce y publie
       await sheet.refresh();
     };
     async function offer(message, saving) {
@@ -104,6 +110,12 @@
       await refresh();
       return result;
     }
+
+    const loadIfNeeded = async (find) => {
+      if (!opts.isShown() || !rows.length || !find()) await load();
+      return find();
+    };
+    const evolutions = global.TaskMDAEvolutions.createModule({ ...opts, getRows: () => rows, envOf, envLabel, loadIfNeeded, offer, refresh });
 
     // --- Gestes ---------------------------------------------------------------------------------------------------------
 
@@ -167,15 +179,9 @@
       tools = sharedTools;
       const byName = (a, b) => tools.byName(a.name, b.name);
       const nextDate = ({ envs }) => envs.production.next?.date || '9999';
-      section = {
-        key: 'si', root: 'global-si-section', content: 'si-overview', word: 'logiciel', title: 'État du SI', create: 'Nouvelle version', search: 'Rechercher un logiciel, une version',
-        views: [['environments', 'view_column', 'Environnements'], ['dates', 'event', 'Dates']],
-        viewId: (name) => `si-view-${name}`,
-        getView: () => view,
-        setView(name) {
-          view = name;
-          tools.draw(section);
-        },
+      // Présentations des logiciels ; celles des évolutions remplacent ces réponses par les leurs.
+      const software = {
+        title: 'État du SI', word: 'logiciel', suffix: '', create: 'Nouvelle version', search: 'Rechercher un logiciel, une version',
         sort: 'name',
         sorts: {
           name: ['Nom', byName],
@@ -183,7 +189,6 @@
           category: ['Catégorie', (a, b) => tools.byName(a.category, b.category) || byName(a, b)]
         },
         showsSort: () => view === 'environments',
-        canCreate: canEdit,
         idOf: ({ key }) => key,
         nameOf: ({ name }) => name,
         texts: ({ name, category, versions }) => [name, category, ...versions.flatMap(({ version, notes }) => [version, notes])],
@@ -197,7 +202,10 @@
         emptyTitle: 'Aucun logiciel suivi',
         emptyText: 'Les logiciels et leurs versions sont renseignés par l’administrateur et les gestionnaires Workflow.',
         emptyButton: 'Nouvelle version',
-        load,
+        drawsEmpty: () => false,
+        isArchived: () => false,
+        describeArchive: null,
+        select: () => rows,
         render: (items) => (view === 'dates' ? renderDates(items) : renderEnvironments(items)),
         open: ({ key }) => sheet.open('software', key),
         startNew: () => composeVersion(),
@@ -206,7 +214,38 @@
           ...(canEdit() ? [['add', 'Ajouter une version', () => composeVersion({ softwareName: name })]] : []),
           ['add_task', 'Nouvelle tâche', () => opts.composeTask({ softwareName: name })]
         ],
-        pageActions: () => [['picture_as_pdf', 'Exporter en PDF', exportPdf], ['schema', 'Ouvrir les logiciels de Workflow', opts.openWorkflow], null, ['help', 'Aide', opts.openHelp]],
+        pageActions: () => [['picture_as_pdf', 'Exporter en PDF', exportPdf], ['schema', 'Ouvrir les logiciels de Workflow', opts.openWorkflow], null, ['help', 'Aide', opts.openHelp]]
+      };
+      const partOf = (name) => evolutions.parts[name] || software;
+      section = {
+        ...software,
+        key: 'si', root: 'global-si-section', content: 'si-overview',
+        views: [],
+        viewId: (name) => `si-view-${name}`,
+        getView: () => view,
+        setView(name) {
+          const [before, after] = [partOf(view), partOf(name)];
+          view = name;
+          if (before === after) tools.draw(section);
+          else {
+            tools.clearFilters(section);
+            Object.assign(section, after);
+            void tools.render(section);
+          }
+        },
+        isAllowed: (name) => name !== 'triage' || canEdit(),
+        showsTools: () => true, // les évolutions restent accessibles sans aucun logiciel
+        canCreate: canEdit,
+        async load() {
+          await load();
+          if (!section.isAllowed(view)) {
+            view = 'evolutions';
+            Object.assign(section, evolutions.parts.evolutions);
+          }
+          const count = evolutions.countNews();
+          section.views = [['environments', 'view_column', 'Environnements'], ['dates', 'event', 'Dates'], ['evolutions', 'published_with_changes', 'Évolutions métier'], ['triage', 'inbox', `À trier${count ? ` (${count})` : ''}`]];
+          return section.select();
+        },
         dropTargets: '[data-env]',
         canDrop: (item, target) => target.closest('[data-item]').dataset.item === item.key,
         drop(item, day, target, id) {
@@ -214,10 +253,12 @@
           if (envOf(entry) !== target.dataset.env) void passVersion(entry, target.dataset.env);
         },
         actions: {
+          ...evolutions.actions,
           'open-version': (_, { dataset }) => { void sheet.open('version', dataset.value); },
           'add-version': (_, button) => { void composeVersion({ softwareName: findRow(button.closest('[data-item]').dataset.item).name, environment: button.dataset.value }); }
         }
       };
+      evolutions.setTools(tools, section);
       return section;
     }
 
@@ -281,6 +322,7 @@
         <button type="button" class="project-task-title" data-act="open-task" data-index="${index}" data-action-utility="excluded">${escapeHtml(task.title || 'Tâche')}</button><p class="list-details">${escapeHtml(task.sourceProjectName || '')}</p></div></li>`).join('');
       return `${ui.block('', ui.text('category', 'Catégorie'))}${environments}
         ${ui.block('Tâches', `${tasks ? `<ul class="side-rows">${tasks}</ul>` : ''}<input class="project-input" id="side-new-task" data-input="new-task" placeholder="Ajouter une tâche, puis Entrée" aria-label="Ajouter une tâche" autocomplete="off">`)}
+        ${evolutions.renderLinked(ui, ({ software }) => Boolean(row.record) && software?.record === row.record)}
         <section class="home-block">${ui.folded('versions', `Historique (${row.versions.length})`, `<ul class="side-rows is-dated">${row.versions.map((entry) => renderLine({ name: '' }, entry, 'data-open="version"')).join('')}</ul>`)}</section>`;
     }
 
@@ -299,7 +341,7 @@
       const software = ui.isNew() ? ui.text('softwareName', 'Logiciel', { hint: 'Choisir, ou écrire un nouveau nom', list: rows.map(({ name }) => name) }) : `<p>${ui.link('software', entry.row.key, entry.row.name)}</p>`;
       const main = ui.block('', `${software}<div class="side-pair">${ui.choice('environment', 'Environnement', environments)}${ui.text('effectiveDate', 'En place le', { type: 'date' })}</div>
         ${entry.effectiveDate > today() ? '<p class="task-sheet-empty">Date future : la version s’affiche « à venir » jusque-là.</p>' : ''}${ui.area('notes', 'Notes', 'Nouveautés, correctifs, ticket de l’éditeur')}`);
-      return main + (ui.isNew() ? '' : renderPieces(entry, ui));
+      return main + (ui.isNew() ? '' : renderPieces(entry, ui) + evolutions.renderLinked(ui, ({ versionId }) => versionId === entry.softwareId));
     }
 
     function renderPieces(entry, ui) {
@@ -339,10 +381,6 @@
       await offer(`${countOf(added.ids.length, 'fichier')} ajouté${added.ids.length > 1 ? 's' : ''}`, { ...result, undo });
     }
 
-    const loadIfNeeded = async (find) => {
-      if (!opts.isShown() || !rows.length || !find()) await load();
-      return find();
-    };
     const readOnlyText = 'Lecture seule. L’administrateur et les gestionnaires Workflow peuvent modifier.';
 
     sheet.addTypes({
@@ -407,7 +445,21 @@
       }
     });
 
-    return { createSection, listNames: async () => (await load()).map(({ name }) => name).sort((a, b) => a.localeCompare(b, 'fr')) };
+    return {
+      createSection,
+      /** Pour le Fil d'info : ouvrir une évolution ou les nouveautés à trier, relever les actualités, et savoir où elles en sont. */
+      openEvolution: (id) => sheet.open('evolution', id),
+      openTriage: () => { if (view !== 'triage') section.setView('triage'); },
+      async readNews() {
+        await api.load(NEWS_STORES);
+        return evolutions.readNews();
+      },
+      async collectNews() {
+        await api.load(NEWS_STORES);
+        evolutions.openPaste();
+      },
+      listNames: async () => (await load()).map(({ name }) => name).sort((a, b) => a.localeCompare(b, 'fr'))
+    };
   }
 
   global.TaskMDASi = { createModule, buildSoftware };

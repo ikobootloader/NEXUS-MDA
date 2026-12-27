@@ -32,6 +32,7 @@
     const { escapeHtml, normalizeSearch } = opts;
     // { kind, target, record, canEdit, projectId, projectName, projects, tasks, files, back } ; sans `target`, l'élément n'existe pas encore
     let current = null;
+    let turn = 0; // dernière ouverture demandée
     let choices = { themes: [], tags: [] };
     let opener = null; // reprend le clavier à la fermeture
     let failed = false;
@@ -177,24 +178,31 @@
 
     /** Nouvel élément : un événement attend « Créer », une note s'enregistre d'elle-même. `place` : `{ projectId, projectName, tasks }` dans un projet. */
     async function compose(kind, record = {}, place = {}) {
-      await leave();
+      turn += 1;
+      await leave({ isReplaced: true });
       await begin({ kind, target: null, isFresh: true, canEdit: true, projectId: null, projectName: '', projects: [], tasks: [], files: [], ...place, record: { ...opts.blank(kind), ...record } });
     }
 
     /** `back()` : rouvre la fiche d'où l'on vient. */
     async function open(kind, target, back = null) {
-      if (kind !== 'file' && current?.kind === kind && JSON.stringify(current.target) === JSON.stringify(target)) return;
-      await leave();
+      const isShown = current?.kind === kind && JSON.stringify(current.target) === JSON.stringify(target);
+      if (isShown && kind !== 'file') return;
+      if (isShown) await leave({ isReplaced: true }); // le même fichier est relu une fois ses changements enregistrés
+      turn += 1;
+      const mine = turn;
       const found = await opts.load(kind, target);
+      if (mine !== turn) return;
       if (!found) {
         opts.notify(kind === 'note' ? 'Note introuvable' : kind === 'event' ? 'Événement introuvable' : 'Document introuvable');
         return;
       }
-      await begin({ kind, target, back, ...found });
+      await leave({ isReplaced: true });
+      if (mine === turn) await begin({ kind, target, back, ...found });
     }
 
     async function begin(sheet) {
-      opener = document.activeElement;
+      const root = document.getElementById('item-sheet');
+      if (document.activeElement !== document.body && !root.contains(document.activeElement)) opener = document.activeElement;
       await opts.closeOthers();
       current = sheet;
       added.clear();
@@ -208,7 +216,6 @@
       name.readOnly = !sheet.canEdit;
       showName(sheet.record[nameField()]);
       byId('body').scrollTop = 0;
-      const root = document.getElementById('item-sheet');
       root.classList.remove('hidden', 'is-large', 'has-large-text');
       byId('back').classList.toggle('hidden', !sheet.back);
       byId('large').classList.toggle('hidden', sheet.kind === 'event');
@@ -231,6 +238,7 @@
       if (isNew()) name.focus();
       else byId('close').focus({ preventScroll: true });
       if (isFile()) showPreview();
+      else byId('preview').replaceChildren(); // libère le fichier de la fiche précédente
       const loaded = await opts.loadChoices(sheet.kind);
       if (current !== sheet) return;
       choices = loaded;
@@ -332,9 +340,14 @@
       }
     }
 
-    /** Termine la saisie en cours ; un événement commencé reste récupérable. */
-    async function leave() {
-      if (!current) return;
+    /** Termine la saisie en cours ; un événement commencé reste récupérable. `isReplaced` : la fiche reste affichée, un autre élément la remplit. */
+    async function leave({ isReplaced = false } = {}) {
+      const isClosing = !isReplaced && !document.getElementById('item-sheet').classList.contains('hidden');
+      if (isClosing) turn += 1; // une ouverture encore en lecture est abandonnée
+      if (!current) {
+        if (isClosing) hide();
+        return;
+      }
       if (content?.isChanged && await opts.askConfirm(`Enregistrer vos changements dans « ${current.record.name} » ?`, { confirmLabel: 'Enregistrer', cancelLabel: 'Ne pas enregistrer' })) await saveContent();
       if (!current) return;
       if (content) dropContent();
@@ -343,7 +356,7 @@
       saveName();
       saveText();
       current = null;
-      hide();
+      if (!isReplaced) hide();
       if (sheet.kind === 'event' && !sheet.target) {
         if (sheet.record.title) opts.showUndo('Création abandonnée', { undo: () => leave().then(() => begin(sheet)) });
         return;

@@ -10,7 +10,8 @@
   /** Rubrique, titre, points. */
   const TOPICS = [
     ['dashboard', 'Accueil', [
-      'Mes tâches, agenda du jour, derniers échanges, accès rapides et projets récents.'
+      'Mes tâches, agenda du jour, derniers échanges, accès rapides et projets récents.',
+      '« Actualités majeures » : ce qu’il vous reste à lire du fil d’info, ce qui vous concerne d’abord. Une actualité lue laisse sa place ; elle revient quand sa date approche ou si elle est corrigée.'
     ]],
     ['projects', 'Projets', [
       'Projets pour soi ou partagés : membres, groupes, thématiques et permissions.',
@@ -56,6 +57,8 @@
       'Schéma d’un processus : une étape s’ajoute après celle choisie, déjà reliée ; une étape se glisse sur une autre pour les relier ; branche oui / non, texte et condition sur chaque liaison.',
       'Tâches : liste groupée, tableau et calendrier ; statut et échéance modifiables dans la liste ; ajout en une ligne ; statut de plusieurs tâches à la fois.',
       'Suivi › À traiter : validations à donner, accès aux logiciels à revoir et fiches incomplètes. Les chiffres du Suivi ouvrent la liste de ce qu’ils comptent.',
+      'Suivi › Et si ? : choisissez un logiciel ou une personne et une durée ; NEXUS montre les étapes bloquées, celles qui ont une solution et qui prévenir. Il lit deux champs de chaque étape : « Peut attendre » et « Si le logiciel s’arrête ».',
+      '« Et si ? » crée les tâches manquantes, remplit un plan de contingence et s’exporte en PDF, une page par service. Réservé aux gestionnaires Workflow et aux responsables de service.',
       'Validation des processus : plusieurs niveaux, rôles et nombre d’accords par niveau, l’un après l’autre ou non.',
       'Modèles de processus : créés depuis un processus ou vides, publiés, archivés, avec versions et variantes.',
       'Logiciels : versions par environnement, profils, accès, demandes et revues dans leur fiche.',
@@ -65,7 +68,10 @@
     ['si', 'État du SI', [
       'Glissez une version vers un autre environnement pour l’y faire passer.',
       'Une version datée dans le futur s’affiche « à venir » ; la présentation « Dates » les range par jour.',
-      'Fichiers, liens et notes se joignent à chaque version.'
+      'Fichiers, liens et notes se joignent à chaque version.',
+      '« Évolutions métier » montre ce qu’un texte, la CNSA ou l’éditeur change dans le travail. En orange : la règle s’applique, le logiciel ne suit pas encore.',
+      'Une évolution se relie à un logiciel, à la version qui l’applique et aux procédures à réviser ; elle s’annonce dans le Fil d’info et s’exporte en PDF.',
+      '« À trier » : copiez la page de données de la CNSA et collez-la ; NEXUS garde les actualités qui citent les MDPH. Le relevé se fait aussi depuis le Fil d’info.'
     ]],
     ['cartography', 'Cartographie', [
       'Cliquez sur un département pour le charger ou le retirer : guichets publics et établissements FINESS.',
@@ -90,7 +96,8 @@
       'Ctrl + K ouvre la recherche générale.',
       'La cloche réunit les notifications et les mentions.',
       'Mode clair ou sombre ; l’application s’adapte à la taille de l’écran.',
-      'Les données sont chiffrées sur ce poste ; l’équipe se synchronise par un dossier partagé, sans serveur.'
+      'Les données sont chiffrées sur ce poste ; l’équipe se synchronise par un dossier partagé, sans serveur.',
+      'Le dossier partagé se choisit une seule fois. À chaque ouverture, le navigateur demande votre accord : choisissez « Autoriser ».'
     ]]
   ];
 

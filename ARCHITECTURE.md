@@ -53,15 +53,17 @@ Les projets reposent sur un journal d'événements : chaque changement est un é
 | `messages` | `list`, `send`, `update`, `react`, `remove`, `removeLater` |
 | `posts` (fil d'info) | `list`, `get`, `create`, `update`, `remove`, `removeLater`, `saveRecord` (annonces automatiques) |
 | `calendar` | `list`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater` |
-| `rgpd` | `list`, `create`, `update`, `remove`, `removeLater` |
-| `workflow` (et versions de logiciels) | `load`, `list`, `get`, `run`, `canEdit` |
+| `rgpd` | `list`, `create`, `update`, `remove`, `removeLater`, `listDismissed`, `dismiss` (propositions écartées sur ce poste) |
+| `workflow` (et versions de logiciels, évolutions métier) | `load`, `list`, `get`, `run`, `canEdit` |
 
+- Écrivent encore directement, à dessein : la réception du dossier partagé, l'état des projets recalculé depuis leurs événements, les rattrapages d'anciennes données, le journal RGPD, et les réglages (`appSettings`), clés et notifications. `organisation-code.test.js` refuse toute autre écriture.
+- `workflow.load(magasins)` relit seulement ces magasins ; sans argument, tous.
 - `removeLater` : suppression annulable, effective et partagée seulement à la fin du délai.
 - `NexusAPI.subscribe` signale les changements, y compris ceux d'un autre onglet.
 
 ## Base locale
 
-Base IndexedDB `taskmda-team-standalone`, version de schéma `DB_VERSION = 22`, définie dans `taskmda-team-base.js`.
+Base IndexedDB `taskmda-team-standalone`, version de schéma `DB_VERSION = 23`, définie dans `taskmda-team-base.js`.
 
 | Stores | Contenu |
 |---|---|
@@ -72,6 +74,7 @@ Base IndexedDB `taskmda-team-standalone`, version de schéma `DB_VERSION = 22`, 
 | `globalMessages`, `globalPosts` | Messagerie et fil d'info |
 | `globalThemes`, `globalGroups` | Thématiques et groupes |
 | `workflow*`, `softwareVersions` | Workflow et versions de logiciels |
+| `workflowEvolutions` | Évolutions métier, nouveautés à trier ou sans effet, et dernière visite des sites suivis (champ `kind`) |
 | `rgpd*` | Registre RGPD, modèles, liens et journal |
 | `fileWatchers`, `fileWatcherSnapshots`, `fileWatcherEvents` | Dossiers surveillés |
 | `sharedOutbox` | Envois en attente vers le dossier partagé |
@@ -253,7 +256,7 @@ Dans l'ordre de chargement.
 
 | Module | Rôle |
 |---|---|
-| `taskmda-home.js`, `taskmda-my-day.js` | Accueil et « Mes tâches » |
+| `taskmda-home.js`, `taskmda-my-day.js`, `taskmda-news.js` | Accueil, « Mes tâches » et « Actualités majeures » |
 | `taskmda-project-screen.js`, `taskmda-project-sheet.js`, `taskmda-project.js` | Écran, fiche et domaine d'un projet |
 | `taskmda-project-members-domain.js` | Membres et rôles d'un projet |
 | `taskmda-hierarchy.js` | Chantiers et lots |
@@ -273,6 +276,7 @@ Dans l'ordre de chargement.
 | `taskmda-workflow.js`, `taskmda-workflow-screen.js`, `taskmda-workflow-sheet.js` | Règles, rubrique et fiche du Workflow |
 | `taskmda-workflow-exports.js`, `taskmda-workflow-sample.js` | Exports et jeu d'exemple du Workflow |
 | `taskmda-si.js` | État du SI |
+| `taskmda-evolutions.js` | Évolutions métier et nouveautés à trier : deux présentations d'État du SI |
 | `taskmda-cartography.js`, `taskmda-cartography-data.js` | Cartographie, et accès aux services publics |
 | `taskmda-rgpd.js` | Registre RGPD et détection |
 

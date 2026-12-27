@@ -100,7 +100,7 @@ function debugLog(...args) {
 // ----------------------------------------------------------------------------
 
 const DB_NAME = 'taskmda-team-standalone';
-const DB_VERSION = 22; // + sharedOutbox (envois en attente vers le dossier partagé)
+const DB_VERSION = 23; // + workflowEvolutions (évolutions métier de l'État du SI)
 const USER_ID_HISTORY_KEY = 'taskmda_user_id_history';
 const LAST_ACCESSED_PROJECT_STORAGE_KEY = 'taskmda_last_accessed_project_id';
 const DATA_EXPORT_STORES = {
@@ -149,6 +149,7 @@ const DATA_EXPORT_STORES = {
   workflowContingencyExercises: 'id',
   workflowContingencyReviews: 'id',
   workflowContingencyAudit: 'id',
+  workflowEvolutions: 'id',
   rgpdActivities: 'id',
   rgpdAssessments: 'id',
   rgpdTemplates: 'id',
@@ -619,6 +620,9 @@ async function initDatabase() {
         }
         if (!db.objectStoreNames.contains('sharedOutbox')) {
           db.createObjectStore('sharedOutbox', { keyPath: 'key' });
+        }
+        if (!db.objectStoreNames.contains('workflowEvolutions')) {
+          db.createObjectStore('workflowEvolutions', { keyPath: 'id' });
         }
 
         debugLog('Database initialized');

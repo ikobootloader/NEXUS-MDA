@@ -1,5 +1,85 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (Workflow : « Et si ? »)
+
+- Workflow › Suivi › « Et si ? » : on choisit un logiciel, toute l'informatique ou une personne, puis une durée. La page montre les étapes bloquées, celles qui peuvent attendre, celles qui ont une solution, et qui prévenir. Le menu d'un logiciel ou d'un agent y mène aussi.
+- Deux champs de plus sur la fiche d'une étape : « Peut attendre » et « Si le logiciel s'arrête » (une procédure). Sans délai, l'étape s'affiche « Délai inconnu » : rien n'est deviné. Les modèles de processus gardent ces deux champs.
+- Une procédure de secours qui demande elle-même un logiciel arrêté ne compte pas comme solution. Lors d'une absence, un collègue du même rôle prend le relais s'il a accès aux logiciels de l'étape ; un logiciel sans aucun accès enregistré est supposé ouvert à tous.
+- « Enregistrer comme plan » crée un plan de contingence, avec une action par étape touchée. « Mettre à jour le plan » garde les actions ajoutées à la main, les responsables et les statuts choisis. « Créer des tâches » en fait une par étape sans solution, jamais deux fois.
+- Export PDF : une page par service, avec quoi faire, le texte des procédures de secours, qui appeler et un tableau à reporter au retour.
+- Vue réservée aux gestionnaires Workflow et aux responsables de service ou de communauté ; ces derniers lisent sans modifier. L'administrateur peut la masquer dans les Réglages. C'est un choix d'affichage : les étapes et les rôles restent lisibles dans leurs fiches.
+- Limite : le résultat vaut ce que vaut le Workflow. La page indique combien d'étapes n'ont ni logiciel, ou ni rôle ni agent.
+- Tests : nouveau fichier `et-si.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (relevé depuis le Fil d'info, écritures par NexusAPI)
+
+- Le relevé des actualités de la CNSA se fait aussi depuis le Fil d'info : une ligne en haut dit de quand date le dernier, combien restent à trier, et ouvre la même fenêtre qu'État du SI. Les nouvelles vont dans les deux rubriques.
+- Dans le Fil d'info, une information tirée d'une actualité mène à « À trier », puis à l'évolution qu'elle est devenue. Cela vaut aussi pour celles déjà publiées. À l'accueil, elle revient quand la règle approche, sans l'annoncer une seconde fois.
+- Relevé et tri restent réservés à l'administrateur et aux gestionnaires Workflow. Les autres voient les évolutions.
+- NexusAPI : quatre écritures le contournaient et y passent maintenant : thématiques communes, groupes repris dans Organisation (tout ou rien, au lieu d'une suite d'écritures), fiche d'agent issue du profil, éléments écartés du registre RGPD. Nouveau : `rgpd.listDismissed`, `rgpd.dismiss`, et `workflow.load(magasins)` pour ne relire que le nécessaire.
+- Tests : `evolutions.test.js` suit une actualité d'une rubrique à l'autre ; `ecritures-communes.test.js` couvre les écritures rebranchées ; `organisation-code.test.js` refuse toute nouvelle écriture directe.
+
+## Mise à jour incrémentale - Décembre 2026 (rubriques à côté d'une fiche large)
+
+- À côté d'une fiche élargie, les rubriques s'adaptent à la place qui leur reste, et non plus à la largeur de l'écran. Avant, les noms de « Mes projets », des documents et des tâches en liste s'écrivaient une lettre par ligne ; Réglages, la messagerie, la cartographie et le titre d'un projet étaient écrasés.
+- Zone étroite : la messagerie montre la liste ou la conversation ; la carte passe au-dessus de ses choix ; le sommaire des Réglages devient une liste déroulante, comme sur téléphone.
+- Tests : `largeur-fiche.test.js` contrôle les 14 rubriques à deux largeurs.
+
+## Mise à jour incrémentale - Décembre 2026 (dossier partagé : choisi une seule fois)
+
+- Le dossier partagé se choisit une fois. Ensuite, l'accès est demandé dès le mot de passe accepté : un clic sur « Autoriser » suffit. Avant, la demande venait après le chargement des données ; au-delà de 5 secondes, le navigateur la refusait, et l'application annonçait à tort que le dossier ne répondait pas.
+- Si la demande n'a pas pu être posée, ou si le navigateur retire l'accès en cours de journée, une question propose de rouvrir le dossier. Le menu en haut et Réglages › Dossier partagé ont aussi « Rouvrir », et l'état affiche « À rouvrir ».
+- « Changer de dossier » s'ouvre à l'emplacement du dossier actuel. Un dossier qui n'est pas ouvert peut être délié.
+- Limite du navigateur : « Autoriser à chaque visite » n'est pas proposé à une page ouverte depuis un fichier. Un accord par ouverture reste donc nécessaire. Constaté dans Chrome 159.
+- Fiche étirable : le trait vertical et l'infobulle du bord sont retirés ; le curseur suffit.
+
+## Mise à jour incrémentale - Décembre 2026 (fiche étirable)
+
+- La fiche de droite s'élargit ou se resserre en tirant son bord gauche, à la souris, au doigt ou au clavier (flèches). Un double-clic, ou Entrée, rend la taille d'origine.
+- La largeur est la même pour toutes les fiches, et gardée sur le poste. La fiche ne descend pas sous 420 pixels, et la liste garde au moins 400 pixels. Sur téléphone, la fiche prend tout l'écran comme avant.
+- Fiche étroite : la fiche de tâche passe sur une colonne, le statut et l'échéance en premier.
+- Tests : `largeur-fiche.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (actualités majeures)
+
+- Accueil › « Actualités majeures » montre ce qu'il vous reste à lire du Fil d'info. Avant, elle montrait les dernières publications, sans autre critère que leur longueur, et n'en retirait jamais.
+- Ordre : une date proche, puis ce qui vous mentionne ou vise votre unité, puis ce qui touche vos tâches et vos projets, puis le plus récent. La raison est écrite.
+- Une actualité lue laisse sa place à la suivante : ouverte, cochée, ou lue sur le site par son lien. « Tout marquer comme lu », et Annuler. Quand tout est lu, la section se réduit aux trois dernières.
+- Une actualité liée à une évolution métier revient une semaine avant l'entrée en vigueur, puis le jour même ; liée à un événement, la veille. Corrigée après votre lecture, elle revient aussi. Un événement passé, ou une information de plus de 30 jours, n'est plus à lire.
+- Le nombre à lire est rappelé en haut de l'accueil. L'actualité s'ouvre à droite, sans quitter l'accueil.
+- L'activité automatique (« a créé le projet… ») n'y figure plus ; elle reste dans Fil d'info › Activité.
+- Ce que chacun a lu est gardé sur son poste, chiffré, et n'est pas envoyé à l'équipe.
+- Code : nouveau fichier `js/taskmda-news.js` ; l'ancien affichage et ses styles sont retirés. Tests : `actualites-accueil.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (relevé sans nouveauté)
+
+- Relever les actualités de la CNSA : quand tout est déjà dans NEXUS, la fenêtre le dit et propose « Terminer », qui note la date du relevé. Avant, le bouton « Ajouter » restait grisé sans explication, et le relevé du jour n'était pas noté.
+
+## Mise à jour incrémentale - Décembre 2026 (fiches sans clignotement, actualités supprimées)
+
+- Passer d'une fiche à l'autre ne fait plus clignoter l'écran. Avant, la fiche se fermait et le menu se rouvrait le temps de lire la suivante. Maintenant, la suivante est lue d'abord, puis elle prend la place. Concerne le Fil d'info, les documents, les notes, les événements, les projets, les tâches, Workflow et l'État du SI.
+- Plusieurs clics rapides dans le Fil d'info, les documents, notes et événements, ou les projets : seul le dernier élément demandé s'affiche.
+- Relevé des actualités de la CNSA : une évolution tirée d'une actualité, puis supprimée, ne ramène plus l'actualité au relevé suivant. Elle va dans les nouveautés archivées, d'où elle peut être reprise.
+- Tests : `affichage.test.js` vérifie que la fiche et le menu restent en place d'un élément au suivant ; `evolutions.test.js` couvre la suppression.
+
+## Mise à jour incrémentale - Décembre 2026 (barre de défilement à sa place)
+
+- Le contenu défile maintenant dans sa zone, et non avec la page entière. Quand une fiche est ouverte à droite, la barre de la liste reste au bord de la liste, et ne semble plus être celle de la fiche. Toutes les rubriques sont concernées.
+- La position dans la liste est gardée quand une fiche s'ouvre ou se ferme. Page suivante, Page précédente, Début, Fin, Espace et les flèches font défiler le contenu comme avant.
+- Tests : `affichage.test.js` vérifie la place de la barre à trois tailles d'écran, dont un affichage Windows à 125 et 150 %.
+
+## Mise à jour incrémentale - Décembre 2026 (évolutions métier)
+
+- État du SI › « Évolutions métier » : ce qu'un texte réglementaire, la CNSA ou l'éditeur change dans le travail, avant et maintenant, pour qui, et depuis quand. La règle et le logiciel sont côte à côte ; en orange, la règle s'applique et le logiciel ne suit pas encore.
+- Chaque évolution se relie à un logiciel, à la version qui l'applique et aux procédures à réviser. Quand cette version passe en production, l'écart se ferme seul. La fiche du logiciel et celle de la version montrent leurs évolutions.
+- Une évolution peut porter une consigne en attendant le logiciel, et s'annoncer dans le Fil d'info avec un lien vers sa fiche.
+- Export PDF de la liste, selon les filtres choisis, ou d'une seule fiche.
+- « À trier » : les actualités de la CNSA se relèvent par copier-coller de sa page de données. NEXUS garde celles qui citent les MDPH, la MDA ou la CDAPH, seulement si leur adresse est sur cnsa.fr, et ne propose jamais deux fois la même. Il ne se connecte pas au site.
+- « Sources suivies » : adresses utiles, date de la dernière visite, version lue, et tâche répétée chaque lundi.
+- Même règle que les versions de logiciels : l'administrateur et les gestionnaires Workflow modifient, les autres lisent et exportent. Les évolutions sont chiffrées sur le poste, partagées avec l'équipe et comprises dans les sauvegardes. Un collègue resté sur l'ancienne version ne les voit pas, sans autre effet pour lui.
+- Base locale : version 23, avec un magasin de plus. Fermer les autres onglets de NEXUS avant de recharger. Une fois la base mise à jour, l'ancienne application ne l'ouvre plus.
+- Tests : nouveau fichier `evolutions.test.js`. Suite complète dans Chrome : 674 sur 674. Quatre postes à la fois : une évolution arrive partout, chiffrée, et un collègue sans droit ne peut pas la changer. Pas essayés : Windows, Edge, un vrai lecteur réseau.
+
 ## Mise à jour incrémentale - Décembre 2026 (revue du code : auteurs, confidentialité, lenteurs)
 
 - Auteur d'un message, d'une note, d'une tâche ou d'un document : il ne peut plus être remplacé, même par un responsable. Un message ou une note écrits au nom d'un collègue sont refusés et notés dans Réglages › Dossier partagé. Il fallait une application modifiée pour le faire. L'écran ne change pas.

@@ -62,8 +62,10 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 ### Accueil et navigation
 
 - Résumé de la journée, tâches à faire, agenda, derniers échanges, projets et liens d'accès rapide.
+- Actualités majeures : ce qu'il reste à lire du Fil d'info, classé selon ce qui concerne chacun, avec la raison. Une actualité lue laisse sa place ; elle revient quand sa date approche, ou si elle est corrigée.
 - `Ctrl + K` : chercher dans toute l'application, ouvrir une rubrique ou créer un élément.
 - La plupart des changements sont enregistrés aussitôt et s'annulent pendant 8 secondes.
+- La fiche de droite s'élargit ou se resserre en tirant son bord gauche ; un double-clic rend la taille d'origine.
 - Thème clair ou sombre, affichage adapté au téléphone et à la tablette.
 
 ### Projets
@@ -106,11 +108,14 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 - Organigramme, agents, services et postes ; procédures, logiciels, rôles et plans de contingence.
 - Processus dessinés sur leur schéma, avec branches, conditions, modèles, variantes et validation à plusieurs niveaux.
 - Suivi : validations à donner, accès aux logiciels à revoir, fiches incomplètes, chiffres et journal.
+- Et si ? : étapes bloquées par la panne d'un logiciel, de toute l'informatique ou par une absence, selon la durée. Solutions prévues, étapes sans solution, personnes à prévenir, plan de contingence et pages à garder sur papier.
 
 ### État du SI
 
 - Pour chaque logiciel, versions en production, en recette et en test, versions à venir et tâches liées.
 - Fichiers, liens et notes joints à chaque version ; export PDF.
+- Évolutions métier : ce qu'un texte réglementaire, la CNSA ou l'éditeur change dans le travail, pour qui, depuis quand, et si le logiciel suit. Consigne en attendant, procédures à réviser, annonce dans le Fil d'info, export PDF de la liste ou d'une fiche.
+- À trier : les actualités de la CNSA se relèvent, ici ou depuis le Fil d'info, par copier-coller de sa page de données ; celles qui citent les MDPH sont gardées, sans jamais proposer deux fois la même. NEXUS ne se connecte pas au site de la CNSA.
 
 ### Cartographie
 

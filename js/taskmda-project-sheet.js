@@ -28,6 +28,7 @@
     const { escapeHtml, normalizeSearch } = opts;
     // { projectId, project, state, members, groups, themes, files, phrase, hasKey } ; `projectId` est vide pour un brouillon
     let current = null;
+    let turn = 0; // dernière ouverture demandée
     let choices = { people: [], groups: [], themes: [] };
     let deadlineMode = 'date';
     let textEdit = null; // { target, lockId, lockedAt, saved } pendant l'écriture de la description
@@ -133,7 +134,8 @@
     });
 
     async function compose() {
-      await leave();
+      turn += 1;
+      await leave({ isReplaced: true });
       await begin(blank());
     }
 
@@ -142,17 +144,20 @@
         byId('name').focus();
         return;
       }
-      await leave();
+      turn += 1;
+      const mine = turn;
       const found = await opts.load(projectId);
+      if (mine !== turn) return;
       if (!found) {
         opts.notify('Action non autorisée');
         return;
       }
-      await begin({ ...blank(), projectId, ...found });
+      await leave({ isReplaced: true });
+      if (mine === turn) await begin({ ...blank(), projectId, ...found });
     }
 
     async function begin(next) {
-      opener = document.activeElement;
+      if (document.activeElement !== document.body && !document.getElementById('project-sheet').contains(document.activeElement)) opener = document.activeElement;
       await opts.closeOthers();
       current = next;
       added.clear();
@@ -171,15 +176,20 @@
       render();
     }
 
-    /** Termine la saisie en cours ; un brouillon commencé reste récupérable. */
-    async function leave() {
-      if (!current) return;
+    /** Termine la saisie en cours ; un brouillon commencé reste récupérable. `isReplaced` : la fiche reste affichée, un autre projet la remplit. */
+    async function leave({ isReplaced = false } = {}) {
+      const isClosing = !isReplaced && !document.getElementById('project-sheet').classList.contains('hidden');
+      if (isClosing) turn += 1; // une ouverture encore en lecture est abandonnée
+      if (!current) {
+        if (isClosing) hide();
+        return;
+      }
       const target = current;
       if (document.getElementById('project-sheet').contains(document.activeElement)) document.activeElement.blur();
       saveName();
       finishText();
       current = null;
-      hide();
+      if (!isReplaced) hide();
       if (!target.projectId) {
         if (JSON.stringify(target) !== JSON.stringify(blank()) || target.files.length) {
           opts.showUndo('Création abandonnée', { undo: () => leave().then(() => begin(target)) });

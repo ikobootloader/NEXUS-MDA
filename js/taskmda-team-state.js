@@ -117,7 +117,6 @@ const GLOBAL_FEED_DIGEST_VIEW_STORAGE_KEY = 'taskmda_global_feed_digest_view_v1'
 const GLOBAL_NOTES_INLINE_DOCS_MIGRATION_KEY = 'taskmda_global_notes_inline_docs_migrated_v1';
 let knownWorkflowChangeIds = new Set();
 let globalFeedViewMode = 'all'; // all | manual | auto
-let globalFeedMentionCatalogCache = null;
 let globalFeedDigestViewMode = String(localStorage.getItem(GLOBAL_FEED_DIGEST_VIEW_STORAGE_KEY) || '').trim().toLowerCase() === 'full' ? 'full' : 'compact';
 const GLOBAL_MESSAGE_READ_STORAGE_KEY = 'taskmda_global_message_reads_v1';
 const TASK_COMPLETION_FX_MAX_EVENT_AGE_MS = 12000;

@@ -34,6 +34,27 @@ const home = window.TaskMDAHome.createModule({
   }
 });
 
+const news = window.TaskMDANews.createModule({
+  escapeHtml,
+  offerUndo,
+  loadPosts: () => homePosts,
+  /** Les unités viennent d'être lues avec le fil, et les personnes avec l'accueil ; ni les fichiers joints ni le tri ne sont montrés ici. */
+  async describe(posts) {
+    const [catalog] = await Promise.all([buildGlobalMentionCatalog(homePeople), nexusApi.workflow.load(['workflowEvolutions'])]);
+    const context = { audience: feedAudienceContextCache, catalog, documents: [], news: { records: nexusApi.workflow.list('workflowEvolutions') } };
+    return feedRuntime.describe(posts, context).filter(({ isAuto }) => !isAuto);
+  },
+  loadDates: loadNewsDates,
+  loadMine: loadMyNewsLinks,
+  parseHtml: (html) => coreUtils.parseHtmlInert(html),
+  isShort: isFeedSummaryAutoEnabled,
+  isVisible: isHomeVisible,
+  readSeen: async () => (await getDecrypted('appSettings', `feed-seen:${currentUser.userId}`, 'key'))?.seen || {},
+  saveSeen: (seen) => putEncrypted('appSettings', { key: `feed-seen:${currentUser.userId}`, seen }, 'key'),
+  openPost: (postId) => feedRuntime.sheet.open(postId),
+  openReference: openGlobalFeedReference
+});
+
 /** Met à jour l'accueil, s'il est affiché. */
 let homePosts = Promise.resolve([]); // une seule lecture du fil d'info pour « Échanges » et les actualités
 
@@ -140,6 +161,8 @@ nexusApi = window.TaskMDANexusApi.createModule({
   applyActivityChanges: (activity, changes) => window.TaskMDARgpd.applyChanges(activity, changes, { byUserId: currentUser?.userId || null, byUserName: currentUser?.name || '', newId: uuidv4 }),
   writeActivity: (activity) => sharedItems.save('activity', activity),
   deleteActivity: deleteRgpdActivity,
+  writeActivityLink: (link) => putEncrypted('rgpdLinks', link, 'id'),
+  deleteActivityLink: (id) => deleteFromStore('rgpdLinks', id),
   canEditProject: canEditProjectMeta,
   canRestoreProject,
   canManageMember: canManageProjectMember,
@@ -162,6 +185,7 @@ nexusApi.subscribe(({ origin, kind, projectId }) => {
   if (kind === 'workflow') {
     workflowRuntime?.refresh();
     if (isGlobalViewActive('si')) void listsRuntime.render('si');
+    else if (isGlobalFeedViewActive()) void renderGlobalFeed(); // actualités à trier, ou devenues des évolutions
   }
   else if (isHomeVisible()) void refreshHome();
   else if (kind === 'project') void (isProjectsListViewActive() && renderProjects());
@@ -181,8 +205,6 @@ shellUiRuntime = window.TaskMDAShellUI.createModule({
   create: creations,
   showDashboard,
   showGlobalWorkspace,
-  openGlobalFeedReference,
-  openGlobalFeedPost,
   openWorkflowSidebarGroup,
   applyWorkspaceWidthMode
 });
@@ -572,6 +594,8 @@ feedRuntime = window.TaskMDAFeed.createModule({
   loadAudience: buildFeedAudienceContext,
   loadMentions: buildGlobalMentionCatalog,
   listDocuments: getGlobalDocumentsList,
+  readNews: () => siRuntime.readNews(),
+  collectNews: () => siRuntime.collectNews(),
   readFileIds: extractLinkedGlobalDocIdsFromHtml,
   stripFileBlocks: stripInlineAttachedDocumentBlocksFromHtml,
   renderContent: renderGlobalFeedContentHtml,
@@ -596,6 +620,7 @@ feedRuntime = window.TaskMDAFeed.createModule({
   },
   isViewAllowed: (view) => isTabEnabled('globalFeed', view),
 
+  onRead: (postId) => news.markSeen([postId]),
   closeOthers: () => closeOtherSheets(feedRuntime.sheet),
   setMenuCompact: compactMenu,
   getSharingIssue,
@@ -752,9 +777,6 @@ rgpdRuntime = window.TaskMDARgpd.createModule({
   getUserName: (userId, fallbackName) => resolveKnownUserIdentity(userId, fallbackName).name,
   loadSources: listRgpdSources,
   openSource: openRgpdSource,
-  loadDismissed: async () => (await getAllDecrypted('rgpdLinks', 'id')).filter(({ linkType }) => linkType === 'dismissed'),
-  dismiss: ({ entityType, entityId }) => putEncrypted('rgpdLinks', { id: `rgpd-dismissed-${entityType}-${entityId}`, activityId: null, entityType, entityId, linkType: 'dismissed', updatedAt: Date.now() }, 'id'),
-  restoreDismissed: ({ entityType, entityId }) => deleteFromStore('rgpdLinks', `rgpd-dismissed-${entityType}-${entityId}`),
   loadLog: () => getAllDecrypted('rgpdAudit', 'id'),
   log: (action) => logRgpd(action),
   loadArchive: async () => ({ assessments: await getAllDecrypted('rgpdAssessments', 'id'), audit: await getAllDecrypted('rgpdAudit', 'id') }),
@@ -767,6 +789,7 @@ rgpdRuntime = window.TaskMDARgpd.createModule({
 siRuntime = window.TaskMDASi.createModule({
   api: nexusApi.workflow,
   tasksApi: nexusApi.tasks,
+  postsApi: nexusApi.posts,
   sheet: sideSheet,
   escapeHtml,
   toYmd,
@@ -778,6 +801,7 @@ siRuntime = window.TaskMDASi.createModule({
   offerUndo,
   print: printDocument,
   isShown: () => isGlobalViewActive('si'),
+  refreshFeed: async () => { if (isGlobalFeedViewActive()) await renderGlobalFeed(); },
   getMyId: () => currentUser?.userId || '',
   getMyName: () => currentUser?.name || '',
   prepare: prepareSoftware,
@@ -797,6 +821,7 @@ siRuntime = window.TaskMDASi.createModule({
     await showGlobalWorkspace('workflow');
     workflowRuntime.screen.show('software');
   },
+  openProcedure: async (id) => (await getWorkflowRuntime()).sheet.open('procedure', id),
   openHelp: helpRuntime.open
 });
 const cartographyRuntime = window.TaskMDACartography.createModule({
@@ -868,6 +893,7 @@ taskSheetRuntime = window.TaskMDATaskSheet.createModule({
     });
     return Array.from(rows, ([id, ref]) => ({ id, ref }));
   },
+  closeOthers: () => closeOtherSheets(taskSheetRuntime),
   setMenuCompact: compactMenu,
   findRgpdActivity: (ref) => rgpdRuntime.findByRef(ref),
   renderText: renderTaskDescriptionToElement,
@@ -1264,6 +1290,7 @@ const appInitRuntime = window.TaskMDAAppInit.createModule({
   selectSharedFolder,
   askCollaborativeReload,
   connectSharedFolderHandle,
+  askFolderAccessOnLogin,
   disconnectSharedFolder,
   closeMobileSidebar,
   closeTaskSheet: () => taskSheetRuntime.close(),
@@ -1558,6 +1585,7 @@ settingsRuntime = window.TaskMDASettings.createModule({
       await messengerRuntime.open(userId);
     },
     folder: handleSelectFolder,
+    reopen: reopenSharedFolder,
     unlink: handleContinueWithoutFolder,
     teamPassword: openTeamPassword,
     encrypt: encryptOlderFiles,

@@ -268,7 +268,7 @@ function toggleSidebarCollapsed() {
  * Met a jour le statut de synchronisation principal affiche dans l'interface.
  */
 function updateSyncStatus(status) {
-  const labels = { connected: 'Connecté', disconnected: 'Non connecté', syncing: 'Synchronisation...' };
+  const labels = { connected: 'Connecté', disconnected: getSharedFolderName() === null ? 'Non connecté' : 'À rouvrir', syncing: 'Synchronisation...' };
   const statusEl = document.getElementById('sync-status');
   statusEl.className = `sync-status is-${status}`;
   statusEl.textContent = labels[status];
@@ -298,13 +298,16 @@ function updateFolderButtons() {
   const supported = isFileSystemSupported();
   linkBtn.disabled = !supported;
   linkBtn.classList.toggle('opacity-50', !supported);
+  const name = getSharedFolderName();
+  const isClosed = supported && !sharedFolderHandle && name !== null;
   document.getElementById('btn-link-folder-label').textContent = supported
-    ? (sharedFolderHandle ? 'Changer de dossier' : 'Lier un dossier')
+    ? (name === null ? 'Lier un dossier' : 'Changer de dossier')
     : 'Dossier non supporté';
-  document.getElementById('folder-menu-name').textContent = sharedFolderHandle
-    ? `Dossier « ${getSharedFolderName()} »`
-    : 'Aucun dossier partagé relié';
-  document.getElementById('btn-unlink-folder').classList.toggle('hidden', !sharedFolderHandle);
+  document.getElementById('folder-menu-name').textContent = name === null
+    ? 'Aucun dossier partagé relié'
+    : `Dossier « ${name} »${isClosed ? ', à rouvrir' : ''}`;
+  document.getElementById('btn-reopen-folder').classList.toggle('hidden', !isClosed);
+  document.getElementById('btn-unlink-folder').classList.toggle('hidden', name === null);
 }
 
 function updateUserInfo() {
@@ -484,21 +487,7 @@ function refreshAfterOtherTabChange() {
 }
 
 function resetWorkspaceScrollTop() {
-  if (typeof window.scrollTo === 'function') {
-    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-  }
-  const candidates = [
-    document.scrollingElement,
-    document.documentElement,
-    document.body,
-    document.querySelector('.content'),
-    document.querySelector('.workspace')
-  ];
-  candidates.forEach((node) => {
-    if (node && typeof node.scrollTop === 'number') {
-      node.scrollTop = 0;
-    }
-  });
+  document.querySelector('.content').scrollTop = 0;
 }
 
 function updateTopbarHeightVar() {

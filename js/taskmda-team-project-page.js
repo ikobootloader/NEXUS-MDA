@@ -891,12 +891,33 @@ async function sendTaskEmailByRef(taskRef, template = 'auto') {
   openMailto({ to: recipients, subject: payload.subject, body: payload.body });
 }
 
-/** Une seule fiche est ouverte à la fois : ferme les autres que `kept`. */
-function closeOtherSheets(kept = null) {
+let replacedSheet = null; // { element, isClosed } : fiche fermée, montrée jusqu'à ce que la suivante prenne sa place
+
+/** Une seule fiche est ouverte à la fois : ferme les autres que `kept`, qui s'ouvre dès la fin de l'attente. */
+async function closeOtherSheets(kept = null) {
+  const element = document.querySelector('.task-sheet:not(.hidden)');
+  if (kept && element && !replacedSheet) replacedSheet = { element, isClosed: false };
   const sheets = [taskSheetRuntime, projectSheetRuntime, itemsRuntime.sheet, feedRuntime.sheet, workflowRuntime?.sheet, sideSheet];
-  return Promise.all(sheets.filter((sheet) => sheet && sheet !== kept).map((sheet) => sheet.close()));
+  try {
+    await Promise.all(sheets.filter((sheet) => sheet && sheet !== kept).map((sheet) => sheet.close()));
+  } finally {
+    const replaced = replacedSheet;
+    replacedSheet = null;
+    if (replaced?.isClosed) {
+      replaced.element.classList.add('hidden');
+      initSidebarCollapsedState();
+    }
+  }
 }
-const compactMenu = (compact) => (compact ? applySidebarCollapsedState(true, false) : initSidebarCollapsedState());
+
+/** Réduit le menu quand une fiche s'ouvre, le rend quand elle se ferme. */
+function compactMenu(compact) {
+  if (compact) applySidebarCollapsedState(true, false);
+  else if (replacedSheet?.element.classList.contains('hidden')) {
+    replacedSheet.isClosed = true;
+    replacedSheet.element.classList.remove('hidden');
+  } else initSidebarCollapsedState();
+}
 
 /** Affiche l'accueil, la liste des projets, un projet ou une rubrique ; un choix multiple ne survit pas au changement. */
 function showMainPanel(panelId) {

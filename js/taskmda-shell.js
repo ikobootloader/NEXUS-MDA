@@ -10,6 +10,8 @@
     // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
     const opts = options || {};
     const SIDEBAR_COMPACT_STORAGE_KEY = 'taskmda_sidebar_compact';
+    const SHEET_WIDTH_STORAGE_KEY = 'taskmda_sheet_width';
+    const SHEET = { min: 420, list: 400, step: 40 }; // en pixels ; `list` : place laissée à la liste
     let sidebarTransitionTimer = null;
     let shellBound = false;
 
@@ -125,9 +127,78 @@
       applySidebarCollapsedState(nextCollapsed, true);
     }
 
+    // --- Largeur de la fiche de droite, la même pour toutes ------------------------------------------------------------
+
+    const shell = () => document.getElementById('main-content');
+
+    /** Sans largeur : celle d'origine, donnée par la feuille de style. */
+    function setSheetWidth(width) {
+      if (width) shell().style.setProperty('--sheet-width', `${width}px`);
+      else shell().style.removeProperty('--sheet-width');
+    }
+
+    function initSheetWidth() {
+      setSheetWidth(Number(localStorage.getItem(SHEET_WIDTH_STORAGE_KEY)) || 0);
+    }
+
+    function keepSheetWidth(width) {
+      setSheetWidth(width);
+      if (width) localStorage.setItem(SHEET_WIDTH_STORAGE_KEY, String(width));
+      else localStorage.removeItem(SHEET_WIDTH_STORAGE_KEY);
+    }
+
+    /** Sous 1 240 px, la fiche passe devant la liste : seul le menu réduit garde sa place. */
+    function clampSheetWidth(width) {
+      const isOver = global.matchMedia('(max-width: 1240px)').matches;
+      const max = global.innerWidth - (isOver ? 72 : document.querySelector('.content').getBoundingClientRect().left + SHEET.list);
+      return Math.round(Math.max(SHEET.min, Math.min(max, width)));
+    }
+
+    function bindSheetResizer(sheet) {
+      const handle = document.createElement('div');
+      handle.className = 'sheet-resizer';
+      handle.tabIndex = 0;
+      Object.entries({ role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Largeur de la fiche', 'aria-valuemin': SHEET.min }).forEach(([name, value]) => handle.setAttribute(name, value));
+      const readWidth = () => clampSheetWidth(parseInt(getComputedStyle(shell()).getPropertyValue('--sheet-width'), 10));
+      const describe = () => {
+        handle.setAttribute('aria-valuemax', clampSheetWidth(Infinity));
+        handle.setAttribute('aria-valuenow', readWidth());
+      };
+      let dragged = 0;
+      handle.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        handle.setPointerCapture(event.pointerId);
+        shell().classList.add('is-resizing');
+      });
+      handle.addEventListener('pointermove', ({ pointerId, clientX }) => {
+        if (!handle.hasPointerCapture(pointerId)) return;
+        dragged = clampSheetWidth(global.innerWidth - clientX);
+        setSheetWidth(dragged);
+      });
+      handle.addEventListener('lostpointercapture', () => {
+        shell().classList.remove('is-resizing');
+        if (dragged) keepSheetWidth(dragged);
+        dragged = 0;
+      });
+      handle.addEventListener('dblclick', () => keepSheetWidth(0));
+      handle.addEventListener('focus', describe);
+      handle.addEventListener('keydown', (event) => {
+        const step = { ArrowLeft: SHEET.step, ArrowRight: -SHEET.step }[event.key];
+        if (!step && event.key !== 'Enter') return;
+        event.preventDefault();
+        event.stopPropagation();
+        keepSheetWidth(step ? clampSheetWidth(readWidth() + step) : 0);
+        describe();
+      });
+      sheet.append(handle);
+    }
+
     function bindShellNavigation() {
       if (shellBound) return;
       shellBound = true;
+      initSheetWidth();
+      document.querySelectorAll('.task-sheet').forEach(bindSheetResizer);
 
       document.getElementById('mobile-menu-btn')?.addEventListener('click', openMobileSidebar);
       document.getElementById('mobile-overlay')?.addEventListener('click', closeMobileSidebar);
@@ -156,43 +227,6 @@
       document.getElementById('nav-dashboard')?.addEventListener('click', (e) => {
         e.preventDefault();
         opts.showDashboard?.();
-        closeMobileSidebar();
-      });
-      document.getElementById('btn-open-feed-from-dashboard-news')?.addEventListener('click', async () => {
-        await opts.showGlobalWorkspace?.('feed');
-        closeMobileSidebar();
-      });
-      document.getElementById('dashboard-news-list')?.addEventListener('click', async (e) => {
-        const refBtn = e.target?.closest?.('[data-dashboard-news-ref-type][data-dashboard-news-ref-id]');
-        if (refBtn) {
-          e.preventDefault();
-          e.stopPropagation();
-          const type = String(refBtn.getAttribute('data-dashboard-news-ref-type') || '').trim();
-          const id = String(refBtn.getAttribute('data-dashboard-news-ref-id') || '').trim();
-          if (type && id) {
-            await opts.openGlobalFeedReference?.(type, encodeURIComponent(id));
-            closeMobileSidebar();
-          }
-          return;
-        }
-        const item = e.target?.closest?.('[data-dashboard-news-post-id]');
-        if (!item) return;
-        const postId = String(item.getAttribute('data-dashboard-news-post-id') || '').trim();
-        if (!postId) return;
-        await opts.openGlobalFeedPost?.(postId);
-        closeMobileSidebar();
-      });
-      document.getElementById('dashboard-news-list')?.addEventListener('keydown', async (e) => {
-        const refBtn = e.target?.closest?.('[data-dashboard-news-ref-type][data-dashboard-news-ref-id]');
-        if (refBtn) return;
-        const isActivationKey = e.key === 'Enter' || e.key === ' ';
-        if (!isActivationKey) return;
-        const item = e.target?.closest?.('[data-dashboard-news-post-id]');
-        if (!item) return;
-        e.preventDefault();
-        const postId = String(item.getAttribute('data-dashboard-news-post-id') || '').trim();
-        if (!postId) return;
-        await opts.openGlobalFeedPost?.(postId);
         closeMobileSidebar();
       });
       document.getElementById('nav-calendar')?.addEventListener('click', async (e) => {
