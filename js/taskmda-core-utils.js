@@ -1,0 +1,301 @@
+﻿(function initTaskMdaCoreUtilsModule(global) {
+  'use strict';
+
+  const TASK_STATUS_ALIAS_MAP = Object.freeze({
+    'todo': 'todo',
+    'a-faire': 'todo',
+    'afaire': 'todo',
+    'a faire': 'todo',
+    'en-cours': 'en-cours',
+    'en cours': 'en-cours',
+    'encours': 'en-cours',
+    'in-progress': 'en-cours',
+    'in progress': 'en-cours',
+    'en-attente': 'suspendu',
+    'en attente': 'suspendu',
+    'suspendu': 'suspendu',
+    'suspendue': 'suspendu',
+    'paused': 'suspendu',
+    'termine': 'termine',
+    'done': 'termine',
+    'completed': 'termine',
+    'terminee': 'termine',
+    'realise': 'termine',
+    'realisee': 'termine'
+  });
+
+  function normalizeTaskStatusValue(rawStatus) {
+    const value = normalizeSearch(rawStatus).trim();
+    if (!value) return 'todo';
+    return TASK_STATUS_ALIAS_MAP[value] || 'todo';
+  }
+
+  function normalizeSearch(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  }
+
+  function normalizeCatalogKey(value) {
+    return normalizeSearch(value).trim().replace(/\s+/g, '-');
+  }
+
+  function toYmd(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function normalizeTaskAutoArchiveMonths(value, defaults) {
+    const parsed = Number.parseInt(String(value ?? ''), 10);
+    const min = Number(defaults?.min ?? 1);
+    const max = Number(defaults?.max ?? 36);
+    const fallback = Number(defaults?.fallback ?? 6);
+    if (!Number.isFinite(parsed)) return fallback;
+    return Math.min(max, Math.max(min, parsed));
+  }
+
+  function normalizeSharingMode(mode, fallback) {
+    const safeFallback = fallback === 'shared' || fallback === 'private' ? fallback : 'private';
+    return mode === 'shared' || mode === 'private' ? mode : safeFallback;
+  }
+
+  function normalizeProjectReadAccess(value, fallback) {
+    const safeFallback = fallback === 'public' || fallback === 'members' || fallback === 'private'
+      ? fallback
+      : 'private';
+    return value === 'public' || value === 'members' || value === 'private' ? value : safeFallback;
+  }
+
+  function sharingModeLabel(mode) {
+    return normalizeSharingMode(mode, 'private') === 'shared'
+      ? 'Visibilité collaborative'
+      : 'Visibilité privée';
+  }
+
+  function normalizeProjectPriority(value) {
+    const normalized = String(value || '').trim().toLowerCase();
+    if (
+      normalized === 'critique' ||
+      normalized === 'haute' ||
+      normalized === 'normale' ||
+      normalized === 'basse'
+    ) {
+      return normalized;
+    }
+    return 'normale';
+  }
+
+  function getProjectPriorityLabel(value, labelsMap) {
+    const labels = labelsMap && typeof labelsMap === 'object'
+      ? labelsMap
+      : { critique: 'Critique', haute: 'Haute', normale: 'Normale', basse: 'Basse' };
+    const key = normalizeProjectPriority(value);
+    return labels[key] || labels.normale || 'Normale';
+  }
+
+  function formatFileSize(size) {
+    if (!size) return '0 o';
+    if (size < 1024) return `${size} o`;
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} Ko`;
+    return `${(size / (1024 * 1024)).toFixed(1)} Mo`;
+  }
+
+  function formatDate(dateValue) {
+    if (!dateValue) return 'Non définie';
+    const date = new Date(dateValue);
+    if (Number.isNaN(date.getTime())) return 'Non définie';
+    return date.toLocaleDateString('fr-FR');
+  }
+
+  function formatDateTime(dateValue, emptyLabel = '-') {
+    if (!dateValue) return String(emptyLabel || '-');
+    const date = new Date(dateValue);
+    if (Number.isNaN(date.getTime())) return String(emptyLabel || '-');
+    return date.toLocaleString('fr-FR');
+  }
+
+  function normalizeCalendarYmd(rawValue) {
+    const raw = String(rawValue || '').trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : '';
+  }
+
+  function parseYmdLocalToDate(dateKey) {
+    const raw = String(dateKey || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+    const [y, m, d] = raw.split('-').map((v) => Number.parseInt(v, 10));
+    const date = new Date(y, m - 1, d);
+    if (Number.isNaN(date.getTime())) return null;
+    if (date.getFullYear() !== y || date.getMonth() !== (m - 1) || date.getDate() !== d) return null;
+    date.setHours(0, 0, 0, 0);
+    return date;
+  }
+
+  function addDays(date, delta) {
+    const d = new Date(date);
+    d.setDate(d.getDate() + delta);
+    return d;
+  }
+
+  function escapeHtml(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  /**
+   * Argument texte d'un gestionnaire en ligne (on*="fn(…)") : littéral JavaScript entre guillemets doubles
+   * (JSON.stringify échappe " \ et les caractères de contrôle), échappé pour l'attribut HTML. Contrairement à
+   * `'${escapeHtml(v)}'`, une apostrophe ou un guillemet ne peut pas sortir de la chaîne : les entités HTML sont
+   * décodées avant l'exécution du JS, qui reçoit la valeur exacte.
+   */
+  function jsArg(value) {
+    return escapeHtml(JSON.stringify(String(value ?? '')));
+  }
+
+  /**
+   * Analyse du HTML non fiable dans un document inerte (sans contexte de navigation) :
+   * contrairement à `document.createElement('div').innerHTML = html`, aucune image n'est chargée
+   * et aucun gestionnaire (`onerror`...) ne s'exécute. Retourne un <div> conteneur, à lire seulement
+   * (querySelector, textContent, innerHTML) : son contenu n'est pas assaini.
+   */
+  function parseHtmlInert(html) {
+    const root = new DOMParser().parseFromString('', 'text/html').createElement('div');
+    root.innerHTML = String(html ?? '');
+    return root;
+  }
+
+  const TEXT_BLOCKS = new Set(['P', 'DIV', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TR', 'TABLE', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'SECTION', 'ARTICLE']);
+  /** Texte d'un contenu mis en forme : chaque paragraphe, titre, élément de liste ou rangée a sa ligne. */
+  function htmlToText(html) {
+    let text = '';
+    const startLine = () => { if (text && !text.endsWith('\n')) text += '\n'; };
+    const walk = (node, isCode) => {
+      if (node.nodeType === Node.TEXT_NODE) text += isCode ? node.data : node.data.replace(/\s+/g, ' ');
+      if (node.nodeName === 'BR') text += '\n';
+      const isBlock = TEXT_BLOCKS.has(node.nodeName);
+      if (isBlock) startLine();
+      node.childNodes.forEach((child) => walk(child, isCode || node.nodeName === 'PRE'));
+      if (isBlock) startLine();
+      if (node.nodeName === 'TD' || node.nodeName === 'TH') text += ' ';
+    };
+    walk(parseHtmlInert(html), false);
+    return text.replace(/\u00a0/g, ' ').replace(/ +\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function escapeCsvValue(value) {
+    const text = String(value ?? '');
+    // Un texte commençant par = + - @ serait exécuté comme une formule par le tableur.
+    const raw = /^[=+\-@\t\r]/.test(text) && !/^[+-]?[\d\s.,]+$/.test(text) ? `'${text}` : text;
+    if (/[;"\n\r]/.test(raw)) {
+      return `"${raw.replace(/"/g, '""')}"`;
+    }
+    return raw;
+  }
+
+  function toCsv(rows, headers) {
+    const safeRows = Array.isArray(rows) ? rows : [];
+    const safeHeaders = Array.isArray(headers) ? headers : [];
+    const head = safeHeaders.map(escapeCsvValue).join(';');
+    const lines = safeRows.map((row) => safeHeaders.map((h) => escapeCsvValue(row?.[h])).join(';'));
+    return '\uFEFF' + [head, ...lines].join('\n');
+  }
+
+  function formatExportDateTag(dateValue) {
+    const d = dateValue instanceof Date ? dateValue : new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${yyyy}${mm}${dd}_${hh}${mi}`;
+  }
+
+  /** Chaque mot cherché se trouve dans l'un des textes. */
+  function matchesQuery(fields, query) {
+    if (!query) return true;
+    const text = normalizeSearch(fields.filter((field) => field !== null && field !== undefined).join('\n'));
+    return normalizeSearch(query).split(/\s+/).every((word) => text.includes(word));
+  }
+
+  function sanitizeFilenameSegment(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9._-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .toLowerCase()
+      .slice(0, 80) || 'note';
+  }
+
+  function getInitials(name) {
+    if (!name) return '?';
+    const parts = String(name).trim().split(' ').filter(Boolean);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+    return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+  }
+
+  function stringToColor(str) {
+    const source = String(str || '');
+    const colors = ['#006c4a', '#4f46e5', '#be185d', '#b45309', '#047857', '#7c3aed', '#b91c1c', '#2563eb'];
+    let hash = 0;
+    for (let i = 0; i < source.length; i++) {
+      hash = source.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    return colors[Math.abs(hash) % colors.length];
+  }
+
+  // Fabrique d'accesseurs d'etat partages pour les modules domaine.
+  function createStateAccessors(state) {
+    const safeState = state && typeof state === 'object' ? state : {};
+    const callAccessorOrNull = (name) => (
+      typeof safeState[name] === 'function' ? safeState[name]() : null
+    );
+    return {
+      getCurrentUser: () => callAccessorOrNull('getCurrentUser'),
+      getCurrentProjectId: () => callAccessorOrNull('getCurrentProjectId'),
+      getCurrentProjectState: () => callAccessorOrNull('getCurrentProjectState')
+    };
+  }
+
+  global.TaskMDACoreUtils = {
+    createStateAccessors,
+    normalizeTaskStatusValue,
+    normalizeSearch,
+    normalizeCatalogKey,
+    toYmd,
+    normalizeTaskAutoArchiveMonths,
+    normalizeSharingMode,
+    normalizeProjectReadAccess,
+    sharingModeLabel,
+    normalizeProjectPriority,
+    getProjectPriorityLabel,
+    formatFileSize,
+    formatDate,
+    formatDateTime,
+    normalizeCalendarYmd,
+    parseYmdLocalToDate,
+    addDays,
+    escapeHtml,
+    jsArg,
+    parseHtmlInert,
+    htmlToText,
+    escapeCsvValue,
+    toCsv,
+    formatExportDateTag,
+    matchesQuery,
+    sanitizeFilenameSegment,
+    getInitials,
+    stringToColor,
+  };
+}(window));
+
+
