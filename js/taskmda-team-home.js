@@ -1,7 +1,7 @@
 /**
  * Accueil : ma journée, projets, échanges et actualités.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 /** Une tâche sans responsable revient à son auteur ; hors projet, elle est propre à ce poste. */

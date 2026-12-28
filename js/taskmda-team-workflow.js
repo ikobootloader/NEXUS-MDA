@@ -1,7 +1,7 @@
 /**
  * Workflow et registre RGPD : enregistrement, partage et navigation des rubriques.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 /** Seul son auteur, ou le super administrateur, modifie ou supprime un message hors projet. */

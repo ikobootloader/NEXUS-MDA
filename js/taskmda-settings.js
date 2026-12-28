@@ -159,7 +159,7 @@
 
       droits() {
         const { isAdmin, canTakeOver, admin, superAdmin, people, lastSync, roles } = data;
-        const choices = people.map(({ userId, name }) => [userId, name]);
+        const choices = people.map(({ userId, choice }) => [userId, choice]);
         const syncText = `Les remettre à jour partout, après un import.${lastSync ? ` Dernière fois le ${formatDate(lastSync)}.` : ''}`;
         const renderRole = ({ roleKey, label, baseRole, isSystem }) => {
           const level = LEVELS.find(([key]) => key === baseRole)[1];

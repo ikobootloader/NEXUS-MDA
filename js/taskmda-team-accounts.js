@@ -1,7 +1,7 @@
 /**
  * Compte : dossier, déconnexion, profil, mot de passe, mise à jour des noms.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 /** Projets du dossier dont ce poste n'a pas la clé. */

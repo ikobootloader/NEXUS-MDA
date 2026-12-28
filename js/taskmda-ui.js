@@ -214,8 +214,8 @@
   /** Message à lire, avec un seul bouton. */
   const tell = (title, text) => ask({ title, text, confirmLabel: 'Fermer', cancelLabel: '' });
 
-  /** Texte mis en forme sans contenu : ni mots, ni image, ni vidéo. */
-  const isBlankText = (html) => !String(html || '').replace(/<(?!img|iframe|video)[^>]*>|&nbsp;|\s/g, '');
+  /** Texte mis en forme sans contenu : ni mots, ni image, ni vidéo, ni tableau. */
+  const isBlankText = (html) => !String(html || '').replace(/<(?!img|iframe|video|table)[^>]*>|&nbsp;|\s/g, '');
 
   /**
    * Transmet chaque champ de `root` à `commit` dès qu'il change. Une date tapée au clavier change à chaque chiffre :

@@ -1,7 +1,7 @@
 /**
  * Textes mis en forme : Markdown, nettoyage du HTML, éditeurs de description.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 function renderSafeMarkdown(text) {
@@ -116,8 +116,16 @@ function sanitizeProjectDescriptionHtml(htmlInput, options = {}) {
     return /^[a-z]{3,24}$/i.test(raw);
   }
 
+  /** Surlignage choisi, et non fond de page : ni transparent, ni blanc ou presque, qui rendrait le texte illisible en mode sombre. */
+  function readHighlight(node) {
+    const color = node.style.backgroundColor;
+    if (!color || /^(white|transparent|inherit|initial|unset|revert)$/.test(color)) return '';
+    const [red, green, blue, alpha = 1] = (color.match(/[\d.]+/g) || []).map(Number);
+    const isBlank = alpha === 0 || (Math.min(red, green, blue) >= 200 && Math.max(red, green, blue) - Math.min(red, green, blue) < 24);
+    return isBlank || !isSafeColor(color) ? '' : `background-color:${color}`;
+  }
+
   function sanitizeRichTextInlineStyle(value) {
-    if (!allowRichTextInlineStyles) return '';
     const allowedEntries = [];
     String(value || '')
       .split(';')
@@ -226,7 +234,8 @@ function sanitizeProjectDescriptionHtml(htmlInput, options = {}) {
     if (node.nodeType !== Node.ELEMENT_NODE) {
       return null;
     }
-    const tag = node.tagName.toLowerCase();
+    // Le gras et l'italique du navigateur, écrits dans une cellule de tableau.
+    const tag = { b: 'strong', i: 'em' }[node.tagName.toLowerCase()] || node.tagName.toLowerCase();
     if (!allowedTags.has(tag)) {
       const fragment = doc.createDocumentFragment();
       Array.from(node.childNodes || []).forEach((child) => {
@@ -276,16 +285,19 @@ function sanitizeProjectDescriptionHtml(htmlInput, options = {}) {
       out.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
       out.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
       return out;
+    } else if (tag === 'td' || tag === 'th') {
+      if (node.colSpan > 1) out.colSpan = node.colSpan;
+      if (node.rowSpan > 1) out.rowSpan = node.rowSpan;
     } else if (tag === 'details') {
       copyDigestSafeAttributes(node, out);
       if (node.hasAttribute('open')) out.setAttribute('open', '');
     } else if (tag === 'summary' || tag === 'section' || tag === 'article' || tag === 'div' || tag === 'span' || tag === 'p') {
       copyDigestSafeAttributes(node, out);
     }
-    if (allowRichTextInlineStyles && ['p', 'div', 'span', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote'].includes(tag)) {
+    if (['p', 'div', 'span', 'strong', 'em', 'u', 's', 'a', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote'].includes(tag)) {
       const safeClassList = sanitizeRichTextClassList(node.getAttribute('class'));
       if (safeClassList) out.setAttribute('class', safeClassList);
-      const safeStyle = sanitizeRichTextInlineStyle(node.getAttribute('style'));
+      const safeStyle = allowRichTextInlineStyles ? sanitizeRichTextInlineStyle(node.getAttribute('style')) : readHighlight(node);
       if (safeStyle) out.setAttribute('style', safeStyle);
     }
 
@@ -323,10 +335,14 @@ function replaceEditorText(editorId, html) {
   const quill = projectDescriptionQuillEditors.get(editorId);
   const active = document.activeElement;
   const range = quill.hasFocus() ? quill.getSelection() : null;
-  const before = range ? quill.getText() : '';
+  const restoreCell = window.TaskMDAEditorTables.rememberCell(quill);
+  // Une image ou un tableau compte pour un caractère, comme dans les positions de Quill.
+  const readText = () => quill.getContents().map(({ insert }) => (typeof insert === 'string' ? insert : '\ufffc')).join('');
+  const before = range ? readText() : '';
   setProjectDescriptionEditorContent(editorId, html);
+  if (restoreCell()) return;
   if (range) {
-    const [after, following] = [quill.getText(), before.slice(range.index)];
+    const [after, following] = [readText(), before.slice(range.index)];
     const isUnmoved = after.startsWith(before.slice(0, range.index)) || !after.endsWith(following);
     quill.setSelection(isUnmoved ? Math.min(range.index, after.length - 1) : after.length - following.length, 0);
   } else if (document.activeElement !== active) {

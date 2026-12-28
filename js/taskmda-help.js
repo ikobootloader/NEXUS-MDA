@@ -11,7 +11,7 @@
   const TOPICS = [
     ['dashboard', 'Accueil', [
       'Mes tâches, agenda du jour, derniers échanges, accès rapides et projets récents.',
-      '« Actualités majeures » : ce qu’il vous reste à lire du fil d’info, ce qui vous concerne d’abord. Une actualité lue laisse sa place ; elle revient quand sa date approche ou si elle est corrigée.'
+      '« Actualités majeures » : ce qu’il vous reste à lire du fil d’info, ce qui vous concerne d’abord, puis les internes avant les externes. Une actualité lue laisse sa place ; elle revient quand sa date approche ou si elle est corrigée.'
     ]],
     ['projects', 'Projets', [
       'Projets pour soi ou partagés : membres, groupes, thématiques et permissions.',
@@ -33,11 +33,13 @@
     ['docs', 'Documents', [
       'Déposez un fichier n’importe où sur la page.',
       'Liste ou cartes, tri, filtres et groupes ; une seule fiche avec aperçu.',
+      'Un PDF se lit en défilant, au besoin en plein écran ; Ctrl + molette agrandit la page, Ctrl + F y cherche un mot, et son texte se copie.',
       'Plusieurs documents peuvent être choisis pour une même action.',
       'Texte, tableur et CSS se modifient dans la fiche, avec « Modifier le contenu » ; le dossier partagé doit être relié.'
     ]],
     ['notes', 'Notes', [
       'Enregistrées pendant la frappe, avec étiquettes et favoris.',
+      'Un tableau copié depuis Excel, Word ou un message se colle dans le texte ; dans un tableau, le bouton « Tableau » ajoute ou supprime lignes et colonnes, et Tab passe à la cellule suivante.',
       'Export en page web, PDF, Word ou texte.',
       'Une note de projet s’épingle, s’archive, et un passage se copie dans la description d’une tâche ou du projet.'
     ]],
@@ -48,6 +50,7 @@
     ]],
     ['feed', 'Fil d’info', [
       'Publications de l’équipe et activité automatique regroupée ; une fiche pour lire, écrire et modifier.',
+      'Interne : de la MDA ou du Département. Externe : d’ailleurs, avec sa source, comme la CNSA ou un éditeur ; les deux se filtrent.',
       'Le brouillon reste sur ce poste jusqu’à « Publier ».',
       'Le contenu d’un fichier ou d’un e-mail peut être repris dans le texte ; les destinataires se choisissent par unité.'
     ]],

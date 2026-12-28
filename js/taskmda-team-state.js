@@ -1,7 +1,7 @@
 /**
  * État partagé de l'écran : projet ouvert, rubrique affichée, réglages d'affichage mémorisés sur ce poste.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 let currentProjectId = null;

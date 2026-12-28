@@ -1,7 +1,7 @@
 /**
  * Projets : vues, membres, courriels et thématiques.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 /** `activity` ouvre le journal sur l'aperçu, `archives` les tâches archivées sous les tâches. */

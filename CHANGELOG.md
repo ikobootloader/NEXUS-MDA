@@ -1,5 +1,65 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (informations internes et externes)
+
+- Fil d'info : une information est interne, de la MDA ou du Département, sauf si son auteur la dit externe et donne sa source. Une externe porte l'étiquette « Externe · CNSA », par exemple ; une interne n'a pas de marque. Les sources courantes et celles déjà employées sont proposées, et l'origine se corrige avec « Modifier ».
+- Deux filtres, « Internes » et « Externes » ; la recherche trouve aussi la source.
+- Informations déjà publiées : l'annonce d'une évolution métier et une actualité relevée de la CNSA sont reconnues comme externes. Les autres restent internes tant que leur auteur ne les corrige pas.
+- Accueil, « Actualités majeures » : la raison de lire (date proche, mention, votre unité, votre tâche) commande toujours l'ordre. À raison égale, les internes et les évolutions qui portent une consigne passent devant les externes.
+- Tests : nouveau fichier `origine-informations.test.js` ; `lecture-pdf.test.js` attend que la page soit dessinée.
+
+## Mise à jour incrémentale - Décembre 2026 (alignement et surlignage enregistrés)
+
+- Corrigé : l'alignement et le surlignage mis avec la barre de l'éditeur disparaissaient à l'enregistrement, dans tous les textes. Ils sont gardés, affichés, et repris dans les exports en page web, PDF et Word. Un texte enregistré avant cette mise à jour ne les retrouve pas.
+- Un fond blanc ou presque, collé d'une page web, n'est pas gardé. En mode sombre, un passage surligné garde son texte foncé.
+- Corrigé : un second émoji dépassait sous le bouton « Insérer un emoji ».
+- Tests : nouveau fichier `mise-en-forme.test.js` ; `fichier-administrateur.test.js` ne dépend plus de l'ordre des homonymes.
+
+## Mise à jour incrémentale - Décembre 2026 (tableaux dans les textes)
+
+- Un tableau copié depuis Excel, Word ou un message se colle en vrai tableau dans les notes, les informations du fil, les descriptions de tâche et de projet et les procédures. Auparavant, ses cellules étaient mises bout à bout. Cellules fusionnées, gras, italique, liens et titres sont gardés ; couleurs, polices et largeurs ne le sont pas. Les lignes masquées dans Excel et les tableaux de mise en page des messages sont écartés.
+- Bouton « Tableau » : insère un tableau vide ; dans un tableau, ajoute ou supprime une ligne ou une colonne, et met la première ligne en titre.
+- Au clavier : Tab passe à la cellule suivante et ajoute une ligne à la fin, les flèches changent de ligne et sortent du tableau, Ctrl + Z annule. Retour arrière sous un tableau y place le curseur au lieu de l'effacer.
+- Lecture et exports : tableaux avec bordures, qui défilent s'ils sont trop larges ; l'export Word garde les cellules fusionnées sur plusieurs lignes.
+- Quand le texte d'un collègue arrive pendant la saisie, le curseur reste dans sa cellule ; après une image ou un tableau, il n'est plus décalé.
+- « Digérer document » ne remplace plus un texte qui ne contient qu'une image ou un tableau, et reprend les tableaux des fichiers Word.
+- Code : nouveau fichier `taskmda-editor-tables.js`.
+- Tests : nouveau fichier `tableaux.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (lire un PDF en plein écran)
+
+- Bouton « Plein écran » dans la barre du PDF : il ne reste que la barre et les pages. La page lue, le zoom et la recherche sont gardés ; les flèches et Page suivante font défiler aussitôt. Échap ou le même bouton pour en sortir.
+- À 100 %, une page ne dépasse pas 1 100 pixels de large : sur un grand écran, les lignes restent lisibles.
+- Tests : `lecture-pdf.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (rechercher dans un PDF)
+
+- Loupe ou Ctrl + F dans un PDF ouvert : la recherche porte sur tout le document, y compris les pages pas encore affichées. Accents, majuscules, forme de l'apostrophe et fins de ligne ne comptent pas.
+- Les résultats sont surlignés et comptés, à partir de la page lue. Entrée passe au suivant, Maj + Entrée au précédent, Échap ferme la recherche sans fermer la fiche.
+- Un PDF sans texte, sans doute scanné, est signalé au lieu d'annoncer « Aucun résultat ».
+- Limite : un mot coupé par un trait d'union en fin de ligne n'est pas retrouvé.
+- Tests : `lecture-pdf.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (lecture des PDF)
+
+- Les pages d'un PDF se suivent et défilent dans la fiche, au lieu de s'afficher une par une. Chaque page est dessinée quand elle approche, puis libérée : un long document s'ouvre sans attendre.
+- Barre toujours en vue : page précédente ou suivante, numéro de page à saisir, zoom de 50 à 400 % (aussi avec Ctrl + molette). La page lue reste la même quand on zoome ou qu'on agrandit la fiche.
+- Le texte du PDF se sélectionne et se copie, sauf dans un document scanné, qui n'est qu'une image.
+- L'aperçu d'un PDF n'est plus coupé par « Tout afficher ».
+- Code : nouveau fichier `taskmda-pdf-reader.js`, qui remplace l'ancien aperçu page par page.
+- Tests : nouveau fichier `lecture-pdf.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (page d'entrée et homonymes dans les droits)
+
+- La page d'entrée s'appelle `index.html` (auparavant `taskmda-team.html`). Les tests, la configuration de Tailwind et la documentation suivent. Les entrées plus anciennes de ce journal gardent l'ancien nom.
+- Réglages › Personnes et droits : votre compte est suivi de « (vous) », et deux personnes de même nom sont distinguées par leur service, leur poste ou la fin de leur compte, comme dans les tâches et la messagerie. C'est aussi le cas du bandeau qui dit qui gère ces réglages.
+- Tests : `fichier-administrateur.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (reprendre l'administration après une mise à jour)
+
+- Corrigé : « Reprendre l'administration » manquait dans Réglages › Personnes et droits quand le fichier de l'administrateur n'avait encore jamais été signé. Un poste mis à jour depuis une ancienne version, où le super-administrateur était reconnu par son nom, restait alors sans aucun droit.
+- Tests : `fichier-administrateur.test.js`.
+
 ## Mise à jour incrémentale - Décembre 2026 (revue des logiciels, des modules et de l'import)
 
 - Réutiliser l'ancien nom d'un logiciel renommé n'écrase plus sa fiche : une autre fiche est créée. Au renommage, les versions suivent le nouveau nom.

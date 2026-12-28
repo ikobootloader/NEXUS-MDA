@@ -1,7 +1,7 @@
 /**
  * Interface commune : chargement, thème, menu latéral, messages à l'écran, infobulles.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 let currentUser = null;

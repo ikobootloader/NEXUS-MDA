@@ -1,7 +1,7 @@
 /**
  * Sauvegarde, restauration et exports des données.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 async function buildUserDataSnapshot(version = 1) {

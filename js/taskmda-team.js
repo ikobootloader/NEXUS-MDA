@@ -1,7 +1,7 @@
 /**
  * Assemblage : crée les modules de `js/` et leur fournit ce dont ils ont besoin.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 const myDay = window.TaskMDAMyDay.createModule({
@@ -1265,19 +1265,24 @@ async function readSettings() {
     await refreshGlobalTaxonomyCache();
     showToast(`${repaired} groupe(s) restauré(s) depuis les projets`);
   }
-  const people = await getKnownUsersForGlobalGroups();
+  const people = await listPeopleToChoose();
   const { roleCatalog, superAdminName, adminUserId, superAdminUserId, ...brand } = normalizeAppBrandingConfig(appBranding);
   // Une personne que ce poste ne connaît pas encore reste proposée si elle tient déjà ce rôle.
   [adminUserId, superAdminUserId].forEach((id) => {
-    if (id && !people.some(({ userId }) => userId === id)) people.push(resolveKnownUserIdentity(id));
+    if (!id || people.some(({ userId }) => userId === id)) return;
+    const { name } = resolveKnownUserIdentity(id);
+    const hasHomonym = people.some((person) => normalizeSearch(person.name) === normalizeSearch(name));
+    people.push({ userId: id, name, choice: hasHomonym ? `${name} (compte ${id.slice(-4)})` : name });
   });
+  people.forEach((person) => { if (person.userId === currentUser.userId) person.choice = `${person.name} (vous)`; });
+  const choiceOf = (id) => people.find(({ userId }) => userId === id).choice;
   const isAdmin = isAppAdmin();
   const links = await getQuickAccessLinks();
   return {
     isAdmin,
     canTakeOver: !!sharedFolderHandle && (!isAdmin || !await adminFile.canSign()),
-    admin: { id: adminUserId, name: adminUserId ? resolveKnownUserIdentity(adminUserId).name : 'l’administrateur' },
-    superAdmin: { id: superAdminUserId, name: superAdminUserId ? resolveKnownUserIdentity(superAdminUserId).name : 'Personne', savedName: superAdminName },
+    admin: { id: adminUserId, name: adminUserId ? choiceOf(adminUserId) : 'l’administrateur' },
+    superAdmin: { id: superAdminUserId, name: superAdminUserId ? choiceOf(superAdminUserId) : 'Personne', savedName: superAdminName },
     people,
     lastSync: isAdmin ? (await getHardSyncGlobalAuditEntries()).find((entry) => entry.status === 'success')?.createdAt : 0,
     roles: getProjectRoleCatalog(),

@@ -1,12 +1,13 @@
 /**
  * Accueil, « Actualités majeures » : ce qui reste à lire du Fil d'info, le plus important pour soi d'abord, avec la raison.
+ * À raison égale, les informations internes, et celles qui portent une consigne, passent devant les externes.
  * Une actualité lue laisse sa place à la suivante. Elle revient quand sa date approche, ou quand elle est corrigée.
  */
 (function (global) {
   'use strict';
 
   const { countOf, icon, daysBetween } = global.TaskMDAProjectScreen;
-  const { describeMoment } = global.TaskMDAFeed;
+  const { describeMoment, describeSource } = global.TaskMDAFeed;
   const DAY = 86400000;
   const MAX_AGE = 30; // jours ; au-delà, une information non lue n'est plus une actualité
   const KEEP_SEEN = 60; // jours ; plus longtemps que la plus longue attente ci-dessus
@@ -70,7 +71,7 @@
 
     const nameOf = ({ title, text }) => title || (text.length > 70 ? `${text.slice(0, 70)}…` : text) || 'Information';
     const renderReason = ({ reason }) => `<span class="news-reason${reason.tone ? ` is-${reason.tone}` : ''}">${icon(reason.symbol)}${escapeHtml(reason.label)}</span>`;
-    const renderOrigin = ({ author, at }) => `<span class="home-row-text">${escapeHtml(`${describeMoment(at)}, ${author}`)}</span>`;
+    const renderOrigin = ({ author, at, source }) => `<span class="home-row-text">${escapeHtml(`${source ? `${describeSource(source)} · ` : ''}${describeMoment(at)}, ${author}`)}</span>`;
 
     /** Texte sans son image ni ses lignes faites d'un seul lien, présentés à part. */
     function splitContent({ html }) {
@@ -117,7 +118,7 @@
       const mine = turn;
       const items = await load();
       if (mine !== turn) return; // un affichage plus récent est en cours
-      unread = items.filter(({ reason }) => reason).sort((a, b) => b.reason.rank - a.reason.rank || b.at - a.at);
+      unread = items.filter(({ reason }) => reason).sort((a, b) => b.reason.rank - a.reason.rank || a.isBackground - b.isBackground || b.at - a.at);
       root().classList.toggle('hidden', !items.length);
       root().querySelector('[data-news-all]').classList.toggle('hidden', unread.length < 2);
       jump().classList.toggle('hidden', !unread.length);

@@ -25,7 +25,7 @@ Application web de gestion de projets, de tâches et d'organisation, pour une pe
 **Prérequis** : Google Chrome ou Microsoft Edge, à jour. Pour travailler à plusieurs, un dossier partagé du réseau, accessible en écriture à toute l'équipe.
 
 1. Télécharger ou cloner le projet dans un dossier du poste.
-2. Ouvrir [`taskmda-team.html`](taskmda-team.html) dans le navigateur.
+2. Ouvrir [`index.html`](index.html) dans le navigateur.
 3. Créer son mot de passe (8 caractères minimum).
 4. Noter la clé de récupération, affichée une seule fois, et la garder hors de l'ordinateur.
 5. Activer la sauvegarde automatique : voir [Sauvegarde et récupération](#sauvegarde-et-récupération).
@@ -95,6 +95,9 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 - Calendrier par mois, semaine, année ou liste ; un événement ou une échéance se glisse vers un autre jour.
 - Note ou description écrite à deux : chacun voit le texte de l'autre, et les changements sont réunis paragraphe par paragraphe.
 - Documents déposés n'importe où sur la page, avec aperçu ; textes, CSS, CSV et classeurs Excel modifiables sur place.
+- Fil d'info qui distingue les informations internes de celles qui viennent de l'extérieur, avec leur source.
+- Tableaux dans les textes : collés depuis Excel, Word ou un message, ou créés et modifiés sur place.
+- PDF lus en défilement continu, avec numéro de page, zoom, recherche, plein écran et texte à copier.
 - Notes enregistrées pendant la frappe, exportables en page web, PDF, Word ou texte.
 - Événements, notes et documents hors projet : pour soi seul, ou pour toute l'équipe.
 

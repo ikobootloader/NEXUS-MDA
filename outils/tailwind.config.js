@@ -2,7 +2,7 @@
 // npx tailwindcss@3.4.17 -c outils/tailwind.config.js -i outils/tailwind.css -o css/taskmda-utilities.css
 module.exports = {
   darkMode: 'class',
-  content: ['./taskmda-team.html', './js/*.js'],
+  content: ['./index.html', './js/*.js'],
   theme: {
     extend: {
       colors: { primary: '#002b6b', 'primary-container': '#1a428a', secondary: '#ff8928', surface: '#f9f9ff', 'surface-low': '#f2f3fc', 'surface-mid': '#ecedf6' },

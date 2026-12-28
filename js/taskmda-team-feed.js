@@ -1,7 +1,7 @@
 /**
  * Fil d'info : mentions, destinataires, envoi et réception.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 function normalizeMentionHandle(value) {
@@ -106,6 +106,7 @@ async function receiveGlobalPost(post) {
     autoKind: String(post.autoKind || '').trim(),
     sourceEventId: String(post.sourceEventId || '').trim(),
     audienceUnits: normalizeFeedAudienceUnits(post.audienceUnits),
+    externalSource: typeof post.externalSource === 'string' ? post.externalSource.slice(0, 80) : null, // rien de dit : déduit à l'affichage
     relay: isRemoved ? null : normalizeFeedRelay(post.relay)
   };
   await putEncrypted('globalPosts', received, 'postId');

@@ -12,12 +12,13 @@
     'calendar-info': ['event', 'Événement', 'Événement lié']
   };
   const DRAFT_DELAY = 1500;
+  const SOURCES = ['CNSA', 'État', 'ARS', 'CAF', 'Assurance maladie', 'Éducation nationale', 'France Travail', 'Éditeur de logiciel'];
 
   const byId = (name) => document.getElementById(`feed-sheet-${name}`);
   const { icon, optionsHtml } = global.TaskMDAWorkflowScreen;
   const { isBlankText } = global.TaskMDAUI;
   const isBlank = ({ title, html, files }) => !title && isBlankText(html) && !files.length;
-  const newDraft = () => ({ title: '', html: '', isTargeted: false, units: [], links: {}, files: [], created: [] });
+  const newDraft = () => ({ title: '', html: '', isTargeted: false, units: [], isExternal: false, source: '', links: {}, files: [], created: [] });
 
   function createModule(opts) {
     const { api, escapeHtml, editor } = opts;
@@ -25,7 +26,7 @@
     let turn = 0; // dernière ouverture demandée
     let stored = null; // brouillon d'une nouvelle information
     let draftOwner = '';
-    let choices = { units: [], links: {}, people: [] };
+    let choices = { units: [], links: {}, people: [], sources: [] };
     let opener = null;
     let isSending = false;
     let draftTimer = 0;
@@ -125,7 +126,7 @@
       const { record } = item;
       const links = Object.fromEntries((record.refs || []).filter(({ type }) => type in LINKS).map((ref) => [ref.type, ref]));
       const draft = {
-        title: record.title || '', html: item.html ? opts.stripFileBlocks(record.content || '') : '', isTargeted: item.units.length > 0, units: [...item.units], links,
+        title: record.title || '', html: item.html ? opts.stripFileBlocks(record.content || '') : '', isTargeted: item.units.length > 0, units: [...item.units], isExternal: Boolean(item.source), source: item.source, links,
         files: item.files.map(opts.toDescriptor), created: []
       };
       await begin({ mode: 'edit', item, draft });
@@ -165,9 +166,10 @@
         return;
       }
       name.focus({ preventScroll: true });
-      const [audience, links, people] = await Promise.all([opts.loadAudience(), opts.loadLinkChoices(), opts.loadPeople()]);
+      const [audience, links, people, posts] = await Promise.all([opts.loadAudience(), opts.loadLinkChoices(), opts.loadPeople(), api.list()]);
       if (current !== sheet) return;
-      choices = { units: audience.directory.units, links, people };
+      const sources = [...new Set([...SOURCES, ...posts.map(({ externalSource }) => externalSource).filter(Boolean)])];
+      choices = { units: audience.directory.units, links, people, sources };
       paint();
     }
 
@@ -208,11 +210,11 @@
 
     // --- Publication ---------------------------------------------------------------------------------------------------
 
-    async function readRecord({ title, html, isTargeted, units, links, files }, item) {
+    async function readRecord({ title, html, isTargeted, units, isExternal, source, links, files }, item) {
       const others = (item?.record.refs || []).filter(({ type }) => !(type in LINKS));
       const audienceUnits = isTargeted ? units.map(({ key, type, label }) => ({ key, type, label })) : [];
       return {
-        title, content: html, audienceUnits, mentions: await opts.findMentions(html), refs: [...others, ...Object.values(links).filter(Boolean)],
+        title, content: html, audienceUnits, externalSource: isExternal ? source : '', mentions: await opts.findMentions(html), refs: [...others, ...Object.values(links).filter(Boolean)],
         linkedDocIds: files.map(({ id }) => id), files, summary: opts.summarize(html)
       };
     }
@@ -230,6 +232,11 @@
       if (draft.isTargeted && !draft.units.length) {
         opts.notify('Choisissez au moins un destinataire, ou « Toute l’équipe »');
         byId('unit')?.focus();
+        return;
+      }
+      if (draft.isExternal && !draft.source) {
+        opts.notify('Indiquez la source, ou choisissez « Interne »');
+        byId('source').focus();
         return;
       }
       isSending = true;
@@ -272,13 +279,13 @@
       if (mode === 'read') {
         byId('name').value = item.title || 'Information';
         const byline = `${item.author}, ${opts.describeMoment(item.at).replace(/^[AH]/, (letter) => letter.toLowerCase())}, ${opts.describeAudience(item)}${item.isEdited ? '. Modifiée depuis' : ''}.`;
-        draw('read', `<p class="task-sheet-empty">${escapeHtml(byline)}</p>${opts.renderRelay(item)}<div class="feed-item-body markdown-content">${item.html}</div>${opts.renderLinks(item)}`);
+        draw('read', `<p class="task-sheet-empty">${escapeHtml(byline)}</p>${opts.renderSource(item)}${opts.renderRelay(item)}<div class="feed-item-body markdown-content">${item.html}</div>${opts.renderLinks(item)}`);
         return;
       }
       byId('publish').textContent = mode === 'edit' ? 'Publier la modification' : 'Publier';
       byId('hint').textContent = mode === 'edit' ? 'L’équipe voit l’ancienne version d’ici là.' : 'Rien ne part avant « Publier ».';
       draw('files', renderPills('remove-file', current.draft.files.map(({ id, name }) => [id, name])));
-      draw('infos', renderAudience() + Object.keys(LINKS).filter(isShown).map(renderLink).join(''));
+      draw('infos', renderAudience() + renderOrigin() + Object.keys(LINKS).filter(isShown).map(renderLink).join(''));
       draw('more', renderMore());
     }
 
@@ -311,6 +318,16 @@
           <select id="feed-sheet-unit" class="project-input" aria-label="Ajouter un destinataire"${free.length ? '' : ' disabled'}><option value="">${empty}</option>${optionsHtml(free)}</select>
           <p class="task-sheet-empty">Les autres ne la voient pas dans l’application. N’y mettez pas de secret : le dossier partagé reste commun à l’équipe.</p>` : ''}
         ${issue ? `<p class="task-sheet-empty" role="status">${escapeHtml(issue)}</p>` : ''}</div>`;
+    }
+
+    function renderOrigin() {
+      const { isExternal, source } = current.draft;
+      const choice = (value, symbol, label) => `<button type="button" id="feed-sheet-origin-${value}" data-act="origin" data-value="${value}" aria-pressed="${Boolean(isExternal) === (value === 'external')}">${icon(symbol)}${label}</button>`;
+      return `<div class="task-sheet-info"><div class="task-sheet-label"><span>D’où vient-elle ?</span></div>
+        <div class="project-segment" role="group" aria-label="D’où vient-elle ?">${choice('internal', 'home_work', 'Interne')}${choice('external', 'public', 'Externe')}</div>
+        ${isExternal ? `<input id="feed-sheet-source" class="project-input" list="feed-sheet-sources" maxlength="80" value="${escapeHtml(source)}" placeholder="Source : CNSA, ARS, éditeur…" aria-label="Source de l’information" autocomplete="off">
+          <datalist id="feed-sheet-sources">${choices.sources.map((name) => `<option value="${escapeHtml(name)}"></option>`).join('')}</datalist>` : ''}
+        <p class="task-sheet-empty">Interne : de la MDA ou du Département, même au sujet d’un texte de la CNSA.</p></div>`;
     }
 
     function renderLink(type) {
@@ -427,6 +444,10 @@
         byId('people').querySelector('button')?.focus();
       },
       audience: (value) => changeDraft((draft) => { draft.isTargeted = value === 'units'; }),
+      origin(value) {
+        changeDraft((draft) => { draft.isExternal = value === 'external'; });
+        byId('source')?.focus();
+      },
       'remove-unit': (key) => changeDraft((draft) => { draft.units = draft.units.filter((unit) => unit.key !== key); }),
       'remove-file': (id) => void removeFile(id),
       'pick-files': () => byId('file-input').click(),
@@ -445,7 +466,8 @@
       } else if (target.id === 'feed-sheet-unit' && target.value) {
         const unit = choices.units.find(({ key }) => key === target.value);
         changeDraft((draft) => { draft.units = [...draft.units, unit]; });
-      } else if (target.dataset.link) {
+      } else if (target === byId('source')) keepDraft();
+      else if (target.dataset.link) {
         const { link } = target.dataset;
         added.add(link);
         changeDraft((draft) => { draft.links[link] = target.value ? { type: link, id: target.value, label: target.selectedOptions[0].textContent } : null; });
@@ -467,6 +489,7 @@
       root.addEventListener('change', onChange);
       root.addEventListener('input', ({ target }) => {
         if (target === byId('name') || target.closest('#feed-sheet-editor')) noteInput();
+        else if (target === byId('source')) current.draft.source = target.value.replace(/\s+/g, ' ').trim();
       });
       root.addEventListener('keydown', (event) => {
         const { key, target } = event;

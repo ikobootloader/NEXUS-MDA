@@ -386,9 +386,15 @@ html.dark .feed-mention {
   text-decoration: underline;
 }
 
-.feed-item-body .ql-align-center { text-align: center; }
-.feed-item-body .ql-align-right { text-align: right; }
-.feed-item-body .ql-align-justify { text-align: justify; }
+.markdown-content .ql-align-center { text-align: center; }
+.markdown-content .ql-align-right { text-align: right; }
+.markdown-content .ql-align-justify { text-align: justify; }
+
+/* Un passage surligné garde son texte foncé : clair sur jaune, il serait illisible. */
+html.dark :is(.markdown-content, .ql-editor) [style*="background-color"] {
+  color: var(--ardoise-10);
+}
+
 .feed-item-body .ql-direction-rtl { direction: rtl; text-align: inherit; }
 .feed-item-body .ql-indent-1 { padding-left: 1.5em; }
 .feed-item-body .ql-indent-2 { padding-left: 3em; }
@@ -1453,8 +1459,7 @@ html.dark .header-search-item-badge {
   border-top-right-radius: 0;
 }
 
-.project-editor-wrap .ql-toolbar.ql-snow .ql-emoji::before {
-  content: "\01F642";
+.ql-toolbar.ql-snow .ql-emoji {
   font-size: 16px;
   line-height: 1;
 }
@@ -1636,6 +1641,51 @@ html.dark {
 
 .task-description-editor {
   min-height: 220px;
+}
+
+/* Tableaux d'un texte : trop larges, ils défilent dans leur cadre. */
+:is(.markdown-content, .ql-editor) table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+:is(.markdown-content, .ql-editor) :is(td, th) {
+  min-width: 64px;
+  padding: 5px 8px;
+  border: 1px solid var(--project-strong);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  white-space: normal; /* sinon Entrée écrirait un simple saut de ligne, perdu à l'enregistrement */
+}
+
+:is(.markdown-content, .ql-editor) th {
+  background: var(--project-soft);
+  font-weight: 700;
+}
+
+:is(.markdown-content, .ql-editor) :is(td, th) p {
+  margin: 0;
+}
+
+.ql-editor :is(td, th):focus {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* Le curseur est dans une cellule : boutons sans effet sur elle. */
+.ql-toolbar.is-in-table :is(.ql-picker, .ql-blockquote, .ql-code, .ql-code-block, .ql-link, .ql-image, .ql-video, .ql-emoji, .ql-digest) {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.ql-toolbar .ql-table .material-symbols-outlined {
+  font-size: 19px;
+  line-height: 18px;
 }
 
 .markdown-content img,
@@ -1982,12 +2032,6 @@ html.dark .empty-state-cta {
 .task-detail-inline-quill-host .ql-toolbar .ql-picker-label,
 .task-detail-inline-quill-host .ql-toolbar button {
   border-radius: 8px;
-}
-
-.task-detail-inline-quill-host .ql-toolbar.ql-snow .ql-emoji::before {
-  content: "\01F642";
-  font-size: 16px;
-  line-height: 1;
 }
 
 .task-detail-inline-quill-host .ql-toolbar button:hover,
@@ -4908,6 +4952,7 @@ html.carto-fullscreen #side-sheet {
 .settings-screen,
 .task-sheet,
 .task-repeat,
+#editor-table-menu,
 #new-message {
   --project-surface: var(--blanc);
   --project-hollow: var(--bleu-93);
@@ -4931,6 +4976,7 @@ html.dark #dashboard-news,
 html.dark .settings-screen,
 html.dark .task-sheet,
 html.dark .task-repeat,
+html.dark #editor-table-menu,
 html.dark #new-message {
   --project-surface: var(--ardoise-16c);
   --project-hollow: var(--surface);
@@ -8550,7 +8596,7 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   background: var(--project-notice);
 }
 
-#item-sheet:not(.is-large) .item-sheet-preview.is-folded {
+#item-sheet:not(.is-large) .item-sheet-preview.is-folded:not(:has(.pdf-reader)) {
   max-height: 52vh;
   overflow: hidden;
 }
@@ -8568,13 +8614,129 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   height: 75vh;
 }
 
-/* Page de PDF agrandie : elle défile dans son cadre, dont les deux barres restent en vue. */
-.pdf-frame.is-zoomed {
-  max-height: 42vh;
+/* Lecteur de PDF : la barre reste en vue, les pages défilent dessous. */
+.pdf-reader {
+  border: 1px solid var(--project-border);
+  border-radius: 12px;
+  overflow: hidden;
 }
 
-#item-sheet.is-large .pdf-frame.is-zoomed {
-  max-height: 75vh;
+.pdf-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--project-border);
+  background: var(--project-surface);
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.pdf-bar label {
+  margin-left: 6px;
+}
+
+.pdf-bar label .project-input {
+  display: inline-block;
+  width: 64px;
+  min-height: 34px;
+  padding: 4px 8px;
+}
+
+.pdf-zoom {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.pdf-pages {
+  position: relative;
+  max-height: 64vh;
+  padding: 8px;
+  overflow: auto;
+  background: var(--project-soft);
+}
+
+#item-sheet.is-large .pdf-pages {
+  max-height: calc(100vh - 260px);
+}
+
+.pdf-reader:fullscreen {
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  border-radius: 0;
+}
+
+#item-sheet .pdf-reader:fullscreen .pdf-pages {
+  flex: 1;
+  max-height: none;
+}
+
+/* 100 % : la largeur du cadre, sans dépasser une largeur confortable à lire en plein écran. */
+.pdf-page {
+  position: relative;
+  width: calc(min(100%, 1100px) * var(--zoom, 1));
+  margin: 0 auto 8px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(15 23 42 / 0.18);
+}
+
+.pdf-page:last-child {
+  margin-bottom: 0;
+}
+
+.pdf-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-bar[hidden] {
+  display: none;
+}
+
+.pdf-find .project-input {
+  flex: 1 1 90px;
+  min-width: 0;
+  min-height: 34px;
+}
+
+.pdf-find [role="status"] {
+  padding: 0 6px;
+}
+
+::highlight(pdf-found) {
+  background-color: rgb(255 200 0 / 0.4);
+}
+
+::highlight(pdf-chosen) {
+  background-color: rgb(255 120 0 / 0.55);
+}
+
+/* Texte transparent posé sur le dessin de la page, pour le sélectionner. */
+.pdf-text {
+  position: absolute;
+  inset: 0;
+  line-height: 1;
+}
+
+.pdf-text :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+}
+
+.pdf-text ::selection {
+  background: rgb(0 90 220 / 0.28);
+}
+
+.pdf-text br::selection {
+  background: none;
 }
 
 .item-sheet-preview-text {
@@ -8633,6 +8795,11 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
 .feed-post-head > div:not(.participants-stack) {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.feed-post-head .feed-tag {
+  max-width: 45%;
   overflow-wrap: anywhere;
 }
 

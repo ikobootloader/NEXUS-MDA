@@ -1,7 +1,7 @@
 /**
  * Reprise du contenu d'un PDF, d'un e-mail ou d'un document Word dans un texte.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 const FEED_DIGEST_COMPACT_PDF_PAGES = 2;
@@ -170,7 +170,7 @@ async function importFilesIntoEditor(editorId) {
   }
   if (!blocks.length) return;
   const quill = projectDescriptionQuillEditors.get(editorId);
-  if (quill.getText().trim()) blocks.unshift(quill.root.innerHTML);
+  if (!window.TaskMDAUI.isBlankText(quill.root.innerHTML)) blocks.unshift(quill.root.innerHTML);
   quill.clipboard.dangerouslyPasteHTML(blocks.join('<p><br></p><hr><p><br></p>'), 'user');
   quill.setSelection(quill.getLength() - 1, 0, 'user');
   showToast('Contenu ajouté à la fin du texte');

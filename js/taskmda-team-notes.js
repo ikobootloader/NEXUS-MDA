@@ -1,7 +1,7 @@
 /**
  * Notes de projet et notes hors projet.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 function getProjectNotePostId(projectId, noteId) {

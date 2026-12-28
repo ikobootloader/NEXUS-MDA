@@ -1,7 +1,7 @@
 /**
  * Tâches : responsables, statuts, archivage automatique, conversion en projet, corbeille.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 function normalizeTaskAutoArchiveMonths(value) {

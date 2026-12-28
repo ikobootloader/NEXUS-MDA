@@ -1,7 +1,7 @@
 /**
  * Fichiers joints aux tâches et images dans les textes.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 /** Range les fichiers d'une tâche dans le dossier partagé, ou dans la tâche si aucun dossier n'est relié. */

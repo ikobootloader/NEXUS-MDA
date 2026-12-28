@@ -1,7 +1,7 @@
 /**
  * Échanges d'équipe : file d'envoi, mot de passe d'équipe, signatures, droits, invitations et fichier de l'administrateur.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 let sharedFolderHandle = null;

@@ -1,7 +1,7 @@
 /**
  * Documents : ouverture, aperçu, modification et rangement.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 async function resolveDocumentByRef(refEncoded) {
@@ -160,146 +160,17 @@ async function maybeRelocateStoredDocumentByTheme(doc = {}, nextTheme = '', cont
   return await docStorageBindingRuntime?.maybeRelocateStoredDocumentByTheme?.(doc, nextTheme, context) || {};
 }
 
-/**
- * Résout le contexte complet d'un document pour prévisualisation:
- * source, droits, métadonnées et payload utile au lecteur.
- */
-async function renderPdfPreviewInModal(contentEl, dataUrl, fileName = 'PDF') {
-  if (!contentEl) return false;
+/** Faux si le PDF ne peut pas être lu ici : le navigateur essaie alors de l'afficher. */
+async function renderPdfPreviewInModal(contentEl, dataUrl) {
   const bytes = decodeDataUrlToBytes(dataUrl);
-  if (!(bytes instanceof Uint8Array) || bytes.length === 0) return false;
-  if (!await ensurePdfJsDigestReady()) return false;
-
-  const root = document.createElement('div');
-  root.className = 'space-y-3';
-
-  const toolbar = document.createElement('div');
-  toolbar.className = 'flex flex-wrap items-center justify-between gap-2 p-2 border border-slate-200 rounded-lg bg-white';
-
-  const left = document.createElement('div');
-  left.className = 'flex items-center gap-2';
-  const zoomOutBtn = document.createElement('button');
-  zoomOutBtn.type = 'button';
-  zoomOutBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold';
-  zoomOutBtn.textContent = 'Zoom -';
-  const zoomResetBtn = document.createElement('button');
-  zoomResetBtn.type = 'button';
-  zoomResetBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold';
-  zoomResetBtn.textContent = '100%';
-  const zoomInBtn = document.createElement('button');
-  zoomInBtn.type = 'button';
-  zoomInBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold';
-  zoomInBtn.textContent = 'Zoom +';
-  const prevBtn = document.createElement('button');
-  prevBtn.type = 'button';
-  prevBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold';
-  prevBtn.textContent = 'Page -';
-  const nextBtn = document.createElement('button');
-  nextBtn.type = 'button';
-  nextBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold';
-  nextBtn.textContent = 'Page +';
-  const pageLabel = document.createElement('span');
-  pageLabel.className = 'text-xs text-slate-600 font-semibold';
-  pageLabel.textContent = 'Page 1 / 1';
-  left.append(zoomOutBtn, zoomResetBtn, zoomInBtn, prevBtn, pageLabel, nextBtn);
-
-  const right = document.createElement('div');
-  right.className = 'text-xs text-slate-500 truncate max-w-[60%]';
-  right.textContent = String(fileName || 'PDF');
-  toolbar.append(left, right);
-
-  const frame = document.createElement('div');
-  frame.className = 'pdf-frame rounded-lg border border-slate-200 bg-white p-2 overflow-auto';
-  const canvas = document.createElement('canvas');
-  canvas.className = 'max-w-full h-auto mx-auto block';
-  frame.appendChild(canvas);
-  root.append(toolbar, frame);
-
-  contentEl.innerHTML = '';
-  contentEl.appendChild(root);
-
-  let pdf = null;
+  if (!bytes.length || !await ensurePdfJsDigestReady()) return false;
   try {
-    pdf = await globalThis.pdfjsLib.getDocument({ data: bytes, isEvalSupported: false }).promise;
+    await window.TaskMDAPdfReader.open(contentEl, bytes);
+    return true;
   } catch (error) {
     console.warn('pdf preview load failed:', error);
     return false;
   }
-
-  let currentPage = 1;
-  let rendering = false;
-  let pendingPage = null;
-  let zoomScale = 1;
-  const totalPages = Math.max(1, Number(pdf?.numPages || 1));
-  const dpr = Math.max(1, Number(window.devicePixelRatio || 1));
-
-  const renderPage = async (pageNumber) => {
-    if (!pdf) return;
-    const bounded = Math.min(totalPages, Math.max(1, Number(pageNumber || 1)));
-    if (rendering) {
-      pendingPage = bounded;
-      return;
-    }
-    rendering = true;
-    try {
-      const page = await pdf.getPage(bounded);
-      const baseViewport = page.getViewport({ scale: 1 });
-      frame.classList.toggle('is-zoomed', zoomScale > 1);
-      const frameWidth = Math.max(360, frame.clientWidth - 16);
-      const fitScale = Math.max(0.7, Math.min(2.2, frameWidth / Math.max(1, baseViewport.width)));
-      const finalScale = Math.max(0.5, Math.min(4, fitScale * zoomScale));
-      const viewport = page.getViewport({ scale: finalScale });
-
-      canvas.width = Math.floor(viewport.width * dpr);
-      canvas.height = Math.floor(viewport.height * dpr);
-      canvas.style.width = `${Math.floor(viewport.width)}px`;
-      canvas.style.maxWidth = zoomScale > 1 ? 'none' : ''; // agrandie, la page dépasse et le cadre défile
-
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      await page.render({ canvasContext: ctx, viewport }).promise;
-      currentPage = bounded;
-      pageLabel.textContent = `Page ${currentPage} / ${totalPages} • ${Math.round(zoomScale * 100)}%`;
-      prevBtn.disabled = currentPage <= 1;
-      nextBtn.disabled = currentPage >= totalPages;
-      zoomOutBtn.disabled = zoomScale <= 0.5;
-      zoomInBtn.disabled = zoomScale >= 4 || finalScale >= 4;
-    } catch (error) {
-      console.warn('pdf preview render failed:', error);
-    } finally {
-      rendering = false;
-      if (pendingPage != null && pendingPage !== currentPage) {
-        const next = pendingPage;
-        pendingPage = null;
-        await renderPage(next);
-      } else {
-        pendingPage = null;
-      }
-    }
-  };
-
-  prevBtn.addEventListener('click', () => {
-    if (currentPage > 1) void renderPage(currentPage - 1);
-  });
-  nextBtn.addEventListener('click', () => {
-    if (currentPage < totalPages) void renderPage(currentPage + 1);
-  });
-  zoomOutBtn.addEventListener('click', () => {
-    zoomScale = Math.max(0.5, Number((zoomScale - 0.1).toFixed(2)));
-    void renderPage(currentPage);
-  });
-  zoomInBtn.addEventListener('click', () => {
-    zoomScale = Math.min(4, Number((zoomScale + 0.1).toFixed(2)));
-    void renderPage(currentPage);
-  });
-  zoomResetBtn.addEventListener('click', () => {
-    zoomScale = 1;
-    void renderPage(currentPage);
-  });
-
-  await renderPage(1);
-  return true;
 }
 
 function decodeDataUrlToBytes(dataUrl) {

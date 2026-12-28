@@ -1,7 +1,7 @@
 /**
  * Fabrication d'un fichier Word (.docx) sans bibliothèque.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 const ZIP_EPOCH_DATE = new Date(1980, 0, 1, 0, 0, 0);
@@ -157,11 +157,27 @@ const DOCX_MARKS = [
 ];
 const DOCX_BLOCKS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'TABLE', 'HR', 'SECTION', 'ARTICLE', 'FIGURE', 'FIGCAPTION']);
 const DOCX_IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif' };
+const DOCX_ALIGNMENTS = { center: 'center', right: 'right', justify: 'both' };
+const docxAlignment = (node) => {
+  const value = DOCX_ALIGNMENTS[node.className?.match(/ql-align-(\w+)/)?.[1]];
+  return value ? `<w:jc w:val="${value}"/>` : '';
+};
 const docxStyle = (name) => `<w:pStyle w:val="${name}"/>`;
 const docxParagraph = (runs, style = '') => `<w:p>${style ? `<w:pPr>${style}</w:pPr>` : ''}${runs}</w:p>`;
 
+/** Couleur de surlignage d'un passage, écrite comme Word l'attend : `['FFFF00']`, ou rien. */
+function readDocxHighlight(node) {
+  const color = node.style?.backgroundColor;
+  if (!color) return [];
+  const pen = document.createElement('canvas').getContext('2d');
+  pen.fillStyle = color; // un nom de couleur ou rgb() devient #rrggbb
+  return pen.fillStyle.startsWith('#') ? [pen.fillStyle.slice(1).toUpperCase()] : [];
+}
+
 function docxRun(content, tags = []) {
-  const marks = DOCX_MARKS.filter(([names]) => names.some((name) => tags.includes(name))).map(([, mark]) => mark).join('');
+  const highlight = tags.findLast((tag) => /^[0-9A-F]{6}$/.test(tag));
+  const marks = DOCX_MARKS.filter(([names]) => names.some((name) => tags.includes(name))).map(([, mark]) => mark).join('')
+    + (highlight ? `<w:shd w:val="clear" w:color="auto" w:fill="${highlight}"/>` : '');
   return `<w:r>${marks ? `<w:rPr>${marks}</w:rPr>` : ''}${content}</w:r>`;
 }
 
@@ -212,7 +228,7 @@ async function convertHtmlToWordML(html) {
     }
     if (node.nodeName === 'BR') return docxRun('<w:br/>');
     if (images.has(node)) return docxRun(docxDrawing(images.get(node)));
-    const runs = Array.from(node.childNodes, (child) => toRuns(child, [...tags, node.nodeName])).join('');
+    const runs = Array.from(node.childNodes, (child) => toRuns(child, [...tags, node.nodeName, ...readDocxHighlight(node)])).join('');
     const address = node.nodeName === 'A' && node.getAttribute('href');
     return runs && /^(https?|mailto):/i.test(address) ? `<w:hyperlink r:id="lien${links.push(address)}">${runs}</w:hyperlink>` : runs;
   }
@@ -243,22 +259,24 @@ async function convertHtmlToWordML(html) {
       const number = name === 'OL' ? orderedLists + 1 : 1;
       return Array.from(node.children).flatMap((item) => {
         const depth = level + Number(item.className?.match(/ql-indent-(\d)/)?.[1] || 0);
-        return toBlocks(item, `<w:numPr><w:ilvl w:val="${Math.min(8, depth)}"/><w:numId w:val="${number}"/></w:numPr>`, tags, depth + 1);
+        return toBlocks(item, `<w:numPr><w:ilvl w:val="${Math.min(8, depth)}"/><w:numId w:val="${number}"/></w:numPr>${docxAlignment(item)}`, tags, depth + 1);
       });
     }
     if (name === 'PRE') return [docxParagraph(toRuns(node, tags), docxStyle('Code'))];
     if (!node.textContent.trim() && !node.querySelector('img')) return [docxParagraph('', style)]; // ligne vide
     const own = /^H[1-6]$/.test(name) ? docxStyle(`Heading${name[1]}`) : name === 'BLOCKQUOTE' ? docxStyle('Quote') : style;
-    return toBlocks(node, own, tags, level);
+    return toBlocks(node, own + docxAlignment(node), tags, level);
   }
 
   function toTable(table) {
-    const rows = Array.from(table.rows, (row) => Array.from(row.cells));
-    const columns = Math.max(1, ...rows.map((cells) => cells.reduce((count, cell) => count + cell.colSpan, 0)));
+    const grid = window.TaskMDAEditorTables.gridOf(table);
+    const columns = Math.max(1, ...grid.map((cells) => cells.length));
     const width = Math.floor(9000 / columns);
     const borders = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((side) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="A0A0A0"/>`).join('');
-    const drawCell = (cell) => `<w:tc><w:tcPr><w:tcW w:w="${width * cell.colSpan}" w:type="dxa"/>${cell.colSpan > 1 ? `<w:gridSpan w:val="${cell.colSpan}"/>` : ''}</w:tcPr>${toBlocks(cell, '', [cell.nodeName]).join('') || docxParagraph('')}</w:tc>`;
-    return [`<w:tbl><w:tblPr><w:tblW w:w="${width * columns}" w:type="dxa"/><w:tblBorders>${borders}</w:tblBorders></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${width}"/>`.repeat(columns)}</w:tblGrid>${rows.map((cells) => `<w:tr>${cells.map(drawCell).join('')}</w:tr>`).join('')}</w:tbl>`, docxParagraph('')];
+    // Word répète, vide, une cellule fusionnée sur plusieurs lignes.
+    const drawCell = (cell, isFirst) => `<w:tc><w:tcPr><w:tcW w:w="${width * cell.colSpan}" w:type="dxa"/>${cell.colSpan > 1 ? `<w:gridSpan w:val="${cell.colSpan}"/>` : ''}${
+      cell.rowSpan > 1 ? `<w:vMerge${isFirst ? ' w:val="restart"' : ''}/>` : ''}</w:tcPr>${(isFirst && toBlocks(cell, '', [cell.nodeName]).join('')) || docxParagraph('')}</w:tc>`;
+    return [`<w:tbl><w:tblPr><w:tblW w:w="${width * columns}" w:type="dxa"/><w:tblBorders>${borders}</w:tblBorders></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${width}"/>`.repeat(columns)}</w:tblGrid>${grid.map((cells, y) => `<w:tr>${[...new Set(cells)].filter(Boolean).map((cell) => drawCell(cell, cell.parentNode === table.rows[y])).join('')}</w:tr>`).join('')}</w:tbl>`, docxParagraph('')];
   }
 
   return { body: toBlocks(root).join('\n') || docxParagraph(docxRun('<w:t>Cette note ne contient aucun contenu.</w:t>')), images: [...images.values()], links, orderedLists };

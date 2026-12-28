@@ -1,7 +1,7 @@
 /**
- * Éditeurs de texte mis en forme (Quill) : barre d'outils, émojis, vidéos, liens internes, largeur des images.
+ * Éditeurs de texte mis en forme (Quill) : barre d'outils, émojis, vidéos, tableaux (`taskmda-editor-tables.js`), liens internes, largeur des images.
  *
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 {
@@ -26,7 +26,7 @@ const EDITOR_TOOLBAR = [
   ['code', 'code-block'],
   [{ align: [] }],
   [{ background: [] }],
-  ['link', 'image', 'video', 'emoji', 'digest', 'clean']
+  ['link', 'image', 'video', 'table', 'emoji', 'digest', 'clean']
 ];
 
 function normalizeProjectImageWidthPercent(value, fallback = 100) {
@@ -93,10 +93,12 @@ function ensureProjectDescriptionQuillEditor(editorId) {
         handlers: {
           emoji() { toggleEditorEmojis(this.quill, this.container.querySelector('.ql-emoji')); },
           video() { void insertEditorVideo(this.quill); },
+          table() { void window.TaskMDAEditorTables.insertTable(this.quill); },
           digest() { void importFilesIntoEditor(editorId); }
         }
       },
       history: { delay: 600, maxStack: 100, userOnly: true },
+      clipboard: { matchers: [['table', window.TaskMDAEditorTables.readTable]] },
       imageResize: { modules: ['Resize', 'DisplaySize', 'Toolbar'] }
     }
   });
@@ -108,7 +110,9 @@ function ensureProjectDescriptionQuillEditor(editorId) {
     return button;
   };
   decorate('emoji', 'Insérer un emoji', '🙂');
+  decorate('table', 'Tableau', '<span class="material-symbols-outlined" aria-hidden="true">table</span>');
   decorate('digest', 'Digérer document', '<span class="material-symbols-outlined" aria-hidden="true">description</span>').classList.add('ql-digest-icon');
+  window.TaskMDAEditorTables.bind(quill, quill.getModule('toolbar').container);
   projectDescriptionQuillEditors.set(editorId, quill);
   return quill;
 }

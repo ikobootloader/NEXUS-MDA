@@ -318,7 +318,7 @@
       }
 
       if (type.includes('pdf') || name.toLowerCase().endsWith('.pdf')) {
-        const rendered = await opts.renderPdfPreviewInModal?.(contentEl, data, name);
+        const rendered = await opts.renderPdfPreviewInModal(contentEl, data);
         if (rendered) return;
         const safeSrc = opts.sanitizeUrlForDom(data, ['application/pdf']);
         if (!safeSrc) {

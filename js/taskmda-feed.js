@@ -11,6 +11,8 @@
   const NOTE_REFS = ['global-note', 'project-note'];
   const LINKS = { project: ['folder', 'Projet'], task: ['task_alt', 'Tâche'], 'calendar-info': ['event', 'Événement'], evolution: ['published_with_changes', 'Évolution métier'], triage: ['inbox', 'À trier'] };
 
+  const RULE_SOURCES = { cnsa: 'CNSA', text: 'Texte réglementaire', vendor: 'Éditeur de logiciel' };
+
   const formatTime = (time) => new Date(time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   /** « Aujourd’hui », « Hier », ou la date en toutes lettres. */
   function describeDay(time, format = { weekday: 'long', day: 'numeric', month: 'long' }) {
@@ -21,6 +23,8 @@
     return capitalize(date.toLocaleDateString('fr-FR', date.getFullYear() === new Date().getFullYear() ? format : { ...format, year: 'numeric' }));
   }
   const describeMoment = (time) => `${describeDay(time, { day: 'numeric', month: 'long' })} à ${formatTime(time)}`;
+
+  const describeSource = (source) => `Externe · ${source}`;
 
   function createModule(opts) {
     const { api, escapeHtml } = opts;
@@ -60,6 +64,18 @@
       return found?.kind === 'news' && canCollect ? [{ type: 'triage', id: found.id, label: 'À trier' }] : [];
     }
 
+    /**
+     * D'où vient l'information : rien pour une interne, sinon le nom de sa source. Dit par son auteur, ou déduit de l'évolution
+     * métier ou de l'actualité relevée qu'elle annonce. `isBackground` : externe, et sans consigne à appliquer.
+     */
+    function readOrigin({ content, refs, externalSource }, { records }) {
+      const ruleId = findRef({ refs }, ['evolution'])?.id;
+      const rule = ruleId && (records.find(({ id }) => id === ruleId) || {});
+      const isKnownNews = () => Boolean(findNewsLink({ content, refs }, { records, canCollect: true }).length);
+      const source = typeof externalSource === 'string' ? externalSource : rule ? RULE_SOURCES[rule.origin] || RULE_SOURCES.text : isKnownNews() ? RULE_SOURCES.cnsa : '';
+      return { source, isBackground: Boolean(source) && !rule?.instruction };
+    }
+
     function describePost(post, { audience, catalog, documents, news }) {
       const sourceNote = /^(global|project)-note:(.+)$/.exec(post.sourceEventId || '');
       const note = findRef(post, NOTE_REFS) || (sourceNote && { type: `${sourceNote[1]}-note`, id: sourceNote[2], label: '' });
@@ -77,6 +93,7 @@
         author: opts.getUserName(post.authorUserId, post.authorName), authorId: post.authorUserId, at: Number(post.createdAt) || 0,
         isMine: opts.isMe(post.authorUserId), canManage: opts.canManage(post), isEdited: Boolean(post.editedAt),
         isForMe: (post.mentions || []).some(opts.isMe), isForMyUnits: units.some(({ key }) => audience.memberKeys.has(key)),
+        ...(isAuto || note ? { source: '', isBackground: false } : readOrigin(post, news)),
         relay: post.relay || null, files: isAuto ? [] : listFiles(post, note, documents)
       };
     }
@@ -97,6 +114,7 @@
     const nameOf = ({ title, text }) => title || (text.length > 70 ? `${text.slice(0, 70)}…` : text) || 'Information';
     const describeAudience = ({ units }) => (units.length ? `pour ${units.map(({ label }) => label || 'une unité').join(', ')}` : 'pour toute l’équipe');
     const describeUnit = ({ key, type, label }) => `${label || 'Sans nom'} (${(opts.unitTypes[type || key.split(':')[0]] || 'Unité').toLowerCase()})`;
+    const renderSource = ({ source }) => (source ? `<span class="feed-tag">${icon('public')}${escapeHtml(describeSource(source))}</span>` : '');
     const chip = (act, value, symbol, label) => `<button type="button" class="feed-link" data-act="${act}" data-value="${escapeHtml(value)}">${icon(symbol)}${escapeHtml(label)}</button>`;
 
     function renderRelay({ relay }) {
@@ -145,7 +163,7 @@
       const { record } = item;
       const audienceUnits = chosen(answer).map(({ key, type, label }) => ({ key, type, label }));
       const created = await api.create({
-        title: record.title || '', content: record.content || '', refs: record.refs || [], linkedDocIds: record.linkedDocIds || [], files: item.files.map(toDescriptor), audienceUnits,
+        title: record.title || '', content: record.content || '', refs: record.refs || [], linkedDocIds: record.linkedDocIds || [], files: item.files.map(toDescriptor), audienceUnits, externalSource: item.source,
         relay: {
           originPostId: record.relay?.originPostId || item.id, originAuthorName: record.relay?.originAuthorName || item.author,
           originCreatedAt: record.relay?.originCreatedAt || item.at, byName: opts.getMyName(), comment: answer.comment.slice(0, 1000)
@@ -191,11 +209,13 @@
         },
         idOf: ({ id }) => id,
         nameOf,
-        texts: (item) => [item.title, item.text, item.author, ...item.links.map(({ label }) => label), ...item.files.map(({ name }) => name), ...item.units.map(({ label }) => label)],
+        texts: (item) => [item.title, item.text, item.author, ...item.links.map(({ label }) => label), ...item.files.map(({ name }) => name), ...item.units.map(({ label }) => label), item.source && describeSource(item.source)],
         quickFilters: () => [
           ['mention', 'Me mentionne', ({ isForMe }) => isForMe],
           ['units', 'Pour mon unité', ({ isForMyUnits }) => isForMyUnits],
-          ['mine', 'Mes publications', ({ isMine, isAuto }) => isMine && !isAuto]
+          ['mine', 'Mes publications', ({ isMine, isAuto }) => isMine && !isAuto],
+          ['internal', 'Internes', ({ source }) => !source, 'external'],
+          ['external', 'Externes', ({ source }) => Boolean(source), 'internal']
         ],
         filters: () => [
           refFilter('project', 'Projet', 'project'),
@@ -248,7 +268,7 @@
       return `<article class="panel home-block feed-post" id="global-feed-post-${id}" data-item="${id}">
         <div class="feed-post-head">${opts.renderPeople([{ userId: item.authorId, name: item.author }], 1)}
           <div><strong>${escapeHtml(item.author)}</strong><p>${escapeHtml(`${describeMoment(item.at)}, ${describeAudience(item)}${item.isEdited ? ', modifiée' : ''}`)}</p></div>
-          ${item.note ? `<span class="feed-tag">${icon('sticky_note_2')}Note</span>` : ''}${tools.menuButtonHtml(section, 'item-menu', item.id, name)}</div>
+          ${renderSource(item)}${item.note ? `<span class="feed-tag">${icon('sticky_note_2')}Note</span>` : ''}${tools.menuButtonHtml(section, 'item-menu', item.id, name)}</div>
         ${renderRelay(item)}
         ${item.title ? `<button type="button" class="feed-post-title" data-act="open" data-focus="open:${id}">${escapeHtml(item.title)}</button>` : ''}
         ${item.html ? `<div class="feed-item-body markdown-content${isShort ? ' is-short' : ''}">${item.html}</div>` : ''}
@@ -322,7 +342,7 @@
     }
 
     const sheet = global.TaskMDAFeedSheet.createModule({
-      ...opts, find, listActions, renderRelay, renderLinks, describeAudience, describeMoment, describeUnit, toDescriptor, linkActions: LINK_ACTIONS,
+      ...opts, find, listActions, renderSource, renderRelay, renderLinks, describeAudience, describeMoment, describeUnit, toDescriptor, linkActions: LINK_ACTIONS,
       refresh: () => refresh(), redraw: () => tools.draw(section)
     });
     isOpen = sheet.isWriting;
@@ -340,5 +360,5 @@
     };
   }
 
-  global.TaskMDAFeed = { createModule, describeDay, describeMoment, formatTime };
+  global.TaskMDAFeed = { createModule, describeDay, describeMoment, describeSource, formatTime };
 }(window));

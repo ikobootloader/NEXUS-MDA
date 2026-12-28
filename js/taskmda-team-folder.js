@@ -1,7 +1,7 @@
 /**
  * Dossier partagé : liaison, clés de projet et chiffrement des fichiers joints.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 function isFileSystemSupported() {

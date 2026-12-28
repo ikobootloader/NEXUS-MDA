@@ -15,7 +15,7 @@ Document destiné aux personnes qui font évoluer l'application. Pour l'utiliser
 
 | Couche | Choix |
 |---|---|
-| Interface | HTML, CSS et JavaScript sans framework ni étape de construction ; une seule page, `taskmda-team.html`. Classes utilitaires de Tailwind dans `css/taskmda-utilities.css` |
+| Interface | HTML, CSS et JavaScript sans framework ni étape de construction ; une seule page, `index.html`. Classes utilitaires de Tailwind dans `css/taskmda-utilities.css` |
 | Données locales | IndexedDB, chiffrée |
 | Partage | Fichiers dans un dossier commun, par la File System Access API |
 | Chiffrement et signatures | Web Crypto API |
@@ -246,7 +246,7 @@ Dans l'ordre de chargement.
 | `taskmda-side-sheet.js` | Fiche de droite commune (RGPD, État du SI, Cartographie, dossiers surveillés, aide) |
 | `taskmda-command-palette.js` | Recherche et commandes, `Ctrl + K` |
 | `taskmda-quick-entry.js` | Saisie d'une tâche en une ligne |
-| `taskmda-editor.js` | Éditeur de texte enrichi (Quill) |
+| `taskmda-editor.js`, `taskmda-editor-tables.js` | Éditeur de texte enrichi (Quill), et ses tableaux |
 | `taskmda-help.js` | Aide intégrée |
 
 ### Rubriques
@@ -265,6 +265,7 @@ Dans l'ordre de chargement.
 | `taskmda-items.js`, `taskmda-item-sheet.js` | Lien avec NexusAPI, et fiche d'un événement, d'un document ou d'une note |
 | `taskmda-note-export.js` | Exports des notes |
 | `taskmda-doc.js`, `taskmda-doc-editor.js`, `taskmda-document-trash.js` | Versement et aperçu, modification du contenu, corbeille |
+| `taskmda-pdf-reader.js` | Lecture des PDF : pages dessinées à l'approche, zoom, recherche, plein écran, texte à copier |
 | `taskmda-messenger.js` | Messagerie |
 | `taskmda-feed.js`, `taskmda-feed-sheet.js` | Fil d'info |
 | `taskmda-feed-digest-mime.js`, `taskmda-feed-digest-pdf.js` | Lecture d'un e-mail et d'un PDF, pour les reprendre dans un texte |

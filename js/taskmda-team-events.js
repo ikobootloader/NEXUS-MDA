@@ -1,7 +1,7 @@
 /**
  * Projets : fabrication des changements, application à l'état d'un projet et droits de lecture.
  * 
- * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `taskmda-team.html`.
+ * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
 const EventTypes = {
