@@ -1275,7 +1275,7 @@ async function readSettings() {
   const links = await getQuickAccessLinks();
   return {
     isAdmin,
-    canTakeOver: !!sharedFolderHandle && !await adminFile.canSign(),
+    canTakeOver: !!sharedFolderHandle && (!isAdmin || !await adminFile.canSign()),
     admin: { id: adminUserId, name: adminUserId ? resolveKnownUserIdentity(adminUserId).name : 'l’administrateur' },
     superAdmin: { id: superAdminUserId, name: superAdminUserId ? resolveKnownUserIdentity(superAdminUserId).name : 'Personne', savedName: superAdminName },
     people,
