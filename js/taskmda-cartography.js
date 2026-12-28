@@ -795,7 +795,7 @@
       return `${ui.block('En ligne', `${lines ? `<ul class="side-rows carto-states">${lines}</ul>` : '<p class="task-sheet-empty">Choisissez d’abord un département.</p>'}${ui.toggle('auto', 'Charger les établissements FINESS à chaque choix de département', 'Sinon, seulement avec « Charger maintenant ».')}`,
         selected.size ? ui.textButton(running ? 'Chargement…' : 'Charger maintenant', `data-act="reload"${running ? ' disabled' : ''}`) : '')}
         ${ui.block('Vos fichiers', `${files ? `<ul class="side-rows">${files}</ul>` : ''}<input type="file" id="side-carto-file" data-input="file" accept=".csv,.txt,.xlsx,.xls,.xlsm,.json" class="hidden">
-          <button type="button" class="carto-drop" data-act="pick-file">${icon('upload_file')}<span><strong>Déposer un fichier ici, ou cliquer pour le choisir</strong><small>Excel, CSV ou JSON. Pour ajouter des structures, ou compléter les fiches par leur n° FINESS.</small></span></button>
+          <button type="button" class="drop-zone" data-act="pick-file">${icon('upload_file')}<span><strong>Déposer un fichier ici, ou cliquer pour le choisir</strong><small>Excel, CSV ou JSON. Pour ajouter des structures, ou compléter les fiches par leur n° FINESS.</small></span></button>
           ${importing ? `<p role="status">${esc(importing)}</p>` : ''}
           ${ui.folded('carto-help', 'Colonnes reconnues, et contacts pour personnes âgées', `<ul class="side-points"><li>${Data.FIELDS.map(([, label]) => label).join(', ')}.</li><li>CSV : séparateur « ; » ou « , », encodage UTF-8.</li><li>Préférez le courriel de l’établissement à celui d’une personne.</li>
             <li>Établissements pour personnes âgées : ouvrez les contacts de la CNSA${seniors ? ` (${seniors})` : ' après avoir choisi un département'}, enregistrez la page avec Ctrl + S, puis déposez ici le fichier .json.</li></ul>`)}`)}
@@ -930,7 +930,7 @@
       document.addEventListener('keydown', ({ key }) => { if (key === 'Escape' && isFullscreen() && !sheet.getShown() && !document.querySelector('dialog[open]')) setFullscreen(false); }, true);
       document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && isFullscreen()) setFullscreen(false); });
       const side = document.getElementById('side-sheet');
-      const zoneOf = (event) => event.target.closest?.('.carto-drop');
+      const zoneOf = (event) => event.target.closest?.('.drop-zone[data-act="pick-file"]');
       side.addEventListener('dragover', (event) => {
         const zone = zoneOf(event);
         if (!zone) return;

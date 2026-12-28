@@ -1,5 +1,20 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (du Fil d'info au calendrier)
+
+- Fil d'info : « Ajouter au calendrier… », dans le menu d'une information, d'une note publiée ou de l'annonce d'une évolution. L'événement s'ouvre déjà rempli ; rien n'est inscrit avant « Créer l'événement », et il est pour soi seul par défaut.
+- NEXUS lit la date et les heures dans le texte (« jeudi 7 janvier à 14 h », « du 12 au 14 janvier ») à partir du jour de publication. Si elle est à venir, un bouton « Ajouter au calendrier : jeudi 7 janvier » apparaît sous l'information. Pour une évolution métier, c'est sa date d'application.
+- Une information inscrite porte la date de son événement, et l'événement un lien vers elle. Dans « Actualités majeures », elle revient la veille.
+- Le texte d'une information réservée à des unités n'est pas recopié dans l'événement.
+- Tests : nouveau fichier `fil-calendrier.test.js` ; `saisie.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (déposer des fichiers sur une version)
+
+- État du SI, fiche d'une version : une zone de dépôt remplace le bouton « Joindre un fichier ». Les fichiers se déposent sur la zone ou n'importe où sur la fiche, ou se choisissent d'un clic. Ils sont aussi rangés dans Documents, et « Annuler » les retire des deux.
+- Nouvelle version : des fichiers peuvent être joints avant « Créer ». Ils ne sont enregistrés qu'avec elle.
+- Code : la zone de dépôt de la cartographie devient commune (`.drop-zone`) ; `readDocumentFilesFromInput`, sans autre usage, est supprimée.
+- Tests : nouveau fichier `fichiers-version.test.js`.
+
 ## Mise à jour incrémentale - Décembre 2026 (informations internes et externes)
 
 - Fil d'info : une information est interne, de la MDA ou du Département, sauf si son auteur la dit externe et donne sa source. Une externe porte l'étiquette « Externe · CNSA », par exemple ; une interne n'a pas de marque. Les sources courantes et celles déjà employées sont proposées, et l'origine se corrige avec « Modifier ».

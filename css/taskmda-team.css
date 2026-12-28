@@ -4553,7 +4553,7 @@ html.dark .inline-save-indicator.is-error {
 }
 
 .carto-suggestions small,
-.carto-drop small {
+.drop-zone small {
   display: block;
   color: var(--text-secondary);
   font-size: 13px;
@@ -4580,7 +4580,7 @@ html.dark .inline-save-indicator.is-error {
   color: var(--project-late);
 }
 
-.carto-drop {
+.drop-zone {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -4591,8 +4591,9 @@ html.dark .inline-save-indicator.is-error {
   text-align: left;
 }
 
-.carto-drop:hover,
-.carto-drop.is-over {
+.drop-zone:hover,
+.drop-zone.is-over,
+.is-drop .drop-zone {
   border-color: var(--primary);
   background: var(--project-soft);
 }

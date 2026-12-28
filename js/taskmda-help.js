@@ -50,6 +50,7 @@
     ]],
     ['feed', 'Fil d’info', [
       'Publications de l’équipe et activité automatique regroupée ; une fiche pour lire, écrire et modifier.',
+      '« Ajouter au calendrier » crée un événement déjà rempli. Si une date à venir est écrite dans le texte, le bouton apparaît sous l’information.',
       'Interne : de la MDA ou du Département. Externe : d’ailleurs, avec sa source, comme la CNSA ou un éditeur ; les deux se filtrent.',
       'Le brouillon reste sur ce poste jusqu’à « Publier ».',
       'Le contenu d’un fichier ou d’un e-mail peut être repris dans le texte ; les destinataires se choisissent par unité.'
@@ -71,7 +72,7 @@
     ['si', 'État du SI', [
       'Glissez une version vers un autre environnement pour l’y faire passer.',
       'Une version datée dans le futur s’affiche « à venir » ; la présentation « Dates » les range par jour.',
-      'Fichiers, liens et notes se joignent à chaque version.',
+      'Fichiers, liens et notes se joignent à chaque version ; les fichiers se déposent n’importe où sur sa fiche.',
       'Modules d’un logiciel : ajoutez-les dans la fiche du socle, ou choisissez « Fait partie de » dans celle du module. Chacun garde ses versions, ses tâches et ses accès.',
       '« Compatibilité », dans la fiche d’une version : version minimale du socle pour un module, ou de chaque module pour un socle. NEXUS prévient en orange, sans bloquer.',
       'Supprimer un logiciel, depuis son menu ou sa fiche, retire aussi ses versions et sa fiche Workflow. Impossible tant qu’une tâche ouverte le cite ou qu’il a des modules, ici comme dans Workflow.',

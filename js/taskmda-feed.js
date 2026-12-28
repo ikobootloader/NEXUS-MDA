@@ -24,6 +24,7 @@
   }
   const describeMoment = (time) => `${describeDay(time, { day: 'numeric', month: 'long' })} à ${formatTime(time)}`;
 
+  const describeDate = (ymd) => new Date(`${ymd}T12:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const describeSource = (source) => `Externe · ${source}`;
 
   function createModule(opts) {
@@ -40,8 +41,8 @@
 
     /** Ce que chaque information a besoin de connaître autour d'elle. */
     async function loadContext() {
-      const [audience, catalog, documents, news] = await Promise.all([opts.loadAudience(), opts.loadMentions(), opts.listDocuments(), opts.readNews()]);
-      return { audience, catalog, documents, news };
+      const [audience, catalog, documents, news, events] = await Promise.all([opts.loadAudience(), opts.loadMentions(), opts.listDocuments(), opts.readNews(), opts.listEvents()]);
+      return { audience, catalog, documents, news, events };
     }
 
     /** Fichiers joints : ceux de ce poste s'ouvrent dans l'aperçu, les autres se téléchargent depuis le dossier partagé. */
@@ -76,7 +77,18 @@
       return { source, isBackground: Boolean(source) && !rule?.instruction };
     }
 
-    function describePost(post, { audience, catalog, documents, news }) {
+    /** Événement du calendrier tiré de l'information, ou relié à elle, parmi ceux que la personne voit. */
+    const findEvent = ({ postId, refs }, events) => events.find(({ id, sourcePostId, archivedAt }) => !archivedAt && (sourcePostId === postId || (refs || []).some((ref) => ref.type === 'calendar-info' && ref.id === id)));
+
+    /** Quand l'inscrire au calendrier : date de l'évolution qu'elle annonce, ou date écrite dans son texte. */
+    function findMoment({ createdAt, refs }, text, { records }) {
+      const ruleId = findRef({ refs }, ['evolution'])?.id;
+      const rule = ruleId && records.find(({ id }) => id === ruleId);
+      if (rule?.ruleDate && ['day', 'due'].includes(rule.dateKind)) return { start: rule.ruleDate, end: rule.ruleDate, from: '', to: '' };
+      return global.TaskMDAQuickEntry.findMoment(text, new Date(Number(createdAt) || Date.now()));
+    }
+
+    function describePost(post, { audience, catalog, documents, news, events }) {
       const sourceNote = /^(global|project)-note:(.+)$/.exec(post.sourceEventId || '');
       const note = findRef(post, NOTE_REFS) || (sourceNote && { type: `${sourceNote[1]}-note`, id: sourceNote[2], label: '' });
       const isAuto = !note && Boolean(post.isAuto || post.sourceEventId);
@@ -87,9 +99,12 @@
       const units = post.audienceUnits || [];
       const links = Object.keys(LINKS).flatMap((type) => (post.refs || []).filter((ref) => ref.type === type && ref.id)).concat(findNewsLink(post, news));
       const [task, project] = [findRef(post, ['task']), findRef(post, ['project'])];
+      const [title, text] = [post.title || note?.label || '', opts.toPlainText(html)];
+      const event = isAuto ? null : findEvent(post, events);
+      if (event && !links.some(({ id }) => id === event.id)) links.push({ type: 'calendar-info', id: event.id, label: `Au calendrier : ${describeDate(event.startDate || event.date)}` });
       return {
         id: post.postId, record: post, note, isAuto, html, links, units, project, task,
-        title: post.title || note?.label || '', text: opts.toPlainText(html),
+        title, text, event, moment: isAuto || event ? null : findMoment(post, `${title}. ${text}`, news),
         author: opts.getUserName(post.authorUserId, post.authorName), authorId: post.authorUserId, at: Number(post.createdAt) || 0,
         isMine: opts.isMe(post.authorUserId), canManage: opts.canManage(post), isEdited: Boolean(post.editedAt),
         isForMe: (post.mentions || []).some(opts.isMe), isForMyUnits: units.some(({ key }) => audience.memberKeys.has(key)),
@@ -123,17 +138,31 @@
       return `<p class="feed-relay">${icon('forward')}<span>Transmis par <strong>${escapeHtml(relay.byName || 'une personne de l’équipe')}</strong>${from}.${relay.comment ? ` « ${escapeHtml(relay.comment)} »` : ''}</span></p>`;
     }
 
-    function renderLinks({ links, files }) {
-      if (!links.length && !files.length) return '';
+    /** Une date à venir est écrite dans l'information : l'inscrire au calendrier est proposé d'emblée. */
+    const hasComingDate = ({ moment }) => Boolean(moment) && moment.end >= opts.toYmd(new Date());
+
+    function renderLinks(item) {
+      const { links, files, id: itemId, moment } = item;
+      const isDated = hasComingDate(item);
+      if (!links.length && !files.length && !isDated) return '';
       return `<div class="feed-links">${links.map((ref) => chip('reference', JSON.stringify([ref.type, ref.id]), LINKS[ref.type][0], ref.label || LINKS[ref.type][1])).join('')}
-        ${files.map(({ id, name }) => chip('file', id, 'attach_file', name)).join('')}</div>`;
+        ${files.map(({ id, name }) => chip('file', id, 'attach_file', name)).join('')}${isDated ? chip('add-event', itemId, 'calendar_add_on', `Ajouter au calendrier : ${describeDate(moment.start)}`) : ''}</div>`;
     }
 
     /** Clic sur un lien ou un fichier, dans la liste comme dans la fiche. */
     const LINK_ACTIONS = {
       reference: (item, value) => opts.openReference(...JSON.parse(value)),
-      file: (item, value) => opts.openFile(item.files.find(({ id }) => id === value))
+      file: (item, value) => opts.openFile(item.files.find(({ id }) => id === value)),
+      'add-event': (item) => addToCalendar(item)
     };
+
+    /** Ouvre un nouvel événement déjà rempli ; rien n'est inscrit avant « Créer ». Le texte d'une information réservée à des unités n'est pas recopié. */
+    function addToCalendar(item) {
+      const { start, end, from, to } = item.moment || { start: opts.toYmd(new Date()), from: '', to: '' };
+      return opts.composeEvent(start, {
+        title: nameOf(item), endDate: end || start, startTime: from, endTime: to, notes: item.units.length ? '' : item.text.slice(0, 1000), sourcePostId: item.id, sourcePostTitle: nameOf(item)
+      });
+    }
 
     const openNote = ({ note }) => opts.openReference(note.type, note.id);
 
@@ -179,6 +208,7 @@
     function listActions(item) {
       return [
         ...(item.note ? [['sticky_note_2', 'Ouvrir la note', () => openNote(item)]] : []),
+        ...(item.isAuto ? [] : [item.event ? ['event', 'Voir dans le calendrier', () => opts.openReference('calendar-info', item.event.id)] : ['calendar_add_on', 'Ajouter au calendrier…', () => { void addToCalendar(item); }]]),
         ['forward', 'Transmettre…', () => relay(item)],
         ['ios_share', 'Exporter…', () => opts.exportPost(item)],
         ...(item.canManage ? [null, ['edit', 'Modifier', () => sheet.edit(item)], ['delete', 'Supprimer', () => remove(item), true]] : [])
@@ -246,6 +276,7 @@
           },
           reference: runLink,
           file: runLink,
+          'add-event': runLink,
           'collect-news': () => { void opts.collectNews(); },
           triage: () => { void opts.openReference('triage'); },
           'draft-resume': () => { void sheet.compose(); },

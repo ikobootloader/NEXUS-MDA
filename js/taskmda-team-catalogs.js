@@ -258,11 +258,11 @@ async function listSoftwareTasks() {
 }
 
 /** Fichiers joints à une version : enregistrés dans Documents, partagés si un dossier l'est. */
-async function addSoftwareFiles(inputId, theme) {
-  const files = await readDocumentFilesFromInput(inputId, { projectId: 'global', scope: 'global', rubric: 'si-version', theme });
-  if (!files.length) return null;
+async function addSoftwareFiles(files, theme) {
   try {
-    const ids = await createStandaloneDocuments(files, { theme, sharingMode: sharedFolderHandle ? 'shared' : 'private' });
+    const stored = await docStorageBindingRuntime.storeDocumentFiles(files, { projectId: 'global', scope: 'global', rubric: 'si-version', theme });
+    if (!stored.length) return null;
+    const ids = await createStandaloneDocuments(stored, { theme, sharingMode: sharedFolderHandle ? 'shared' : 'private' });
     return { ids, discard: () => cleanupGlobalDocsByIds(ids) };
   } catch (error) {
     showToast(`Ajout impossible : ${error.message}`);

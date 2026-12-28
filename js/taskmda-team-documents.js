@@ -228,10 +228,6 @@ async function persistEditedDocumentToSharedStorage(sourceDoc, { file, dataUrl, 
   return { name, type: type || 'application/octet-stream', size: size || 0, data: '', ...stored };
 }
 
-async function readDocumentFilesFromInput(inputId, options = {}) {
-  return await docStorageBindingRuntime?.readDocumentFilesFromInput?.(inputId, options) || [];
-}
-
 function estimateDataUrlBytes(dataUrl) {
   const base64 = String(dataUrl || '').split(',')[1] || '';
   const len = base64.length;

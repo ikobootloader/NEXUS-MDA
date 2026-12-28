@@ -3,6 +3,7 @@
  * - échéance en début ou en fin de phrase : demain, vendredi, dans 3 jours, 12/01, 12 janvier…
  * - `#thématique`, `@responsable`, `!urgent` ou `!basse` n'importe où.
  * Ce qui n'est pas reconnu reste dans le titre.
+ * `findMoment` lit aussi la date et les heures d'un texte, pour l'inscrire au calendrier.
  */
 (function initQuickEntryModule(global) {
   'use strict';
@@ -12,13 +13,14 @@
   const WEEKDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
   const URGENCIES = { urgent: 'high', urgente: 'high', haute: 'high', basse: 'low', faible: 'low' };
 
-  const DATE = [
+  const DATE_FORMS = [
     "(?<word>aujourd'hui|demain|apres[- ]demain)",
     `(?<weekday>${WEEKDAYS.join('|')})(?: prochain)?`,
     'dans (?<count>\\d{1,3}|une?) (?<unit>jours?|semaines?|mois)',
     '(?<day>\\d{1,2})/(?<month>\\d{2})(?:/(?<year>\\d{4}))?',
     `(?<dayName>\\d{1,2}|1er) (?<monthName>${MONTHS.join('|')})(?: (?<yearName>\\d{4}))?`
-  ].join('|');
+  ];
+  const DATE = DATE_FORMS.join('|');
   const FULL_DATE = `(?:(?:pour|avant|d'ici) )?(?:le )?(?:${DATE})`;
   const DATE_AT_END = new RegExp(`(?:^| )${FULL_DATE}[.]?$`);
   const DATE_AT_START = new RegExp(`^${FULL_DATE}(?: ?[:,-])? `);
@@ -62,6 +64,42 @@
     const date = match && resolveDate(match.groups, today);
     const title = match && (text.slice(0, match.index) + text.slice(match.index + match[0].length)).trim();
     return date && title ? { title, dueDate: toYmd(date) } : { title: text, dueDate: null };
+  }
+
+  // Dans un texte, une date écrite en toutes lettres est plus sûre que « demain » ou qu'un jour de la semaine.
+  const [WORD, WEEKDAY, COUNT, ...WRITTEN] = DATE_FORMS;
+  const TEXT_DATES = [WRITTEN.join('|'), WORD, COUNT, WEEKDAY].map((form) => new RegExp(`(?<![\\w/.])(?:${form})(?![\\w/])`, 'g'));
+  const DAY_NAME = `(?:(?:${WEEKDAYS.join('|')}) )?`;
+  const RANGE_START = new RegExp(`(?:du|les) ${DAY_NAME}(\\d{1,2}|1er) (?:au|et) ${DAY_NAME}$`); // « du 12 au » 14 janvier
+  const RANGE_END = new RegExp(`^ au ${DAY_NAME}(?:${WRITTEN.join('|')})`); // 28 janvier « au 3 février »
+  const TIME = '([01]?\\d|2[0-3])(?: ?h(?:eures?)?(?: ?([0-5]\\d))?|:([0-5]\\d))(?!\\w)';
+  const TIMES = new RegExp(`(?<![\\w/:])${TIME}(?: ?(?:a|-|jusqu'a) ?${TIME})?`);
+  const REPEATS = /(?:chaque|tous les|les|du(?: [a-z]+ au)?) $/; // « ouvert du lundi au vendredi »
+
+  /** Premier moment écrit dans un texte : `{ start, end, from, to }`, ou `null`. `today` : le jour où il a été écrit. */
+  function findMoment(text, today = new Date()) {
+    const folded = fold(String(text || '').replace(/\s/g, ' '));
+    const firstDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    for (const form of TEXT_DATES) {
+      for (const match of folded.matchAll(form)) {
+        const { groups, index } = match;
+        const before = folded.slice(0, index);
+        const after = folded.slice(index + match[0].length);
+        if (groups.word?.startsWith('aujourd') || (groups.weekday && REPEATS.test(before))) continue;
+        let start = resolveDate(groups, today);
+        if (!start || start < firstDay) continue; // « circulaire du 3 mars 2025 »
+        const last = after.match(RANGE_END);
+        let end = (last && resolveDate(last.groups, today)) || start;
+        const first = before.match(RANGE_START);
+        if (first && !groups.weekday) start = calendarDate(start.getFullYear(), start.getMonth(), parseInt(first[1], 10)) || start;
+        if (end < start) end = start;
+        const [, fromHour, fromMinute, fromOther, toHour, toMinute, toOther] = after.match(TIMES) || before.match(TIMES) || [];
+        const clock = (hour, ...minutes) => (hour ? `${hour.padStart(2, '0')}:${minutes.find(Boolean) || '00'}` : '');
+        const [from, to] = [clock(fromHour, fromMinute, fromOther), clock(toHour, toMinute, toOther)];
+        return { start: toYmd(start), end: toYmd(end), from, to: to > from ? to : '' };
+      }
+    }
+    return null;
   }
 
   function findTheme(raw, themes) {
@@ -194,5 +232,5 @@
     });
   }
 
-  global.TaskMDAQuickEntry = { parse, describe, mountBar };
+  global.TaskMDAQuickEntry = { parse, describe, findMoment, mountBar };
 }(window));

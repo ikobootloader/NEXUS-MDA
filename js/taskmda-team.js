@@ -40,8 +40,8 @@ const news = window.TaskMDANews.createModule({
   loadPosts: () => homePosts,
   /** Les unités viennent d'être lues avec le fil, et les personnes avec l'accueil ; ni les fichiers joints ni le tri ne sont montrés ici. */
   async describe(posts) {
-    const [catalog] = await Promise.all([buildGlobalMentionCatalog(homePeople), nexusApi.workflow.load(['workflowEvolutions'])]);
-    const context = { audience: feedAudienceContextCache, catalog, documents: [], news: { records: nexusApi.workflow.list('workflowEvolutions') } };
+    const [catalog, events] = await Promise.all([buildGlobalMentionCatalog(homePeople), nexusApi.calendar.list(), nexusApi.workflow.load(['workflowEvolutions'])]);
+    const context = { audience: feedAudienceContextCache, catalog, documents: [], events, news: { records: nexusApi.workflow.list('workflowEvolutions') } };
     return feedRuntime.describe(posts, context).filter(({ isAuto }) => !isAuto);
   },
   loadDates: loadNewsDates,
@@ -467,8 +467,10 @@ itemsRuntime = window.TaskMDAItems.createModule({
   openProject: (projectId) => showProjectDetail(projectId, { resetScroll: true }),
   canEditProject: canEditProjectMeta,
 
+  openPost: openGlobalFeedPost,
   refreshCalendar: async () => {
     renderCalendarView();
+    if (isGlobalViewActive('feed')) await renderGlobalFeed();
     await refreshHome();
   },
   getStartDate: getCalendarItemStartDate,
@@ -578,6 +580,8 @@ feedRuntime = window.TaskMDAFeed.createModule({
   loadMentions: buildGlobalMentionCatalog,
   listDocuments: getGlobalDocumentsList,
   readNews: () => siRuntime.readNews(),
+  listEvents: nexusApi.calendar.list,
+  composeEvent: (day, values) => itemsRuntime.createEvent(day, values),
   collectNews: () => siRuntime.collectNews(),
   readFileIds: extractLinkedGlobalDocIdsFromHtml,
   stripFileBlocks: stripInlineAttachedDocumentBlocksFromHtml,

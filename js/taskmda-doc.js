@@ -186,11 +186,6 @@
       }
     }
 
-    async function readDocumentFilesFromInput(inputId, options) {
-      const input = document.getElementById(String(inputId || ''));
-      return storeDocumentFiles(Array.from(input?.files || []), options);
-    }
-
     /** Range des fichiers dans le dossier partagé ; renvoie les documents à enregistrer. */
     async function storeDocumentFiles(files, options) {
       if (!files.length) return [];
@@ -255,7 +250,6 @@
       hydrateDocumentDataForRuntime,
       readStoragePath,
       maybeRelocateStoredDocumentByTheme,
-      readDocumentFilesFromInput,
       storeDocumentFiles,
       resolveDocument
     };

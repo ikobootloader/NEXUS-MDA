@@ -474,7 +474,7 @@
     }
 
     const FIELDS = {
-      event: ['start', 'end', 'hours', 'share', 'theme', 'remarks'],
+      event: ['start', 'end', 'hours', 'share', 'theme', 'remarks', 'source'],
       document: ['project', 'tasks', 'share', 'theme', 'remarks'],
       note: ['share', 'feed', 'theme', 'tags', 'tasks', 'files'],
       file: []
@@ -500,6 +500,10 @@
           ${current.canEdit && !current.isAttachment ? '<input id="item-sheet-theme" class="project-input" list="item-sheet-theme-options" placeholder="Choisir ou écrire, puis Entrée" autocomplete="off">' : ''}`);
       },
       remarks: () => (current.isAttachment ? '' : info(current.kind === 'event' ? 'Précisions' : 'Remarques', 'remarks', `<textarea id="item-sheet-remarks" class="project-input" rows="3"${off()}>${escapeHtml(current.record.notes || '')}</textarea>`)),
+      source: () => {
+        const { sourcePostId, sourcePostTitle = '' } = current.record;
+        return sourcePostId ? info('Tirée du Fil d’info', '', isNew() ? `<p>${escapeHtml(sourcePostTitle)}</p>` : `<div class="task-sheet-links">${textButton(escapeHtml(sourcePostTitle), 'open-post', sourcePostId)}</div>`) : '';
+      },
       tags: () => info('Étiquettes', current.canEdit ? 'tag' : '', `${pills('remove-tag', (current.record.tags || []).map((tag) => [tag, tag]))}
         ${current.canEdit ? '<input id="item-sheet-tag" class="project-input" list="item-sheet-tag-options" placeholder="Choisir ou écrire, puis Entrée" autocomplete="off">' : ''}`),
       tasks: () => {
@@ -656,6 +660,7 @@
         added.add('tasks');
         void save({ linkedTaskIds: without('linkedTaskIds', taskId) }, 'Lien retiré');
       },
+      'open-post': (postId) => void opts.openPost(postId),
       'open-task': (taskId) => opts.openTask(current, taskId),
       'remove-file': (id) => void enqueue((target) => opts.removeNoteFile(target, id), 'Fichier retiré'),
       'open-file'(id) {
