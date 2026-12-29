@@ -188,7 +188,7 @@ Les projets, tâches, notes, messages et le registre RGPD ne sont transmis à au
 | Fonction | Ce qui est transmis | Destinataire |
 |---|---|---|
 | Cartographie : structures | Département choisi | Annuaire de l'administration, Recherche d'entreprises, Annuaire de l'éducation, Opendatasoft (FINESS), data.gouv.fr (data·inclusion) |
-| Cartographie : adresses et trajets | Adresses recherchées ou importées sans coordonnées, points cliqués, coordonnées des étapes sans nom ni libellé | Géoplateforme (IGN), Base Adresse Nationale |
+| Cartographie : adresses et trajets | Adresses recherchées ou importées sans coordonnées, points cliqués ou position du navigateur demandée, coordonnées des étapes sans nom ni libellé | Géoplateforme (IGN), Base Adresse Nationale |
 | Cartographie : coût du carburant | Département de départ | data.economie.gouv.fr |
 | Cartographie : fond de carte | Zone affichée | IGN, ou OpenFreeMap pour le fond OpenStreetMap |
 | Établissements et adresses (Réglages) | Critères de recherche | Opendatasoft (FINESS), Géoplateforme (IGN), et l'API de l'Agence du numérique en santé si elle est configurée |

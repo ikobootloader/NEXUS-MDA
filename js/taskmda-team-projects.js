@@ -230,7 +230,7 @@ function composeTask(prefill = {}, projectId = null) {
 /** Listes proposées dans la fiche de tâche ; `state` est vide hors projet, `isDraft` ajoute le choix du projet. */
 async function loadTaskChoices(state, isDraft) {
   const [{ people: teammates, themes }, software, tasks, projects, known] = await Promise.all([
-    loadQuickEntryContext(state), siRuntime.listNames(), getGlobalTasksList(), isDraft ? getAllProjectStates() : [], listPeopleToChoose()
+    loadQuickEntryContext(state), siRuntime.listNames(), getGlobalTasksList(), isDraft || !state ? getAllProjectStates() : [], listPeopleToChoose()
   ]);
   const choiceOf = new Map(known.map(({ userId, choice }) => [userId, choice]));
   const people = (await distinguishPeople(teammates)).map((person) => ({ ...person, choice: choiceOf.get(person.userId) || person.choice }));

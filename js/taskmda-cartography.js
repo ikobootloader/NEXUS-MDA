@@ -115,6 +115,7 @@
     let tripState = '';
     let tripMode = 'fastest';
     let tripBack = false;
+    let locating = false;
     let fuel = { type: 'e10', use: FUELS.e10[1], text: '', note: '' };
 
     // --- Carte ----------------------------------------------------------------------------------------------------------
@@ -349,7 +350,8 @@
     }
 
     async function showNear(point) {
-      near = { point, radius };
+      const from = near ? near.from : new Set(selected);
+      near = { point, radius, from };
       selected = new Set(Data.depsAround(point, radius));
       section.limits.clear();
       if (view !== 'structures') setView('structures');
@@ -362,9 +364,20 @@
       await loading;
     }
 
+    /** Retire la recherche de proximité quand l'étape associée est supprimée. */
+    function clearNear() {
+      selected = near.from;
+      near = null;
+      nearLayer.clearLayers();
+      gather();
+      restyle();
+      update();
+    }
+
     /** Revient au département du point. */
     function leaveNear() {
-      selected = new Set([depOfCode(near.point.citycode)]);
+      const dep = depOfCode(near.point.citycode);
+      selected = new Set(dep ? [dep] : []);
       near = null;
       nearLayer.clearLayers();
       void loadSelection();
@@ -445,8 +458,10 @@
         <button type="button" class="project-icon-btn" data-act="remove-stop" data-value="${esc(point.id)}" aria-label="Retirer ${esc(nameOf(point))}" title="Retirer">${icon('close')}</button></li>`).join('');
       const back = trip?.back ? `<li>${step('D', true)}<div class="project-task-main"><p>Retour au départ</p><p class="list-details">${leg(trip.legs.length - 1).slice(2)}</p></div></li>` : '';
       const label = points.length ? 'Ajouter une destination' : 'Adresse de départ';
+      const input = `<input type="search" class="project-input" id="carto-address" data-focus="address" maxlength="200" value="${esc(query)}" placeholder="${label}" aria-label="${label}" autocomplete="off">`;
+      const addressField = points.length ? input : `<div class="carto-address-row">${input}<button type="button" class="project-icon-btn" data-act="locate-me" data-focus="locate-me" aria-label="Utiliser ma position" title="Utiliser ma position"${locating ? ' disabled' : ''}>${icon('my_location')}</button></div>`;
       const steps = block(`Étapes <span class="task-sheet-empty">${points.length}</span>`, `<div class="side-fields">
-          <input type="search" class="project-input" id="carto-address" data-focus="address" maxlength="200" value="${esc(query)}" placeholder="${label}" aria-label="${label}" autocomplete="off">
+          ${addressField}
           <div id="carto-suggestions" class="carto-suggestions hidden" aria-live="polite"></div>
           <label class="carto-choice">Chercher dans <select class="project-input" data-carto="query-dep" data-focus="query-dep">${tools.optionsHtml([['', 'Toute la France'], ...DEPS.map(([code, name]) => [code, `${code} ${name}`])], queryDep)}</select></label>
           ${rows ? `<ul class="side-rows">${rows}${back}</ul>` : '<p class="task-sheet-empty">La première adresse est le départ. Les suivantes sont remises dans le meilleur ordre. Vous pouvez aussi cliquer sur la carte.</p>'}
@@ -529,6 +544,51 @@
       }
     }
 
+    /** Utilise la position du navigateur comme adresse de départ (coordonnées brutes si la BAN ne répond pas). */
+    function locateMe() {
+      if (locating || tripStart) return;
+      if (!navigator.geolocation?.getCurrentPosition) {
+        tripState = 'Géolocalisation indisponible dans ce navigateur.';
+        drawPanel();
+        return;
+      }
+      locating = true;
+      tripState = 'Recherche de votre position…';
+      drawPanel();
+      navigator.geolocation.getCurrentPosition(async ({ coords: { latitude: lat, longitude: lon } }) => {
+        if (tripStart) {
+          locating = false;
+          drawPanel();
+          return;
+        }
+        let point = null;
+        try {
+          point = await Data.nearestAddress({ lat, lon });
+        } catch (_) { /* repli sur les coordonnées du navigateur */ }
+        locating = false;
+        if (tripStart) {
+          drawPanel();
+          return;
+        }
+        point ||= {
+          id: `geo:${lat.toFixed(6)},${lon.toFixed(6)}`, name: 'Ma position', label: 'Ma position',
+          postcode: '', city: '', oldcity: '', citycode: depOf({ lat, lon, cp: '' }), context: '',
+          type: 'Position GPS', source: 'Position du navigateur', lat, lon
+        };
+        addStop(point);
+        if (map && view === 'trajet') fit();
+      }, (error) => {
+        locating = false;
+        const reasons = {
+          1: 'Autorisation de localisation refusée.',
+          2: 'Position indisponible.',
+          3: 'Délai dépassé pour obtenir la position.'
+        };
+        tripState = reasons[error?.code] || 'Impossible d’obtenir votre position.';
+        drawPanel();
+      }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+    }
+
     /** La première adresse est le départ, les suivantes sont des destinations. */
     function addStop(point) {
       if (inTrip(point.id)) return;
@@ -547,13 +607,16 @@
     function removeStop(id) {
       if (tripStart?.id === id) [tripStart = null, ...tripStops] = tripStops;
       else tripStops = tripStops.filter((point) => point.id !== id);
+      if (near?.point.id === id) clearNear();
       void computeTrip();
     }
 
     function clearTrip() {
       const before = [tripStart, tripStops];
+      const clearsNear = near && listStops().some(({ id }) => id === near.point.id);
       tripStart = null;
       tripStops = [];
+      if (clearsNear) clearNear();
       void computeTrip();
       opts.offerUndo('Trajet effacé', {
         ok: true,
@@ -780,8 +843,8 @@
 
     const renderAddress = (a, ui) => `${ui.block('', ui.facts([
       ['Type', esc(Data.ADDRESS_TYPES[a.type] || a.type)], ['Commune', esc(cityOf(a))], ['Commune déléguée', a.oldcity !== a.city ? esc(a.oldcity) : ''], ['Code INSEE', esc(a.citycode)],
-      ['Territoire', esc(a.context)], ['Position GPS', `${a.lat.toFixed(6)}, ${a.lon.toFixed(6)}`], ['Identifiant', esc(a.id)], ['Source', 'Base Adresse Nationale']]))}${gestures(ui, a.id)}${elsewhere(ui, a, [
-      outside(`https://adresse.data.gouv.fr/carte-base-adresse-nationale?id=${encodeURIComponent(a.id)}`, 'Base Adresse Nationale')])}`;
+      ['Territoire', esc(a.context)], ['Position GPS', `${a.lat.toFixed(6)}, ${a.lon.toFixed(6)}`], ['Identifiant', esc(a.id)], ['Source', esc(a.source || 'Base Adresse Nationale')]]))}${gestures(ui, a.id)}${elsewhere(ui, a, [
+      a.source ? '' : outside(`https://adresse.data.gouv.fr/carte-base-adresse-nationale?id=${encodeURIComponent(a.id)}`, 'Base Adresse Nationale')].filter(Boolean))}`;
 
     function renderSources(_, ui) {
       const symbols = { ok: 'check_circle', error: 'warning', busy: 'hourglass_empty' };
@@ -887,7 +950,8 @@
         byId('address').focus();
       },
       'remove-stop': (_, { dataset }) => removeStop(dataset.value),
-      'clear-trip': clearTrip
+      'clear-trip': clearTrip,
+      'locate-me': locateMe
     };
 
     const CHANGES = {

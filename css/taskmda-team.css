@@ -4527,6 +4527,27 @@ html.dark .inline-save-indicator.is-error {
   font-size: 13px;
 }
 
+.carto-address-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.carto-address-row > .project-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.carto-address-row > .project-icon-btn {
+  border: 1px solid var(--project-strong);
+  background: var(--project-surface);
+}
+
+.carto-address-row > .project-icon-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
 .carto-suggestions {
   display: grid;
   padding: 4px;

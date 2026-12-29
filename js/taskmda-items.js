@@ -240,7 +240,7 @@
     function readCalendar(target, note, text, events) {
       const postId = opts.getNotePostId(target);
       const event = events.find(({ sourcePostId, archivedAt }) => sourcePostId === postId && !archivedAt) || null;
-      return { event, moment: event ? null : global.TaskMDAQuickEntry.findMoment(`${note.title || ''}. ${text}`, new Date(Number(note.createdAt) || Date.now())) };
+      return { event, moment: event ? null : global.TaskMDAQuickEntry.findMoment(`${note.title || ''}. ${text}`, new Date(Number(note.createdAt) || Date.now()), new Date()) };
     }
 
     /** Ouvre l'événement tiré de la note, ou en propose un déjà rempli. Le texte d'une note de projet, réservé à ses membres, n'est pas recopié. */
@@ -253,6 +253,19 @@
         const text = found.projectId ? '' : readNoteText(found.record);
         await sheet.compose('event', { ...global.TaskMDAFeed.toEvent({ moment: found.moment, title, text }), sourcePostId: opts.getNotePostId(target), sourcePostTitle: title, sourceNote: target }, { back });
       }
+    }
+
+    /** Ouvre une proposition pré-remplie depuis la note. Le texte et les fichiers d'une note de projet, réservés à ses membres, ne sont pas recopiés. */
+    async function openNoteProposal(target) {
+      await sheet.close();
+      const record = await api.notes.get(target);
+      if (!record) return notify('Note introuvable');
+      const projectId = target?.projectId || null;
+      await opts.composeProposal({
+        title: record.title || '',
+        content: projectId ? '' : readNoteText(record),
+        docIds: projectId ? [] : [...(record.linkedDocIds || [])]
+      });
     }
 
     async function toggleFavorite(target, isFavorite) {
@@ -354,6 +367,7 @@
       setNoteTheme: async ({ target }, theme) => run('note', 'Thématique modifiée', await api.notes.update(target, { theme })),
       removeNote,
       openNoteCalendar,
+      openNoteProposal,
       importNote,
       exportNotes: opts.exportNotes,
       toggleFavorite: ({ target, isFavorite }) => toggleFavorite(target, isFavorite),
@@ -457,6 +471,7 @@
       }
       return [
         ...(canEdit || !projectId ? [['star', record.favoriteAt ? 'Retirer des favoris' : 'Ajouter aux favoris', () => toggleFavorite(target, Boolean(record.favoriteAt))]] : []),
+        ...(target && !record.archivedAt ? [['how_to_vote', 'Créer une proposition…', () => openNoteProposal(target)]] : []),
         ['ios_share', 'Exporter…', () => opts.exportNotes([record])],
         ...(canEdit ? [['mail', 'Insérer un e-mail ou un fichier', opts.importIntoNote]] : []),
         ...(projectId ? [['content_paste_go', passage ? 'Copier le passage choisi…' : 'Copier toute la note…', () => copyPassage({ projectId, tasks }, passage || { text: opts.toPlainText(readNoteHtml(record)), html: readNoteHtml(record) })],
@@ -516,6 +531,7 @@
       openEvent: agenda.openEvent,
       openNote: library.openNote,
       openNoteCalendar,
+      openNoteProposal,
       openDocument: (id, back) => sheet.open('document', id, back),
       openFile: (source) => sheet.open('file', source),
       editDocument: library.editDocument,

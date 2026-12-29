@@ -468,7 +468,7 @@
     function renderFollow(task) {
       const late = !isDone() && opts.isLate(task) ? ' is-late' : '';
       const editable = canEdit();
-      const project = isDraft() ? info('Projet', `<select id="task-sheet-project-choice" class="project-input">${optionsHtml([
+      const project = isDraft() || (!current.projectId && choices.projects.length) ? info('Projet', `<select id="task-sheet-project-choice" class="project-input">${optionsHtml([
         ['', 'Hors projet'],
         ...(current.state && !choices.projects.some(([id]) => id === current.projectId) ? [[current.projectId, current.state.project.name]] : []),
         ...choices.projects
@@ -823,6 +823,24 @@
 
     async function changeProject(projectId) {
       const target = current;
+      if (!isDraft()) {
+        if (!projectId || target.projectId) return;
+        saveTitle();
+        if (textEdit) finishText();
+        await queue;
+        if (current !== target || target.projectId) return;
+        const moved = await opts.moveToProject(target.ref, projectId);
+        if (!moved.ok) {
+          drawn.delete('follow');
+          render();
+          return;
+        }
+        opts.offerUndo(`Tâche associée au projet « ${moved.projectName} »`, moved);
+        current = null;
+        await opts.refreshViews(moved);
+        await open(moved.ref);
+        return;
+      }
       const state = projectId ? await opts.getState(projectId) : null;
       if (current !== target) return;
       const { task } = current;

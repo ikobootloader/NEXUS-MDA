@@ -310,6 +310,7 @@ projectScreenRuntime = window.TaskMDAProjectScreen.createModule({
   createNote: openNewProjectNote,
   openNote: (noteId) => itemsRuntime.openNote(currentProjectNoteTarget(noteId)),
   openNoteCalendar: (noteId) => itemsRuntime.openNoteCalendar(currentProjectNoteTarget(noteId)),
+  openNoteProposal: (noteId) => itemsRuntime.openNoteProposal(currentProjectNoteTarget(noteId)),
   pinNote: (note) => itemsRuntime.pinNote(currentProjectNoteTarget(note.noteId), note),
   publishNote: (note) => itemsRuntime.publishNote(currentProjectNoteTarget(note.noteId), note.shareToGlobalFeed),
   convertNote: convertProjectNoteToTask,
@@ -479,6 +480,7 @@ itemsRuntime = window.TaskMDAItems.createModule({
   canEditProject: canEditProjectMeta,
 
   openPost: openGlobalFeedPost,
+  composeProposal: (values) => proposalsRuntime.compose(values),
   refreshCalendar: async () => {
     renderCalendarView();
     if (isGlobalViewActive('feed')) await renderGlobalFeed();
@@ -898,6 +900,7 @@ taskSheetRuntime = window.TaskMDATaskSheet.createModule({
   listGroupMembers: listTaskGroupMembers,
   joinGroup: joinTaskGroup,
   create: (task, projectId) => taskLifecycleDomainRuntime.createTask(task, projectId),
+  moveToProject: moveStandaloneTaskToProject,
   refreshViews: async (result) => {
     await refreshTaskViews(result);
     if (isGlobalViewActive('si')) await listsRuntime.render('si');

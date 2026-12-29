@@ -1,5 +1,35 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (associer une tâche hors projet à un projet)
+
+- Fiche d’une tâche hors projet existante : le sélecteur **Projet** (`#task-sheet-project-choice`) s’affiche désormais dès qu’au moins un projet modifiable existe.
+- Choisir un projet déplace la tâche via `moveStandaloneTaskToProject()` (création dans le projet avec copie des sous-tâches, responsables et pièces jointes, puis retrait de la tâche hors projet d’origine) et ouvre la tâche déplacée. Le bandeau **Annuler** remet la tâche hors projet à l’identique.
+- `loadTaskChoices()` charge la liste des projets accessibles pour les tâches hors projet existantes.
+- Tests : scénario de déplacement et annulation ajouté dans `tests/fiche-tache.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (dates passées écartées pour le calendrier)
+
+- Détection des dates à inscrire au calendrier (`TaskMDAQuickEntry.findMoment`) :
+  - les espaces multiples ou retours à la ligne avant une année (« Le 15 mars  2025 ») sont réduits, évitant qu’une date de 2025 bascule à l’année suivante ;
+  - dans une plage dont l’année n’apparaît qu’à la fin (« Du 15 mars au 20 avril 2025 », « Du 15/03 au 20/04/2025 »), le début hérite de cette année au lieu d’être projeté dans le futur ;
+  - un paramètre `minDay` permet de conserver `createdAt` pour interpréter les dates sans année tout en ignorant les dates antérieures au jour actuel (`taskmda-items.js`, `taskmda-feed.js`).
+- `TaskMDAFeed.toEvent` : une date déjà passée n’est plus pré-remplie à l’ouverture d’un nouvel événement (remplacée par la date du jour).
+- Tests : cas de reproduction ajoutés dans `tests/saisie.test.js`.
+
+## Mise à jour incrémentale - Décembre 2026 (note vers proposition)
+
+- Notes (liste, fiche et notes de projet) : entrée **Créer une proposition…** dans le menu d’une note, qui ouvre la fiche de création de proposition pré-remplie via `proposalsRuntime.compose()` sans modifier `NexusAPI`.
+- Pour une note hors projet, le titre, le texte et les documents liés sont repris ; pour une note de projet, seul le titre est repris afin de ne pas divulguer son contenu ou ses fichiers à toute l’équipe.
+- Tests : vérifications ajoutées dans `tests/notes-calendrier.test.js` (menu liste, fiche avec sauvegarde avant ouverture, note de projet).
+
+## Mise à jour incrémentale - Décembre 2026 (position du navigateur en départ de trajet)
+
+- Cartographie › Adresses et trajet : bouton « Utiliser ma position » à côté du champ « Adresse de départ » lorsqu'aucune étape n'est encore saisie.
+- Sur clic, récupère la position via le navigateur, recherche l'adresse la plus proche via la Base Adresse Nationale et l'inscrit directement comme étape de départ (`D`) en centrant la carte dessus ; en cas d'indisponibilité de la BAN, utilise les coordonnées brutes sous le libellé « Ma position » (source « Position du navigateur » dans la fiche).
+- Messages d'état explicites en cas de géolocalisation indisponible, refusée ou expirée ; le bouton est masqué dès qu'un départ est défini.
+- Suppression d'une étape (ou « Tout effacer ») : retire aussi la recherche de proximité associée (« Autour de … ») et rétablit la sélection de départements précédente.
+- Tests : ajout du scénario de géolocalisation (refus, repli GPS sans BAN, succès avec BAN, disparition de « Autour de … » à la suppression) dans `tests/cartographie.test.js`.
+
 ## Mise à jour incrémentale - Décembre 2026 (propositions à valider)
 
 - Nouvelle rubrique « Propositions », dans Échanges : un agent propose une évolution métier, fonctionnelle ou autre, avec ses documents et une date souhaitée, et choisit qui la valide parmi les personnes et les communautés, services et groupes de Workflow.

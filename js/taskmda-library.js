@@ -273,6 +273,7 @@
         ['open_in_full', 'Ouvrir', () => opts.openNote(target)],
         ...(canEdit || !projectId ? [['star', item.isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris', () => opts.toggleFavorite(item)]] : []),
         [item.event ? 'event' : 'calendar_add_on', item.event ? 'Voir l’événement' : 'Ajouter au calendrier…', () => opts.openNoteCalendar(target)],
+        ['how_to_vote', 'Créer une proposition…', () => opts.openNoteProposal(target)],
         ['ios_share', 'Exporter…', () => opts.exportNotes([item.record])],
         ...(projectId ? [['folder_open', 'Ouvrir le projet', () => opts.openProject(projectId)]] : []),
         ...(canEdit ? [null, ['delete', 'Supprimer', () => opts.removeNote(target), true]] : [])

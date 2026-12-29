@@ -367,6 +367,61 @@ async function undoTaskConversion(projectId, taskRef, archivedTask) {
   if (restored?.ok) await refreshTaskViews(restored);
 }
 
+async function moveStandaloneTaskToProject(taskRef, projectId) {
+  const resolved = await resolveGlobalTaskFromRef(taskRef);
+  if (!resolved?.task || resolved.sourceType !== 'standalone') return { ok: false };
+  const state = await getProjectState(projectId);
+  if (!state?.project) {
+    showToast('Projet introuvable');
+    return { ok: false };
+  }
+  if (!canCreateTaskInProject(state)) {
+    showToast('Action non autorisée sur ce projet');
+    return { ok: false };
+  }
+  const source = resolved.task;
+  const { id, createdAt, updatedAt, sharingMode, featureId, linkedDocIds, groupId, groupName, ...described } = source;
+  const assignees = getTaskAssigneeEntries(source, null).map((entry) => ({
+    agentId: entry?.agentId ? String(entry.agentId).trim() : null,
+    userId: entry?.userId ? String(entry.userId).trim() : null,
+    name: String(entry?.name || '').trim(),
+    email: String(entry?.email || '').trim()
+  })).filter((entry) => entry.agentId || entry.userId || entry.name || entry.email);
+  const primary = assignees[0] || { userId: null, name: '', email: '' };
+  const attachments = await copyAttachmentsToProject(source.attachments || [], projectId);
+  const created = await nexusApi.tasks.create({
+    ...described,
+    createdBy: source.createdBy || currentUser.userId,
+    assignee: primary.name || '',
+    assigneeUserId: primary.userId || null,
+    assignees,
+    theme: source.theme || state.themes?.[0] || 'General',
+    subtasks: normalizeTaskSubtasks(source),
+    attachments,
+    featureId: null,
+    groupId: null,
+    groupName: null
+  }, { projectId });
+  if (!created.ok) return created;
+  const removed = await nexusApi.tasks.remove(taskRef, { silent: true });
+  if (!removed.ok) {
+    await nexusApi.tasks.remove(created.ref, { system: true, silent: true });
+    return removed;
+  }
+  return {
+    ok: true,
+    ref: created.ref,
+    projectId,
+    projectName: state.project.name || 'Projet',
+    async undo() {
+      const restored = await nexusApi.tasks.remove(created.ref, { system: true, silent: true });
+      if (!restored.ok) return restored;
+      await nexusApi.tasks.saveStandaloneRecord(source);
+      return { ok: true, ref: taskRef, projectId: null };
+    }
+  };
+}
+
 async function convertTaskToProject(taskRef, options = {}) {
   const resolved = await resolveGlobalTaskFromRef(taskRef);
   if (!resolved?.task) {

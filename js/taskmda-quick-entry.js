@@ -76,23 +76,33 @@
   const TIMES = new RegExp(`(?<![\\w/:])${TIME}(?: ?(?:a|-|jusqu'a) ?${TIME})?`);
   const REPEATS = /(?:chaque|tous les|les|du(?: [a-z]+ au)?) $/; // « ouvert du lundi au vendredi »
 
-  /** Premier moment écrit dans un texte : `{ start, end, from, to }`, ou `null`. `today` : le jour où il a été écrit. */
-  function findMoment(text, today = new Date()) {
-    const folded = normalizeSearch(String(text || '')).replace(/\s/g, ' ').replace(/’/g, "'"); // les positions d'origine ne servent pas ici
-    const firstDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  /** Premier moment écrit dans un texte : `{ start, end, from, to }`, ou `null`. `today` : le jour où il a été écrit ; `minDay` : ne rien proposer avant ce jour. */
+  function findMoment(text, today = new Date(), minDay = today) {
+    const folded = normalizeSearch(String(text || '')).replace(/\s+/g, ' ').replace(/’/g, "'"); // les positions d'origine ne servent pas ici
+    const firstDay = new Date(minDay.getFullYear(), minDay.getMonth(), minDay.getDate());
     for (const form of TEXT_DATES) {
       for (const match of folded.matchAll(form)) {
         const { groups, index } = match;
         const before = folded.slice(0, index);
         const after = folded.slice(index + match[0].length);
         if (groups.word?.startsWith('aujourd') || (groups.weekday && REPEATS.test(before))) continue;
-        let start = resolveDate(groups, today);
-        if (!start || start < firstDay) continue; // « circulaire du 3 mars 2025 »
         const last = after.match(RANGE_END);
-        let end = (last && resolveDate(last.groups, today)) || start;
+        let end = last && resolveDate(last.groups, today);
+        // « du 15 mars au 20 avril 2025 » : le début emprunte l'année de la fin au lieu de basculer à l'année suivante.
+        const endYear = Number(last?.groups.year || last?.groups.yearName);
+        const hasYear = Boolean(groups.year || groups.yearName);
+        let start = !hasYear && endYear && end
+          ? resolveDate({ ...groups, year: String(endYear), yearName: String(endYear) }, today)
+          : resolveDate(groups, today);
+        if (start && !hasYear && endYear && end && start > end) {
+          start = resolveDate({ ...groups, year: String(endYear - 1), yearName: String(endYear - 1) }, today);
+        }
+        if (!start) continue;
+        end = end || start;
         const first = before.match(RANGE_START);
         if (first && !groups.weekday) start = calendarDate(start.getFullYear(), start.getMonth(), parseInt(first[1], 10)) || start;
         if (end < start) end = start;
+        if (start < firstDay) continue; // « circulaire du 3 mars 2025 »
         const [, fromHour, fromMinute, fromOther, toHour, toMinute, toOther] = after.match(TIMES) || before.match(TIMES) || [];
         const clock = (hour, ...minutes) => (hour ? `${hour.padStart(2, '0')}:${minutes.find(Boolean) || '00'}` : '');
         const [from, to] = [clock(fromHour, fromMinute, fromOther), clock(toHour, toMinute, toOther)];

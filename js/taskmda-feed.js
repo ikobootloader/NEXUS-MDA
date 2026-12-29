@@ -32,9 +32,10 @@
     return isComing ? ['calendar_add_on', `Ajouter au calendrier : ${describeDate(moment.start)}`] : null;
   }
 
-  /** Événement à proposer, à la date lue ou à celle du jour. */
+  /** Événement à proposer, à la date lue (si non passée) ou à celle du jour. */
   function toEvent({ moment, title, text }) {
-    const { start, end, from, to } = moment || { start: global.TaskMDACoreUtils.toYmd(new Date()), from: '', to: '' };
+    const today = global.TaskMDACoreUtils.toYmd(new Date());
+    const { start, end, from, to } = (moment && moment.end >= today ? moment : null) || { start: today, from: '', to: '' };
     return { title, date: start, startDate: start, endDate: end || start, startTime: from, endTime: to, notes: text.slice(0, 1000) };
   }
 
@@ -98,7 +99,7 @@
       const ruleId = findRef({ refs }, ['evolution'])?.id;
       const rule = ruleId && records.find(({ id }) => id === ruleId);
       if (rule?.ruleDate && ['day', 'due'].includes(rule.dateKind)) return { start: rule.ruleDate, end: rule.ruleDate, from: '', to: '' };
-      return global.TaskMDAQuickEntry.findMoment(text, new Date(Number(createdAt) || Date.now()));
+      return global.TaskMDAQuickEntry.findMoment(text, new Date(Number(createdAt) || Date.now()), new Date());
     }
 
     function describePost(post, { audience, catalog, documents, news, events }) {
