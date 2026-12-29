@@ -264,6 +264,7 @@
       refresh: () => tools.render(notes)
     };
     notes.actions.favorite = (section, button) => { void opts.toggleFavorite(findNote(button)); };
+    notes.actions.calendar = (section, button) => { void opts.openNoteCalendar(findNote(button).target); };
     const findNote = (button) => notes.items.find(({ id }) => id === button.closest('[data-item]').dataset.item);
 
     function noteActions(item) {
@@ -271,6 +272,7 @@
       return [
         ['open_in_full', 'Ouvrir', () => opts.openNote(target)],
         ...(canEdit || !projectId ? [['star', item.isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris', () => opts.toggleFavorite(item)]] : []),
+        [item.event ? 'event' : 'calendar_add_on', item.event ? 'Voir l’événement' : 'Ajouter au calendrier…', () => opts.openNoteCalendar(target)],
         ['ios_share', 'Exporter…', () => opts.exportNotes([item.record])],
         ...(projectId ? [['folder_open', 'Ouvrir le projet', () => opts.openProject(projectId)]] : []),
         ...(canEdit ? [null, ['delete', 'Supprimer', () => opts.removeNote(target), true]] : [])
@@ -285,12 +287,14 @@
         item.projectName && `${icon('folder')} ${escapeHtml(item.projectName)}`, personal(item), item.isPublished && `${icon('campaign')} Dans le fil d’info`,
         item.files && `${icon('attach_file')} ${countOf(item.files, 'fichier')}`, !item.isMine && escapeHtml(item.author), ...item.tags.map((tag) => `<span class="library-tag">${escapeHtml(tag)}</span>`)
       ]);
+      const found = global.TaskMDAFeed.describeCalendar(item);
+      const calendar = found ? `<div class="feed-links"><button type="button" class="feed-link" data-act="calendar" data-focus="calendar:${escapeHtml(item.id)}">${icon(found[0])}${escapeHtml(found[1])}</button></div>` : '';
       const menu = tools.menuButtonHtml(notes, 'item-menu', item.id, name);
       const theme = renderThemeSelect(notes, item, name);
       const attributes = `class="library-item is-${isList ? 'row' : 'card'}${tools.chosenClass(notes, item)}" id="global-note-${escapeHtml(item.id)}" data-item="${escapeHtml(item.id)}"`;
-      if (isList) return `<article ${attributes}>${choose || star}<div class="library-main">${nameButton(item, name)}${info}</div>${theme}<span class="library-when">${when(item)}</span>${menu}</article>`;
+      if (isList) return `<article ${attributes}>${choose || star}<div class="library-main">${nameButton(item, name)}${info}${calendar}</div>${theme}<span class="library-when">${when(item)}</span>${menu}</article>`;
       return `<article ${attributes}><div class="library-head">${choose || ''}<div class="library-main">${nameButton(item, name)}</div>${star}${menu}</div>
-        <p class="library-excerpt">${escapeHtml(item.text.slice(0, 320))}</p>${info}<div class="library-foot">${theme}<span class="library-when">${when(item)}</span></div></article>`;
+        <p class="library-excerpt">${escapeHtml(item.text.slice(0, 320))}</p>${info}${calendar}<div class="library-foot">${theme}<span class="library-when">${when(item)}</span></div></article>`;
     }
 
     return [documents, notes];

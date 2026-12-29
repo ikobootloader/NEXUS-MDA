@@ -299,6 +299,7 @@ projectScreenRuntime = window.TaskMDAProjectScreen.createModule({
   matchesNoteMode: (note, mode) => window.TaskMDAProjectNotes.matchByMode(note, mode, currentUser?.userId),
   createNote: openNewProjectNote,
   openNote: (noteId) => itemsRuntime.openNote(currentProjectNoteTarget(noteId)),
+  openNoteCalendar: (noteId) => itemsRuntime.openNoteCalendar(currentProjectNoteTarget(noteId)),
   pinNote: (note) => itemsRuntime.pinNote(currentProjectNoteTarget(note.noteId), note),
   publishNote: (note) => itemsRuntime.publishNote(currentProjectNoteTarget(note.noteId), note.shareToGlobalFeed),
   convertNote: convertProjectNoteToTask,
@@ -471,6 +472,7 @@ itemsRuntime = window.TaskMDAItems.createModule({
   refreshCalendar: async () => {
     renderCalendarView();
     if (isGlobalViewActive('feed')) await renderGlobalFeed();
+    if (isGlobalViewActive('notes')) await renderGlobalNotes();
     await refreshHome();
   },
   getStartDate: getCalendarItemStartDate,
@@ -510,6 +512,7 @@ itemsRuntime = window.TaskMDAItems.createModule({
   describeStorage: formatDocumentStoragePathForDisplay,
   copyText: copyTextToClipboard,
 
+  getNotePostId: (target) => (target.projectId ? getProjectNotePostId(target.projectId, target.noteId) : getGlobalNotePostId(target)),
   refreshNotes: refreshNoteViews,
   prepareNotes: migrateLegacyInlineGlobalNoteAttachmentsOnce,
   canManageNote: canManageGlobalNote,
@@ -581,7 +584,7 @@ feedRuntime = window.TaskMDAFeed.createModule({
   listDocuments: getGlobalDocumentsList,
   readNews: () => siRuntime.readNews(),
   listEvents: nexusApi.calendar.list,
-  composeEvent: (day, values) => itemsRuntime.createEvent(day, values),
+  composeEvent: (values) => itemsRuntime.composeEvent(values),
   collectNews: () => siRuntime.collectNews(),
   readFileIds: extractLinkedGlobalDocIdsFromHtml,
   stripFileBlocks: stripInlineAttachedDocumentBlocksFromHtml,

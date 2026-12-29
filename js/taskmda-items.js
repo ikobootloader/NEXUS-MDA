@@ -74,7 +74,7 @@
       load: loadCalendar,
       openEvent: (id) => sheet.open('event', id),
       openTask: (task) => opts.openTask(opts.buildTaskRef(task)),
-      createEvent: (day, values = {}) => sheet.compose('event', { date: day, startDate: day, endDate: day, ...values }),
+      createEvent: (day) => sheet.compose('event', { date: day, startDate: day, endDate: day }),
       duplicate: duplicateEvent,
       archive: archiveEvent,
       restore: async (id) => run('event', 'Événement restauré', await api.calendar.restore(id)),
@@ -210,12 +210,13 @@
 
     const toNoteTarget = (note) => (note.sourceProjectId ? { projectId: note.sourceProjectId, noteId: note.noteId } : note.noteId);
     const toTargetNote = ({ projectId, note }) => (projectId ? { projectId, noteId: note.noteId } : note.noteId);
+    const readNoteText = (note) => (note.content || opts.toPlainText(note.contentHtml || '')).trim();
     const readNoteHtml = (note) => note.contentHtml || opts.toHtml(note.content || '');
 
     /** Notes lisibles hors projet, et notes des projets que la personne a créés. */
     async function loadNotes() {
       await opts.prepareNotes();
-      const [{ notes, stateByProjectId }, { documents }, { themes }] = await Promise.all([api.notes.list(), api.documents.list(), opts.loadThemes()]);
+      const [{ notes, stateByProjectId }, { documents }, { themes }, events] = await Promise.all([api.notes.list(), api.documents.list(), opts.loadThemes(), api.calendar.list()]);
       const filesByNote = new Map();
       documents.forEach((doc) => (doc.linkedNoteIds || []).forEach((noteId) => filesByNote.set(noteId, (filesByNote.get(noteId) || 0) + 1)));
       const shown = notes.filter((note) => !note.archivedAt && (!note.sourceProjectId || opts.isMe(stateByProjectId.get(note.sourceProjectId).project.createdBy)));
@@ -224,14 +225,34 @@
         notes: shown.map((note) => {
           const state = stateByProjectId.get(note.sourceProjectId);
           const found = readThemes(note.theme, state?.project.name);
+          const [target, text] = [toNoteTarget(note), readNoteText(note)];
           return {
-            id: note.noteId, target: toNoteTarget(note), record: note, name: note.title || 'Sans titre', text: (note.content || opts.toPlainText(note.contentHtml || '')).trim(),
+            id: note.noteId, target, record: note, name: note.title || 'Sans titre', text, ...readCalendar(target, note, text, events),
             theme: found.join(', '), themes: found, tags: note.tags || [], projectId: note.sourceProjectId || null, projectName: state?.project.name || '',
             isPersonal: !state && isPersonal('note', note), isMine: isMine(note), isFavorite: Boolean(note.favoriteAt), isPublished: Boolean(note.shareToGlobalFeed),
             files: filesByNote.get(note.noteId) || 0, author: authorOf(note), at: Number(note.updatedAt || note.createdAt) || 0, canEdit: state ? opts.canManageProjectNote(note, state) : opts.canManageNote(note)
           };
         })
       };
+    }
+
+    /** Événement tiré d'une note, parmi ceux que la personne voit, sinon la date écrite dans son texte. */
+    function readCalendar(target, note, text, events) {
+      const postId = opts.getNotePostId(target);
+      const event = events.find(({ sourcePostId, archivedAt }) => sourcePostId === postId && !archivedAt) || null;
+      return { event, moment: event ? null : global.TaskMDAQuickEntry.findMoment(`${note.title || ''}. ${text}`, new Date(Number(note.createdAt) || Date.now())) };
+    }
+
+    /** Ouvre l'événement tiré de la note, ou en propose un déjà rempli. Le texte d'une note de projet, réservé à ses membres, n'est pas recopié. */
+    async function openNoteCalendar(target, back = null) {
+      const found = await LOADERS.note(target);
+      if (!found) notify('Note introuvable');
+      else if (found.event) await sheet.open('event', found.event.id, back);
+      else {
+        const title = found.record.title || 'Note';
+        const text = found.projectId ? '' : readNoteText(found.record);
+        await sheet.compose('event', { ...global.TaskMDAFeed.toEvent({ moment: found.moment, title, text }), sourcePostId: opts.getNotePostId(target), sourcePostTitle: title, sourceNote: target }, { back });
+      }
     }
 
     async function toggleFavorite(target, isFavorite) {
@@ -332,6 +353,7 @@
       createNote: () => composeNote(),
       setNoteTheme: async ({ target }, theme) => run('note', 'Thématique modifiée', await api.notes.update(target, { theme })),
       removeNote,
+      openNoteCalendar,
       importNote,
       exportNotes: opts.exportNotes,
       toggleFavorite: ({ target, isFavorite }) => toggleFavorite(target, isFavorite),
@@ -352,7 +374,7 @@
     const LOADERS = {
       async event(id) {
         const record = await findEvent(id);
-        return record && !record.archivedAt ? { record: { ...record, theme: readThemes(record.theme).join(', ') }, canEdit: opts.canManage(record), projectId: null, tasks: [], files: [] } : null;
+        return record && !record.archivedAt ? { record: { ...record, theme: readThemes(record.theme).join(', ') }, canEdit: opts.canManage(record), projectId: null, tasks: [], files: [], hasSource: !record.sourceNote || Boolean(await api.notes.get(record.sourceNote)) } : null;
       },
       async document(id) {
         const [item, projects] = [await findDocument(id), await refreshEditableProjects()];
@@ -375,7 +397,7 @@
         const documents = projectId ? opts.listProjectDocuments(state) : (await api.documents.list({ projects: false })).documents;
         const files = documents.filter((doc) => (doc.linkedNoteIds || []).includes(record.noteId)).map((doc) => ({ id: projectId ? `${projectId}:project-doc:${doc.docId}` : doc.id, name: doc.name }));
         return {
-          record, projectId, projectName: state?.project.name || '', canEdit: !record.archivedAt && (state ? opts.canManageProjectNote(record, state) : opts.canManageNote(record)), files,
+          record, projectId, ...readCalendar(target, record, readNoteText(record), await api.calendar.list()), projectName: state?.project.name || '', canEdit: !record.archivedAt && (state ? opts.canManageProjectNote(record, state) : opts.canManageNote(record)), files,
           canRestore: Boolean(record.archivedAt) && opts.canManageProjectNote(record, state),
           tasks: state ? listTaskChoices(state) : [], twin: isFresh && record.title && !projectId ? await findTwin(record) : null
         };
@@ -475,7 +497,7 @@
       },
       moveDocument: async (target, projectId) => moveDocument(await findDocument(target), projectId),
       pickLinkedFiles: (projectId) => opts.pickLinkedFiles({ scope: projectId ? 'project' : 'global', projectId: projectId || 'global', rubric: 'note-attachment' }),
-      openPost: opts.openPost,
+      openPost: opts.openPost, openNoteCalendar,
       openTask: ({ item, projectId, tasks }, taskId) => opts.openTask(opts.buildTaskRef({ sourceType: 'project', sourceProjectId: projectId, taskId: taskId || item?.record.taskId || tasks[0][0] })),
       renderPreview: async (element, sheet) => opts.renderPreview(element, await readDocument(sheet)),
       download: async (sheet) => (sheet.kind === 'file' ? opts.downloadFile(await readDocument(sheet)) : opts.downloadDocument(sheet.record)),
@@ -488,10 +510,12 @@
     return {
       sheet,
       createSections: (tools) => [global.TaskMDAAgenda.createSection(tools, { ...opts.calendarOptions, ...agenda }), ...global.TaskMDALibrary.createSections(tools, { ...opts.libraryOptions, ...library })],
-      createEvent: (day = opts.toYmd(new Date()), values = {}) => agenda.createEvent(day, values),
+      createEvent: (day = opts.toYmd(new Date())) => agenda.createEvent(day),
+      composeEvent: (values) => sheet.compose('event', values),
       createNote: composeNote,
       openEvent: agenda.openEvent,
       openNote: library.openNote,
+      openNoteCalendar,
       openDocument: (id, back) => sheet.open('document', id, back),
       openFile: (source) => sheet.open('file', source),
       editDocument: library.editDocument,

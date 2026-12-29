@@ -39,6 +39,7 @@
     ]],
     ['notes', 'Notes', [
       'Enregistrées pendant la frappe, avec étiquettes et favoris.',
+      '« Ajouter au calendrier » crée un événement déjà rempli, à la date écrite dans la note s’il y en a une.',
       'Un tableau copié depuis Excel, Word ou un message se colle dans le texte ; dans un tableau, le bouton « Tableau » ajoute ou supprime lignes et colonnes, et Tab passe à la cellule suivante.',
       'Export en page web, PDF, Word ou texte.',
       'Une note de projet s’épingle, s’archive, et un passage se copie dans la description d’une tâche ou du projet.'

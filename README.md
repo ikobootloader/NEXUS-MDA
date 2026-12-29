@@ -95,7 +95,7 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 - Calendrier par mois, semaine, année ou liste ; un événement ou une échéance se glisse vers un autre jour.
 - Note ou description écrite à deux : chacun voit le texte de l'autre, et les changements sont réunis paragraphe par paragraphe.
 - Documents déposés n'importe où sur la page, avec aperçu ; textes, CSS, CSV et classeurs Excel modifiables sur place.
-- Information du fil inscrite au calendrier en deux clics, à la date lue dans son texte.
+- Information du fil ou note inscrite au calendrier en deux clics, à la date lue dans son texte.
 - Fil d'info qui distingue les informations internes de celles qui viennent de l'extérieur, avec leur source.
 - Tableaux dans les textes : collés depuis Excel, Word ou un message, ou créés et modifiés sur place.
 - PDF lus en défilement continu, avec numéro de page, zoom, recherche, plein écran et texte à copier.

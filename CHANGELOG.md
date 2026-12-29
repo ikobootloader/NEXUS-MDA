@@ -1,5 +1,13 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (des notes au calendrier)
+
+- Une note s'inscrit au calendrier comme une information du fil : par « Ajouter au calendrier… », dans le menu de la liste, de la fiche ou d'un projet, ou par le bouton qui apparaît quand une date à venir est écrite dans son texte, même pendant la saisie.
+- L'événement porte un lien vers la note, et la note la date de son événement. Ouvert depuis la fiche d'une note, l'événement y ramène une fois créé ou abandonné.
+- Une note publiée dans le fil et son information partagent le même événement. Le texte d'une note de projet, réservé à ses membres, n'est pas recopié.
+- Lecture des dates plus rapide sur les longs textes.
+- Tests : nouveau fichier `notes-calendrier.test.js` ; `fil-calendrier.test.js` ; `robustesse.test.js` laisse 10 secondes à chaque relecture du dossier, au lieu de 10 pour deux.
+
 ## Mise à jour incrémentale - Décembre 2026 (du Fil d'info au calendrier)
 
 - Fil d'info : « Ajouter au calendrier… », dans le menu d'une information, d'une note publiée ou de l'annonce d'une évolution. L'événement s'ouvre déjà rempli ; rien n'est inscrit avant « Créer l'événement », et il est pour soi seul par défaut.

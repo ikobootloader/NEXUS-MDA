@@ -518,12 +518,14 @@
     function noteActions({ note }, state) {
       const { noteId } = note;
       const open = ['open_in_full', 'Ouvrir', () => opts.openNote(noteId)];
-      if (!opts.canManageNote(note, state)) return [open];
+      const calendar = ['calendar_add_on', 'Ajouter au calendrier…', () => opts.openNoteCalendar(noteId)];
+      if (!opts.canManageNote(note, state)) return note.archivedAt ? [open] : [open, calendar];
       if (note.archivedAt) return [open, ['unarchive', 'Restaurer', () => opts.restoreNote(noteId)]];
       return [
         open,
         ['push_pin', note.pinnedAt ? 'Désépingler' : 'Épingler', () => opts.pinNote(note)],
         ['campaign', note.shareToGlobalFeed ? 'Retirer du fil d’info' : 'Publier au fil d’info', () => opts.publishNote(note)],
+        calendar,
         ['task_alt', 'Convertir en tâche', () => opts.convertNote(noteId)],
         ['ios_share', 'Exporter…', () => opts.exportNote(note)],
         ['archive', 'Archiver', () => opts.archiveNote(noteId)],

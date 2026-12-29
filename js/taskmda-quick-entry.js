@@ -78,7 +78,7 @@
 
   /** Premier moment écrit dans un texte : `{ start, end, from, to }`, ou `null`. `today` : le jour où il a été écrit. */
   function findMoment(text, today = new Date()) {
-    const folded = fold(String(text || '').replace(/\s/g, ' '));
+    const folded = normalizeSearch(String(text || '')).replace(/\s/g, ' ').replace(/’/g, "'"); // les positions d'origine ne servent pas ici
     const firstDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     for (const form of TEXT_DATES) {
       for (const match of folded.matchAll(form)) {

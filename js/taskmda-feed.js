@@ -25,6 +25,19 @@
   const describeMoment = (time) => `${describeDay(time, { day: 'numeric', month: 'long' })} à ${formatTime(time)}`;
 
   const describeDate = (ymd) => new Date(`${ymd}T12:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  /** Au calendrier : l'événement tiré d'une information ou d'une note, sinon la date à venir écrite dans son texte. `[icône, libellé]`, ou `null`. */
+  function describeCalendar({ event, moment }) {
+    if (event) return ['event', `Au calendrier : ${describeDate(event.startDate || event.date)}`];
+    const isComing = moment && moment.end >= global.TaskMDACoreUtils.toYmd(new Date());
+    return isComing ? ['calendar_add_on', `Ajouter au calendrier : ${describeDate(moment.start)}`] : null;
+  }
+
+  /** Événement à proposer, à la date lue ou à celle du jour. */
+  function toEvent({ moment, title, text }) {
+    const { start, end, from, to } = moment || { start: global.TaskMDACoreUtils.toYmd(new Date()), from: '', to: '' };
+    return { title, date: start, startDate: start, endDate: end || start, startTime: from, endTime: to, notes: text.slice(0, 1000) };
+  }
+
   const describeSource = (source) => `Externe · ${source}`;
 
   function createModule(opts) {
@@ -101,7 +114,7 @@
       const [task, project] = [findRef(post, ['task']), findRef(post, ['project'])];
       const [title, text] = [post.title || note?.label || '', opts.toPlainText(html)];
       const event = isAuto ? null : findEvent(post, events);
-      if (event && !links.some(({ id }) => id === event.id)) links.push({ type: 'calendar-info', id: event.id, label: `Au calendrier : ${describeDate(event.startDate || event.date)}` });
+      if (event && !links.some(({ id }) => id === event.id)) links.push({ type: 'calendar-info', id: event.id, label: describeCalendar({ event })[1] });
       return {
         id: post.postId, record: post, note, isAuto, html, links, units, project, task,
         title, text, event, moment: isAuto || event ? null : findMoment(post, `${title}. ${text}`, news),
@@ -138,15 +151,12 @@
       return `<p class="feed-relay">${icon('forward')}<span>Transmis par <strong>${escapeHtml(relay.byName || 'une personne de l’équipe')}</strong>${from}.${relay.comment ? ` « ${escapeHtml(relay.comment)} »` : ''}</span></p>`;
     }
 
-    /** Une date à venir est écrite dans l'information : l'inscrire au calendrier est proposé d'emblée. */
-    const hasComingDate = ({ moment }) => Boolean(moment) && moment.end >= opts.toYmd(new Date());
-
     function renderLinks(item) {
-      const { links, files, id: itemId, moment } = item;
-      const isDated = hasComingDate(item);
-      if (!links.length && !files.length && !isDated) return '';
+      const { links, files } = item;
+      const proposal = item.event ? null : describeCalendar(item); // un événement déjà créé est parmi les liens
+      if (!links.length && !files.length && !proposal) return '';
       return `<div class="feed-links">${links.map((ref) => chip('reference', JSON.stringify([ref.type, ref.id]), LINKS[ref.type][0], ref.label || LINKS[ref.type][1])).join('')}
-        ${files.map(({ id, name }) => chip('file', id, 'attach_file', name)).join('')}${isDated ? chip('add-event', itemId, 'calendar_add_on', `Ajouter au calendrier : ${describeDate(moment.start)}`) : ''}</div>`;
+        ${files.map(({ id, name }) => chip('file', id, 'attach_file', name)).join('')}${proposal ? chip('add-event', item.id, ...proposal) : ''}</div>`;
     }
 
     /** Clic sur un lien ou un fichier, dans la liste comme dans la fiche. */
@@ -158,10 +168,8 @@
 
     /** Ouvre un nouvel événement déjà rempli ; rien n'est inscrit avant « Créer ». Le texte d'une information réservée à des unités n'est pas recopié. */
     function addToCalendar(item) {
-      const { start, end, from, to } = item.moment || { start: opts.toYmd(new Date()), from: '', to: '' };
-      return opts.composeEvent(start, {
-        title: nameOf(item), endDate: end || start, startTime: from, endTime: to, notes: item.units.length ? '' : item.text.slice(0, 1000), sourcePostId: item.id, sourcePostTitle: nameOf(item)
-      });
+      const title = nameOf(item);
+      return opts.composeEvent({ ...toEvent({ moment: item.moment, title, text: item.units.length ? '' : item.text }), sourcePostId: item.id, sourcePostTitle: title });
     }
 
     const openNote = ({ note }) => opts.openReference(note.type, note.id);
@@ -391,5 +399,5 @@
     };
   }
 
-  global.TaskMDAFeed = { createModule, describeDay, describeMoment, describeSource, formatTime };
+  global.TaskMDAFeed = { createModule, describeCalendar, describeDay, describeMoment, describeSource, formatTime, toEvent };
 }(window));

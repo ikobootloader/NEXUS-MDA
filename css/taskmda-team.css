@@ -8256,6 +8256,10 @@ body:has(.project-screen.is-focus) :is(.content, .task-sheet) {
   gap: 12px;
 }
 
+.library-main > .feed-links {
+  margin-top: 6px;
+}
+
 .library-item.is-card {
   display: grid;
   align-content: start;

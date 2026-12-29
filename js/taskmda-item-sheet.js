@@ -27,6 +27,7 @@
   const byId = (name) => document.getElementById(`item-sheet-${name}`);
   const { icon, optionsHtml } = global.TaskMDAWorkflowScreen;
   const { bindFields, isBlankText } = global.TaskMDAUI;
+  const describeCalendar = (item) => global.TaskMDAFeed.describeCalendar(item);
 
   function createModule(opts) {
     const { escapeHtml, normalizeSearch } = opts;
@@ -391,6 +392,7 @@
       }
       opts.offerUndo('Événement créé', created, 'event');
       await opts.refresh('event', created.target);
+      if (!current) await sheet.back?.();
     }
 
     // --- Dessin --------------------------------------------------------------------------------------------------------
@@ -476,7 +478,7 @@
     const FIELDS = {
       event: ['start', 'end', 'hours', 'share', 'theme', 'remarks', 'source'],
       document: ['project', 'tasks', 'share', 'theme', 'remarks'],
-      note: ['share', 'feed', 'theme', 'tags', 'tasks', 'files'],
+      note: ['calendar', 'share', 'feed', 'theme', 'tags', 'tasks', 'files'],
       file: []
     };
     const RENDERERS = {
@@ -501,8 +503,12 @@
       },
       remarks: () => (current.isAttachment ? '' : info(current.kind === 'event' ? 'Précisions' : 'Remarques', 'remarks', `<textarea id="item-sheet-remarks" class="project-input" rows="3"${off()}>${escapeHtml(current.record.notes || '')}</textarea>`)),
       source: () => {
-        const { sourcePostId, sourcePostTitle = '' } = current.record;
-        return sourcePostId ? info('Tirée du Fil d’info', '', isNew() ? `<p>${escapeHtml(sourcePostTitle)}</p>` : `<div class="task-sheet-links">${textButton(escapeHtml(sourcePostTitle), 'open-post', sourcePostId)}</div>`) : '';
+        const { sourcePostId, sourcePostTitle = '', sourceNote } = current.record;
+        return sourcePostId ? info(sourceNote ? 'Tiré de la note' : 'Tiré du Fil d’info', '', isNew() || !current.hasSource ? `<p>${escapeHtml(sourcePostTitle)}</p>` : `<div class="task-sheet-links">${textButton(escapeHtml(sourcePostTitle), 'open-source')}</div>`) : '';
+      },
+      calendar: () => {
+        const found = describeCalendar(current);
+        return found ? `<div class="feed-links"><button type="button" id="item-sheet-calendar" class="feed-link" data-act="calendar">${icon(found[0])}${escapeHtml(found[1])}</button></div>` : '';
       },
       tags: () => info('Étiquettes', current.canEdit ? 'tag' : '', `${pills('remove-tag', (current.record.tags || []).map((tag) => [tag, tag]))}
         ${current.canEdit ? '<input id="item-sheet-tag" class="project-input" list="item-sheet-tag-options" placeholder="Choisir ou écrire, puis Entrée" autocomplete="off">' : ''}`),
@@ -660,7 +666,18 @@
         added.add('tasks');
         void save({ linkedTaskIds: without('linkedTaskIds', taskId) }, 'Lien retiré');
       },
-      'open-post': (postId) => void opts.openPost(postId),
+      'open-source'() {
+        const { target, record: { sourcePostId, sourceNote } } = current;
+        void (sourceNote ? open('note', sourceNote, () => open('event', target)) : opts.openPost(sourcePostId));
+      },
+      /** De la note à son événement ; une fois créé ou fermé, la note revient. */
+      async calendar() {
+        const sheet = current;
+        saveName();
+        saveText();
+        await queue;
+        if (current === sheet && sheet.target) await opts.openNoteCalendar(sheet.target, () => open('note', sheet.target));
+      },
       'open-task': (taskId) => opts.openTask(current, taskId),
       'remove-file': (id) => void enqueue((target) => opts.removeNoteFile(target, id), 'Fichier retiré'),
       'open-file'(id) {
@@ -707,7 +724,8 @@
     function fillMenu() {
       const isLargeText = document.getElementById('item-sheet').classList.contains('has-large-text');
       const text = current.kind === 'event' ? [] : [['format_size', isLargeText ? 'Texte à la taille normale' : 'Agrandir le texte', () => document.getElementById('item-sheet').classList.toggle('has-large-text')]];
-      menuActions = [...text, ...opts.listActions(current, passage)];
+      const calendar = isNote() ? [current.event ? ['event', 'Voir l’événement', ACTIONS.calendar] : ['calendar_add_on', 'Ajouter au calendrier…', ACTIONS.calendar]] : [];
+      menuActions = [...text, ...calendar, ...opts.listActions(current, passage)];
       byId('menu').innerHTML = menuActions.map((action, index) => (action
         ? `<button type="button" data-menu-action="${index}" popovertarget="item-sheet-menu" popovertargetaction="hide"${action[3] ? ' class="is-danger"' : ''}>${icon(action[0])}${escapeHtml(action[1])}</button>` : '<hr>')).join('');
     }
