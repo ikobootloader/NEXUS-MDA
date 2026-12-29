@@ -17,7 +17,7 @@
     window.uuidv4 = () => crypto.randomUUID();
   </script>
   <link rel="stylesheet" href="css/taskmda-palette.css?v=20261227-96">
-  <link rel="stylesheet" href="css/taskmda-team.css?v=20261229-01">
+  <link rel="stylesheet" href="css/taskmda-team.css?v=20261229-02">
   <link rel="stylesheet" href="css/taskmda-workflow.css?v=20261227-103">
   <link rel="stylesheet" href="css/taskmda-utilities.css?v=20261227-96">
   <script src="js/taskmda-crypto.js?v=20261227-96"></script>
@@ -97,6 +97,7 @@
         <button data-create="note" type="button" data-hub-tab="notes" popovertarget="create-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">sticky_note_2</span><span>Note</span></button>
         <button data-create="event" type="button" data-hub-tab="calendar" popovertarget="create-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">event</span><span>Événement</span></button>
         <button data-create="message" type="button" data-hub-tab="messages" popovertarget="create-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">chat</span><span>Message</span></button>
+        <button data-create="proposal" type="button" data-hub-tab="proposals" popovertarget="create-menu" popovertargetaction="hide"><span class="material-symbols-outlined" aria-hidden="true">how_to_vote</span><span>Proposition</span></button>
       </div>
       <nav class="sidebar-nav" aria-label="Menu principal">
         <a href="#" id="nav-dashboard" class="nav-link active"><span class="material-symbols-outlined" aria-hidden="true">home</span><span class="nav-link-label">Accueil</span></a>
@@ -121,6 +122,7 @@
         <nav class="section-tabs hidden" data-nav-tabs="exchanges" aria-label="Échanges">
           <a href="#" id="nav-messages" class="section-tab"><span class="material-symbols-outlined" aria-hidden="true">chat</span><span class="nav-link-label">Messagerie</span></a>
           <a href="#" id="nav-feed" class="section-tab"><span class="material-symbols-outlined" aria-hidden="true">campaign</span><span class="nav-link-label">Fil d’info</span></a>
+          <a href="#" id="nav-proposals" class="section-tab"><span class="material-symbols-outlined" aria-hidden="true">how_to_vote</span><span class="nav-link-label">Propositions</span></a>
         </nav>
         <nav class="section-tabs hidden" data-nav-tabs="organisation" aria-label="Organisation">
           <a href="#" id="nav-workflow" class="section-tab"><span class="material-symbols-outlined" aria-hidden="true">schema</span><span class="nav-link-label">Workflow</span></a>
@@ -131,7 +133,7 @@
 
         <div id="home" class="home">
           <h1 id="home-title"></h1>
-          <div class="home-intro"><p id="home-summary" aria-live="polite"></p><button type="button" id="home-news-jump" class="home-link hidden"></button></div>
+          <div class="home-intro"><p id="home-summary" aria-live="polite"></p><button type="button" id="home-proposals-jump" class="home-link hidden" data-home-open="proposals"></button><button type="button" id="home-news-jump" class="home-link hidden"></button></div>
           <div data-quick-entry="global"></div>
           <div class="home-columns">
             <section id="my-day" class="panel home-block">
@@ -178,6 +180,8 @@
           <section id="global-messages-section" class="project-screen list-screen hidden" aria-label="Messagerie"></section>
 
           <section id="global-feed-section" class="project-screen list-screen hidden" aria-label="Fil d’info"></section>
+
+          <section id="global-proposals-section" class="project-screen list-screen hidden" aria-label="Propositions"></section>
 
           <section id="global-notes-section" class="project-screen list-screen hidden" aria-label="Notes"></section>
 
@@ -784,7 +788,7 @@
       <footer id="side-sheet-foot" class="task-sheet-foot hidden">
         <p id="side-sheet-foot-text"></p>
         <button type="button" class="home-link" data-act="close">Annuler</button>
-        <button type="button" class="btn-primary project-main-btn" data-act="create">Créer</button>
+        <button type="button" class="btn-primary project-main-btn" data-act="create" id="side-sheet-create">Créer</button>
       </footer>
     </aside>
 
@@ -880,21 +884,22 @@
   <script src="js/taskmda-project.js?v=20261227-96"></script>
   <script src="js/taskmda-project-screen.js?v=20261229-01"></script>
   <script src="js/taskmda-task-sheet.js?v=20261227-98"></script>
-  <script src="js/taskmda-project-sheet.js?v=20261227-98"></script>
+  <script src="js/taskmda-project-sheet.js?v=20261229-02"></script>
   <script src="js/taskmda-lists.js?v=20261227-96"></script>
   <script src="js/taskmda-agenda.js?v=20261227-96"></script>
   <script src="js/taskmda-library.js?v=20261229-01"></script>
   <script src="js/taskmda-item-sheet.js?v=20261229-01"></script>
   <script src="js/taskmda-feed-sheet.js?v=20261228-112"></script>
-  <script src="js/taskmda-feed.js?v=20261229-01"></script>
+  <script src="js/taskmda-feed.js?v=20261229-02"></script>
   <script src="js/taskmda-messenger.js?v=20261227-99"></script>
   <script src="js/taskmda-note-export.js?v=20261228-111"></script>
   <script src="js/taskmda-doc-editor.js?v=20261227-96"></script>
   <script src="js/taskmda-items.js?v=20261229-01"></script>
-  <script src="js/taskmda-side-sheet.js?v=20261227-96"></script>
+  <script src="js/taskmda-side-sheet.js?v=20261229-02"></script>
   <script src="js/taskmda-rgpd.js?v=20261227-96"></script>
+  <script src="js/taskmda-proposals.js?v=20261229-02"></script>
   <script src="js/taskmda-evolutions.js?v=20261227-96"></script>
-  <script src="js/taskmda-si.js?v=20261228-113"></script>
+  <script src="js/taskmda-si.js?v=20261229-02"></script>
   <script src="js/taskmda-project-members-domain.js?v=20261227-98"></script>
   <script src="js/taskmda-task-lifecycle-domain.js?v=20261227-96"></script>
   <script src="js/taskmda-pdf-reader.js?v=20261228-109"></script>
@@ -904,7 +909,7 @@
   <script src="js/taskmda-document-storage.js?v=20261227-96"></script>
   <script src="js/taskmda-email-generator.js?v=20261227-96"></script>
   <script src="js/taskmda-core-utils.js?v=20261227-96"></script>
-  <script src="js/taskmda-help.js?v=20261229-01"></script>
+  <script src="js/taskmda-help.js?v=20261229-02"></script>
   <script src="js/taskmda-file-watcher.js?v=20261227-96"></script>
   <script src="js/taskmda-cartography-data.js?v=20261227-96"></script>
   <script src="js/taskmda-cartography.js?v=20261228-113"></script>
@@ -919,33 +924,33 @@
   <script src="js/taskmda-signatures.js?v=20261226-06"></script>
   <script src="js/taskmda-event-order.js?v=20261227-96"></script>
   <script src="js/taskmda-rights.js?v=20261226-40"></script>
-  <script src="js/taskmda-shared-items.js?v=20261226-01"></script>
+  <script src="js/taskmda-shared-items.js?v=20261229-02"></script>
   <script src="js/taskmda-list-merge.js?v=20261226-06"></script>
   <script src="js/taskmda-text-merge.js?v=20261226-01"></script>
   <script src="js/taskmda-record-merge.js?v=20261224-01"></script>
-  <script src="js/taskmda-api.js?v=20261227-96"></script>
+  <script src="js/taskmda-api.js?v=20261229-02"></script>
   <script src="js/taskmda-quick-entry.js?v=20261229-01"></script>
   <script src="js/taskmda-command-palette.js?v=20261223-01"></script>
   <script src="js/taskmda-my-day.js?v=20261224-03"></script>
-  <script src="js/taskmda-news.js?v=20261228-112"></script>
-  <script src="js/taskmda-home.js?v=20261227-96"></script>
+  <script src="js/taskmda-news.js?v=20261229-02"></script>
+  <script src="js/taskmda-home.js?v=20261229-02"></script>
   <script src="js/taskmda-task-export.js?v=20261227-96"></script>
   <script src="js/taskmda-document-trash.js?v=20261227-96"></script>
-  <script src="js/taskmda-settings.js?v=20261228-106"></script>
-  <script src="js/taskmda-team-base.js?v=20261227-96"></script>
+  <script src="js/taskmda-settings.js?v=20261229-02"></script>
+  <script src="js/taskmda-team-base.js?v=20261229-02"></script>
   <script src="js/taskmda-team-state.js?v=20261227-96"></script>
   <script src="js/taskmda-team-events.js?v=20261227-96"></script>
   <script src="js/taskmda-team-identity.js?v=20261227-96"></script>
   <script src="js/taskmda-team-folder.js?v=20261227-96"></script>
   <script src="js/taskmda-team-sync.js?v=20261227-96"></script>
-  <script src="js/taskmda-team-sharing.js?v=20261227-96"></script>
-  <script src="js/taskmda-team-views.js?v=20261227-96"></script>
-  <script src="js/taskmda-team-ui.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-sharing.js?v=20261229-02"></script>
+  <script src="js/taskmda-team-views.js?v=20261229-02"></script>
+  <script src="js/taskmda-team-ui.js?v=20261229-02"></script>
   <script src="js/taskmda-team-transfer.js?v=20261227-96"></script>
-  <script src="js/taskmda-team-catalogs.js?v=20261228-113"></script>
-  <script src="js/taskmda-team-search.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-catalogs.js?v=20261229-02"></script>
+  <script src="js/taskmda-team-search.js?v=20261229-02"></script>
   <script src="js/taskmda-team-home.js?v=20261227-99"></script>
-  <script src="js/taskmda-team-notifications.js?v=20261227-96"></script>
+  <script src="js/taskmda-team-notifications.js?v=20261229-02"></script>
   <script src="js/taskmda-team-deadlines.js?v=20261227-97"></script>
   <script src="js/taskmda-team-richtext.js?v=20261228-111"></script>
   <script src="js/taskmda-team-rights.js?v=20261227-96"></script>
@@ -958,12 +963,12 @@
   <script src="js/taskmda-team-documents.js?v=20261228-113"></script>
   <script src="js/taskmda-team-messages.js?v=20261227-96"></script>
   <script src="js/taskmda-team-digest.js?v=20261228-110"></script>
-  <script src="js/taskmda-team-feed.js?v=20261228-112"></script>
-  <script src="js/taskmda-team-workflow.js?v=20261227-104"></script>
+  <script src="js/taskmda-team-feed.js?v=20261229-02"></script>
+  <script src="js/taskmda-team-workflow.js?v=20261229-02"></script>
   <script src="js/taskmda-team-accounts.js?v=20261227-96"></script>
   <script src="js/taskmda-team-import.js?v=20261227-96"></script>
   <script src="js/taskmda-team-attachments.js?v=20261227-96"></script>
-  <script src="js/taskmda-team.js?v=20261229-01"></script>
+  <script src="js/taskmda-team.js?v=20261229-02"></script>
   <script src="js/taskmda-team-start.js?v=20261227-96"></script>
 </body>
 </html>

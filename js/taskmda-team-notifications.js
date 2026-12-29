@@ -75,6 +75,11 @@ function addNotification(title, body, projectId = null, meta = {}) {
   renderNotifications();
 }
 
+/** Annonce une seule fois : la même alerte, déjà dans la liste, n'y revient pas. */
+function announceOnce(title, body, details) {
+  if (!notifications.some(({ dedupeKey }) => dedupeKey === details.dedupeKey)) addNotification(title, body, null, details);
+}
+
 function isCurrentUserAssignedToTask(task, state) {
   const me = String(currentUser?.userId || '').trim();
   if (!me || !task) return false;
@@ -229,6 +234,7 @@ async function openNotification(notificationId) {
       ? { sourceType: 'project', sourceProjectId: notif.projectId, taskId: notif.targetId }
       : { sourceType: 'standalone', id: notif.targetId }));
   }
+  if (notif.targetType === 'proposal') await openProposal(notif.targetId);
   if (notif.targetType === 'file-watcher') await openSettingsPage('dossiers');
   if (notif.targetType === 'message' && notif.targetId) {
     const target = document.getElementById(`message-item-${notif.targetId}`);

@@ -81,6 +81,14 @@
       'Une évolution se relie à un logiciel, à la version qui l’applique et aux procédures à réviser ; elle s’annonce dans le Fil d’info et s’exporte en PDF.',
       '« À trier » : copiez la page de données de la CNSA et collez-la ; NEXUS garde les actualités qui citent les MDPH. Le relevé se fait aussi depuis le Fil d’info.'
     ]],
+    ['proposals', 'Propositions', [
+      'Proposez une façon de travailler ou une évolution, et choisissez qui la valide : des personnes, des services ou des groupes de Workflow. Toute l’équipe peut la lire.',
+      'Un service ou un groupe compte pour une réponse : celle de la première personne qui la donne. Personne ne valide sa propre proposition.',
+      '« Tous doivent être d’accord » : un seul refus suffit à refuser. « Un seul accord suffit » : il faut que tous refusent.',
+      'Une précision ou un refus demande un motif. Chacun peut changer son avis tant que la proposition n’est pas acceptée.',
+      'Modifier le texte, les documents ou les validateurs redemande tous les avis ; les motifs précédents restent lisibles jusqu’à la nouvelle réponse.',
+      'Une proposition acceptée devient une tâche, un projet ou une information du Fil d’info, avec un lien. Une tâche ainsi créée reste sur ce poste, comme toute tâche hors projet.'
+    ]],
     ['cartography', 'Cartographie', [
       'Cliquez sur un département pour le charger ou le retirer : guichets publics et établissements FINESS.',
       'Une structure ou une adresse s’ajoute au trajet depuis sa fiche.',

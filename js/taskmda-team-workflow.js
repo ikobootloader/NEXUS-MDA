@@ -293,6 +293,7 @@ const HUB_VIEWS = {
   notes: () => renderGlobalNotes(),
   messages: () => renderGlobalMessages(),
   feed: () => renderGlobalFeed(),
+  proposals: () => listsRuntime.render('proposals'),
   rgpd: () => listsRuntime.render('rgpd'),
   si: () => listsRuntime.render('si'),
   cartography: () => listsRuntime.render('cartography'),

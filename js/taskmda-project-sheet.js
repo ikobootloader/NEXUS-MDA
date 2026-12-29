@@ -132,10 +132,12 @@
       project: { name: '', status: 'en-cours', priority: 'normale', sharingMode: 'private', readAccess: 'private', description: '', internalReference: null, ...toDeadline('date', '') }
     });
 
-    async function compose() {
+    /** `values` : champs déjà remplis ; `onCreated(projectId, name)`. */
+    async function compose(values = {}, onCreated = null) {
       turn += 1;
       await leave({ isReplaced: true });
-      await begin(blank());
+      const draft = blank();
+      await begin({ ...draft, project: { ...draft.project, ...values }, onCreated });
     }
 
     async function open(projectId) {
@@ -234,6 +236,7 @@
         current = null;
         hide();
       }
+      await draft.onCreated?.(created.projectId, draft.project.name);
       await opts.showCreated(created);
     }
 

@@ -258,9 +258,9 @@ async function listSoftwareTasks() {
 }
 
 /** Fichiers joints à une version : enregistrés dans Documents, partagés si un dossier l'est. */
-async function addSoftwareFiles(files, theme) {
+async function addSheetFiles(files, { rubric, theme }) {
   try {
-    const stored = await docStorageBindingRuntime.storeDocumentFiles(files, { projectId: 'global', scope: 'global', rubric: 'si-version', theme });
+    const stored = await docStorageBindingRuntime.storeDocumentFiles(files, { projectId: 'global', scope: 'global', rubric, theme });
     if (!stored.length) return null;
     const ids = await createStandaloneDocuments(stored, { theme, sharingMode: sharedFolderHandle ? 'shared' : 'private' });
     return { ids, discard: () => cleanupGlobalDocsByIds(ids) };

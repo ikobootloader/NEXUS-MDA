@@ -23,12 +23,14 @@ const home = window.TaskMDAHome.createModule({
   listAgenda: listHomeAgenda,
   listExchanges: listHomeExchanges,
   listProjects: listHomeProjects,
+  countProposals: () => proposalsRuntime.countAwaited(),
   openEvent: (id) => itemsRuntime.openEvent(id),
   openChannel: (channelId) => messengerRuntime.open(channelId),
   openPost: openGlobalFeedPost,
   openProject: (projectId) => showProjectDetail(projectId, { resetScroll: true }),
   open: (view) => {
     if (view === 'projects') return showProjectsWorkspace();
+    if (view === 'proposals') listsRuntime.setOnlyFilter('proposals', 'todo');
     if (view === 'quick-links') return openSettingsPage('listes', 'Accès rapides');
     return showGlobalWorkspace(view);
   }
@@ -154,6 +156,13 @@ nexusApi = window.TaskMDANexusApi.createModule({
   deleteWorkflow: removeWorkflowRowAndShare,
   canEditWorkflow: (agents) => isAppAdmin() || window.TaskMDAWorkflow.isWorkflowManagerForIdentity(agents, currentUser?.userId, currentUser?.name),
   canAgentEditWorkflow: window.TaskMDAWorkflow.canAgentEditWorkflow,
+  canManageProposal: canManageStandaloneItem,
+  isMe: (userId) => getCurrentUserIdAliases().has(userId),
+  loadMyVoterKeys,
+  writeProposal: (proposal) => sharedItems.save('proposal', proposal),
+  deleteProposal: (id) => sharedItems.remove('proposal', id),
+  writeAnswer: (answer) => sharedItems.save('answer', answer),
+  deleteAnswer: (id) => sharedItems.remove('answer', id),
   canManageCalendarItem: canManageStandaloneItem,
   writeCalendarItem: (item) => sharedItems.save('event', item),
   deleteCalendarItem: (id) => sharedItems.remove('event', id),
@@ -176,7 +185,7 @@ nexusApi = window.TaskMDANexusApi.createModule({
 });
 window.NexusAPI = Object.freeze({
   projects: nexusApi.projects, members: nexusApi.members, groups: nexusApi.groups, epics: nexusApi.epics, features: nexusApi.features, invites: nexusApi.invites, tasks: nexusApi.tasks, notes: nexusApi.notes, documents: nexusApi.documents,
-  messages: nexusApi.messages, posts: nexusApi.posts, calendar: nexusApi.calendar, rgpd: nexusApi.rgpd, workflow: nexusApi.workflow, subscribe: nexusApi.subscribe
+  messages: nexusApi.messages, posts: nexusApi.posts, calendar: nexusApi.calendar, rgpd: nexusApi.rgpd, proposals: nexusApi.proposals, workflow: nexusApi.workflow, subscribe: nexusApi.subscribe
 });
 nexusApi.subscribe(({ origin, kind, projectId }) => {
   if (origin === 'tab') refreshAfterOtherTabChange();
@@ -195,6 +204,7 @@ nexusApi.subscribe(({ origin, kind, projectId }) => {
   else if (kind === 'post') void (isGlobalViewActive('feed') && renderGlobalFeed());
   else if (kind === 'calendarItem') renderCalendarView();
   else if (kind === 'activity') void (isGlobalViewActive('rgpd') && listsRuntime.render('rgpd'));
+  else if (kind === 'proposal') void (isGlobalViewActive('proposals') && listsRuntime.render('proposals'));
   else if (isGlobalViewActive('tasks')) void renderGlobalTasks();
   else if (isProjectDisplayed(projectId) && currentProjectState?.project) projectScreenRuntime.render();
 });
@@ -745,7 +755,7 @@ messengerRuntime = window.TaskMDAMessenger.createModule({
   }
 });
 listsRuntime.addSections(itemsRuntime.createSections);
-sideSheet = window.TaskMDASideSheet.createModule({ notify: showToast, offerUndo, closeOthers: () => closeOtherSheets(sideSheet), setMenuCompact: compactMenu });
+sideSheet = window.TaskMDASideSheet.createModule({ notify: showToast, offerUndo, closeOthers: () => closeOtherSheets(sideSheet), setMenuCompact: compactMenu, formatFileSize, addFiles: addSheetFiles });
 const helpRuntime = window.TaskMDAHelp.createModule({
   sheet: sideSheet,
   getTopic: () => (workspaceMode === 'global' ? globalWorkspaceView : workspaceMode === 'project' || isProjectsListViewActive() ? 'projects' : 'dashboard')
@@ -802,13 +812,38 @@ siRuntime = window.TaskMDASi.createModule({
   openTask: (task) => openGlobalTaskDetails(buildGlobalTaskRef(task)),
   composeTask,
   listDocuments: async () => (await nexusApi.documents.list()).documents,
-  addFiles: addSoftwareFiles,
   openDocument: (id) => itemsRuntime.openDocument(id),
   async openWorkflow() {
     await showGlobalWorkspace('workflow');
     workflowRuntime.screen.show('software');
   },
   openProcedure: async (id) => (await getWorkflowRuntime()).sheet.open('procedure', id),
+  openHelp: helpRuntime.open
+});
+proposalsRuntime = window.TaskMDAProposals.createModule({
+  api: nexusApi.proposals,
+  tasksApi: nexusApi.tasks,
+  postsApi: nexusApi.posts,
+  sheet: sideSheet,
+  escapeHtml,
+  toYmd,
+  toHtml: plainTextToRichHtml,
+  simplify: normalizeSearch,
+  formatFileSize,
+  notify: showToast,
+  offerUndo,
+  isShown: () => isGlobalViewActive('proposals'),
+  isMe: (userId) => getCurrentUserIdAliases().has(userId),
+  canManage: canManageStandaloneItem,
+  getUserName: (userId, fallbackName) => resolveKnownUserIdentity(userId, fallbackName).name,
+  loadVoters,
+  loadMyKeys: loadMyVoterKeys,
+  listDocuments: async () => (await nexusApi.documents.list()).documents,
+  openDocument: (id) => itemsRuntime.openDocument(id),
+  composeProject: (project, onCreated) => projectSheetRuntime.compose(project, onCreated),
+  openReference: ({ type, id }) => (type === 'post' ? openGlobalFeedPost(id) : openGlobalFeedReference(type, encodeURIComponent(id))),
+  isShareable: () => teamExchange.getState() === 'ready',
+  announce: announceOnce,
   openHelp: helpRuntime.open
 });
 const cartographyRuntime = window.TaskMDACartography.createModule({
@@ -825,7 +860,7 @@ const cartographyRuntime = window.TaskMDACartography.createModule({
   saveContacts: (contacts) => putEncrypted('appSettings', { key: CARTOGRAPHY_CONTACTS_SETTINGS_KEY, contacts, updatedAt: Date.now() }, 'key'),
   openHelp: helpRuntime.open
 });
-listsRuntime.addSections((tools) => [messengerRuntime.createSection(tools), feedRuntime.createSection(tools), rgpdRuntime.createSection(tools), siRuntime.createSection(tools), cartographyRuntime.createSection(tools)]);
+listsRuntime.addSections((tools) => [messengerRuntime.createSection(tools), feedRuntime.createSection(tools), proposalsRuntime.createSection(tools), rgpdRuntime.createSection(tools), siRuntime.createSection(tools), cartographyRuntime.createSection(tools)]);
 listsRuntime.bindDom();
 
 let watchesTaskEditor = false;
@@ -1239,7 +1274,7 @@ const viaAnnuaireUiRuntime = window.TaskMDAViaAnnuaireUI.createModule({
 // Rubriques de la page « Menu et rubriques » : la rubrique du menu, et la section de ses onglets.
 const SETTINGS_VIEWS = [
   ['', 'project'], ['tasks', 'globalTasks'], ['calendar', 'globalCalendar'], ['docs', ''], ['notes', 'globalNotes'], ['messages', ''],
-  ['feed', 'globalFeed'], ['workflow', 'workflow'], ['rgpd', ''], ['si', ''], ['cartography', '']
+  ['feed', 'globalFeed'], ['proposals', ''], ['workflow', 'workflow'], ['rgpd', ''], ['si', ''], ['cartography', '']
 ];
 
 function describeSettingsView([hub, section]) {

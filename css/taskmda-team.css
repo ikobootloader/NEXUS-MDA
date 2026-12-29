@@ -7808,6 +7808,7 @@ body:has(.project-screen.is-focus) :is(.content, .task-sheet) {
 }
 
 .list-details .is-late,
+.register-row > .is-late,
 .list-project-due.is-late {
   color: var(--project-late);
   font-weight: 600;
@@ -9734,6 +9735,22 @@ button.messenger-quote:hover {
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 600;
+}
+
+.register-row > .flow-tag {
+  justify-self: start;
+}
+
+#side-content,
+#side-reason {
+  height: auto;
+  min-height: 72px;
+  padding-block: 9px;
+  field-sizing: content;
+}
+
+#side-content {
+  min-height: 120px;
 }
 
 .register-gauge {

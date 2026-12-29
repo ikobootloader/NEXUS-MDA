@@ -145,6 +145,7 @@ let feedRuntime = null;
 let messengerRuntime = null;
 let sideSheet = null;
 let rgpdRuntime = null;
+let proposalsRuntime = null;
 let siRuntime = null;
 let feedDigestPdfRuntime = null;
 let attachmentsUiRuntime = null;
@@ -321,6 +322,7 @@ function refreshAfterOtherTabChange() {
     if (isGlobalViewActive('docs')) await renderGlobalDocs();
     if (isGlobalViewActive('messages')) await renderGlobalMessages();
     if (isGlobalViewActive('rgpd')) await listsRuntime.render('rgpd');
+    if (isGlobalViewActive('proposals')) await listsRuntime.render('proposals');
     await sideSheet.refresh();
     refreshRgpdCards();
     renderCalendarView();

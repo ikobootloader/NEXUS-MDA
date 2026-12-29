@@ -38,7 +38,7 @@ L'aide intégrée, dans le menu du compte, détaille chaque rubrique.
 2. L'administrateur choisit un **mot de passe d'équipe** (12 caractères minimum) dans `Réglages › Dossier partagé`. Chaque collègue le saisit une fois.
 3. Ajouter un collègue aux membres d'un projet lui envoie une invitation, qu'il accepte avec **Rejoindre**.
 
-Sans mot de passe d'équipe, les invitations sont indisponibles, les notes, événements, documents hors projet et fiches RGPD « Toute l'équipe » ne partent pas, et les messages, le fil d'info et le Workflow circulent en clair dans le dossier.
+Sans mot de passe d'équipe, les invitations sont indisponibles, les notes, événements, documents hors projet et fiches RGPD « Toute l'équipe » ainsi que les propositions ne partent pas, et les messages, le fil d'info et le Workflow circulent en clair dans le dossier.
 
 **Mises à jour** : installer la même version sur tous les postes. C'est indispensable avant de retirer un membre d'un projet, car un poste ancien ne sait pas recevoir la nouvelle clé.
 
@@ -107,6 +107,12 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 - Messages à une personne, un groupe, toute l'équipe ou un projet, avec recherche et brouillons.
 - Informations adressées à toute l'équipe ou à des unités du Workflow, et transmission d'un service à un autre.
 
+### Propositions
+
+- Évolution métier, fonctionnelle ou autre, proposée par un agent et validée par les personnes, services ou groupes qu'il choisit.
+- Accord, demande de précision ou refus motivé ; tous doivent être d'accord, ou un seul accord suffit.
+- Une proposition acceptée devient une tâche, un projet ou une information du Fil d'info.
+
 ### Workflow
 
 - Organigramme, agents, services et postes ; procédures, logiciels, rôles et plans de contingence.
@@ -157,7 +163,7 @@ Une sauvegarde est chiffrée par son propre mot de passe : sans lui, elle est ir
 | Données du poste | AES-256-GCM, clé dérivée du mot de passe (PBKDF2-SHA256, 600 000 itérations) et gardée en mémoire seulement |
 | Projets partagés et leurs fichiers | AES-256-GCM, une clé par projet |
 | Messages, fil d'info, Workflow, État du SI, thématiques et fichiers hors projet | Chiffrés avec le mot de passe d'équipe ; **en clair dans le dossier partagé s'il n'est pas choisi** |
-| Notes, événements, documents hors projet et registre RGPD partagés | Toujours chiffrés : ils ne partent qu'avec un mot de passe d'équipe |
+| Notes, événements, documents hors projet, registre RGPD et propositions partagés | Toujours chiffrés : ils ne partent qu'avec un mot de passe d'équipe |
 | Messages à une personne ou à un groupe | Avec un mot de passe d'équipe : chiffrés pour leurs seuls participants, et absents des autres postes |
 | Changements partagés | Signés par leur auteur (ECDSA P-256) et vérifiés à la réception |
 

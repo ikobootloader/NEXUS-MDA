@@ -62,7 +62,7 @@ function debugLog(...args) {
 }
 
 const DB_NAME = 'taskmda-team-standalone';
-const DB_VERSION = 23; // + workflowEvolutions (évolutions métier de l'État du SI)
+const DB_VERSION = 24; // + proposals et proposalAnswers (propositions et avis)
 const USER_ID_HISTORY_KEY = 'taskmda_user_id_history';
 const LAST_ACCESSED_PROJECT_STORAGE_KEY = 'taskmda_last_accessed_project_id';
 const DATA_EXPORT_STORES = {
@@ -118,6 +118,8 @@ const DATA_EXPORT_STORES = {
   rgpdLinks: 'id',
   rgpdAudit: 'id',
   rgpdExports: 'id',
+  proposals: 'id',
+  proposalAnswers: 'id',
   sharedOutbox: 'key'
 };
 let dbInstance = null;

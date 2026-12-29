@@ -263,6 +263,23 @@ async function buildWorkflowUnitGroups() {
   }));
 }
 
+/** Validateurs possibles d'une proposition, unités puis personnes ; `count` : comptes qui peuvent répondre, sans le mien. */
+async function loadVoters() {
+  const [groups, people] = await Promise.all([buildWorkflowUnitGroups(), listPeopleToChoose()]);
+  const isMe = (userId) => getCurrentUserIdAliases().has(userId);
+  return [
+    ...groups.map(({ groupKey, name, memberUserIds }) => ({ key: groupKey, label: name, count: memberUserIds.filter((userId) => !isMe(userId)).length })),
+    ...people.filter(({ userId }) => userId && !isMe(userId)).map(({ userId, choice }) => ({ key: `user:${userId}`, label: choice, count: 1 }))
+  ];
+}
+
+/** Mes clés parmi les validateurs : mon compte et les unités dont je fais partie. */
+async function loadMyVoterKeys() {
+  const mine = [...getCurrentUserIdAliases()];
+  const groups = await buildWorkflowUnitGroups();
+  return new Set([...mine.map((userId) => `user:${userId}`), ...groups.filter(({ memberUserIds }) => memberUserIds.some((userId) => mine.includes(userId))).map(({ groupKey }) => groupKey)]);
+}
+
 /**
  * Conversion explicite des groupes métier locaux (Référentiels) en groupes Workflow, référence commune.
  * Réservée aux profils autorisés à modifier le Workflow. Un groupe Workflow de même nom (casse et accents
@@ -603,10 +620,17 @@ async function openGlobalFeedReference(type, refId) {
   } else if (type === 'evolution') {
     await showGlobalWorkspace('si');
     await siRuntime.openEvolution(id);
+  } else if (type === 'proposal') {
+    await openProposal(id);
   } else if (type === 'triage') {
     await showGlobalWorkspace('si');
     siRuntime.openTriage();
   }
+}
+
+async function openProposal(id) {
+  await showGlobalWorkspace('proposals');
+  await proposalsRuntime.open(id);
 }
 
 function openGlobalFeedPost(postId) {

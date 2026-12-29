@@ -54,6 +54,7 @@ Les projets reposent sur un journal d'événements : chaque changement est un é
 | `posts` (fil d'info) | `list`, `get`, `create`, `update`, `remove`, `removeLater`, `saveRecord` (annonces automatiques) |
 | `calendar` | `list`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater` |
 | `rgpd` | `list`, `create`, `update`, `remove`, `removeLater`, `listDismissed`, `dismiss` (propositions écartées sur ce poste) |
+| `proposals` (propositions et avis) | `list`, `create`, `update`, `answer`, `remove`, `removeLater` |
 | `workflow` (et versions de logiciels, évolutions métier) | `load`, `list`, `get`, `run`, `canEdit` |
 
 - Écrivent encore directement, à dessein : la réception du dossier partagé, l'état des projets recalculé depuis leurs événements, les rattrapages d'anciennes données, le journal RGPD, et les réglages (`appSettings`), clés et notifications. `organisation-code.test.js` refuse toute autre écriture.
@@ -63,7 +64,7 @@ Les projets reposent sur un journal d'événements : chaque changement est un é
 
 ## Base locale
 
-Base IndexedDB `taskmda-team-standalone`, version de schéma `DB_VERSION = 23`, définie dans `taskmda-team-base.js`.
+Base IndexedDB `taskmda-team-standalone`, version de schéma `DB_VERSION = 24`, définie dans `taskmda-team-base.js`.
 
 | Stores | Contenu |
 |---|---|
@@ -75,6 +76,7 @@ Base IndexedDB `taskmda-team-standalone`, version de schéma `DB_VERSION = 23`, 
 | `workflow*`, `softwareVersions` | Workflow et versions de logiciels. `workflowSoftware.parentId` : socle d'un module ; `softwareVersions.needs` : version minimale demandée, par fiche logiciel |
 | `workflowEvolutions` | Évolutions métier, nouveautés à trier ou sans effet, et dernière visite des sites suivis (champ `kind`) |
 | `rgpd*` | Registre RGPD, modèles, liens et journal |
+| `proposals`, `proposalAnswers` | Propositions, et avis : un par personne et par proposition. Un avis vaut pour le texte lu (`textAt`) et pour les validateurs `voices` |
 | `fileWatchers`, `fileWatcherSnapshots`, `fileWatcherEvents` | Dossiers surveillés |
 | `sharedOutbox` | Envois en attente vers le dossier partagé |
 | `sharedKeys` | Clés des projets partagés |
@@ -97,7 +99,7 @@ global/
   feed/events/                 fil d'info
   workflow/events/             Workflow et référentiels
   people/events/               nom et clés publiques de chaque personne *
-  items/events/                événements, notes, documents et fiches RGPD « Toute l'équipe » *
+  items/events/                événements, notes, documents et fiches RGPD « Toute l'équipe », propositions et avis *
   invitations/events/          invitations aux projets, lisibles par la seule personne invitée *
 config/
   app-branding.json            réglages communs et administrateur, signés
@@ -212,7 +214,7 @@ Dans l'ordre de chargement.
 | `taskmda-team-documents.js` | Documents : ouverture, aperçu, modification et rangement |
 | `taskmda-team-messages.js` | Messagerie : conversations, lecture, réactions, réponses et brouillon |
 | `taskmda-team-digest.js` | Reprise du contenu d'un PDF, d'un e-mail ou d'un document Word dans un texte |
-| `taskmda-team-feed.js` | Fil d'info : mentions, destinataires, envoi et réception |
+| `taskmda-team-feed.js` | Fil d'info : mentions, destinataires, envoi et réception ; unités de Workflow et leurs membres, dont les validateurs des propositions |
 | `taskmda-team-workflow.js` | Workflow et registre RGPD : enregistrement, partage et navigation des rubriques |
 | `taskmda-team-accounts.js` | Compte : dossier, déconnexion, profil, mot de passe, mise à jour des noms |
 | `taskmda-team-import.js` | Import de tâches (.json) |
@@ -243,7 +245,7 @@ Dans l'ordre de chargement.
 | `taskmda-ui.js` | Messages, bandeau « Annuler », fenêtres de question, enregistrement des champs |
 | `taskmda-theme.js` | Thème clair ou sombre |
 | `taskmda-lists.js` | Barre d'outils et listes communes aux rubriques |
-| `taskmda-side-sheet.js` | Fiche de droite commune (RGPD, État du SI, Cartographie, dossiers surveillés, aide) |
+| `taskmda-side-sheet.js` | Fiche de droite commune (Propositions, RGPD, État du SI, Cartographie, dossiers surveillés, aide) |
 | `taskmda-command-palette.js` | Recherche et commandes, `Ctrl + K` |
 | `taskmda-quick-entry.js` | Saisie d'une tâche en une ligne |
 | `taskmda-editor.js`, `taskmda-editor-tables.js` | Éditeur de texte enrichi (Quill), et ses tableaux |
@@ -268,6 +270,7 @@ Dans l'ordre de chargement.
 | `taskmda-pdf-reader.js` | Lecture des PDF : pages dessinées à l'approche, zoom, recherche, plein écran, texte à copier |
 | `taskmda-messenger.js` | Messagerie |
 | `taskmda-feed.js`, `taskmda-feed-sheet.js` | Fil d'info |
+| `taskmda-proposals.js` | Propositions : règles de décision, rubrique, fiche et annonces |
 | `taskmda-feed-digest-mime.js`, `taskmda-feed-digest-pdf.js` | Lecture d'un e-mail et d'un PDF, pour les reprendre dans un texte |
 | `taskmda-workflow.js`, `taskmda-workflow-screen.js`, `taskmda-workflow-sheet.js` | Règles, rubrique et fiche du Workflow |
 | `taskmda-workflow-exports.js`, `taskmda-workflow-sample.js` | Exports et jeu d'exemple du Workflow |

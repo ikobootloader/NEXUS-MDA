@@ -46,7 +46,7 @@
   }
 
   const LEVELS = [['owner', 'Propriétaire'], ['manager', 'Manager'], ['member', 'Membre']];
-  const ESSENTIAL = ['tasks', 'calendar', 'docs', 'messages', 'feed'];
+  const ESSENTIAL = ['tasks', 'calendar', 'docs', 'messages', 'feed', 'proposals'];
   const PRESETS = {
     essentiel: ['Essentiel', ESSENTIAL],
     encadrement: ['Encadrement', [...ESSENTIAL, 'notes', 'workflow', 'rgpd']],

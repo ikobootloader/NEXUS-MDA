@@ -411,6 +411,10 @@ const creations = {
   async message() {
     await showGlobalWorkspace('messages');
     await messengerRuntime.compose();
+  },
+  async proposal() {
+    await showGlobalWorkspace('proposals');
+    await proposalsRuntime.compose();
   }
 };
 
@@ -428,6 +432,7 @@ function getPaletteCommands(inProject) {
     command('note_add', 'Nouvelle note', creations.note),
     command('event', 'Nouvel événement', creations.event),
     command('chat', 'Nouveau message', creations.message),
+    command('how_to_vote', 'Nouvelle proposition', creations.proposal),
     command('upload_file', 'Ajouter un document', async () => {
       await showGlobalWorkspace('docs');
       document.getElementById('library-files').click();

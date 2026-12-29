@@ -47,10 +47,13 @@
 
     async function render() {
       const mine = ++turn;
-      const [groups, agenda, exchanges, projects] = await Promise.all([opts.myDay.listGroups(), opts.listAgenda(), opts.listExchanges(), opts.listProjects()]);
+      const [groups, agenda, exchanges, projects, proposals] = await Promise.all([opts.myDay.listGroups(), opts.listAgenda(), opts.listExchanges(), opts.listProjects(), opts.countProposals()]);
       if (mine !== turn) return; // un affichage plus récent est en cours
       document.getElementById('home-title').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
       document.getElementById('home-summary').textContent = summarize({ late: groups.get('late'), today: groups.get('today') }, agenda);
+      const jump = document.getElementById('home-proposals-jump');
+      jump.classList.toggle('hidden', !proposals);
+      jump.textContent = `${proposals} proposition${plural(proposals)} à valider`;
       opts.myDay.render(groups);
       show('home-agenda-list', agenda.map(renderEvent).join('') || '<li class="home-empty">Rien de prévu aujourd’hui.</li>');
       const { conversations, post } = exchanges;

@@ -263,14 +263,18 @@ const sharedItems = window.TaskMDASharedItems.createModule({
   canManage: (record, kind) => kind === 'activity' || canManageStandaloneItem(record),
   clean: (kind, record) => {
     if (kind === 'activity') return window.TaskMDARgpd.normalize(record);
+    if (kind === 'proposal' || kind === 'answer') return window.TaskMDAProposals.clean(kind, record);
     return kind === 'note' ? { ...record, contentHtml: sanitizeRichTextHtmlPreserve(record.contentHtml || '') } : record;
   },
   onRemoved: async (kind, record, byUserId) => {
     if (kind === 'activity') await logRgpd('delete', record, byUserId);
+    if (kind === 'proposal') await sharedItems.remove('answer', `${record.id}-${currentUser.userId}`);
   },
-  onReceived: () => {
+  onReceived: (received) => {
     refreshAfterOtherTabChange();
     void refreshHome();
+    const proposals = received.filter(({ kind }) => kind === 'proposal' || kind === 'answer');
+    if (proposals.length) void proposalsRuntime.announce(proposals);
   }
 });
 

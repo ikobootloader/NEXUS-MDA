@@ -13,7 +13,7 @@
   const KEEP_SEEN = 60; // jours ; plus longtemps que la plus longue attente ci-dessus
   const NEXT = 3;
   const RULE_NOTICE = 7; // jours avant l'entrée en vigueur
-  const LINK_ICONS = { project: 'folder', task: 'task_alt', 'calendar-info': 'event', evolution: 'published_with_changes' };
+  const LINK_ICONS = { project: 'folder', task: 'task_alt', 'calendar-info': 'event', evolution: 'published_with_changes', proposal: 'how_to_vote' };
 
   /**
    * `opts` : `loadPosts()`, `describe(posts)` ; `loadDates(refs)`, dates des évolutions et événements liés ; `loadMine()`, mes tâches et projets ;

@@ -15,6 +15,7 @@ const VIEW_SECTION_META = {
       docs: { label: 'Documents', buttonId: 'nav-docs' },
       messages: { label: 'Messagerie', buttonId: 'nav-messages' },
       feed: { label: "Fil d'info", buttonId: 'nav-feed' },
+      proposals: { label: 'Propositions', buttonId: 'nav-proposals' },
       rgpd: { label: 'RGPD', buttonId: 'nav-rgpd' },
       si: { label: 'État du SI', buttonId: 'nav-si' },
       cartography: { label: 'Cartographie', buttonId: 'nav-cartography' },

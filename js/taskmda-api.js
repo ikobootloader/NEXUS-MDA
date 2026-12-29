@@ -18,7 +18,7 @@
 
   const CHANNEL_NAME = 'nexus-mda-data';
   const TASK_STORES = ['localState', 'globalTasks'];
-  const CACHED_STORES = [...TASK_STORES, 'globalNotes', 'globalDocs', 'globalMessages', 'globalCalendarItems', 'globalPosts', 'rgpdActivities'];
+  const CACHED_STORES = [...TASK_STORES, 'globalNotes', 'globalDocs', 'globalMessages', 'globalCalendarItems', 'globalPosts', 'rgpdActivities', 'proposals', 'proposalAnswers'];
   // Magasins du Workflow, avec leur clé. Les versions de logiciels et les évolutions métier sont celles de l'État du SI ; les tâches et documents hors projet sont seulement lus ici.
   const WORKFLOW_STORES = {
     ...Object.fromEntries(['Communities', 'Services', 'Groups', 'Agents', 'Roles', 'JobTitles', 'Processes', 'ProcessSteps', 'Flows', 'ProcessTemplates', 'Tasks', 'Procedures', 'Software',
@@ -51,6 +51,7 @@
   const MESSAGE_REFUSALS = { 'not-found': 'Message introuvable', invalid: 'Le message ne peut pas être vide' };
   const POST_REFUSALS = { 'not-found': 'Information introuvable', invalid: 'Écrivez un texte ou joignez un fichier' };
   const POST_PROTECTED_FIELDS = ['postId', 'createdAt', 'authorUserId', 'authorName', 'deletedAt'];
+  const PROPOSAL_REFUSALS = { 'not-found': 'Proposition introuvable', invalid: 'Il faut un titre et au moins un validateur', forbidden: 'Une proposition acceptée ou retirée ne se modifie plus' };
   const CALENDAR_REFUSALS = { 'not-found': 'Information introuvable', invalid: 'Titre et date de début requis, fin non antérieure au début' };
   const MEMBER_REFUSALS = { 'not-found': 'Membre introuvable', invalid: 'Rôle inconnu' };
   const GROUP_REFUSALS = { 'not-found': 'Groupe introuvable', invalid: 'Nom de groupe requis' };
@@ -108,7 +109,7 @@
 
     /**
      * `listener({ origin, storeName })` après une écriture (origin : local | tab), ou
-     * `listener({ origin: 'pending', kind: 'task' | 'note' | 'document' | 'project' | 'member' | 'message' | 'calendarItem' | 'post' | 'activity' | 'workflow', projectId })` quand une modification en attente apparaît ou est retirée.
+     * `listener({ origin: 'pending', kind: 'task' | 'note' | 'document' | 'project' | 'member' | 'message' | 'calendarItem' | 'post' | 'activity' | 'proposal' | 'workflow', projectId })` quand une modification en attente apparaît ou est retirée.
      * Renvoie la fonction de désabonnement.
      */
     function subscribe(listener) {
@@ -150,7 +151,7 @@
 
     /**
      * Affichage immédiat, enregistrement, puis retour arrière en cas d'échec.
-     * - `kind` : nom de l'enregistrement dans les résultats (`task`, `note`, `document`, `project`, `member`, `message`, `calendarItem`, `post`, `activity`) ;
+     * - `kind` : nom de l'enregistrement dans les résultats (`task`, `note`, `document`, `project`, `member`, `message`, `calendarItem`, `post`, `activity`, `proposal`) ;
      * - `keyOf(projectId, record)` : clé unique ;
      * - `recheck(found, options)` : relit l'enregistrement et revérifie les droits avant une annulation ;
      * - `persist(found, changes, options)` et `remove(found, options)` : écriture réelle.
@@ -1115,6 +1116,114 @@
       return found.ok ? activityWriter.removeLater(found, options) : found;
     }
 
+    // ------------------------------------------------------------ Propositions
+
+    const proposalWriter = createWriter({
+      kind: 'proposal',
+      keyOf: (projectId, proposal) => proposal.id,
+      recheck: (before, options) => checkProposal(before.proposal.id, options),
+      persist: persistProposal,
+      remove: (found, options) => removeProposal(found.proposal.id, options)
+    });
+    const isCompleteProposal = ({ title, validators }) => !isBlank(title) && validators?.length > 0;
+
+    /** Propositions, archives comprises, avec leurs avis (`voices`), leur `status` et leur date de décision. Lecture seule. */
+    async function listProposals() {
+      const waiting = new Map(proposalWriter.pending);
+      const [proposals, answers] = await Promise.all([readStore('proposals'), readStore('proposalAnswers')]);
+      return proposalWriter.applyPending(null, proposals, waiting).map((proposal) => withState(proposal, answers));
+    }
+
+    const withState = (proposal, answers) => ({ ...proposal, ...global.TaskMDAProposals.readState(proposal, answers.filter(({ proposalId }) => proposalId === proposal.id)) });
+
+    /** `proposal` tel qu'il est enregistré, et `state` avec ses avis. */
+    async function findProposal(id, options) {
+      const [proposals, answers] = await Promise.all([readStore('proposals'), readStore('proposalAnswers')]);
+      const proposal = proposals.find((item) => item.id === id);
+      return proposal ? { ok: true, proposal, state: withState(proposal, answers), answers } : refuse('not-found', options, PROPOSAL_REFUSALS['not-found']);
+    }
+
+    async function checkProposal(id, options) {
+      const found = await findProposal(id, options);
+      return !found.ok || opts.canManageProposal(found.proposal) ? found : refuse('forbidden', options);
+    }
+
+    async function persistProposal(found, changes) {
+      const proposal = { ...found.proposal, ...changes, updatedAt: Date.now() };
+      await opts.writeProposal(proposal);
+      return { ...found, proposal };
+    }
+
+    /** `validators` : `[{ key, label }]`, clé d'une personne (`user:`) ou d'une unité de Workflow ; `rule` : `all` ou `one`. */
+    async function createProposal(data, options = {}) {
+      if (!isCompleteProposal(data)) return refuse('invalid', options, PROPOSAL_REFUSALS.invalid);
+      const now = Date.now();
+      const id = opts.uuid();
+      try {
+        const saved = await persistProposal({ ok: true, id, proposal: {
+          type: 'other', content: '', rule: 'all', dueDate: '', docIds: [], ...data, ...opts.getAuthor(), id, refs: [], archivedAt: null, sharingMode: 'shared', createdAt: now, textAt: now
+        } }, {});
+        return { ...saved, undo: () => removeProposal(id, options) };
+      } catch (error) {
+        console.error('[NexusAPI] création impossible', error);
+        return refuse('failed', options, 'Enregistrement impossible, la proposition n’est pas envoyée');
+      }
+    }
+
+    /** Changer ce que les validateurs ont lu remet les avis à zéro ; la date limite, les suites et l'archivage non. */
+    async function updateProposal(id, rawChanges, options = {}) {
+      const found = await checkProposal(id, options);
+      if (!found.ok) return found;
+      const changes = onlyChanged(found.proposal, rawChanges);
+      if (!Object.keys(changes).length) return { ...found, id, unchanged: true };
+      if (global.TaskMDAProposals.TEXT_FIELDS.some((field) => field in changes)) {
+        if (found.state.status === 'accepted' || found.proposal.archivedAt) return refuse('forbidden', options, PROPOSAL_REFUSALS.forbidden);
+        if (!isCompleteProposal({ ...found.proposal, ...changes })) return refuse('invalid', options, PROPOSAL_REFUSALS.invalid);
+        changes.textAt = Date.now();
+      }
+      return { ...await proposalWriter.write(found, changes, options), id };
+    }
+
+    /** Mon avis, `yes`, `no` ou `question`, au nom des validateurs dont je fais partie ; les deux derniers ont un motif. `undo()` rend l'avis précédent. */
+    async function answerProposal(id, { value, reason = '' }, options = {}) {
+      const found = await findProposal(id, options);
+      if (!found.ok) return found;
+      const voices = global.TaskMDAProposals.listMyVoices(found.state, await opts.loadMyVoterKeys(), opts.isMe).map(({ key }) => key);
+      if (!voices.length) return refuse('forbidden', options, 'Votre avis n’est pas, ou plus, attendu sur cette proposition');
+      if (!['yes', 'no', 'question'].includes(value) || (value !== 'yes' && isBlank(reason))) return refuse('invalid', options, 'Donnez un motif');
+      const answerId = `${id}-${opts.getUserId()}`;
+      const before = found.answers.find((item) => item.id === answerId);
+      const { textAt } = found.proposal;
+      const now = Date.now();
+      try {
+        await opts.writeAnswer({
+          ...opts.getAuthor(), id: answerId, proposalId: id, textAt, voices, value, reason: reason.trim(), sharingMode: 'shared', createdAt: before?.textAt === textAt ? before.createdAt : now, updatedAt: now
+        });
+      } catch (error) {
+        console.error('[NexusAPI] avis impossible', error);
+        return refuse('failed', options, 'Enregistrement impossible, votre avis n’est pas envoyé');
+      }
+      return {
+        ok: true, id,
+        async undo() {
+          await (before ? opts.writeAnswer(before) : opts.deleteAnswer(answerId));
+          return { ok: true };
+        }
+      };
+    }
+
+    /** Les avis disparaissent avec la proposition : chaque poste retire le sien. */
+    async function removeProposal(id, options = {}) {
+      const found = await checkProposal(id, options);
+      if (found.ok) await opts.deleteProposal(id);
+      return found;
+    }
+
+    async function removeProposalLater(id, options = {}) {
+      const found = await checkProposal(id, options);
+      return found.ok ? proposalWriter.removeLater(found, options) : found;
+    }
+
     /** Éléments écartés des propositions, sur ce poste ; `ref` : `{ entityType, entityId }`. */
     const dismissalId = ({ entityType, entityId }) => `rgpd-dismissed-${entityType}-${entityId}`;
     const listDismissed = async () => (await opts.readAll('rgpdLinks')).filter(({ linkType }) => linkType === 'dismissed');
@@ -1730,6 +1839,7 @@
         remove: removeNote, removeLater: removeNoteLater
       }),
       rgpd: Object.freeze({ list: listActivities, create: createActivity, update: updateActivity, remove: removeActivity, removeLater: removeActivityLater, listDismissed, dismiss: dismissActivitySource }),
+      proposals: Object.freeze({ list: listProposals, create: createProposal, update: updateProposal, answer: answerProposal, remove: removeProposal, removeLater: removeProposalLater }),
       workflow: Object.freeze({
         load: loadWorkflow, list: (storeName) => workflowRows.get(storeName), get: findWorkflowRow, run: runWorkflow, canEdit: canEditWorkflow
       }),

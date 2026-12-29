@@ -10,7 +10,7 @@
   const { baseOf, groupByBase, newestFirst, describeCitingTasks } = global.TaskMDAWorkflow;
   const ENVIRONMENTS = [['production', 'Production', 'verified'], ['recette', 'Recette', 'fact_check'], ['test', 'Test', 'science']];
   const UPCOMING_DAYS = 30;
-  const DOCS_THEME = 'État du SI';
+  const DOCS_PLACE = { rubric: 'si-version', theme: 'État du SI' };
   const SAFE_URL = /^https?:\/\/[^\s"'<>]+$/i;
 
   const envOf = ({ environment }) => (ENVIRONMENTS.some(([key]) => key === environment) ? environment : '');
@@ -114,7 +114,7 @@
    * - `prepare()` : rattrapages du poste avant la lecture ; `getFlow()` : règles du Workflow (renommer ou supprimer un logiciel) ;
    * - `sheet` : fiche commune ; `offerUndo(message, result, refresh)`, `notify`, `print(page)`, `isShown()`, `refreshFeed()` ;
    * - `postsApi`, `openProcedure(id)` : pour les évolutions métier (`taskmda-evolutions.js`) ;
-   * - `listDocuments()`, `addFiles(files, theme)` : `{ ids, discard() }` ou `null` ; `openDocument(id)`, `openWorkflow()`, `openHelp()`.
+   * - `listDocuments()` ; `openDocument(id)`, `openWorkflow()`, `openHelp()`.
    */
   function createModule(opts) {
     const { api, sheet, escapeHtml, toYmd } = opts;
@@ -442,9 +442,6 @@
       }).join('')}${(envOf(entry) ? describeGaps(entry.row, entry, envOf(entry), today()) : []).map(warningHtml).join('')}`) : '';
     }
 
-    /** Fichiers choisis avant la création : ils ne sont rangés qu'avec la version. */
-    const renderChosen = ({ files }, ui) => (files.length ? `<ul class="side-rows">${files.map((file, index) => `<li>${icon('description')}<div class="project-task-main">${escapeHtml(file.name)}<p class="list-details">${escapeHtml(opts.formatFileSize(file.size))}</p></div>${ui.iconButton('close', 'Retirer', `data-act="drop-chosen" data-value="${index}"`)}</li>`).join('')}</ul>` : '');
-
     function renderPieces(entry, ui) {
       const line = (symbol, content, details, kind, id) => `<li>${icon(symbol)}<div class="project-task-main">${content}${details ? `<p class="list-details">${escapeHtml(details)}</p>` : ''}</div>${canEdit() ? ui.iconButton('close', 'Retirer', `data-act="remove-piece" data-kind="${kind}" data-value="${escapeHtml(id)}"`) : ''}</li>`;
       const signature = ({ createdAt, authorName }) => [authorName, createdAt && `le ${new Date(createdAt).toLocaleDateString('fr-FR')}`].filter(Boolean).join(', ');
@@ -453,10 +450,8 @@
         ...listOf(entry.links).map((item) => line('link', SAFE_URL.test(item.url) ? `<a class="home-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.label || item.url)}</a>` : escapeHtml(item.label || ''), item.label ? item.url : '', 'links', item.id)),
         ...listOf(entry.workNotes).map((note) => line('sticky_note_2', `<p class="side-note">${escapeHtml(note.text)}</p>`, signature(note), 'workNotes', note.id))
       ];
-      const zone = `<input type="file" id="side-files" data-input="files" multiple class="hidden" aria-label="Fichiers à joindre">
-        <button type="button" id="side-drop" class="drop-zone" data-act="pick-files">${icon('upload_file')}<span><strong>Déposer des fichiers ici, ou cliquer pour les choisir</strong><small>Ils sont aussi rangés dans Documents.</small></span></button>`;
-      if (ui.isNew()) return ui.block('Documents', `${renderChosen(entry, ui)}${zone}`);
-      const add = canEdit() ? `${zone}<input class="project-input" id="side-piece" data-input="piece" placeholder="Coller un lien ou écrire une note, puis Entrée" aria-label="Ajouter un lien ou une note" autocomplete="off">` : '';
+      if (ui.isNew()) return ui.block('Documents', `${ui.chosenFiles(entry.files)}${ui.fileZone}`);
+      const add = canEdit() ? `${ui.fileZone}<input class="project-input" id="side-piece" data-input="piece" placeholder="Coller un lien ou écrire une note, puis Entrée" aria-label="Ajouter un lien ou une note" autocomplete="off">` : '';
       return ui.block('Documents', `${pieces.length ? `<ul class="side-rows">${pieces.join('')}</ul>` : ''}${add}`);
     }
 
@@ -472,45 +467,14 @@
         : { ...entry, workNotes: [...listOf(entry.workNotes), { ...piece, text, authorId: opts.getMyId(), authorName: opts.getMyName() }] })));
     }
 
-    /** Range les fichiers, puis enregistre la version avec `save(ids)`. Un refus ou « Annuler » les retire. */
-    async function saveWithFiles(files, save) {
-      const added = await opts.addFiles(files, DOCS_THEME);
-      if (!added) return { ok: false };
-      const result = await save(added.ids);
-      if (!result.ok) {
-        await added.discard();
-        return result;
-      }
-      const undo = async () => {
-        const undone = await result.undo();
-        if (undone.ok) await added.discard();
-        return undone;
-      };
-      return { ...result, undo, count: added.ids.length };
-    }
-
-    /** Fichiers choisis ou déposés ; ceux d'une version pas encore créée attendent sa création. */
+    /** Fichiers choisis ou déposés sur une version déjà créée. */
     async function addFiles(entry, field) {
       const files = [...field.files];
       field.value = '';
       if (!files.length) return;
-      if (!entry.softwareId) {
-        entry.files = [...entry.files, ...files];
-        await sheet.refresh();
-        return;
-      }
-      const result = await saveWithFiles(files, (ids) => editVersion(entry.softwareId, (version) => ({ ...version, docIds: [...listOf(version.docIds), ...ids] })));
+      const result = await sheet.saveWithFiles(files, DOCS_PLACE, (ids) => editVersion(entry.softwareId, (version) => ({ ...version, docIds: [...listOf(version.docIds), ...ids] })));
       if (result.ok) await offer(`${countOf(result.count, 'fichier')} ajouté${result.count > 1 ? 's' : ''}`, result);
     }
-
-    /** Un fichier se dépose n'importe où sur la fiche, comme dans les autres ; il suit le même chemin qu'un fichier choisi. */
-    global.TaskMDALibrary.bindFileDrop(document.getElementById('side-sheet'), (files) => {
-      const input = document.getElementById('side-files');
-      const list = new DataTransfer();
-      files.forEach((file) => list.items.add(file));
-      input.files = list.files;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    }, () => sheet.getShown()?.type === 'version' && canEdit());
 
     const readOnlyText = 'Lecture seule. L’administrateur et les gestionnaires Workflow peuvent modifier.';
 
@@ -565,16 +529,11 @@
         },
         async create(draft) {
           const { files, ...version } = draft;
-          const result = files.length ? await saveWithFiles(files, (docIds) => addVersion({ ...version, docIds })) : await addVersion(version);
+          const result = files.length ? await sheet.saveWithFiles(files, DOCS_PLACE, (docIds) => addVersion({ ...version, docIds })) : await addVersion(version);
           await refresh();
           return result;
         },
         actions: {
-          'pick-files': () => document.getElementById('side-files').click(),
-          'drop-chosen'(draft, { dataset }) {
-            draft.files = draft.files.filter((file, index) => index !== Number(dataset.value));
-            void sheet.refresh();
-          },
           'open-file': (entry, { dataset }) => void opts.openDocument(dataset.value),
           'remove-piece': ({ softwareId }, { dataset: { kind, value } }) => void offer(kind === 'docIds' ? 'Fichier retiré ; il reste dans Documents' : kind === 'links' ? 'Lien retiré' : 'Note supprimée',
             editVersion(softwareId, (entry) => ({ ...entry, [kind]: listOf(entry[kind]).filter((piece) => String(piece.id ?? piece) !== value) })))

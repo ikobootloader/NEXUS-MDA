@@ -1,5 +1,17 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (propositions à valider)
+
+- Nouvelle rubrique « Propositions », dans Échanges : un agent propose une évolution métier, fonctionnelle ou autre, avec ses documents et une date souhaitée, et choisit qui la valide parmi les personnes et les communautés, services et groupes de Workflow.
+- Chaque validateur répond « D'accord », « Précision » ou « Refuser » ; un motif est demandé pour les deux derniers. Un service ou un groupe compte pour une réponse, celle de la première personne qui la donne. Personne ne valide sa propre proposition.
+- Décision : tous doivent être d'accord, ou un seul accord suffit, au choix de l'auteur. Changer le texte, les documents ou les validateurs redemande les avis ; une proposition acceptée ne se modifie plus.
+- Notifications aux validateurs et à l'auteur, « 2 propositions à valider » à l'accueil, filtres « À valider par moi », « Mes propositions », « En cours » et « Décidées ». « Proposition » s'ajoute au bouton « Nouveau » et à `Ctrl + K`.
+- Une proposition acceptée devient une tâche, un projet ou une information du Fil d'info, avec un lien. « Annuler » défait la tâche ou l'information et son lien.
+- Un groupe où personne d'autre que l'auteur n'a de compte relié ne peut pas être choisi : NEXUS dit pourquoi.
+- Base locale : version 24, deux magasins ajoutés. **Mettre à jour tous les postes** : un poste plus ancien ne montre pas les propositions.
+- Code : domaine `NexusAPI.proposals` ; chaque avis est un élément partagé à part, écrit et signé par son auteur, pour que deux avis simultanés soient gardés. La zone de dépôt de fichiers et leur rangement, jusque-là propres à la fiche d'une version, deviennent communs à la fiche de droite.
+- Tests : nouveau fichier `propositions.test.js` ; `accueil-menu.test.js`, `organisation-code.test.js`.
+
 ## Mise à jour incrémentale - Décembre 2026 (des notes au calendrier)
 
 - Une note s'inscrit au calendrier comme une information du fil : par « Ajouter au calendrier… », dans le menu de la liste, de la fiche ou d'un projet, ou par le bouton qui apparaît quand une date à venir est écrite dans son texte, même pendant la saisie.

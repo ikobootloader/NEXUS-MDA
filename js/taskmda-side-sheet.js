@@ -1,5 +1,5 @@
 /**
- * Fiche à droite des rubriques État du SI, Cartographie et RGPD, des dossiers surveillés et de l'aide : ouverture, retour, saisie,
+ * Fiche à droite des rubriques Propositions, État du SI, Cartographie et RGPD, des dossiers surveillés et de l'aide : ouverture, retour, saisie,
  * création et annulation. Chaque sorte de fiche est décrite par `addTypes` ; chaque champ est enregistré dès qu'il est quitté.
  */
 (function (global) {
@@ -9,7 +9,7 @@
   const byId = (name) => document.getElementById(`side-sheet-${name}`);
   const isSame = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
 
-  /** `opts` : `notify`, `closeOthers()`, `setMenuCompact(compact)`, `offerUndo(message, result, refresh)`. */
+  /** `opts` : `notify`, `closeOthers()`, `setMenuCompact(compact)`, `offerUndo(message, result, refresh)`, `formatFileSize`, `addFiles(files, place)` : `{ ids, discard() }` ou `null`. */
   function createModule(opts) {
     const types = {};
     const menu = createMenu('side-sheet-menu');
@@ -54,6 +54,36 @@
     const facts = (list) => `<dl class="side-facts">${list.filter(([, value]) => value).map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`).join('')}</dl>`;
     const folded = (id, title, content) => `<details id="side-${id}" class="flow-rules"><summary>${title}</summary><div>${content}</div></details>`;
     const link = (type, id, label, className = 'project-task-title') => `<button type="button" class="${className}" data-open="${type}" data-value="${escapeHtml(id)}">${escapeHtml(label)}</button>`;
+
+    // --- Fichiers joints : zone de dépôt, puis rangement dans Documents ----------------------------------------------------
+
+    const fileZone = `<input type="file" id="side-files" data-input="files" multiple class="hidden" aria-label="Fichiers à joindre">
+      <button type="button" id="side-drop" class="drop-zone" data-act="pick-files">${icon('upload_file')}<span><strong>Déposer des fichiers ici, ou cliquer pour les choisir</strong><small>Ils sont aussi rangés dans Documents.</small></span></button>`;
+    /** Fichiers choisis avant la création : ils ne sont rangés qu'avec la fiche. */
+    const chosenFiles = (files) => (files.length ? `<ul class="side-rows">${files.map((file, index) => `<li>${icon('description')}<div class="project-task-main">${escapeHtml(file.name)}<p class="list-details">${escapeHtml(opts.formatFileSize(file.size))}</p></div>${iconButton('close', 'Retirer', `data-act="drop-chosen" data-value="${index}"`)}</li>`).join('')}</ul>` : '');
+
+    function chooseFiles(input) {
+      current.draft.files = [...current.draft.files, ...input.files];
+      input.value = '';
+      paint();
+    }
+
+    /** Range les fichiers, puis enregistre la fiche avec `write(ids)`. `place` : `{ rubric, theme }`. Un refus ou « Annuler » les retire. */
+    async function saveWithFiles(files, place, write) {
+      const added = await opts.addFiles(files, place);
+      if (!added) return { ok: false };
+      const result = await write(added.ids);
+      if (!result.ok) {
+        await added.discard();
+        return result;
+      }
+      const undo = async () => {
+        const undone = await result.undo();
+        if (undone.ok) await added.discard();
+        return undone;
+      };
+      return { ...result, undo, count: added.ids.length };
+    }
 
     // --- Enregistrement ------------------------------------------------------------------------------------------------
 
@@ -147,7 +177,7 @@
       const sheet = current;
       kind().onClose?.();
       current = null;
-      if (sheet.draft && types[sheet.type].nameOf(sheet.draft)) global.TaskMDAUI.showUndo('Création abandonnée', { undo: () => close().then(() => begin(sheet)) });
+      if (sheet.draft && types[sheet.type].nameOf(sheet.draft)) global.TaskMDAUI.showUndo(sheet.draft.id ? 'Modification abandonnée' : 'Création abandonnée', { undo: () => close().then(() => begin(sheet)) });
     }
 
     async function close() {
@@ -217,7 +247,7 @@
       if (!current) return;
       const type = kind();
       const isLocked = !canEdit() || !type.nameKey || type.canRename?.(record()) === false;
-      byId('kind').textContent = isNew() ? type.newLabel : type.label;
+      byId('kind').textContent = !isNew() ? type.label : current.draft.id ? 'Modification' : type.newLabel;
       byId('back').classList.toggle('hidden', !path.length);
       if (path.length) byId('back').title = `Revenir à « ${path.at(-1)[2]} »`;
       byId('menu-button').classList.toggle('hidden', isNew() || !type.menu?.(record()).length);
@@ -225,6 +255,7 @@
       byId('name').readOnly = isLocked;
       byId('name').placeholder = type.placeholder || '';
       byId('foot').classList.toggle('hidden', !isNew());
+      byId('create').textContent = type.createLabel || 'Créer';
       byId('foot-text').textContent = type.footText || 'Le nom suffit. Le reste se complète quand vous voulez.';
       byId('notice').classList.toggle('hidden', canEdit() || !type.readOnlyText);
       byId('notice').innerHTML = `${icon('lock')} ${type.readOnlyText || ''}`;
@@ -248,6 +279,11 @@
       close: () => void close(),
       back: goBack,
       create: () => void create(),
+      'pick-files': () => document.getElementById('side-files').click(),
+      'drop-chosen'(draft, { dataset }) {
+        draft.files = draft.files.filter((file, index) => index !== Number(dataset.value));
+        paint();
+      },
       large() {
         root().classList.toggle('is-large');
         paint();
@@ -276,6 +312,7 @@
       const { dataset } = input;
       if (input === byId('name')) saveName();
       else if (dataset.word) addWords(input);
+      else if (dataset.input === 'files' && isNew()) chooseFiles(input);
       else if (dataset.input) kind().inputs[dataset.input](record(), input);
       else if (dataset.key) {
         const value = input.type === 'checkbox' ? input.checked : input.value.trim();
@@ -303,16 +340,24 @@
       global.TaskMDAUI.bindFields(root(), (field) => { if (current) commit(field); }, ['date']);
       root().addEventListener('input', ({ target }) => { if (current && target.dataset.live) kind().inputs[target.dataset.live](record(), target); });
       root().addEventListener('keydown', (event) => { if (current) onKeydown(event); });
+      // Un fichier se dépose n'importe où sur une fiche qui en accepte ; il suit le même chemin qu'un fichier choisi.
+      global.TaskMDALibrary.bindFileDrop(root(), (files) => {
+        const input = document.getElementById('side-files');
+        const list = new DataTransfer();
+        files.forEach((file) => list.items.add(file));
+        input.files = list.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }, () => Boolean(current && document.getElementById('side-files')));
       root().addEventListener('focusout', () => setTimeout(paint, 0));
       document.addEventListener('visibilitychange', () => {
         if (current && document.visibilityState === 'hidden' && root().contains(document.activeElement)) document.activeElement.blur();
       });
     }
 
-    const tools = { ...fields, block, facts, folded, link, field, datalist, icon, escapeHtml, textButton, iconButton, isNew, track, save, paint };
+    const tools = { ...fields, block, facts, folded, link, field, datalist, icon, escapeHtml, textButton, iconButton, fileZone, chosenFiles, isNew, track, save, paint };
 
     return {
-      bindDom, open, compose, close, refresh, track, addTypes: (added) => Object.assign(types, added),
+      bindDom, open, compose, close, refresh, track, saveWithFiles, addTypes: (added) => Object.assign(types, added),
       /** Sorte et identifiant de la fiche affichée. */
       getShown: () => (current ? { type: current.type, id: current.id } : null)
     };

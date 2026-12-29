@@ -9,7 +9,7 @@
   const PAGE_SIZE = 12;
   const LONG_TEXT = 280;
   const NOTE_REFS = ['global-note', 'project-note'];
-  const LINKS = { project: ['folder', 'Projet'], task: ['task_alt', 'Tâche'], 'calendar-info': ['event', 'Événement'], evolution: ['published_with_changes', 'Évolution métier'], triage: ['inbox', 'À trier'] };
+  const LINKS = { project: ['folder', 'Projet'], task: ['task_alt', 'Tâche'], 'calendar-info': ['event', 'Événement'], evolution: ['published_with_changes', 'Évolution métier'], proposal: ['how_to_vote', 'Proposition'], triage: ['inbox', 'À trier'] };
 
   const RULE_SOURCES = { cnsa: 'CNSA', text: 'Texte réglementaire', vendor: 'Éditeur de logiciel' };
 
