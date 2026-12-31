@@ -27,6 +27,7 @@
   const byId = (name) => document.getElementById(`item-sheet-${name}`);
   const { icon, optionsHtml } = global.TaskMDAWorkflowScreen;
   const { bindFields, isBlankText } = global.TaskMDAUI;
+  const { IMPORTANCE_LEVELS, normalizeImportance } = global.TaskMDACoreUtils;
   const describeCalendar = (item) => global.TaskMDAFeed.describeCalendar(item);
 
   function createModule(opts) {
@@ -478,10 +479,11 @@
     const FIELDS = {
       event: ['start', 'end', 'hours', 'share', 'theme', 'remarks', 'source'],
       document: ['project', 'tasks', 'share', 'theme', 'remarks'],
-      note: ['calendar', 'share', 'feed', 'theme', 'tags', 'tasks', 'files'],
+      note: ['importance', 'calendar', 'share', 'feed', 'theme', 'tags', 'tasks', 'files'],
       file: []
     };
     const RENDERERS = {
+      importance: () => info('Importance', 'importance', `<select id="item-sheet-importance" class="project-input"${off()}>${optionsHtml(IMPORTANCE_LEVELS, normalizeImportance(current.record.importance))}</select>`),
       start: () => info('Date', 'start', input('date', 'start', opts.readEventDates(current.record).start)),
       end: () => info('Dernier jour', 'end', input('date', 'end', opts.readEventDates(current.record).end)),
       hours: () => info('Horaire', 'from', `<div class="sheet-deadline">${input('time', 'from', current.record.startTime, 'De')}${input('time', 'to', current.record.endTime, 'À')}</div>`),
@@ -520,7 +522,7 @@
           ${current.canEdit ? `<select id="item-sheet-task" class="project-input"><option value="">Lier une tâche</option>${optionsHtml(free)}</select>` : ''}`);
       },
       files: () => info('Fichiers', '', `${pills('remove-file', current.files.map(({ id, name }) => [id, name]), 'open-file')}
-        ${current.canEdit ? `<div class="task-sheet-links"><label class="home-link task-sheet-file">Joindre des fichiers<input type="file" id="item-sheet-files" class="sr-only" multiple></label>${textButton('Lier un fichier de ce poste', 'link-files')}</div>` : ''}`)
+        ${current.canEdit ? `<div class="task-sheet-links">${global.TaskMDALibrary.filePicker('item-sheet-files')}${textButton('Lier un fichier de ce poste', 'link-files')}</div>` : ''}`)
     };
 
     function isFilled(name) {
@@ -614,6 +616,7 @@
       else if (name === 'from' || name === 'to') saveHours();
       else if (name === 'theme') setTheme(value);
       else if (name === 'tag') addTag(value);
+      else if (name === 'importance') void save({ importance: normalizeImportance(value) }, 'Importance modifiée');
       else if (name === 'remarks') {
         added.add('remarks');
         if (value.trim() !== (current.record.notes || '')) void save({ notes: value.trim() }, current.kind === 'event' ? 'Précisions modifiées' : 'Remarques modifiées');

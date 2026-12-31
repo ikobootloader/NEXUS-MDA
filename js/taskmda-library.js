@@ -38,8 +38,13 @@
     });
   }
 
+  function filePicker(inputId, inputAttributes = '') {
+    return `<div class="task-sheet-file-picker"><label class="home-link task-sheet-file">Joindre des fichiers<input type="file" id="${inputId}" class="sr-only" multiple ${inputAttributes}></label><p class="task-sheet-file-hint">Vous pouvez aussi glisser-déposer des fichiers n’importe où dans cette fiche.</p></div>`;
+  }
+
   function createSections(tools, opts) {
     const { escapeHtml } = opts;
+    const { importanceBadge, normalizeImportance } = global.TaskMDACoreUtils;
     const uniqueBy = (items, read) => [...new Map(items.map(read).filter(([key]) => key))].sort((a, b) => tools.byName(a[1], b[1]));
     const byDate = (a, b, direction = 1) => (b.at - a.at) * direction;
 
@@ -285,6 +290,7 @@
       const choose = notes.chosen && tools.chooseHtml(notes, item, name);
       const star = `<button type="button" class="project-icon-btn list-action library-star" data-act="favorite" data-focus="favorite:${escapeHtml(item.id)}" aria-pressed="${item.isFavorite}" ${item.canEdit || !item.projectId ? '' : 'disabled'} aria-label="Favori : ${name}" title="${item.isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${icon('star')}</button>`;
       const info = details([
+        importanceBadge(normalizeImportance(item.record.importance)),
         item.projectName && `${icon('folder')} ${escapeHtml(item.projectName)}`, personal(item), item.isPublished && `${icon('campaign')} Dans le fil d’info`,
         item.files && `${icon('attach_file')} ${countOf(item.files, 'fichier')}`, !item.isMine && escapeHtml(item.author), ...item.tags.map((tag) => `<span class="library-tag">${escapeHtml(tag)}</span>`)
       ]);
@@ -301,5 +307,5 @@
     return [documents, notes];
   }
 
-  global.TaskMDALibrary = { createSections, readKind, bindFileDrop, KINDS };
+  global.TaskMDALibrary = { createSections, readKind, bindFileDrop, filePicker, KINDS };
 }(window));

@@ -82,7 +82,7 @@
       '« À trier » : copiez la page de données de la CNSA et collez-la ; NEXUS garde les actualités qui citent les MDPH. Le relevé se fait aussi depuis le Fil d’info.'
     ]],
     ['proposals', 'Propositions', [
-      'Proposez une façon de travailler ou une évolution, et choisissez qui la valide : des personnes, des services ou des groupes de Workflow. Toute l’équipe peut la lire.',
+      'Proposez une façon de travailler ou une évolution, et choisissez qui la valide : des agents, des personnes, des groupes, des services ou des communautés de Workflow. Toute l’équipe peut la lire.',
       'Un service ou un groupe compte pour une réponse : celle de la première personne qui la donne. Personne ne valide sa propre proposition.',
       '« Tous doivent être d’accord » : un seul refus suffit à refuser. « Un seul accord suffit » : il faut que tous refusent.',
       'Une précision ou un refus demande un motif. Chacun peut changer son avis tant que la proposition n’est pas acceptée.',

@@ -83,7 +83,7 @@
   const ACTIONS = {
     create: 'Création', update: 'Modification', delete: 'Suppression', restore: 'Restauration', restore_fields: 'Champ rétabli',
     undo: 'Changement annulé', seed: 'Initialisation', seed_sample_org_model: 'Jeu d’exemple ajouté', model_import: 'Organisation importée',
-    create_task_quick: 'Création rapide de tâche', task_update: 'Modification de tâche', task_started: 'Tâche démarrée',
+    create_task_quick: 'Création rapide de tâche', task_update: 'Modification de tâche', task_assignment: 'Tâche attribuée', task_started: 'Tâche démarrée',
     checklist_completed: 'Liste cochée', task_approved: 'Tâche validée', task_status_move_kanban: 'Changement de statut',
     task_create_from_contingency: 'Tâche créée depuis un plan de contingence',
     create_template_from_process: 'Modèle créé depuis un processus', create_template_variant: 'Variante créée', instantiate_template: 'Processus créé depuis un modèle',
@@ -162,7 +162,7 @@
       ['tags', 'Mots-clés', 'words', '+'], ['linkedDocumentIds', 'Documents', 'docs', '+']
     ],
     task: [
-      ['status', 'Statut', '=taskStatus'], ['dueDate', 'Échéance', 'date'], ['ownerAgentId', 'Responsable', 'owner'], ['priority', 'Priorité', '=priority'], ['approvalStatus', 'Validation', '=approval'],
+      ['status', 'Statut', '=taskStatus'], ['dueDate', 'Échéance', 'date'], ['assignedBy', 'Attribuée par', 'party'], ['assignee', 'Attribuée à', 'party'], ['priority', 'Priorité', '=priority'], ['approvalStatus', 'Validation', '=approval'],
       ['processId', 'Processus', '@process'], ['serviceId', 'Service', '@service'], ['description', 'Description', 'long'], ['groupId', 'Groupe', '@group', '+'], ['linkedProcedureId', 'Procédure', '@procedure', '+'],
       ['linkedSoftwareIds', 'Logiciels', '@software*', '+'], ['prerequisiteTaskIds', 'À faire avant', '@task*', '+'], ['linkedDocumentIds', 'Documents', 'docs', '+'], ...LINKS
     ],
@@ -187,6 +187,9 @@
 
   /** Type cité par une sorte de champ : `@agent*` -> agent. */
   const targetOf = (kind) => (kind === 'owner' ? 'agent' : kind.startsWith('@') ? kind.slice(1).replace('*', '') : '');
+  /** Destinataire d'une tâche, « agent:… », « group:… », « service:… » ou « community:… » : `[type, identifiant]`, vide sinon. */
+  const readParty = (value) => String(value || '').match(/^(agent|group|service|community):(.+)$/)?.slice(1) || [];
+  const PARTY_FIELDS = ['assignee', 'assignedBy'];
   const isListKind = (kind) => kind.endsWith('*') || ['words', 'docs', 'tasks', 'themes', 'groups'].includes(kind);
   const isEmpty = (value) => value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length);
   const fieldOf = (kind, key) => (key === TYPES[kind].name ? [key, 'Nom', 'text'] : key === 'status' ? [key, 'Statut', `=${STATUS_CODES[kind]}`] : key === 'wikiBodyHtml' ? [key, 'Mode opératoire', 'html']
@@ -278,9 +281,17 @@
 
     function repairOwner(task) {
       const [, kind, id] = String(task.ownerAgentId || '').match(/^(agent|user):(.+)$/) || [];
-      if (!kind) return task;
+      if (!kind) {
+        if (task.assignee) {
+          const [assigneeKind, assigneeId] = readParty(task.assignee);
+          return assigneeKind === 'agent' && task.ownerAgentId !== assigneeId ? { ...task, ownerAgentId: assigneeId } : task;
+        }
+        return task.ownerAgentId ? { ...task, assignee: `agent:${task.ownerAgentId}` } : task;
+      }
       const agent = kind === 'user' && rows.agents.find((row) => row.metadata?.userId === id);
-      return { ...task, ownerAgentId: kind === 'agent' ? id : agent?.id || task.ownerAgentId };
+      if (kind === 'user' && !agent) return task;
+      const ownerAgentId = kind === 'agent' ? id : agent?.id || task.ownerAgentId;
+      return { ...task, ownerAgentId, assignee: `agent:${ownerAgentId}` };
     }
 
     const KEYS = Object.fromEntries(Object.entries(TYPES).map(([kind, { store }]) => [kind, Object.keys(ROWS).find((key) => `workflow${ROWS[key]}` === store) || 'tasks']));
@@ -288,6 +299,10 @@
     const get = (kind, id) => (id && TYPES[kind] ? list(kind).find((row) => row.id === id) || null : null);
     const nameIn = (kind, row) => String(row?.[TYPES[kind].name] || (kind === 'template' ? row?.title : '') || '').trim();
     const nameOf = (kind, id) => { const row = get(kind, id); return row ? nameIn(kind, row) || 'Sans nom' : ''; };
+    const partyName = (value) => {
+      const [kind, id] = readParty(value);
+      return kind ? `${TYPES[kind].label} · ${nameOf(kind, id) || 'Élément supprimé'}` : '';
+    };
     const canEdit = () => data.canEdit();
     /** Gestionnaire de Workflow, ou responsable d'un service ou d'une communauté. */
     const isManager = () => canEdit() || [...rows.services, ...rows.communities].some(({ managerAgentId }) => isMe(managerAgentId));
@@ -419,6 +434,13 @@
     function relations() {
       const found = [];
       Object.entries(FIELDS).forEach(([kind, fields]) => fields.forEach(([key, label, sort]) => {
+        if (sort === 'party') {
+          list(kind).forEach((row) => {
+            const [target, to] = readParty(row[key]);
+            if (get(target, to)) found.push({ kind, id: row.id, key, label, target, to, family: 'structure' });
+          });
+          return;
+        }
         const target = targetOf(sort);
         // Un groupe liste déjà ses membres.
         if (!target || (kind === 'agent' && key === 'groupIds')) return;
@@ -497,6 +519,11 @@
       // Une revue repart de zéro : les accords d'une version précédente ne valent plus.
       process(next, before, changes) { if (changes.status === 'review' && before?.status !== 'review') next.validation = { ...validationOf(next), level: 0, approvers: [] }; },
       task(next, before, changes) {
+        // Le responsable suit l'attribution : l'agent choisi, ou personne pour une unité.
+        if ('assignee' in changes) {
+          const [kind, id] = readParty(next.assignee);
+          next.ownerAgentId = kind === 'agent' ? id : null;
+        } else if ('ownerAgentId' in changes) next.assignee = next.ownerAgentId ? `agent:${next.ownerAgentId}` : '';
         next.prerequisiteTaskIds = idList(next.prerequisiteTaskIds).filter((id) => id !== next.id);
         if (changes.approvalStatus === 'approved') next.status = 'approved';
         else if (changes.approvalStatus && next.status === 'approved') next.status = 'done';
@@ -564,8 +591,10 @@
       const agents = kind === 'jobTitle' && changes.active === false ? rows.agents.filter((agent) => agent.titleRefId === id).length : 0;
       if (agents) return refuse(`Ce poste est encore attribué à ${countOf(agents, 'agent')}.`);
       const [key] = Object.keys(changes);
+      const isAssignment = kind === 'task' && PARTY_FIELDS.includes(key);
+      if (isAssignment && changes[key] && !get(...readParty(changes[key]))) return refuse('Choisissez un agent, un groupe, un service ou une communauté qui existe encore.');
       const text = message || (key === 'status' ? titled(kind, id, statusOf(kind, changes.status)) : `${fieldOf(kind, key)?.[1] || 'Fiche'} : modification enregistrée`);
-      return run((tx) => { edit(tx, kind, id, changes); }, text);
+      return run((tx) => { edit(tx, kind, id, changes, isAssignment ? { action: 'task_assignment' } : {}); }, text);
     }
 
     /** Même changement pour plusieurs fiches, en une seule annulation. */
@@ -624,6 +653,10 @@
         const { store } = TYPES[owner];
         data.list(store).filter((other) => other.id !== id && idList(other[key]).includes(id))
           .forEach((other) => tx.put(store, { ...other, [key]: Array.isArray(other[key]) ? other[key].filter((item) => item !== id) : key === 'parentId' ? row.parentId || null : null }));
+      });
+      rows.tasks.filter((task) => PARTY_FIELDS.some((key) => task[key] === `${kind}:${id}`)).forEach((task) => {
+        const changes = Object.fromEntries(PARTY_FIELDS.filter((key) => task[key] === `${kind}:${id}`).map((key) => [key, '']));
+        tx.put('workflowTasks', { ...task, ...changes, ...('assignee' in changes && { ownerAgentId: null }) });
       });
       if (kind === 'agent') rows.contingencyActions.filter((action) => action.ownerAgentId === id).forEach((action) => tx.put('workflowContingencyActions', { ...action, ownerAgentId: null }));
       if (kind === 'role') rows.processes.filter((process) => JSON.stringify(process.validation || {}).includes(id)).forEach((process) => {
@@ -1261,7 +1294,11 @@
         lists.forEach(([key, parent]) => rowsOf(key).filter((row) => ids.has(row[parent])).forEach((row) => parts.push([key, row])));
       });
       // Les fiches créées citent celles qui étaient déjà là, sous leur identifiant d'ici.
-      const relink = (row) => JSON.parse(JSON.stringify(row), (key, value) => (typeof value === 'string' && sameAs.get(value)) || value);
+      const relink = (row) => JSON.parse(JSON.stringify(row), (key, value) => {
+        if (typeof value !== 'string') return value;
+        const [kind, id] = readParty(value);
+        return sameAs.get(value) || (sameAs.has(id) ? `${kind}:${sameAs.get(id)}` : value);
+      });
       return { added: added.map(([kind, row]) => [kind, relink(row)]), known, parts: parts.map(([key, row]) => [key, relink(row)]) };
     }
 
@@ -1291,7 +1328,7 @@
     }
 
     return Object.freeze({
-      rows, load, list, get, read, nameIn, nameOf, canEdit, isManager, isAdmin, listUsers, userName, isMe, myAgents, jobTitleOf, serviceIdsOf, groupsOf,
+      rows, load, list, get, read, nameIn, nameOf, partyName, canEdit, isManager, isAdmin, listUsers, userName, isMe, myAgents, jobTitleOf, serviceIdsOf, groupsOf,
       isOpen, isLate, stepsOf, flowsOf, isAssigned, actionsOf, activationOf, exercisesOf, reviewsOf, partsOf, readinessOf, alertsOf, versionsOf, currentVersionOf, validationOf, nextLevelOf, canApprove, canReject, missingIn, hasProcedure, strayGroupsOf,
       FAMILIES, relations, citedBy, historyOf, change, changeMany, create, describeRemoval, remove, restoreField,
       addStep, linkSteps, changeFlow, removeFlow, relink, moveStep, duplicateStep, addBranches,
@@ -1304,6 +1341,6 @@
 
   global.TaskMDAWorkflow = {
     createModule, isWorkflowManagerForIdentity, canAgentEditWorkflow, getWorkflowAgentsForIdentity,
-    PROCEDURE_LINKS, normalize, idList, TYPES, FIELDS, STATUS_CODES, BLANK, CODES, labelOf, optionsOf, actionLabel, targetOf, isListKind, isEmpty, fieldOf, isSame, toYmd, parseYmd, formatDay, today, inDays, countOf, nameList, baseOf, groupByBase, newestFirst, describeCitingTasks
+    PROCEDURE_LINKS, normalize, idList, TYPES, FIELDS, STATUS_CODES, BLANK, CODES, labelOf, optionsOf, actionLabel, targetOf, readParty, isListKind, isEmpty, fieldOf, isSame, toYmd, parseYmd, formatDay, today, inDays, countOf, nameList, baseOf, groupByBase, newestFirst, describeCitingTasks
   };
 }(window));

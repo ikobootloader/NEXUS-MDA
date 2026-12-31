@@ -8,6 +8,8 @@
   const FILES = {
     excel: ['xlsx.full.min.js'],
     word: ['mammoth.browser.min.js'],
+    docxPreview: ['jszip.min.js', 'docx-preview.min.js'],
+    pptx: ['pptxjs.umd.js'],
     pdf: ['pdf.min.js', 'pdf2md.min.js'],
     mail: ['postal-mime.min.js'],
     pdfExport: ['html2pdf.bundle.min.js'],

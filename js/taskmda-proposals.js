@@ -7,6 +7,7 @@
   'use strict';
 
   const { countOf, icon } = global.TaskMDAProjectScreen;
+  const { IMPORTANCE_LEVELS, normalizeImportance, importanceBadge } = global.TaskMDACoreUtils;
   const TYPES = [['business', 'Métier'], ['functional', 'Fonctionnel'], ['other', 'Autre']];
   const RULES = [['all', 'Tous doivent être d’accord'], ['one', 'Un seul accord suffit']];
   const STATUSES = [['pending', 'En validation', ' is-warning'], ['question', 'À préciser', ' is-warning'], ['accepted', 'Acceptée', ' is-good'], ['refused', 'Refusée', ' is-bad']];
@@ -51,14 +52,14 @@
   function clean(kind, record) {
     const listOf = (value) => (Array.isArray(value) ? value : []);
     if (kind === 'answer') return { ...record, voices: listOf(record.voices).map(String), reason: String(record.reason || '') };
-    return { ...record, title: String(record.title || ''), content: String(record.content || ''), docIds: listOf(record.docIds).map(String), refs: listOf(record.refs), validators: listOf(record.validators).filter((item) => item?.key && item.label) };
+    return { ...record, title: String(record.title || ''), content: String(record.content || ''), importance: normalizeImportance(record.importance), docIds: listOf(record.docIds).map(String), refs: listOf(record.refs), validators: listOf(record.validators).filter((item) => item?.key && item.label) };
   }
 
   /**
    * - `api` : `NexusAPI.proposals` ; `tasksApi`, `postsApi` ; `sheet` : fiche commune ; `offerUndo(message, result, refresh)`, `notify` ;
-   * - `loadVoters()` : `[{ key, label, count }]`, personnes et unités de Workflow, `count` étant le nombre de comptes autres que le mien ;
+   * - `loadVoters()` : `[{ key, label, count }]`, agents, comptes et unités de Workflow, `count` étant le nombre de comptes autres que le mien ;
    * - `loadMyKeys()` : mes clés parmi elles ; `isMe(userId)`, `canManage(proposal)`, `getUserName(userId, name)` ;
-   * - `listDocuments()`, `openDocument(id)`, `formatFileSize` ; `composeProject(project, onCreated)`, `openReference(type, id)` ;
+   * - `listDocuments()`, `openDocument(id)`, `shareDocument(id)`, `formatFileSize` ; `composeProject(project, onCreated)`, `openReference(type, id)` ;
    * - `isShareable()` : une proposition peut partir vers l'équipe ;
    * - `announce(title, body, details)` : notification, une seule fois par `details.dedupeKey`.
    */
@@ -111,7 +112,7 @@
     }
 
     /** Modifier ouvre un brouillon : les validateurs ne reçoivent que le texte terminé. */
-    const rewrite = ({ id, title, type, content, validators, rule, dueDate, docIds }) => compose({ id, title, type, content, validators, rule, dueDate, docIds });
+    const rewrite = ({ id, title, type, content, importance, validators, rule, dueDate, docIds }) => compose({ id, title, type, content, importance: normalizeImportance(importance), validators, rule, dueDate, docIds });
 
     async function remove(proposal) {
       const shown = sheet.getShown();
@@ -162,7 +163,7 @@
       }),
       async post(proposal) {
         const { id, title, content } = proposal;
-        const created = await opts.postsApi.create({ title: `Proposition acceptée : ${title}`, content: opts.toHtml(content), refs: [{ type: 'proposal', id, label: 'Voir la proposition' }] });
+        const created = await opts.postsApi.create({ title: `Proposition acceptée : ${title}`, content: opts.toHtml(content), importance: normalizeImportance(proposal.importance), refs: [{ type: 'proposal', id, label: 'Voir la proposition' }] });
         await follow(proposal, 'Annoncée dans le Fil d’info', created, { type: 'post', id: created.post?.postId, label: 'Information du Fil d’info' }, () => created.undo());
       }
     };
@@ -226,7 +227,7 @@
       const [id, name] = [escapeHtml(item.id), escapeHtml(item.title)];
       const isLate = isOpen(item) && item.dueDate && item.dueDate < today();
       return `<article class="register-row" data-item="${id}"><div class="project-task-main"><button type="button" class="project-task-title" data-act="open" data-focus="open:${id}">${name}</button>
-        <p class="list-details"><span>${labelOf(TYPES, item.type)}</span><span>${escapeHtml(authorOf(item))}</span>${item.isAwaited ? `<strong>${icon('how_to_vote')} Votre avis est attendu</strong>` : ''}</p></div>
+        <p class="list-details"><span>${labelOf(TYPES, item.type)}</span>${importanceBadge(item.importance)}<span>${escapeHtml(authorOf(item))}</span>${item.isAwaited ? `<strong>${icon('how_to_vote')} Votre avis est attendu</strong>` : ''}</p></div>
         ${tag(STATUSES, item.status)}<span class="is-wide">${escapeHtml(describeProgress(item))}</span><span class="is-wide${isLate ? ' is-late' : ''}">${item.dueDate ? formatDay(`${item.dueDate}T00:00`) : ''}</span>
         <span class="is-wide">${new Date(item.textAt).toLocaleDateString('fr-FR')}</span>${tools.menuButtonHtml(section, 'item-menu', item.id, name)}</article>`;
     }
@@ -234,7 +235,7 @@
     // --- Fiche : lire et répondre -----------------------------------------------------------------------------------------
 
     const paragraph = (text) => `<p class="side-note">${escapeHtml(text)}</p>`;
-    const isPerson = ({ key }) => key.startsWith('user:');
+    const isPerson = ({ key }) => key.startsWith('user:') || key.startsWith('agent:');
 
     function renderVoice(voice) {
       const { label, answer: given, former } = voice;
@@ -268,7 +269,7 @@
       const files = proposal.docIds.map((id) => documents.get(id)).filter(Boolean).map(({ id, name, size }) => `<li>${icon('description')}<div class="project-task-main">${ui.textButton(escapeHtml(name || 'Document'), `data-act="open-file" data-value="${escapeHtml(id)}"`)}<p class="list-details">${escapeHtml(opts.formatFileSize(size))}</p></div></li>`).join('');
       const details = [labelOf(TYPES, proposal.type), authorOf(proposal), `le ${formatDay(proposal.textAt)}`, proposal.dueDate && isOpen(proposal) && `réponse souhaitée avant le ${formatDay(`${proposal.dueDate}T00:00`)}`].filter(Boolean).join(', ');
       const advice = proposal.isMine && ['question', 'refused'].includes(proposal.status) && !proposal.archivedAt ? '<p class="task-sheet-empty">Modifiez la proposition pour répondre : chacun redonnera son avis.</p>' : '';
-      return `${ui.block('', `<div class="project-tools">${tag(STATUSES, proposal.status)}${canRewrite(proposal) ? `<div class="project-tools-end">${ui.textButton('Modifier', 'data-act="rewrite"')}</div>` : ''}</div><p class="list-details">${escapeHtml(details)}</p>${proposal.content ? paragraph(proposal.content) : ''}${files ? `<ul class="side-rows">${files}</ul>` : ''}`)}
+      return `${ui.block('', `<div class="project-tools">${tag(STATUSES, proposal.status)}${importanceBadge(proposal.importance)}${canRewrite(proposal) ? `<div class="project-tools-end">${ui.textButton('Modifier', 'data-act="rewrite"')}</div>` : ''}</div><p class="list-details">${escapeHtml(details)}</p>${proposal.content ? paragraph(proposal.content) : ''}${files ? `<ul class="side-rows">${files}</ul>` : ''}`)}
         ${renderAnswer(proposal, ui)}
         ${ui.block('Validation', `<p class="task-sheet-empty">${labelOf(RULES, proposal.rule)}</p><ul class="side-rows">${proposal.voices.map(renderVoice).join('')}</ul>${advice}`)}
         ${renderFollowUps(proposal, ui)}`;
@@ -279,11 +280,11 @@
     function renderWriting(draft, ui) {
       const pills = draft.validators.map(({ key, label }) => `<li><span>${escapeHtml(label)}</span><button type="button" data-act="drop-validator" data-value="${escapeHtml(key)}" aria-label="Retirer ${escapeHtml(label)}">${icon('close')}</button></li>`).join('');
       const free = voters.filter(({ key }) => !draft.validators.some((item) => item.key === key)).map(({ label }) => label);
-      const kept = draft.docIds.map((id) => documents.get(id)).filter(Boolean).map(({ id, name }) => `<li>${icon('description')}<div class="project-task-main">${escapeHtml(name || 'Document')}</div>${ui.iconButton('close', 'Retirer', `data-act="drop-file" data-value="${escapeHtml(id)}"`)}</li>`).join('');
+      const kept = draft.docIds.map((id) => documents.get(id)).filter(Boolean).map(({ id, name, sharingMode, sourceProjectId }) => `<li>${icon('description')}<div class="project-task-main">${escapeHtml(name || 'Document')}${sharingMode === 'shared' || sourceProjectId ? '' : `<p class="list-details">Visible par vous seul : les validateurs ne le verront pas. ${ui.textButton('Partager avec l’équipe', `data-act="share-file" data-value="${escapeHtml(id)}"`)}</p>`}</div>${ui.iconButton('close', 'Retirer', `data-act="drop-file" data-value="${escapeHtml(id)}"`)}</li>`).join('');
       const waiting = opts.isShareable() ? '' : '<p class="task-sheet-empty" role="status">Vos collègues la recevront quand ce poste sera relié à un dossier partagé protégé par un mot de passe d’équipe.</p>';
-      return `${ui.block('', `${waiting}${draft.id ? '<p class="task-sheet-empty">Les avis déjà donnés seront redemandés si le texte, les documents ou les validateurs changent.</p>' : ''}${ui.choice('type', 'Type', TYPES)}${ui.area('content', 'Ce que vous proposez', 'Le problème, la solution, ce que cela change')}`)}
-        ${ui.block('Qui valide', `${pills ? `<ul class="sheet-pills">${pills}</ul>` : ''}<input class="project-input" id="side-validators" data-input="validator" list="side-validators-list" placeholder="Une personne, un service ou un groupe" aria-label="Ajouter un validateur" autocomplete="off">${ui.datalist('validators', free)}
-          <p class="task-sheet-empty">Dans un service ou un groupe, la première personne qui répond l’engage.</p><div class="side-pair">${ui.choice('rule', 'Décision', RULES)}${ui.text('dueDate', 'Réponse souhaitée avant', { type: 'date' })}</div>`)}
+      return `${ui.block('', `${waiting}${draft.id ? '<p class="task-sheet-empty">Les avis déjà donnés seront redemandés si le texte, les documents ou les validateurs changent.</p>' : ''}${ui.choice('type', 'Type', TYPES)}${ui.choice('importance', 'Importance', IMPORTANCE_LEVELS)}${ui.area('content', 'Ce que vous proposez', 'Le problème, la solution, ce que cela change')}`)}
+        ${ui.block('Qui valide', `${pills ? `<ul class="sheet-pills">${pills}</ul>` : ''}<input class="project-input" id="side-validators" data-input="validator" list="side-validators-list" placeholder="Un agent, une personne, un groupe, un service ou une communauté" aria-label="Ajouter un validateur" autocomplete="off">${ui.datalist('validators', free)}
+          <p class="task-sheet-empty">Un agent répond en son nom ; la première personne qui répond au nom d’un groupe, d’un service ou d’une communauté engage l’unité.</p><div class="side-pair">${ui.choice('rule', 'Décision', RULES)}${ui.text('dueDate', 'Réponse souhaitée avant', { type: 'date' })}</div>`)}
         ${ui.block('Documents', `${kept ? `<ul class="side-rows">${kept}</ul>` : ''}${ui.chosenFiles(draft.files)}${ui.fileZone}`)}`;
     }
 
@@ -311,7 +312,7 @@
         footText: 'Un titre et un validateur suffisent.',
         canEdit: ({ status }) => !status, // une proposition envoyée se modifie par un brouillon
         nameOf: ({ title }) => title,
-        blank: () => ({ title: '', type: 'business', content: '', validators: [], rule: 'all', dueDate: '', docIds: [], files: [] }),
+        blank: () => ({ title: '', type: 'business', content: '', importance: 'normal', validators: [], rule: 'all', dueDate: '', docIds: [], files: [] }),
         check: ({ title, validators }) => (!title ? ['name', 'Donnez un titre'] : !validators.length ? ['validators', 'Choisissez qui valide'] : null),
         async load(id) {
           const [items] = await Promise.all([load(), loadDocuments()]);
@@ -329,6 +330,12 @@
           'drop-validator'(draft, { dataset }) {
             draft.validators = draft.validators.filter(({ key }) => key !== dataset.value);
             void sheet.refresh();
+          },
+          async 'share-file'(draft, { dataset }) {
+            const shared = await opts.shareDocument(dataset.value);
+            const reload = async () => { await loadDocuments(); await sheet.refresh(); };
+            if (shared.ok) opts.offerUndo('Document partagé avec l’équipe', shared, reload);
+            await reload();
           },
           'drop-file'(draft, { dataset }) {
             draft.docIds = draft.docIds.filter((id) => id !== dataset.value);

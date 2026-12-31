@@ -61,7 +61,7 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 
 ### Accueil et navigation
 
-- Résumé de la journée, tâches à faire, agenda, derniers échanges, projets et liens d'accès rapide.
+- Résumé de la journée, tâches à faire, agenda (y compris les tâches récurrentes dues aujourd'hui), derniers échanges, projets et liens d'accès rapide.
 - Actualités majeures : ce qu'il reste à lire du Fil d'info, classé selon ce qui concerne chacun, avec la raison. Une actualité lue laisse sa place ; elle revient quand sa date approche, ou si elle est corrigée.
 - `Ctrl + K` : chercher dans toute l'application, ouvrir une rubrique ou créer un élément. Chaque mot est cherché séparément.
 - La plupart des changements sont enregistrés aussitôt et s'annulent pendant 8 secondes.
@@ -78,6 +78,7 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 ### Tâches
 
 - Sous-tâches, pièces jointes, répétition hebdomadaire, mensuelle ou annuelle, conversion en projet.
+- Depuis une fiche modifiable, déplacer une tâche vers un autre projet ou la détacher pour la laisser hors projet ; ses pièces jointes sont conservées et le déplacement peut être annulé.
 - Tâche réalisée par un tiers, avec suivi et filtre dédiés.
 - Changement de statut, archivage ou suppression de plusieurs tâches à la fois.
 - Exports vers un agenda (`.ics`), un tableur (`.csv`) ou un autre logiciel (`.json`), et export annuel Excel des tâches accomplies. Ces fichiers ne sont pas chiffrés.
@@ -97,9 +98,15 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 - Documents déposés n'importe où sur la page, avec aperçu ; textes, CSS, CSV et classeurs Excel modifiables sur place.
 - Information du fil ou note inscrite au calendrier en deux clics, à la date lue dans son texte.
 - Fil d'info qui distingue les informations internes de celles qui viennent de l'extérieur, avec leur source.
+- Aperçu des PDF, des fichiers Word `.docx` et des présentations PowerPoint `.pptx` dans leur fiche ; le rendu Office peut différer de l'original. Les anciens formats `.doc` et `.ppt` restent téléchargeables sans aperçu.
+- Aperçu des fichiers `.eml` avec en-têtes, corps du message et pièces jointes téléchargeables.
+- Le lecteur Word propose navigation par page, zoom, recherche et plein écran, comme le lecteur PDF.
+- Dans les lecteurs PDF et Word, `Ctrl` + molette règle le zoom ; la molette seule fait défiler les pages.
 - Tableaux dans les textes : collés depuis Excel, Word ou un message, ou créés et modifiés sur place.
 - PDF lus en défilement continu, avec numéro de page, zoom, recherche, plein écran et texte à copier.
 - Notes enregistrées pendant la frappe, exportables en page web, PDF, Word ou texte.
+- Notes, informations du Fil d'info et propositions : niveau d'importance **Normale**, **Importante** ou **Urgente** ; les deux derniers sont signalés dans leur fiche et leur liste.
+- Dans les fiches qui acceptent des documents, le lien **Joindre des fichiers** ouvre le sélecteur ; il est aussi possible de glisser-déposer les fichiers n'importe où dans la fiche.
 - Événements, notes et documents hors projet : pour soi seul, ou pour toute l'équipe.
 
 ### Messagerie et Fil d'info
@@ -109,13 +116,14 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 
 ### Propositions
 
-- Évolution métier, fonctionnelle ou autre, proposée par un agent et validée par les personnes, services ou groupes qu'il choisit.
+- Évolution métier, fonctionnelle ou autre, proposée par un agent et validée par les agents, personnes, groupes, services ou communautés qu'il choisit.
 - Accord, demande de précision ou refus motivé ; tous doivent être d'accord, ou un seul accord suffit.
 - Une proposition acceptée devient une tâche, un projet ou une information du Fil d'info.
 
 ### Workflow
 
 - Organigramme, agents, services et postes ; procédures, logiciels, rôles et plans de contingence.
+- Tâches Workflow attribuables à un agent, un groupe, un service ou une communauté ; l'entité qui attribue la tâche est conservée.
 - Processus dessinés sur leur schéma, avec branches, conditions, modèles, variantes et validation à plusieurs niveaux.
 - Suivi : validations à donner, accès aux logiciels à revoir, fiches incomplètes, chiffres et journal.
 - Et si ? : étapes bloquées par la panne d'un logiciel, de toute l'informatique ou par une absence, selon la durée. Solutions prévues, étapes sans solution, personnes à prévenir, plan de contingence et pages à garder sur papier.
@@ -150,7 +158,7 @@ E-mails types avec variables, dossiers surveillés, et recherche d'établissemen
 
 Les données vivent dans le navigateur de chaque poste : effacer les données de navigation les supprime. **Une sauvegarde régulière est indispensable**, en particulier pour l'administrateur, car elle contient aussi sa clé de signature.
 
-- **Sauvegarde automatique** : à activer dans `Réglages › Mot de passe et sauvegarde`, avec un mot de passe et un dossier distinct du dossier partagé, de préférence sur un lecteur réseau lui-même sauvegardé. Une copie par jour, mise à jour environ toutes les heures quand l'application est ouverte ; les 7 dernières sont conservées, puis une par semaine sur 4 semaines.
+- **Sauvegarde automatique** : à activer dans `Réglages › Mot de passe et sauvegarde`, avec un mot de passe et un dossier distinct du dossier partagé, de préférence sur un lecteur réseau lui-même sauvegardé. Les copies sont compressées avant chiffrement ; un poste resté sur une version antérieure au 31 décembre 2026 ne peut pas les restaurer. Une copie par jour, mise à jour environ toutes les heures quand l'application est ouverte ; les 7 dernières sont conservées, puis une par semaine sur 4 semaines.
 - **Restauration sur un poste neuf** : sur l'écran de création du mot de passe, choisir **Restaurer une sauvegarde**, puis le fichier `nexus-mda_AAAA-MM-JJ.enc.json` le plus récent.
 - **Mot de passe oublié** : la clé de récupération rouvre les données du poste. Elle se renouvelle dans la même page des Réglages.
 

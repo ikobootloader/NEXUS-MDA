@@ -414,7 +414,9 @@ async function foldEvent(state, receivedEvent, isNew = true) {
         taskId: event.payload.taskId || uuidv4(),
         ...event.payload,
         createdBy: event.payload.createdBy || event.author,
-        createdAt: event.timestamp
+        // Déplacée, elle garde sa date ; `movedAt` sert alors à ordonner les changements.
+        createdAt: (event.payload.movedAt && Number(event.payload.createdAt)) || event.timestamp,
+        ...(event.payload.movedAt && { movedAt: event.timestamp })
       };
       const normalizedTaskId = String(createdTask.taskId || '').trim();
       if (normalizedTaskId && state.tasks.some((task) => String(task?.taskId || '').trim() === normalizedTaskId)) {

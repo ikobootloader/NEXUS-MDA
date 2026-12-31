@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  const { TYPES, FIELDS, STATUS_CODES, CODES, idList, labelOf, optionsOf, actionLabel, targetOf, fieldOf, isEmpty, toYmd, parseYmd, formatDay, today, inDays, countOf, nameList, baseOf, groupByBase } = global.TaskMDAWorkflow;
+  const { TYPES, FIELDS, STATUS_CODES, CODES, idList, labelOf, optionsOf, actionLabel, targetOf, readParty, fieldOf, isEmpty, toYmd, parseYmd, formatDay, today, inDays, countOf, nameList, baseOf, groupByBase } = global.TaskMDAWorkflow;
   const PAGE_SIZE = 50;
   const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
@@ -77,6 +77,7 @@
     function describeValue(sort, value) {
       if (isEmpty(value)) return '';
       const target = targetOf(sort);
+      if (sort === 'party') return flow.partyName(value);
       if (target) return nameList(idList(value).map((id) => nameOf(target, id) || 'élément supprimé'));
       if (sort.startsWith('=')) return labelOf(sort.slice(1), value);
       if (sort === 'bool') return value ? 'oui' : 'non';
@@ -137,7 +138,7 @@
     const matches = (texts) => opts.matchesQuery(texts, readQuery());
     const textsOf = (kind, row) => [
       nameIn(kind, row), row.description, row.summary, row.category, row.code, row.email, row.mission, row.title, row.scope, ...idList(row.tags), ...idList(row.skills), ...idList(row.steps),
-      nameOf('jobTitle', row.titleRefId), nameOf('service', row.serviceId), nameOf('agent', row.ownerAgentId), nameOf('process', row.processId)
+      nameOf('jobTitle', row.titleRefId), nameOf('service', row.serviceId), nameOf('agent', row.ownerAgentId), nameOf('process', row.processId), ...(kind === 'task' ? [flow.partyName(row.assignee), flow.partyName(row.assignedBy)] : [])
     ].filter(Boolean);
 
     const tasksOf = (kind, row) => rows.tasks.filter((task) => (kind === 'procedure' ? task.linkedProcedureId === row.id : idList(task.linkedSoftwareIds).includes(row.id)));
@@ -151,7 +152,8 @@
       if (kind === 'group') return { service: [row.serviceId], group: [row.id], agent: idList(row.memberAgentIds) };
       if (kind === 'agent') return { service: flow.serviceIdsOf(row), group: flow.groupsOf(row).map(({ id }) => id), agent: [row.id] };
       if (kind === 'role') return { service: [row.serviceId] };
-      return { service: [row.serviceId], group: [row.groupId], agent: [row.ownerAgentId, row.backupAgentId] };
+      const [party, id] = kind === 'task' ? readParty(row.assignee) : [];
+      return { service: [row.serviceId, party === 'service' && id], group: [row.groupId, party === 'group' && id], agent: [row.ownerAgentId, row.backupAgentId] };
     }
     function passes(kind, row) {
       if (['jobTitle', 'community'].includes(kind)) return true;
@@ -346,7 +348,7 @@
       return {
         check: chosen ? chooser(task, nameIn('task', task)) : `<input type="checkbox" class="project-check" data-done="${id}" data-focus="done:${id}" aria-label="Terminée : ${title}"${flow.isOpen(task) ? '' : ' checked'}${off}>`,
         main: `<div class="project-task-main">${link('task', task.id)}${task.priority === 'high' ? icon('flag', 'project-task-flag').replace('aria-hidden="true"', 'role="img" aria-label="Priorité haute" title="Priorité haute"') : ''}${details(nameOf('process', task.processId), checklist.length && `${checklist.filter(({ done }) => done).length} sur ${checklist.length} cochés`, task.approvalStatus === 'rejected' && 'Refusée')}</div>`,
-        people: `<span class="project-task-people">${people([task.ownerAgentId])}</span>`,
+        people: `<span class="project-task-people" title="${escapeHtml(task.assignedBy ? `Attribuée par ${flow.partyName(task.assignedBy)}` : '')}">${escapeHtml(flow.partyName(task.assignee || (task.ownerAgentId ? `agent:${task.ownerAgentId}` : '')) || 'Sans responsable')}</span>`,
         due: `<button type="button" class="project-task-due list-due${flow.isLate(task) ? ' is-late' : flow.isOpen(task) && task.dueDate === today() ? ' is-today' : ''}" data-menu="due" data-value="${id}" data-focus="due:${id}" popovertarget="workflow-menu" aria-label="Échéance de ${title} : ${task.dueDate ? formatDay(task.dueDate) : 'aucune'}"${off}>${task.dueDate ? formatDay(task.dueDate) : 'Échéance'}</button>`,
         status: `<select class="project-status" data-status="${id}" data-focus="status:${id}" aria-label="Statut : ${title}"${off}>${optionsHtml(optionsOf('taskStatus', task.status), task.status || 'todo')}</select>`,
         menu: menuButton('item', `task:${task.id}`, nameIn('task', task))
@@ -364,6 +366,10 @@
     }
 
     const byLink = (kind, field, empty) => () => [...[...list(kind)].sort(byName(kind)).map((row) => [row.id, nameIn(kind, row), (task) => task[field] === row.id]), ['none', empty, (task) => !get(kind, task[field])]];
+    const byParty = () => {
+      const values = [...new Set(rows.tasks.map((task) => task.assignee || (task.ownerAgentId ? `agent:${task.ownerAgentId}` : '')).filter(Boolean))];
+      return [...values.map((value) => [value, flow.partyName(value), (task) => (task.assignee || (task.ownerAgentId ? `agent:${task.ownerAgentId}` : '')) === value]), ['none', 'Sans responsable', (task) => !(task.assignee || task.ownerAgentId)]];
+    };
     const GROUPS = {
       when: ['Échéance', () => {
         const week = inDays(7);
@@ -372,7 +378,7 @@
       status: ['Statut', () => Object.entries(CODES.taskStatus).map(([key, label]) => [key, label, (task) => (task.status || 'todo') === key])],
       process: ['Processus', byLink('process', 'processId', 'Sans processus')],
       service: ['Service', byLink('service', 'serviceId', 'Sans service')],
-      person: ['Personne', byLink('agent', 'ownerAgentId', 'Sans responsable')],
+      person: ['Responsable', byParty],
       nothing: ['Rien', () => [['all', 'Toutes', () => true]]]
     };
 

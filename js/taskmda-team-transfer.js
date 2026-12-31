@@ -20,6 +20,21 @@ async function buildUserDataSnapshot(version = 1) {
   return snapshot;
 }
 
+/** Sauvegarde compressée, en octets ; `null` si ce navigateur ne sait pas compresser. */
+async function compressBackupSnapshot(snapshot) {
+  if (typeof CompressionStream !== 'function') return null;
+  const stream = new Blob([JSON.stringify(snapshot)]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** Compressions lues : `gzip`, et `gzip-base64`, écrite le 30 décembre 2026 seulement. */
+const BACKUP_COMPRESSIONS = { gzip: (bytes) => bytes, 'gzip-base64': (text) => window.TaskMDACrypto.base64ToBytes(text) };
+
+async function decompressBackupSnapshot(data, compression) {
+  const stream = new Blob([BACKUP_COMPRESSIONS[compression](data)]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return JSON.parse(await new Response(stream).text());
+}
+
 function showRecoveryKeyInstructions(recoveryCode, contextLabel = 'Clé de récupération') {
   const code = String(recoveryCode || '').trim();
   if (!code) return;
@@ -111,13 +126,16 @@ async function importUserDataJsonFromFile(file) {
   }
   // Déchiffrement avant toute modification de la base : un mot de passe faux ou une annulation ne touche à rien.
   if (parsed?.type === 'taskmda_user_backup_encrypted') {
-    const { encrypted } = parsed;
+    const { encrypted, compression } = parsed;
+    if (compression && !(compression in BACKUP_COMPRESSIONS)) throw new Error('Sauvegarde écrite par une version plus récente de NEXUS : mettez ce poste à jour');
+    if (compression && typeof DecompressionStream !== 'function') throw new Error('Mettez Chrome ou Edge à jour pour restaurer cette sauvegarde');
     let error = '';
     do {
       const password = await askBackupPassword({ title: 'Mot de passe de la sauvegarde', error });
       if (!password) return;
       try {
-        parsed = await window.TaskMDACrypto.decryptWithPassword(encrypted, password);
+        const decrypted = await window.TaskMDACrypto.decryptWithPassword(encrypted, password);
+        parsed = compression ? await decompressBackupSnapshot(decrypted, compression) : decrypted;
         error = '';
       } catch {
         error = 'Mot de passe incorrect ou sauvegarde endommagée';

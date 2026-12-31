@@ -135,6 +135,7 @@ async function saveNotePost(postId, note, title, refs, sourceEventId) {
     postId,
     authorUserId: String(note.createdBy || currentUser?.userId || ''),
     authorName: author.name || note.createdByName || currentUser?.name || 'Utilisateur',
+    importance: window.TaskMDACoreUtils.normalizeImportance(note.importance),
     content: `🗒️ ${title}${content ? `\n\n${content}` : ''}`,
     mentions: [],
     refs,

@@ -17,8 +17,9 @@
   const byId = (name) => document.getElementById(`feed-sheet-${name}`);
   const { icon, optionsHtml } = global.TaskMDAWorkflowScreen;
   const { isBlankText } = global.TaskMDAUI;
+  const { IMPORTANCE_LEVELS, normalizeImportance, importanceBadge } = global.TaskMDACoreUtils;
   const isBlank = ({ title, html, files }) => !title && isBlankText(html) && !files.length;
-  const newDraft = () => ({ title: '', html: '', isTargeted: false, units: [], isExternal: false, source: '', links: {}, files: [], created: [] });
+  const newDraft = () => ({ title: '', html: '', importance: 'normal', isTargeted: false, units: [], isExternal: false, source: '', links: {}, files: [], created: [] });
 
   function createModule(opts) {
     const { api, escapeHtml, editor } = opts;
@@ -126,7 +127,7 @@
       const { record } = item;
       const links = Object.fromEntries((record.refs || []).filter(({ type }) => type in LINKS).map((ref) => [ref.type, ref]));
       const draft = {
-        title: record.title || '', html: item.html ? opts.stripFileBlocks(record.content || '') : '', isTargeted: item.units.length > 0, units: [...item.units], isExternal: Boolean(item.source), source: item.source, links,
+        title: record.title || '', html: item.html ? opts.stripFileBlocks(record.content || '') : '', importance: normalizeImportance(record.importance), isTargeted: item.units.length > 0, units: [...item.units], isExternal: Boolean(item.source), source: item.source, links,
         files: item.files.map(opts.toDescriptor), created: []
       };
       await begin({ mode: 'edit', item, draft });
@@ -210,11 +211,11 @@
 
     // --- Publication ---------------------------------------------------------------------------------------------------
 
-    async function readRecord({ title, html, isTargeted, units, isExternal, source, links, files }, item) {
+    async function readRecord({ title, html, importance, isTargeted, units, isExternal, source, links, files }, item) {
       const others = (item?.record.refs || []).filter(({ type }) => !(type in LINKS));
       const audienceUnits = isTargeted ? units.map(({ key, type, label }) => ({ key, type, label })) : [];
       return {
-        title, content: html, audienceUnits, externalSource: isExternal ? source : '', mentions: await opts.findMentions(html), refs: [...others, ...Object.values(links).filter(Boolean)],
+        title, content: html, importance: normalizeImportance(importance), audienceUnits, externalSource: isExternal ? source : '', mentions: await opts.findMentions(html), refs: [...others, ...Object.values(links).filter(Boolean)],
         linkedDocIds: files.map(({ id }) => id), files, summary: opts.summarize(html)
       };
     }
@@ -279,13 +280,13 @@
       if (mode === 'read') {
         byId('name').value = item.title || 'Information';
         const byline = `${item.author}, ${opts.describeMoment(item.at).replace(/^[AH]/, (letter) => letter.toLowerCase())}, ${opts.describeAudience(item)}${item.isEdited ? '. Modifiée depuis' : ''}.`;
-        draw('read', `<p class="task-sheet-empty">${escapeHtml(byline)}</p>${opts.renderSource(item)}${opts.renderRelay(item)}<div class="feed-item-body markdown-content">${item.html}</div>${opts.renderLinks(item)}`);
+        draw('read', `<p class="task-sheet-empty">${escapeHtml(byline)}</p>${importanceBadge(item.importance)}${opts.renderSource(item)}${opts.renderRelay(item)}<div class="feed-item-body markdown-content">${item.html}</div>${opts.renderLinks(item)}`);
         return;
       }
       byId('publish').textContent = mode === 'edit' ? 'Publier la modification' : 'Publier';
       byId('hint').textContent = mode === 'edit' ? 'L’équipe voit l’ancienne version d’ici là.' : 'Rien ne part avant « Publier ».';
       draw('files', renderPills('remove-file', current.draft.files.map(({ id, name }) => [id, name])));
-      draw('infos', renderAudience() + renderOrigin() + Object.keys(LINKS).filter(isShown).map(renderLink).join(''));
+      draw('infos', renderImportance() + renderAudience() + renderOrigin() + Object.keys(LINKS).filter(isShown).map(renderLink).join(''));
       draw('more', renderMore());
     }
 
@@ -300,6 +301,10 @@
     }
 
     const isShown = (type) => added.has(type) || Boolean(current.draft.links[type]);
+
+    function renderImportance() {
+      return `<div class="taskmda-importance"><label class="task-sheet-label" for="feed-sheet-importance">Importance</label><select id="feed-sheet-importance" class="project-input">${optionsHtml(IMPORTANCE_LEVELS, normalizeImportance(current.draft.importance))}</select></div>`;
+    }
 
     function renderPills(action, items) {
       if (!items.length) return '';
@@ -341,8 +346,8 @@
 
     function renderMore() {
       const button = (act, value, symbol, label) => `<button type="button" class="project-chip" data-act="${act}" data-value="${value}">${icon(symbol)}<span>${label}</span></button>`;
-      return `<div class="home-block-head"><h2>Ajouter</h2></div><div class="sheet-additions">${button('pick-files', '', 'attach_file', 'Fichier')}
-        ${Object.keys(LINKS).filter((type) => !isShown(type)).map((type) => button('add-link', type, LINKS[type][0], LINKS[type][1])).join('')}</div>`;
+      return `<div class="home-block-head"><h2>Ajouter</h2></div>${global.TaskMDALibrary.filePicker('feed-sheet-file-input')}
+        <div class="sheet-additions">${Object.keys(LINKS).filter((type) => !isShown(type)).map((type) => button('add-link', type, LINKS[type][0], LINKS[type][1])).join('')}</div>`;
     }
 
     function setAllTools(shown) {
@@ -450,7 +455,6 @@
       },
       'remove-unit': (key) => changeDraft((draft) => { draft.units = draft.units.filter((unit) => unit.key !== key); }),
       'remove-file': (id) => void removeFile(id),
-      'pick-files': () => byId('file-input').click(),
       'add-link'(type) {
         added.add(type);
         paint();
@@ -467,6 +471,7 @@
         const unit = choices.units.find(({ key }) => key === target.value);
         changeDraft((draft) => { draft.units = [...draft.units, unit]; });
       } else if (target === byId('source')) keepDraft();
+      else if (target === byId('importance')) changeDraft((draft) => { draft.importance = normalizeImportance(target.value); });
       else if (target.dataset.link) {
         const { link } = target.dataset;
         added.add(link);

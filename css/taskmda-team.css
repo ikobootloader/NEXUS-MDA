@@ -6351,6 +6351,20 @@ body:has(.project-screen.is-focus) :is(.content, .task-sheet) {
   margin-right: 0;
 }
 
+.task-sheet-file-picker {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.task-sheet-file-hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .task-sheet .home-block-head .home-link {
   margin-right: -10px;
 }
@@ -8298,6 +8312,16 @@ body:has(.project-screen.is-focus) :is(.content, .task-sheet) {
 
 .library-item.is-card > .library-foot {
   align-self: end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.library-item.is-card > .library-foot > .library-theme {
+  width: 100%;
+  min-width: 0;
 }
 
 .list-screen.is-drop,
@@ -8623,7 +8647,7 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   background: var(--project-notice);
 }
 
-#item-sheet:not(.is-large) .item-sheet-preview.is-folded:not(:has(.pdf-reader)) {
+#item-sheet:not(.is-large) .item-sheet-preview.is-folded:not(:has(.pdf-reader, .docx-reader)) {
   max-height: 52vh;
   overflow: hidden;
 }
@@ -8643,6 +8667,16 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
 
 /* Lecteur de PDF : la barre reste en vue, les pages défilent dessous. */
 .pdf-reader {
+  border: 1px solid var(--project-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.docx-reader {
+  display: flex;
+  flex-direction: column;
+  height: 64vh;
+  min-height: 300px;
   border: 1px solid var(--project-border);
   border-radius: 12px;
   overflow: hidden;
@@ -8674,7 +8708,15 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
 .pdf-zoom {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   margin-left: auto;
+}
+
+.pdf-wheel-hint {
+  margin: 0 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .pdf-pages {
@@ -8685,8 +8727,18 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   background: var(--project-soft);
 }
 
+.docx-pages {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+
 #item-sheet.is-large .pdf-pages {
   max-height: calc(100vh - 260px);
+}
+
+#item-sheet.is-large .docx-reader {
+  height: calc(100vh - 260px);
 }
 
 .pdf-reader:fullscreen {
@@ -8696,9 +8748,128 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   border-radius: 0;
 }
 
+.docx-reader:fullscreen {
+  height: 100vh;
+  border: 0;
+  border-radius: 0;
+}
+
 #item-sheet .pdf-reader:fullscreen .pdf-pages {
   flex: 1;
   max-height: none;
+}
+
+.docx-reader:fullscreen .docx-pages {
+  flex: 1;
+  max-height: none;
+}
+
+.eml-reader {
+  overflow: hidden;
+  border: 1px solid var(--project-border);
+  border-radius: 12px;
+  background: var(--project-surface);
+  color: var(--text-primary);
+}
+
+.eml-header {
+  padding: 18px;
+  border-bottom: 1px solid var(--project-border);
+  background: var(--project-soft);
+}
+
+.eml-header h2 {
+  margin: 0 0 14px;
+  overflow-wrap: anywhere;
+  font-size: 19px;
+}
+
+.eml-header dl {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+
+.eml-header-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 13px;
+}
+
+.eml-header-row dt {
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+
+.eml-header-row dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.eml-body {
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+
+.eml-body > :first-child {
+  margin-top: 0;
+}
+
+.eml-body pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+
+.eml-body img {
+  max-width: 100%;
+  height: auto;
+}
+
+.eml-attachments {
+  padding: 14px 18px 18px;
+  border-top: 1px solid var(--project-border);
+}
+
+.eml-attachments h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.eml-attachments ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eml-attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--project-border);
+  border-radius: 8px;
+  background: var(--project-surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.eml-attachment > span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.eml-attachment small {
+  margin-left: auto;
+  color: var(--text-secondary);
 }
 
 /* 100 % : la largeur du cadre, sans dépasser une largeur confortable à lire en plein écran. */
@@ -8771,6 +8942,36 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   font: 13px/1.6 ui-monospace, Consolas, monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.docx-preview-style-host {
+  display: contents;
+}
+
+.docx-preview-body,
+.pptx-preview-host {
+  max-width: 100%;
+  overflow: auto;
+}
+
+.docx-preview-body {
+  overflow: visible;
+}
+
+.item-sheet-preview .nexus-docx-preview-wrapper {
+  padding: 12px 0;
+}
+
+.item-sheet-preview .pptxjs-viewer {
+  max-width: 100%;
+}
+
+::highlight(docx-found) {
+  background-color: rgb(255 200 0 / 0.4);
+}
+
+::highlight(docx-chosen) {
+  background-color: rgb(255 120 0 / 0.55);
 }
 
 .doc-content-text {
@@ -8877,6 +9078,35 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   border-radius: 8px;
   background: var(--project-soft);
   color: var(--text-strong);
+}
+
+.importance-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--project-soft);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.importance-badge.is-important {
+  background: var(--project-today-soft);
+  color: var(--project-today);
+}
+
+.importance-badge.is-urgent {
+  background: var(--project-late-soft);
+  color: var(--project-late);
+}
+
+.taskmda-importance {
+  display: grid;
+  gap: 6px;
+  margin-block: 8px;
 }
 
 .feed-links {

@@ -396,7 +396,7 @@
         <input id="project-sheet-theme" class="project-input" list="project-sheet-theme-options" placeholder="Choisir ou écrire, puis Entrée" autocomplete="off">`),
       files: () => info('Documents', '', `${isDraft() ? pills('remove-file', current.files.map((file, index) => [index, file.name, true])) : ''}
         ${current.documentCount ? `<p class="task-sheet-empty">${current.documentCount} document${current.documentCount > 1 ? 's' : ''} dans le projet</p>` : ''}
-        <div class="task-sheet-links"><label class="home-link task-sheet-file">Joindre des fichiers<input type="file" id="project-sheet-files" class="sr-only" multiple></label>
+        <div class="task-sheet-links">${global.TaskMDALibrary.filePicker('project-sheet-files')}
         ${textButton('Lier un fichier de ce poste', 'link-files')}</div>`),
       priority: () => info('Priorité', 'priority', `<select id="project-sheet-priority" class="project-input" data-field="priority">${optionsHtml(PRIORITIES.map((key) => [key, opts.getPriorityLabel(key)]), opts.normalizePriority(current.project.priority))}</select>`),
       status: () => info('Statut', 'status', `<select id="project-sheet-status" class="project-input">${optionsHtml(opts.statuses, current.project.status || 'en-cours')}</select>`),

@@ -91,6 +91,7 @@ async function receiveGlobalPost(post) {
     authorName: String(post.authorName || ''),
     title: isRemoved ? '' : String(post.title || ''),
     content: isRemoved ? '' : String(post.content || ''),
+    importance: window.TaskMDACoreUtils.normalizeImportance(post.importance),
     mentions: asList(post.mentions).map((id) => String(id || '').trim()).filter(Boolean),
     refs: asList(post.refs),
     linkedDocIds: asList(post.linkedDocIds).map(String),
@@ -263,21 +264,47 @@ async function buildWorkflowUnitGroups() {
   }));
 }
 
-/** Validateurs possibles d'une proposition, unités puis personnes ; `count` : comptes qui peuvent répondre, sans le mien. */
+/** Validateurs possibles d'une proposition, agents, unités puis comptes ; `count` : comptes qui peuvent répondre, sans le mien. */
 async function loadVoters() {
-  const [groups, people] = await Promise.all([buildWorkflowUnitGroups(), listPeopleToChoose()]);
+  const [groups, people, agents] = await Promise.all([
+    buildWorkflowUnitGroups(), listPeopleToChoose(), getAllDecrypted('workflowAgents', 'id')
+  ]);
   const isMe = (userId) => getCurrentUserIdAliases().has(userId);
+  const accountsByAgent = new Map((agents || []).map((agent) => [String(agent.id || ''), new Set()]));
+  people.forEach(({ userId, name }) => {
+    if (!userId) return;
+    window.TaskMDAWorkflow.getWorkflowAgentsForIdentity(agents, userId, name)
+      .forEach((agent) => accountsByAgent.get(String(agent.id || ''))?.add(userId));
+  });
+  const named = (agents || []).filter((agent) => String(agent.id || '').trim())
+    .map((agent) => ({ agent, agentId: agent.id, userId: agent.metadata?.userId || '', name: String(agent.displayName || agent.title || agent.handle || 'Sans nom').trim() }));
+  const agentVoters = (await distinguishPeople(named)).map(({ agent, choice }) => {
+    const linkedUserId = String(agent.metadata?.userId || '').trim();
+    const knownUserIds = accountsByAgent.get(String(agent.id)) || new Set();
+    const userId = linkedUserId || (knownUserIds.size === 1 ? [...knownUserIds][0] : '');
+    return {
+      key: `agent:${agent.id}`,
+      label: `Agent · ${choice}`,
+      count: userId && !isMe(userId) ? 1 : 0
+    };
+  });
   return [
+    ...agentVoters,
     ...groups.map(({ groupKey, name, memberUserIds }) => ({ key: groupKey, label: name, count: memberUserIds.filter((userId) => !isMe(userId)).length })),
     ...people.filter(({ userId }) => userId && !isMe(userId)).map(({ userId, choice }) => ({ key: `user:${userId}`, label: choice, count: 1 }))
   ];
 }
 
-/** Mes clés parmi les validateurs : mon compte et les unités dont je fais partie. */
+/** Mes clés parmi les validateurs : mon compte, mes fiches agent et les unités dont je fais partie. */
 async function loadMyVoterKeys() {
   const mine = [...getCurrentUserIdAliases()];
-  const groups = await buildWorkflowUnitGroups();
-  return new Set([...mine.map((userId) => `user:${userId}`), ...groups.filter(({ memberUserIds }) => memberUserIds.some((userId) => mine.includes(userId))).map(({ groupKey }) => groupKey)]);
+  const [groups, agents] = await Promise.all([buildWorkflowUnitGroups(), getAllDecrypted('workflowAgents', 'id')]);
+  const agentIds = new Set(mine.flatMap((userId) => window.TaskMDAWorkflow.getWorkflowAgentsForIdentity(agents, userId, currentUser?.name).map(({ id }) => id)));
+  return new Set([
+    ...mine.map((userId) => `user:${userId}`),
+    ...[...agentIds].map((id) => `agent:${id}`),
+    ...groups.filter(({ memberUserIds }) => memberUserIds.some((userId) => mine.includes(userId))).map(({ groupKey }) => groupKey)
+  ]);
 }
 
 /**

@@ -6,6 +6,7 @@
   'use strict';
 
   const { countOf, icon, capitalize, daysBetween } = global.TaskMDAProjectScreen;
+  const { normalizeImportance, importanceBadge } = global.TaskMDACoreUtils;
   const PAGE_SIZE = 12;
   const LONG_TEXT = 280;
   const NOTE_REFS = ['global-note', 'project-note'];
@@ -118,7 +119,7 @@
       if (event && !links.some(({ id }) => id === event.id)) links.push({ type: 'calendar-info', id: event.id, label: describeCalendar({ event })[1] });
       return {
         id: post.postId, record: post, note, isAuto, html, links, units, project, task,
-        title, text, event, moment: isAuto || event ? null : findMoment(post, `${title}. ${text}`, news),
+        title, text, event, importance: normalizeImportance(post.importance), moment: isAuto || event ? null : findMoment(post, `${title}. ${text}`, news),
         author: opts.getUserName(post.authorUserId, post.authorName), authorId: post.authorUserId, at: Number(post.createdAt) || 0,
         isMine: opts.isMe(post.authorUserId), canManage: opts.canManage(post), isEdited: Boolean(post.editedAt),
         isForMe: (post.mentions || []).some(opts.isMe), isForMyUnits: units.some(({ key }) => audience.memberKeys.has(key)),
@@ -201,7 +202,7 @@
       const { record } = item;
       const audienceUnits = chosen(answer).map(({ key, type, label }) => ({ key, type, label }));
       const created = await api.create({
-        title: record.title || '', content: record.content || '', refs: record.refs || [], linkedDocIds: record.linkedDocIds || [], files: item.files.map(toDescriptor), audienceUnits, externalSource: item.source,
+        title: record.title || '', content: record.content || '', importance: normalizeImportance(record.importance), refs: record.refs || [], linkedDocIds: record.linkedDocIds || [], files: item.files.map(toDescriptor), audienceUnits, externalSource: item.source,
         relay: {
           originPostId: record.relay?.originPostId || item.id, originAuthorName: record.relay?.originAuthorName || item.author,
           originCreatedAt: record.relay?.originCreatedAt || item.at, byName: opts.getMyName(), comment: answer.comment.slice(0, 1000)
@@ -308,7 +309,7 @@
       return `<article class="panel home-block feed-post" id="global-feed-post-${id}" data-item="${id}">
         <div class="feed-post-head">${opts.renderPeople([{ userId: item.authorId, name: item.author }], 1)}
           <div><strong>${escapeHtml(item.author)}</strong><p>${escapeHtml(`${describeMoment(item.at)}, ${describeAudience(item)}${item.isEdited ? ', modifiée' : ''}`)}</p></div>
-          ${renderSource(item)}${item.note ? `<span class="feed-tag">${icon('sticky_note_2')}Note</span>` : ''}${tools.menuButtonHtml(section, 'item-menu', item.id, name)}</div>
+          ${importanceBadge(item.importance)}${renderSource(item)}${item.note ? `<span class="feed-tag">${icon('sticky_note_2')}Note</span>` : ''}${tools.menuButtonHtml(section, 'item-menu', item.id, name)}</div>
         ${renderRelay(item)}
         ${item.title ? `<button type="button" class="feed-post-title" data-act="open" data-focus="open:${id}">${escapeHtml(item.title)}</button>` : ''}
         ${item.html ? `<div class="feed-item-body markdown-content${isShort ? ' is-short' : ''}">${item.html}</div>` : ''}

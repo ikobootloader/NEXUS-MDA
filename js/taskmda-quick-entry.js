@@ -102,7 +102,7 @@
         const first = before.match(RANGE_START);
         if (first && !groups.weekday) start = calendarDate(start.getFullYear(), start.getMonth(), parseInt(first[1], 10)) || start;
         if (end < start) end = start;
-        if (start < firstDay) continue; // « circulaire du 3 mars 2025 »
+        if (end < firstDay) continue; // « circulaire du 3 mars 2025 » ; une période en cours reste proposée
         const [, fromHour, fromMinute, fromOther, toHour, toMinute, toOther] = after.match(TIMES) || before.match(TIMES) || [];
         const clock = (hour, ...minutes) => (hour ? `${hour.padStart(2, '0')}:${minutes.find(Boolean) || '00'}` : '');
         const [from, to] = [clock(fromHour, fromMinute, fromOther), clock(toHour, toMinute, toOther)];

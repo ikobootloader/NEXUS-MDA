@@ -186,8 +186,14 @@
     return { keyHex: bufToHex(new Uint8Array(raw)), iterations: EXPORT_ITERATIONS, saltHex: bufToHex(salt) };
   }
 
+  /** `data` : une valeur, ou des octets déjà compressés, écrits alors en base64 (`ctBase64`), un tiers plus court que l'hexadécimal. */
   async function encryptWithBackupKey(data, { keyHex, iterations, saltHex }) {
     const key = await crypto.subtle.importKey('raw', hexToBuf(keyHex), 'AES-GCM', false, ['encrypt']);
+    if (data instanceof Uint8Array) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data));
+      return { kdf: 'PBKDF2-SHA256', iterations, saltHex, iv: bufToHex(iv), ctBase64: bytesToBase64(ct) };
+    }
     const { iv, ct } = await encryptWithAesKey(data, key);
     return { kdf: 'PBKDF2-SHA256', iterations, saltHex, iv, ct };
   }
@@ -202,6 +208,7 @@
       throw new Error('Invalid backup iteration count');
     }
     const key = await deriveKey(String(password || ''), hexToBuf(payload?.saltHex), iterations);
+    if (payload?.ctBase64) return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: hexToBuf(payload.iv) }, key, base64ToBytes(payload.ctBase64)));
     return decryptWithAesKey({ iv: payload?.iv, ct: payload?.ct }, key);
   }
 
@@ -293,6 +300,19 @@
     } catch {
       return false;
     }
+  }
+
+  function bytesToBase64(bytes) {
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    return btoa(binary);
+  }
+
+  function base64ToBytes(text) {
+    const binary = atob(text);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return bytes;
   }
 
   const HEX_DIGITS = new TextEncoder().encode('0123456789abcdef');
@@ -905,6 +925,7 @@
     decryptWithPassword,
     createBackupKey,
     encryptWithBackupKey,
+    base64ToBytes,
 
     // Gestion de l'écran de verrouillage
     showLockScreen,

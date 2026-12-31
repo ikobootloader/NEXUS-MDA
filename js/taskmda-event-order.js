@@ -43,7 +43,7 @@
     const item = target && !target.isNew && findItem(state, target);
     return 1 + Math.max(state.project?.createdAt || 0, state.authorTimes?.[event.author] || 0, getRoleTime(state, event.author), getLatestTime(state, 'UPDATE_PROJECT:'),
       event.payload?.userId ? getRoleTime(state, event.payload.userId) : 0,
-      ...(item ? [item.createdAt || item.timestamp || 0, getLatestTime(state, `UPDATE_${target.kind}:${target.itemId}`)] : []));
+      ...(item ? [item.movedAt || item.createdAt || item.timestamp || 0, getLatestTime(state, `UPDATE_${target.kind}:${target.itemId}`)] : []));
   }
 
   /** Projet ou élément visé absent : sa création n'est pas encore arrivée, ou il a été supprimé. Rien ne précède la création d'un projet. */

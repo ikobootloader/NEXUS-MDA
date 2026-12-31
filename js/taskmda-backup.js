@@ -94,11 +94,13 @@
       const { handle, subfolder } = folder;
       const { backupKey } = config;
       const snapshot = await deps.buildSnapshot();
+      const compressed = await deps.compressSnapshot(snapshot);
       const payload = {
         type: 'taskmda_user_backup_encrypted',
-        version: 1,
+        version: compressed ? 2 : 1,
         exportedAt: new Date().toISOString(),
-        encrypted: await crypto.encryptWithBackupKey(snapshot, backupKey)
+        ...(compressed && { compression: 'gzip' }),
+        encrypted: await crypto.encryptWithBackupKey(compressed || snapshot, backupKey)
       };
       // Session verrouillée pendant la lecture : la copie peut être incomplète, le fichier du jour reste intact.
       if (!crypto.isUnlocked()) return false;

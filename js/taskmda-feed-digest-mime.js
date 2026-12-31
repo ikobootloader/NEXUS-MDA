@@ -11,12 +11,16 @@
   const clean = (text) => String(text || '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
   /** `source` : contenu du fichier, en octets ou en texte. */
-  async function parseMail(source) {
+  async function parseMail(source, { includeAttachments = false } = {}) {
     const mail = await global.PostalMimeModule.default.parse(source);
     const html = clean(mail.html);
     return {
       title: clean(mail.subject), author: describePeople(mail.from), recipients: describePeople([mail.to, mail.cc].flat()), date: mail.date || '',
-      html, text: clean(mail.text) || clean(html && global.TaskMDACoreUtils.htmlToText(html))
+      html, text: clean(mail.text) || clean(html && global.TaskMDACoreUtils.htmlToText(html)),
+      ...(includeAttachments ? { attachments: (mail.attachments || []).map((attachment) => ({
+        filename: String(attachment.filename || 'Pièce jointe'), mimeType: String(attachment.mimeType || 'application/octet-stream'),
+        contentId: String(attachment.contentId || ''), content: attachment.content
+      })) } : {})
     };
   }
 

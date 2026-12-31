@@ -1,5 +1,70 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (corrections après revue de code)
+
+- **Workflow, attribution** : renseigner « Attribuée par » n'efface plus le responsable d'une tâche ancienne. « Attribuée à » et « Attribuée par » passent par le même enregistrement que les autres champs : bandeau « Annuler », historique de la fiche et restauration. `NexusAPI.workflow.assignTask` est retiré ; un destinataire supprimé entre-temps reste refusé.
+- **Workflow, suppression** : supprimer un agent, un groupe, un service ou une communauté annonce de nouveau les tâches qui le citent, puis retire ce lien. L'import d'une organisation relie l'attribution aux éléments déjà connus.
+- **Workflow, recherche** : une tâche se trouve par le nom de son destinataire ou de son émetteur ; les filtres Service et Groupe en tiennent compte.
+- **Tâche déplacée** : les liens d'une proposition, d'une information ou d'une fiche RGPD la retrouvent (`movedFrom`), et sa date de création est gardée (`movedAt` ordonne les changements). La fiche n'annonce plus à tort « Cette tâche n'existe plus », et « Annuler » rouvre la tâche d'origine.
+- **Tâche retirée d'un projet partagé** : la confirmation prévient que les autres membres ne la verront plus ; elle devient « Moi seul », car une tâche hors projet reste sur ce poste.
+- **Dates** : une période commencée mais pas finie (« du 22 décembre au 5 janvier ») est proposée en entier au calendrier.
+- **Aperçus** : la feuille de style d'un e-mail ne s'affiche plus dans son texte ; la recherche Word amène à l'écran le résultat choisi, pas seulement sa page.
+- **Propositions** : les agents homonymes sont distingués par leur service ou leur poste. Un document personnel est signalé dans le brouillon, avec « Partager avec l'équipe ».
+- **Sauvegardes automatiques** : les octets compressés sont chiffrés directement et écrits en base64, soit un fichier environ deux fois plus petit. Tous les formats précédents se restaurent ; un poste à mettre à jour le dit clairement.
+- Champ de fichier en double retiré du Fil d'info ; aide des validateurs complétée.
+- Tests : `sauvegardes`, `apercus` et `importance` ajoutés ; attribution, suppression, déplacement, homonymes et documents personnels couverts ; tests de l'ancien affichage mis à jour.
+
+## Mise à jour incrémentale - Décembre 2026 (sauvegardes automatiques moins volumineuses)
+
+- Les nouvelles sauvegardes automatiques sont compressées avant chiffrement. La restauration continue de lire les sauvegardes précédentes non compressées.
+
+## Mise à jour incrémentale - Décembre 2026 (agents comme validateurs des propositions)
+
+- Les agents Workflow reliés à un compte peuvent être choisis comme validateurs individuels ; les avis donnés par leur compte répondent aussi à cette validation.
+- La fiche distingue les agents des groupes, services et communautés, qui gardent leur validation collective.
+
+## Mise à jour incrémentale - Décembre 2026 (déplacement des tâches entre projets)
+
+- Dans une fiche modifiable, le sélecteur **Projet** permet de laisser une tâche hors projet, de la détacher de son projet ou de la déplacer vers un autre projet accessible.
+- Le déplacement demande confirmation, conserve les responsables, sous-tâches et pièces jointes, et propose une annulation. Les lots, groupes et documents liés au projet ne sont pas déplacés.
+
+## Mise à jour incrémentale - Décembre 2026 (lecture des fichiers EML)
+
+- Les fiches de document affichent les messages `.eml` avec leur objet, expéditeur, destinataires, date, corps et pièces jointes téléchargeables.
+- Le corps HTML est assaini avant affichage ; les images intégrées sont affichées localement et les images distantes ne sont pas chargées automatiquement.
+
+## Mise à jour incrémentale - Décembre 2026 (aperçu Word et PowerPoint)
+
+- Les fiches de document affichent les fichiers `.docx` et `.pptx` avec un rendu visuel dans le navigateur, en conservant la mise en page et les diapositives autant que le permettent les formats.
+- Les lecteurs sont fournis localement et chargés à la demande. Les formats `.doc` et `.ppt` restent à télécharger.
+- Pour les fichiers non fiables, l'aperçu Word ignore le HTML embarqué et filtre les liens ; l'aperçu PowerPoint désactive les médias et limite le dépaquetage des présentations.
+- Certains éléments complexes peuvent différer du rendu de Microsoft Office.
+
+## Mise à jour incrémentale - Décembre 2026 (commandes du lecteur Word)
+
+- Le lecteur `.docx` reprend les commandes du lecteur PDF : pages précédente/suivante, numéro de page, zoom, recherche avec résultats et plein écran.
+- L’aide « Ctrl + molette » est visible à côté du zoom, dans les lecteurs PDF et Word.
+
+## Mise à jour incrémentale - Décembre 2026 (ajout de fichiers dans les fiches)
+
+- Les fiches qui acceptent des documents partagent le même lien **Joindre des fichiers** et indiquent que les fichiers peuvent être glissés-déposés n'importe où dans la fiche.
+- La zone de dépôt couvrant la fiche entière reste active ; les autres moyens de lier un document restent disponibles.
+
+## Mise à jour incrémentale - Décembre 2026 (importance des notes, informations et propositions)
+
+- Les notes, informations du Fil d'info et propositions proposent trois niveaux : **Normale**, **Importante** et **Urgente**. « Normale » reste discrète ; les deux niveaux supérieurs sont visibles dans les fiches et les listes.
+- Une note publiée dans le Fil d'info transmet son importance. Une proposition acceptée conserve aussi son niveau lorsqu'elle devient une information.
+- Modifier l'importance d'une proposition ne redemande pas les avis déjà donnés.
+
+## Mise à jour incrémentale - Décembre 2026 (tâches récurrentes dans l'agenda d'accueil)
+
+- L'agenda de l'accueil affiche aussi les tâches récurrentes à réaliser aujourd'hui, avec le libellé « Tâche récurrente » ; un clic ouvre directement la tâche.
+
+## Mise à jour incrémentale - Décembre 2026 (attribution des tâches Workflow)
+
+- Les tâches Workflow peuvent être attribuées à un agent, un groupe, un service ou une communauté ; l'entité émettrice est enregistrée avec le destinataire.
+- NexusAPI valide les entités référencées, conserve l'ancien champ responsable agent pour compatibilité, et journalise l'attribution avec l'utilisateur qui l'a enregistrée.
+
 ## Mise à jour incrémentale - Décembre 2026 (associer une tâche hors projet à un projet)
 
 - Fiche d’une tâche hors projet existante : le sélecteur **Projet** (`#task-sheet-project-choice`) s’affiche désormais dès qu’au moins un projet modifiable existe.

@@ -243,6 +243,17 @@ async function resolveGlobalTaskFromRef(ref) {
   return null;
 }
 
+/** Clé d'une tâche, gardée dans `movedFrom` quand elle change de projet. */
+const movedTaskKey = ({ sourceProjectId, taskId, id }) => (sourceProjectId ? `${sourceProjectId}:${taskId}` : String(id || ''));
+
+/** Une proposition, une information ou une fiche RGPD citent la tâche telle qu'elle était avant son déplacement. */
+async function findMovedTaskRef(ref) {
+  const parsed = parseGlobalTaskRef(ref);
+  const key = parsed && movedTaskKey(parsed);
+  const task = key && (await nexusApi.tasks.list()).tasks.find(({ movedFrom }) => movedFrom?.includes(key));
+  return task ? buildGlobalTaskRef(task) : null;
+}
+
 function normalizeTaskSubtasks(task) {
   const subtasks = Array.isArray(task?.subtasks) ? task.subtasks : [];
   return subtasks
@@ -367,41 +378,68 @@ async function undoTaskConversion(projectId, taskRef, archivedTask) {
   if (restored?.ok) await refreshTaskViews(restored);
 }
 
-async function moveStandaloneTaskToProject(taskRef, projectId) {
+async function moveTaskToProject(taskRef, projectId = null) {
   const resolved = await resolveGlobalTaskFromRef(taskRef);
-  if (!resolved?.task || resolved.sourceType !== 'standalone') return { ok: false };
-  const state = await getProjectState(projectId);
-  if (!state?.project) {
+  if (!resolved?.task) return { ok: false };
+  const nextProjectId = String(projectId || '').trim() || null;
+  const sourceProjectId = resolved.sourceType === 'project' ? resolved.projectId : null;
+  const sourceState = sourceProjectId ? resolved.state : null;
+  if (sourceProjectId === nextProjectId) return { ok: false, unchanged: true };
+  const source = resolved.task;
+  if (sourceProjectId) {
+    if (!canDeleteTaskInProject(source, sourceState)) {
+      showToast('Action non autorisée sur la tâche d’origine');
+      return { ok: false };
+    }
+    if (!ensureProjectResourceUnlockedForAction(sourceState, LOCK_SCOPE_TASK, source.taskId, 'Déplacement').ok) return { ok: false };
+  }
+  const targetState = nextProjectId ? await getProjectState(nextProjectId) : null;
+  if (nextProjectId && !targetState?.project) {
     showToast('Projet introuvable');
     return { ok: false };
   }
-  if (!canCreateTaskInProject(state)) {
+  if (nextProjectId && !canCreateTaskInProject(targetState)) {
     showToast('Action non autorisée sur ce projet');
     return { ok: false };
   }
-  const source = resolved.task;
-  const { id, createdAt, updatedAt, sharingMode, featureId, linkedDocIds, groupId, groupName, ...described } = source;
-  const assignees = getTaskAssigneeEntries(source, null).map((entry) => ({
+
+  const projectOnlyFields = new Set([
+    'id', 'taskId', 'updatedAt', 'sharingMode', 'featureId', 'linkedDocIds',
+    'groupId', 'groupName', 'sourceType', 'sourceProjectId', 'sourceProjectName'
+  ]);
+  const described = Object.fromEntries(Object.entries(source).filter(([field]) => !projectOnlyFields.has(field)));
+  const assignees = getTaskAssigneeEntries(source, sourceState).map((entry) => ({
     agentId: entry?.agentId ? String(entry.agentId).trim() : null,
     userId: entry?.userId ? String(entry.userId).trim() : null,
     name: String(entry?.name || '').trim(),
     email: String(entry?.email || '').trim()
   })).filter((entry) => entry.agentId || entry.userId || entry.name || entry.email);
   const primary = assignees[0] || { userId: null, name: '', email: '' };
-  const attachments = await copyAttachmentsToProject(source.attachments || [], projectId);
-  const created = await nexusApi.tasks.create({
+  const sourceAttachments = source.attachments || [];
+  const attachments = await copyAttachmentsToProject(sourceAttachments, nextProjectId || 'global');
+  const failedCopy = sourceAttachments.some((attachment, index) => attachment?.storageMode === 'fs'
+    && attachment.storagePath && attachments[index]?.storagePath === attachment.storagePath);
+  if (failedCopy) {
+    showToast('Déplacement impossible : une pièce jointe du dossier partagé ne peut pas être recopiée.');
+    return { ok: false };
+  }
+  const taskData = {
     ...described,
     createdBy: source.createdBy || currentUser.userId,
+    movedFrom: [...(source.movedFrom || []), movedTaskKey({ sourceProjectId, taskId: source.taskId, id: source.id })],
+    movedAt: Date.now(),
     assignee: primary.name || '',
     assigneeUserId: primary.userId || null,
     assignees,
-    theme: source.theme || state.themes?.[0] || 'General',
+    theme: source.theme || targetState?.themes?.[0] || 'General',
     subtasks: normalizeTaskSubtasks(source),
     attachments,
     featureId: null,
     groupId: null,
     groupName: null
-  }, { projectId });
+  };
+  if (!nextProjectId) taskData.sharingMode = 'private'; // hors projet, une tâche reste sur ce poste
+  const created = await nexusApi.tasks.create(taskData, nextProjectId ? { projectId: nextProjectId } : {});
   if (!created.ok) return created;
   const removed = await nexusApi.tasks.remove(taskRef, { silent: true });
   if (!removed.ok) {
@@ -411,13 +449,22 @@ async function moveStandaloneTaskToProject(taskRef, projectId) {
   return {
     ok: true,
     ref: created.ref,
-    projectId,
-    projectName: state.project.name || 'Projet',
+    projectId: nextProjectId,
+    sourceProjectId,
+    projectName: targetState?.project.name || 'Hors projet',
     async undo() {
-      const restored = await nexusApi.tasks.remove(created.ref, { system: true, silent: true });
-      if (!restored.ok) return restored;
-      await nexusApi.tasks.saveStandaloneRecord(source);
-      return { ok: true, ref: taskRef, projectId: null };
+      let restored = null;
+      if (sourceProjectId) {
+        restored = await nexusApi.tasks.create({ ...source, movedAt: Date.now() }, { projectId: sourceProjectId, system: true });
+        if (!restored.ok) return restored;
+      }
+      const removedTarget = await nexusApi.tasks.remove(created.ref, { system: true, silent: true });
+      if (!removedTarget.ok) {
+        if (restored?.ref) await nexusApi.tasks.remove(restored.ref, { system: true, silent: true });
+        return removedTarget;
+      }
+      if (!sourceProjectId) await nexusApi.tasks.saveStandaloneRecord(source);
+      return { ok: true, ref: taskRef, projectId: sourceProjectId, sourceProjectId: nextProjectId };
     }
   };
 }
@@ -541,7 +588,8 @@ async function convertTaskToProject(taskRef, options = {}) {
 }
 
 async function openGlobalTaskDetails(taskRef) {
-  await taskSheetRuntime.open(taskRef);
+  const isKnown = Boolean(await resolveGlobalTaskFromRef(taskRef));
+  await taskSheetRuntime.open(isKnown ? taskRef : await findMovedTaskRef(taskRef) || taskRef);
 }
 
 async function openProjectTaskDetails(taskId) {
@@ -584,8 +632,9 @@ async function renderGlobalCalendar() {
 
 /** Met à jour l'écran affiché après une action sur une tâche, sans changer d'écran. */
 async function refreshTaskViews(result) {
-  if (isProjectDisplayed(result.projectId)) {
-    await refreshProjectTasks(result.projectId);
+  const projectId = [result.projectId, result.sourceProjectId].find((id) => id && isProjectDisplayed(id));
+  if (projectId) {
+    await refreshProjectTasks(projectId);
     return;
   }
   await renderGlobalTasks();

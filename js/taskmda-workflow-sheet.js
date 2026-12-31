@@ -45,7 +45,10 @@
     const isNew = () => Boolean(current.draft);
     const nameKey = () => TYPES[current.kind].name;
     const canEdit = () => flow.canEdit();
-    const read = (key) => (isNew() ? row()[key] : flow.read(current.kind, row(), key));
+    const read = (key) => {
+      const value = isNew() ? row()[key] : flow.read(current.kind, row(), key);
+      return current.kind === 'task' && key === 'assignee' && !value && row().ownerAgentId && !String(row().ownerAgentId).startsWith('user:') ? `agent:${row().ownerAgentId}` : value;
+    };
     const gesture = (run) => `data-run="${gestures.push(run) - 1}"`;
     const off = () => (canEdit() ? '' : ' disabled');
 
@@ -331,6 +334,7 @@
     const listBases = () => (rows.software.some((software) => baseOf(software, rows.software)?.id === current.id) ? [] : choicesOf('software').filter(([id]) => id === read('parentId') || !baseOf(get('software', id), rows.software)));
     const byLabel = (choices) => choices.sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'fr'));
     const choicesOf = (kind) => byLabel(flow.list(kind).filter((item) => item.id !== current.id).map((item) => [item.id, nameIn(kind, item) || 'Sans nom']));
+    const partyChoices = () => byLabel(['agent', 'group', 'service', 'community'].flatMap((kind) => flow.list(kind).map((item) => [`${kind}:${item.id}`, `${TYPES[kind].label} · ${nameIn(kind, item) || 'Sans nom'}`])));
 
     // Éléments d'autres rubriques : `[clé, nom]`. Une unité de Workflow est aussi un groupe commun.
     const listOutside = (store, id, name) => rows[store].map((item) => [String(item[id]), item[name] || 'Sans nom']);
@@ -351,6 +355,7 @@
         const all = OUTSIDE[sort]();
         return info(label, key, pills(key, ids.map((one) => [one, all.find(([known]) => known === one)?.[1] || 'Élément supprimé'])) + picker(key, label, byLabel(all.filter(([known]) => !ids.includes(known)))));
       }
+      if (sort === 'party') return info(label, key, select([['', 'Aucun'], ...partyChoices()]));
       if (target && isListKind(sort)) {
         const ids = idList(value);
         return info(label, key, (pills(key, ids.map((id) => [id, nameOf(target, id) || 'Élément supprimé', get(target, id) && target])) || (canEdit() ? '' : '<p class="task-sheet-empty">Aucun</p>')) + picker(key, label, choicesOf(target).filter(([id]) => !ids.includes(id))));

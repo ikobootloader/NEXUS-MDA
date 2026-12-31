@@ -23,6 +23,13 @@
     'realise': 'termine',
     'realisee': 'termine'
   });
+  const IMPORTANCE_LEVELS = Object.freeze([['normal', 'Normale'], ['important', 'Importante'], ['urgent', 'Urgente']]);
+  const normalizeImportance = (value) => IMPORTANCE_LEVELS.some(([key]) => key === value) ? value : 'normal';
+  const importanceLabel = (value) => IMPORTANCE_LEVELS.find(([key]) => key === normalizeImportance(value))[1];
+  const importanceBadge = (value) => {
+    const level = normalizeImportance(value);
+    return level === 'normal' ? '' : `<span class="importance-badge is-${level}">${importanceLabel(level)}</span>`;
+  };
 
   function normalizeTaskStatusValue(rawStatus) {
     const value = normalizeSearch(rawStatus).trim();
@@ -269,6 +276,10 @@
   global.TaskMDACoreUtils = {
     createStateAccessors,
     normalizeTaskStatusValue,
+    IMPORTANCE_LEVELS,
+    normalizeImportance,
+    importanceLabel,
+    importanceBadge,
     normalizeSearch,
     normalizeCatalogKey,
     toYmd,

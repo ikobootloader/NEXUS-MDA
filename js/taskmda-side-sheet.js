@@ -57,8 +57,7 @@
 
     // --- Fichiers joints : zone de dépôt, puis rangement dans Documents ----------------------------------------------------
 
-    const fileZone = `<input type="file" id="side-files" data-input="files" multiple class="hidden" aria-label="Fichiers à joindre">
-      <button type="button" id="side-drop" class="drop-zone" data-act="pick-files">${icon('upload_file')}<span><strong>Déposer des fichiers ici, ou cliquer pour les choisir</strong><small>Ils sont aussi rangés dans Documents.</small></span></button>`;
+    const fileZone = `${global.TaskMDALibrary.filePicker('side-files', 'data-input="files"')}<p class="task-sheet-file-hint">Ils sont aussi rangés dans Documents.</p>`;
     /** Fichiers choisis avant la création : ils ne sont rangés qu'avec la fiche. */
     const chosenFiles = (files) => (files.length ? `<ul class="side-rows">${files.map((file, index) => `<li>${icon('description')}<div class="project-task-main">${escapeHtml(file.name)}<p class="list-details">${escapeHtml(opts.formatFileSize(file.size))}</p></div>${iconButton('close', 'Retirer', `data-act="drop-chosen" data-value="${index}"`)}</li>`).join('')}</ul>` : '');
 
@@ -279,7 +278,6 @@
       close: () => void close(),
       back: goBack,
       create: () => void create(),
-      'pick-files': () => document.getElementById('side-files').click(),
       'drop-chosen'(draft, { dataset }) {
         draft.files = draft.files.filter((file, index) => index !== Number(dataset.value));
         paint();

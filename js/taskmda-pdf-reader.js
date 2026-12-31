@@ -40,7 +40,7 @@
       <div class="pdf-bar" role="toolbar" aria-label="Lecture du PDF">
         ${button('previous', 'keyboard_arrow_up', 'Page précédente')}${button('next', 'keyboard_arrow_down', 'Page suivante')}
         <label>Page <input class="project-input" type="number" min="1" max="${pdf.numPages}" value="1"> sur ${pdf.numPages}</label>
-        <span class="pdf-zoom">${button('out', 'zoom_out', 'Réduire')}<button type="button" class="home-link" data-pdf="fit" title="Revenir à 100 %"></button>${button('in', 'zoom_in', 'Agrandir')}${button('find', 'search', 'Rechercher dans le PDF (Ctrl + F)')}${button('full', 'fullscreen', 'Plein écran')}</span>
+        <span class="pdf-zoom" aria-label="Zoom du PDF"><span class="pdf-wheel-hint">Ctrl + molette</span>${button('out', 'zoom_out', 'Réduire')}<button type="button" class="home-link" data-pdf="fit" title="Revenir à 100 %"></button>${button('in', 'zoom_in', 'Agrandir')}${button('find', 'search', 'Rechercher dans le PDF (Ctrl + F)')}${button('full', 'fullscreen', 'Plein écran')}</span>
       </div>
       <div class="pdf-bar pdf-find" role="search" hidden>
         <input class="project-input is-search" type="search" placeholder="Rechercher dans le PDF" aria-label="Rechercher dans le PDF">

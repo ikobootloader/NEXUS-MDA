@@ -383,7 +383,8 @@
       const { projectId } = options;
       if (!projectId) {
         const now = Date.now();
-        const task = { ...data, status, id: opts.uuid(), createdAt: now, updatedAt: now };
+        const createdAt = (data.movedAt && Number(data.createdAt)) || now; // déplacée, elle garde sa date
+        const task = { ...data, status, id: opts.uuid(), createdAt, updatedAt: now };
         if (status === 'termine') task.completedAt = data.completedAt || now;
         await opts.writeStandalone(task);
         return { ok: true, task, ref: toRef({ id: task.id }), sourceType: 'standalone' };
@@ -501,6 +502,7 @@
 
     async function updateNote(target, rawChanges, options = {}) {
       const changes = { ...rawChanges };
+      if ('importance' in changes) changes.importance = global.TaskMDACoreUtils.normalizeImportance(changes.importance);
       NOTE_PROTECTED_FIELDS.forEach((field) => delete changes[field]);
       const found = await checkNote(target, options, isPersonal(changes));
       if (!found.ok) return found;
@@ -515,7 +517,7 @@
       const state = projectId ? await opts.getProjectState(projectId) : null;
       if (projectId && !state?.project) return refuse('not-found', options, PROJECT_REFUSALS['not-found']);
       if (projectId && !opts.canCreateNote(state)) return forbid(state, options);
-      const note = { ...data, noteId: data.noteId || opts.uuid(), ...opts.getAuthor() };
+      const note = { ...data, importance: global.TaskMDACoreUtils.normalizeImportance(data.importance), noteId: data.noteId || opts.uuid(), ...opts.getAuthor() };
       try {
         if (projectId) {
           await publish(projectId, opts.EventTypes.CREATE_NOTE, note);
@@ -961,7 +963,7 @@
       if (isEmptyPost(data)) return refuse('invalid', options, POST_REFUSALS.invalid);
       const { createdBy, createdByName } = opts.getAuthor();
       const now = Date.now();
-      const post = { mentions: [], refs: [], audienceUnits: [], ...data, postId: opts.uuid(), authorUserId: createdBy, authorName: createdByName, createdAt: now, updatedAt: now };
+      const post = { mentions: [], refs: [], audienceUnits: [], ...data, importance: global.TaskMDACoreUtils.normalizeImportance(data.importance), postId: opts.uuid(), authorUserId: createdBy, authorName: createdByName, createdAt: now, updatedAt: now };
       try {
         await savePost(post);
       } catch (error) {
@@ -973,6 +975,7 @@
 
     async function updatePost(postId, rawChanges, options = {}) {
       const changes = { ...rawChanges, editedAt: Date.now() };
+      if ('importance' in changes) changes.importance = global.TaskMDACoreUtils.normalizeImportance(changes.importance);
       POST_PROTECTED_FIELDS.forEach((field) => delete changes[field]);
       const found = await checkPost(postId, options);
       if (!found.ok) return found;
@@ -1154,14 +1157,14 @@
       return { ...found, proposal };
     }
 
-    /** `validators` : `[{ key, label }]`, clé d'une personne (`user:`) ou d'une unité de Workflow ; `rule` : `all` ou `one`. */
+    /** `validators` : `[{ key, label }]`, clé d'un compte (`user:`), d'un agent (`agent:`) ou d'une unité de Workflow ; `rule` : `all` ou `one`. */
     async function createProposal(data, options = {}) {
       if (!isCompleteProposal(data)) return refuse('invalid', options, PROPOSAL_REFUSALS.invalid);
       const now = Date.now();
       const id = opts.uuid();
       try {
         const saved = await persistProposal({ ok: true, id, proposal: {
-          type: 'other', content: '', rule: 'all', dueDate: '', docIds: [], ...data, ...opts.getAuthor(), id, refs: [], archivedAt: null, sharingMode: 'shared', createdAt: now, textAt: now
+          type: 'other', content: '', rule: 'all', dueDate: '', docIds: [], ...data, importance: global.TaskMDACoreUtils.normalizeImportance(data.importance), ...opts.getAuthor(), id, refs: [], archivedAt: null, sharingMode: 'shared', createdAt: now, textAt: now
         } }, {});
         return { ...saved, undo: () => removeProposal(id, options) };
       } catch (error) {
@@ -1175,6 +1178,7 @@
       const found = await checkProposal(id, options);
       if (!found.ok) return found;
       const changes = onlyChanged(found.proposal, rawChanges);
+      if ('importance' in changes) changes.importance = global.TaskMDACoreUtils.normalizeImportance(changes.importance);
       if (!Object.keys(changes).length) return { ...found, id, unchanged: true };
       if (global.TaskMDAProposals.TEXT_FIELDS.some((field) => field in changes)) {
         if (found.state.status === 'accepted' || found.proposal.archivedAt) return refuse('forbidden', options, PROPOSAL_REFUSALS.forbidden);

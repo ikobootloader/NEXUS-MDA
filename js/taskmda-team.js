@@ -25,6 +25,7 @@ const home = window.TaskMDAHome.createModule({
   listProjects: listHomeProjects,
   countProposals: () => proposalsRuntime.countAwaited(),
   openEvent: (id) => itemsRuntime.openEvent(id),
+  openTask: openGlobalTaskDetails,
   openChannel: (channelId) => messengerRuntime.open(channelId),
   openPost: openGlobalFeedPost,
   openProject: (projectId) => showProjectDetail(projectId, { resetScroll: true }),
@@ -842,6 +843,7 @@ proposalsRuntime = window.TaskMDAProposals.createModule({
   loadMyKeys: loadMyVoterKeys,
   listDocuments: async () => (await nexusApi.documents.list()).documents,
   openDocument: (id) => itemsRuntime.openDocument(id),
+  shareDocument: (id) => nexusApi.documents.update(id, { sharingMode: 'shared' }),
   composeProject: (project, onCreated) => projectSheetRuntime.compose(project, onCreated),
   openReference: ({ type, id }) => (type === 'post' ? openGlobalFeedPost(id) : openGlobalFeedReference(type, encodeURIComponent(id))),
   isShareable: () => teamExchange.getState() === 'ready',
@@ -900,7 +902,7 @@ taskSheetRuntime = window.TaskMDATaskSheet.createModule({
   listGroupMembers: listTaskGroupMembers,
   joinGroup: joinTaskGroup,
   create: (task, projectId) => taskLifecycleDomainRuntime.createTask(task, projectId),
-  moveToProject: moveStandaloneTaskToProject,
+  moveTask: moveTaskToProject,
   refreshViews: async (result) => {
     await refreshTaskViews(result);
     if (isGlobalViewActive('si')) await listsRuntime.render('si');
@@ -1107,6 +1109,10 @@ const docStorageBindingRuntime = window.TaskMDADocStorageBinding.createModule({
 docPreviewModalUiRuntime = window.TaskMDADocPreviewModalUI.createModule({
   sanitizeUrlForDom,
   renderPdfPreviewInModal,
+  decodeBytes: decodeDataUrlToBytes,
+  encodeBytes: encodeBytesToDataUrl,
+  sanitizeHtml: sanitizeRichTextHtmlPreserve,
+  downloadAttachment: (attachment) => downloadBlobFile(attachment.content, attachment.filename, attachment.mimeType),
   readText: (dataUrl) => window.TaskMDADocEditor.decode(decodeDataUrlToBytes(dataUrl))
 });
 
@@ -1156,6 +1162,7 @@ attachmentsUiRuntime = window.TaskMDAAttachmentsUI.createModule({
 const autoBackupRuntime = window.TaskMDABackup.createModule({
   openHandles: getHandlesDb,
   buildSnapshot: () => buildUserDataSnapshot(1),
+  compressSnapshot: compressBackupSnapshot,
   loadConfig: () => getDecrypted('appSettings', 'autoBackup', 'key'),
   saveConfig: (row) => putEncrypted('appSettings', row, 'key'),
   deleteConfig: () => deleteFromStore('appSettings', 'autoBackup'),

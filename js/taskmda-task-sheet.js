@@ -41,6 +41,7 @@
     let textEdit = null; // { target, lockId, lockedAt, session } pendant l'écriture de la description
     let openingText = false;
     let creating = false;
+    let isMoving = false; // change de projet : sa référence disparaît, la fiche la suit
     let failed = false;
     let working = 0; // fichiers en cours de copie
     let dragged = null;
@@ -111,6 +112,7 @@
       const found = await opts.resolve(target.ref);
       if (current !== target) return;
       if (!found?.task) {
+        if (isMoving) return;
         current = null;
         hide();
         opts.notify('Cette tâche n’existe plus');
@@ -231,7 +233,7 @@
 
     async function loadChoices() {
       const target = current;
-      const loaded = await opts.loadChoices(target.state, isDraft());
+      const loaded = await opts.loadChoices(target.state, isDraft() || canEdit());
       if (current !== target) return;
       choices = loaded;
       const fill = (id, options) => {
@@ -247,7 +249,8 @@
     async function refreshRgpd() {
       const target = current;
       if (!target?.ref) return;
-      const activity = await opts.findRgpdActivity(rgpdContext());
+      let activity = await opts.findRgpdActivity(rgpdContext());
+      for (const entityId of target.task.movedFrom || []) activity ||= await opts.findRgpdActivity({ entityType: entityId.includes(':') ? 'task' : 'globalTask', entityId });
       if (current !== target) return;
       rgpdActivity = activity || null;
       render();
@@ -468,11 +471,15 @@
     function renderFollow(task) {
       const late = !isDone() && opts.isLate(task) ? ' is-late' : '';
       const editable = canEdit();
-      const project = isDraft() || (!current.projectId && choices.projects.length) ? info('Projet', `<select id="task-sheet-project-choice" class="project-input">${optionsHtml([
+      const canChooseProject = editable && (isDraft() || choices.projects.length > 0 || current.projectId);
+      const projectChoices = [
         ['', 'Hors projet'],
-        ...(current.state && !choices.projects.some(([id]) => id === current.projectId) ? [[current.projectId, current.state.project.name]] : []),
-        ...choices.projects
-      ], current.projectId || '')}</select>`, { input: 'task-sheet-project-choice' }) : '';
+        ...(current.projectId && current.state ? [[current.projectId, current.state.project.name || 'Projet']] : []),
+        ...choices.projects.filter(([id]) => id !== current.projectId)
+      ];
+      const project = canChooseProject
+        ? info('Projet', `<select id="task-sheet-project-choice" class="project-input">${optionsHtml(projectChoices, current.projectId || '')}</select>`, { input: 'task-sheet-project-choice' })
+        : '';
       const status = canContribute()
         ? info('Statut', `<select id="task-sheet-status" class="project-input">${optionsHtml(opts.statuses, task.status || 'todo')}</select>`, { input: 'task-sheet-status' })
         : info('Statut', plain(opts.statuses.find(([key]) => key === (task.status || 'todo'))?.[1]));
@@ -821,24 +828,58 @@
       if (next !== before) void save({ [field]: next });
     }
 
+    /** Déplace la tâche affichée, ou annule son déplacement, puis rouvre la fiche là où elle est arrivée. */
+    async function followMove(move) {
+      const target = current;
+      isMoving = true;
+      try {
+        const moved = await move();
+        if (!moved.ok) return moved;
+        await opts.refreshViews(moved);
+        if (current === target) {
+          current = null;
+          await open(moved.ref);
+        }
+        return moved;
+      } finally {
+        isMoving = false;
+      }
+    }
+
     async function changeProject(projectId) {
       const target = current;
       if (!isDraft()) {
-        if (!projectId || target.projectId) return;
+        const nextProjectId = projectId || null;
+        if (nextProjectId === target.projectId || !canEdit()) {
+          drawn.delete('follow');
+          render();
+          return;
+        }
         saveTitle();
         if (textEdit) finishText();
         await queue;
-        if (current !== target || target.projectId) return;
-        const moved = await opts.moveToProject(target.ref, projectId);
+        if (current !== target) return;
+        const sourceName = target.state?.project.name || 'Hors projet';
+        const destinationName = nextProjectId
+          ? choices.projects.find(([id]) => id === nextProjectId)?.[1] || target.state?.project.name || 'le projet choisi'
+          : 'Hors projet';
+        const leavesTeam = !nextProjectId && target.state?.project.sharingMode === 'shared';
+        const confirmed = await global.TaskMDAUI.askConfirm(
+          `Déplacer cette tâche ?\nElle sera déplacée de « ${sourceName} » vers « ${destinationName} ». Ses pièces jointes seront conservées. ${target.projectId ? 'Les documents du projet restent dans leur projet.' : ''}${leavesTeam ? '\nHors projet, elle reste sur ce poste, visible par vous seul : les autres membres du projet ne la verront plus, même s’ils en sont responsables.' : ''}`,
+          { confirmLabel: 'Déplacer' }
+        );
+        if (!confirmed || current !== target) {
+          drawn.delete('follow');
+          render();
+          return;
+        }
+        const moved = await followMove(() => opts.moveTask(target.ref, nextProjectId));
         if (!moved.ok) {
           drawn.delete('follow');
           render();
           return;
         }
-        opts.offerUndo(`Tâche associée au projet « ${moved.projectName} »`, moved);
-        current = null;
-        await opts.refreshViews(moved);
-        await open(moved.ref);
+        opts.offerUndo(`Tâche déplacée vers « ${moved.projectName || 'Hors projet'} »`, { ...moved, undo: () => (current?.ref === moved.ref ? followMove(moved.undo) : moved.undo()) });
         return;
       }
       const state = projectId ? await opts.getState(projectId) : null;
@@ -1027,9 +1068,9 @@
         ...linked.map((doc) => row(doc.name || 'Document', 'Document du projet', 'description', `data-sheet="open-document" data-value="${escapeHtml(doc.docId)}"`, removeButton('unlink-document', doc.docId, `Retirer ${doc.name || 'le document'}`)))
       ];
       return `<div class="home-block-head"><h2>Documents</h2></div>
-        ${rows.length ? `<ul class="task-sheet-rows">${rows.join('')}</ul>` : '<p class="task-sheet-empty">Déposez un fichier n’importe où sur la fiche.</p>'}
+        ${rows.length ? `<ul class="task-sheet-rows">${rows.join('')}</ul>` : '<p class="task-sheet-empty">Aucun document joint.</p>'}
         ${editable ? `<div class="task-sheet-links">
-          <label class="home-link task-sheet-file">Joindre des fichiers<input type="file" id="task-sheet-file-input" class="sr-only" multiple></label>
+          ${global.TaskMDALibrary.filePicker('task-sheet-file-input')}
           ${textButton('Lier un fichier de ce poste', 'data-sheet="link-file"')}
           ${projectDocuments().some((doc) => !isLinked(doc)) ? textButton('Lier un document du projet', 'id="task-sheet-link-button" popovertarget="task-sheet-link"') : ''}
         </div>
