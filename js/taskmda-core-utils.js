@@ -23,6 +23,17 @@
     'realise': 'termine',
     'realisee': 'termine'
   });
+  // Lancés d'un double-clic, sans autre question : jamais joints, jamais téléchargés.
+  const PROGRAM_FILES = new Set('exe msi msix appx bat cmd com scr pif ps1 psm1 vbs vbe js mjs jse wsf wsh hta cpl msc reg lnk url scf jar chm iso img vhd vhdx dll sys xll application appref-ms gadget inf library-ms settingcontent-ms website'.split(' '));
+  // Documents qui peuvent contenir du code : une question avant de les télécharger.
+  const SCRIPTED_FILES = new Set('docm dotm xlsm xltm xlam xlsb pptm potm ppam ppsm one html htm xhtml mht mhtml svg'.split(' '));
+  /** Sans les caractères qui cachent la vraie extension : sens de lecture inversé, caractères invisibles, point ou espace final. */
+  const cleanFileName = (name) => String(name || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\s.]+$/, '') || 'fichier';
+  /** `program` : exécutable ; `script` : peut contenir du code ; vide sinon. */
+  function describeFileRisk(name) {
+    const extension = cleanFileName(name).toLowerCase().split('.').at(-1);
+    return PROGRAM_FILES.has(extension) ? 'program' : SCRIPTED_FILES.has(extension) ? 'script' : '';
+  }
   const IMPORTANCE_LEVELS = Object.freeze([['normal', 'Normale'], ['important', 'Importante'], ['urgent', 'Urgente']]);
   const normalizeImportance = (value) => IMPORTANCE_LEVELS.some(([key]) => key === value) ? value : 'normal';
   const IMPORTANCE_TAGS = Object.freeze({ important: '<span class="flow-tag is-warning">Importante</span>', urgent: '<span class="flow-tag is-bad">Urgente</span>' });
@@ -160,14 +171,10 @@
   }
 
   /**
-   * Argument texte d'un gestionnaire en ligne (on*="fn(…)") : littéral JavaScript entre guillemets doubles
-   * (JSON.stringify échappe " \ et les caractères de contrôle), échappé pour l'attribut HTML. Contrairement à
-   * `'${escapeHtml(v)}'`, une apostrophe ou un guillemet ne peut pas sortir de la chaîne : les entités HTML sont
-   * décodées avant l'exécution du JS, qui reçoit la valeur exacte.
+   * Attributs d'un bouton qui lance une action de `PAGE_ACTIONS` (`taskmda-team-start.js`). La politique de sécurité de la
+   * page interdit `onclick` et tout code écrit dans le HTML : un texte piégé ne peut donc rien exécuter.
    */
-  function jsArg(value) {
-    return escapeHtml(JSON.stringify(String(value ?? '')));
-  }
+  const callAttrs = (action, ...args) => `data-call="${action}" data-args="${escapeHtml(JSON.stringify(args.map((arg) => String(arg ?? ''))))}"`;
 
   /**
    * Analyse du HTML non fiable dans un document inerte (sans contexte de navigation) :
@@ -299,7 +306,9 @@
     parseYmdLocalToDate,
     addDays,
     escapeHtml,
-    jsArg,
+    callAttrs,
+    describeFileRisk,
+    cleanFileName,
     parseHtmlInert,
     htmlToText,
     escapeCsvValue,

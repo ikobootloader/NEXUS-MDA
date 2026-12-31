@@ -22,9 +22,9 @@
 
   const byId = (id) => document.getElementById(id);
   const { icon, optionsHtml, textButton } = global.TaskMDAWorkflowScreen;
+  const { capitalize } = global.TaskMDAProjectScreen;
   const { bindFields, isBlankText } = global.TaskMDAUI;
   const toDate = (ymd) => new Date(`${ymd}T00:00`);
-  const capitalize = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
   const longDate = (ymd) => toDate(ymd).toLocaleDateString('fr-FR', {
     day: 'numeric', month: 'long', ...(ymd.startsWith(String(new Date().getFullYear())) ? {} : { year: 'numeric' })
   });
@@ -57,7 +57,7 @@
     const waiting = []; // changements affichés, pas encore enregistrés
     const added = new Set(); // informations peu fréquentes ajoutées, encore vides
     const openMenus = new Set();
-    const drawn = new Map();
+    const draw = global.TaskMDAUI.createDrawer(byId, { onBusy: () => { skipped = true; } });
     const mark = document.createElement('style'); // repère de la tâche ouverte dans la liste
 
     const isDraft = () => !current.ref;
@@ -98,7 +98,7 @@
           await opts.refreshViews(result);
         } else {
           failed = true;
-          drawn.clear();
+          draw.drawn.clear();
         }
         await reload();
       });
@@ -212,7 +212,7 @@
       current = next;
       if (isNew) {
         added.clear();
-        drawn.clear();
+        draw.drawn.clear();
         failed = false;
         rgpdActivity = null;
         choices = NO_CHOICES;
@@ -377,21 +377,6 @@
       focusNext = '';
     }
 
-    /** Remplace un bloc s'il a changé, sans effacer une saisie en cours ni perdre le focus. */
-    function draw(id, html) {
-      if (drawn.get(id) === html) return;
-      const block = byId(id);
-      const active = block.contains(document.activeElement) ? document.activeElement : null;
-      if (active && 'defaultValue' in active && active.type !== 'checkbox' && active.value !== active.defaultValue) {
-        skipped = true;
-        return;
-      }
-      drawn.set(id, html);
-      block.innerHTML = html;
-      if (!block.hasAttribute('popover')) block.classList.toggle('hidden', !html);
-      if (active?.id) byId(active.id)?.focus({ preventScroll: true });
-    }
-
     function releasePointer() {
       if (!pressed) return;
       // Le clic est envoyé juste après le relâchement.
@@ -432,17 +417,14 @@
     }
 
     function paintState() {
-      let [name, label] = ['check', 'Enregistré'];
-      if (isDraft()) [name, label] = creating ? ['sync', 'Création en cours'] : ['edit', 'Pas encore créée'];
-      else if (!canContribute()) [name, label] = ['visibility', 'Lecture seule'];
-      else if (waiting.length || working) [name, label] = ['sync', 'Enregistrement'];
-      else if (titleTimer || textTimer) [name, label] = ['edit', 'Saisie en cours'];
-      else if (failed) [name, label] = ['error', 'Non enregistré'];
+      let state = ['check', 'Enregistré'];
+      if (isDraft()) state = creating ? ['sync', 'Création en cours'] : ['edit', 'Pas encore créée'];
+      else if (!canContribute()) state = ['visibility', 'Lecture seule'];
+      else if (waiting.length || working) state = ['sync', 'Enregistrement'];
+      else if (titleTimer || textTimer) state = ['edit', 'Saisie en cours'];
+      else if (failed) state = ['error', 'Non enregistré'];
       byId('task-sheet-create').disabled = creating;
-      const state = byId('task-sheet-state');
-      if (state.dataset.label === label) return;
-      state.dataset.label = label;
-      state.innerHTML = `${icon(name)}<span>${label}</span>`;
+      global.TaskMDAUI.showState(byId('task-sheet-state'), state);
     }
 
     function renderNotice() {
@@ -577,7 +559,7 @@
         if (mode === 'period' && (start || end)) return start ? `À partir du ${longDate(start)}` : `Jusqu’au ${longDate(end)}`;
       }
       const day = task.recurring?.enabled ? task.dueDate : date || dueDate;
-      if (!day) return 'Aucune';
+      if (!day || Number.isNaN(toDate(day).getTime())) return 'Aucune'; // date abîmée comprise
       const near = { '-1': 'Hier', 0: 'Aujourd’hui', 1: 'Demain' }[Math.round((toDate(day) - toDate(toYmd(new Date()))) / 86400000)];
       return near ? `${near}, ${longDate(day)}` : `${capitalize(WEEKDAYS[toDate(day).getDay()])} ${longDate(day)}`;
     }
@@ -851,7 +833,7 @@
       if (!isDraft()) {
         const nextProjectId = projectId || null;
         if (nextProjectId === target.projectId || !canEdit()) {
-          drawn.delete('follow');
+          draw.drawn.delete('task-sheet-follow');
           render();
           return;
         }
@@ -869,13 +851,13 @@
           { confirmLabel: 'Déplacer' }
         );
         if (!confirmed || current !== target) {
-          drawn.delete('follow');
+          draw.drawn.delete('task-sheet-follow');
           render();
           return;
         }
         const moved = await followMove(() => opts.moveTask(target.ref, nextProjectId));
         if (!moved.ok) {
-          drawn.delete('follow');
+          draw.drawn.delete('task-sheet-follow');
           render();
           return;
         }
@@ -914,8 +896,8 @@
       button.textContent = textEdit ? 'Terminer' : 'Modifier';
       if (textEdit) return;
       const text = `${task.descriptionHtml || ''}|${task.description || ''}|${editable}`;
-      if (drawn.get('text') === text) return;
-      drawn.set('text', text);
+      if (draw.drawn.get('text') === text) return;
+      draw.drawn.set('text', text);
       const view = byId('task-sheet-text');
       const blank = isBlankText(task.descriptionHtml || task.description);
       view.classList.toggle('is-blank', blank);
@@ -1146,6 +1128,7 @@
       const button = (action, value, symbol, label, className = '') => `<button type="button" data-sheet="${action}" data-value="${value}" popovertarget="task-sheet-actions" popovertargetaction="hide"${className ? ` class="${className}"` : ''}>${icon(symbol)}${label}</button>`;
       const advised = opts.adviseEmail(task);
       const rest = [
+        canEdit() && button('to-event', '', 'event', 'Convertir en événement'),
         canEdit() && button('convert', '', 'create_new_folder', 'Convertir en projet'),
         canEdit() && (task.archivedAt ? button('restore', '', 'unarchive', 'Restaurer') : button('archive', '', 'archive', 'Archiver')),
         canDelete() && button('delete', '', 'delete', 'Supprimer', 'is-danger')
@@ -1209,6 +1192,7 @@
       'link-document': (docId) => setLinked(docId, true),
       'unlink-document': (docId) => setLinked(docId, false),
       email: (template) => void opts.sendEmail(current.ref, template),
+      'to-event': () => void opts.convertToEvent(current.ref),
       convert: () => void opts.convert(current.ref),
       archive: () => void leaveAnd(opts.tasksApi.archive, 'Tâche archivée'),
       restore: () => void leaveAnd(opts.tasksApi.restore, 'Tâche restaurée'),

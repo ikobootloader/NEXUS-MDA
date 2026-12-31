@@ -149,6 +149,7 @@
       const state = opts.getState();
       const canEdit = opts.canEditTask(task, state);
       return [
+        canEdit && ['event', 'Convertir en événement', () => opts.convertTaskToEvent(task.taskId)],
         canEdit && ['create_new_folder', 'Convertir en projet', () => opts.convertTask(task.taskId)],
         ['mail', 'Envoyer par e-mail', () => opts.emailTask(task.taskId)],
         canEdit && ['archive', 'Archiver', () => opts.archiveTask(task.taskId)],

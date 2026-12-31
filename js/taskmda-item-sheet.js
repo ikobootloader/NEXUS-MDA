@@ -51,7 +51,7 @@
     let queue = Promise.resolve();
     let menuActions = [];
     const added = new Set(); // informations ajoutées, encore vides
-    const drawn = new Map();
+    const draw = global.TaskMDAUI.createDrawer(byId);
 
     const isNew = () => !current.target;
     const isNote = () => current.kind === 'note';
@@ -111,6 +111,8 @@
       }, message);
     }
 
+    const shownNumber = ({ versions = [] }) => versions.find(({ isCurrent }) => isCurrent)?.number;
+
     async function reload() {
       const sheet = current;
       if (!sheet?.target) return;
@@ -122,7 +124,9 @@
         opts.notify('Cet élément n’existe plus');
         return;
       }
+      const shownVersion = shownNumber(sheet);
       Object.assign(sheet, found);
+      if (sheet.kind === 'document' && !content && shownNumber(sheet) !== shownVersion) showPreview();
       if (isNote()) showStoredText();
       render();
     }
@@ -208,7 +212,7 @@
       await opts.closeOthers();
       current = sheet;
       added.clear();
-      drawn.clear();
+      draw.drawn.clear();
       failed = false;
       passage = null;
       const placeholder = TITLES[sheet.kind][2];
@@ -426,31 +430,16 @@
 
     const fillOptions = (name, values) => { byId(name).innerHTML = values.map((value) => `<option value="${escapeHtml(value)}"></option>`).join(''); };
 
-    /** Remplace un bloc s'il a changé, sans effacer une saisie en cours ni perdre le focus. */
-    function draw(name, html) {
-      if (drawn.get(name) === html) return;
-      const block = byId(name);
-      const active = block.contains(document.activeElement) ? document.activeElement : null;
-      if (active && 'defaultValue' in active && active.type !== 'checkbox' && active.value !== active.defaultValue) return;
-      drawn.set(name, html);
-      block.innerHTML = html;
-      block.classList.toggle('hidden', !html);
-      if (active?.id) document.getElementById(active.id)?.focus({ preventScroll: true });
-    }
-
     function paintState() {
       if (!current) return;
-      let [name, label] = ['check', 'Enregistré'];
-      if (!current.canEdit) [name, label] = ['lock', 'Lecture seule'];
-      else if (pending) [name, label] = ['sync', 'Enregistrement'];
-      else if (content?.isChanged) [name, label] = ['edit', 'Pas encore enregistré'];
-      else if (nameTimer || textTimer) [name, label] = ['edit', 'Saisie en cours'];
-      else if (failed) [name, label] = ['error', 'Non enregistré'];
-      else if (isNew()) [name, label] = ['edit', isNote() ? 'Enregistrée dès le premier mot' : 'Pas encore créé'];
-      const state = byId('state');
-      if (state.dataset.label === label) return;
-      state.dataset.label = label;
-      state.innerHTML = `${icon(name)}<span>${label}</span>`;
+      let state = ['check', 'Enregistré'];
+      if (!current.canEdit) state = ['lock', 'Lecture seule'];
+      else if (pending) state = ['sync', 'Enregistrement'];
+      else if (content?.isChanged) state = ['edit', 'Pas encore enregistré'];
+      else if (nameTimer || textTimer) state = ['edit', 'Saisie en cours'];
+      else if (failed) state = ['error', 'Non enregistré'];
+      else if (isNew()) state = ['edit', isNote() ? 'Enregistrée dès le premier mot' : 'Pas encore créé'];
+      global.TaskMDAUI.showState(byId('state'), state);
     }
 
     const off = () => (current.canEdit ? '' : ' disabled');
@@ -478,11 +467,24 @@
 
     const FIELDS = {
       event: ['start', 'end', 'hours', 'share', 'theme', 'remarks', 'source'],
-      document: ['project', 'tasks', 'share', 'theme', 'remarks'],
+      document: ['versions', 'project', 'tasks', 'share', 'theme', 'remarks'],
       note: ['importance', 'calendar', 'share', 'feed', 'theme', 'tags', 'tasks', 'files'],
       file: []
     };
+    function renderVersion({ id, number, note, isCurrent, details }) {
+      const text = `<strong>Version ${number}</strong>${isCurrent ? '<span class="flow-tag is-good">Actuelle</span>' : ''}<small>${escapeHtml(details)}</small>${note ? `<span class="version-note">${escapeHtml(note)}</span>` : ''}`;
+      if (isCurrent) return `<li><div>${text}</div></li>`;
+      const action = (name, symbol, label) => `<button type="button" class="project-icon-btn" data-act="${name}" data-value="${escapeHtml(id)}" aria-label="${label} la version ${number}" title="${label}">${icon(symbol)}</button>`;
+      return `<li><button type="button" class="version-open" data-act="open-version" data-value="${escapeHtml(id)}">${text}</button>${current.canVersion ? `${action('restore-version', 'history', 'Rétablir')}${action('erase-version', 'delete', 'Effacer')}` : ''}</li>`;
+    }
+
     const RENDERERS = {
+      versions: () => {
+        const { versions, canVersion } = current;
+        if (!canVersion && versions.length < 2) return '';
+        return info('Versions', '', `${versions.length > 1 ? `<ol class="version-list">${versions.map(renderVersion).join('')}</ol>` : ''}
+          ${canVersion ? `<label class="home-link task-sheet-file version-add">${icon('upload_file')}Déposer une nouvelle version<input type="file" id="item-sheet-version" class="sr-only"></label>` : ''}`);
+      },
       importance: () => info('Importance', 'importance', `<select id="item-sheet-importance" class="project-input"${off()}>${optionsHtml(IMPORTANCE_LEVELS, current.record.importance || 'normal')}</select>`),
       start: () => info('Date', 'start', input('date', 'start', opts.readEventDates(current.record).start)),
       end: () => info('Dernier jour', 'end', input('date', 'end', opts.readEventDates(current.record).end)),
@@ -607,6 +609,12 @@
       }, files.length > 1 ? 'Fichiers joints' : 'Fichier joint');
     }
 
+    async function addVersion(file) {
+      const sheet = current;
+      const answer = await opts.askNewVersion(sheet, file);
+      if (answer && current === sheet) await enqueue((target) => opts.addVersion(target, file, answer.note), 'Nouvelle version déposée');
+    }
+
     function commit(field) {
       const name = field.id.replace('item-sheet-', '');
       const { value } = field;
@@ -625,7 +633,11 @@
         added.add('tasks');
         void save({ linkedTaskIds: [...(current.record.linkedTaskIds || []), value] }, 'Tâche liée');
       } else if (name === 'project') void enqueue((target) => opts.moveDocument(target, value || null), value ? 'Document rangé dans le projet' : 'Document sorti du projet');
-      else if (name === 'files') {
+      else if (name === 'version') {
+        const [file] = field.files;
+        field.value = '';
+        if (file) void addVersion(file);
+      } else if (name === 'files') {
         const files = [...field.files];
         field.value = '';
         addFiles(files);
@@ -680,6 +692,25 @@
         saveText();
         await queue;
         if (current === sheet && sheet.target) await opts.openNoteCalendar(sheet.target, () => open('note', sheet.target));
+      },
+      'open-version'(id) {
+        const { target, versions } = current;
+        const { name } = versions.find((version) => version.id === id);
+        void open('file', { name, read: () => opts.readVersion(target, id) }, () => open('document', target));
+      },
+      'restore-version'(id) {
+        const { number } = current.versions.find((version) => version.id === id);
+        void enqueue((target) => opts.restoreVersion(target, id), `Version ${number} rétablie`);
+      },
+      async 'erase-version'(id) {
+        const sheet = current;
+        const { number } = sheet.versions.find((version) => version.id === id);
+        if (!await opts.askDelete(`Effacer définitivement la version ${number} ?\n\nSon fichier sera supprimé du dossier partagé, pour tout le monde. Cette action est irréversible.`, 'Effacer') || current !== sheet) return;
+        await enqueue(async (target) => {
+          const removed = await opts.removeVersion(target, id);
+          if (removed.ok) opts.notify(removed.fileKept ? 'Version effacée ; son fichier est conservé car il sert encore ailleurs' : `Version ${number} effacée`);
+          return removed;
+        });
       },
       'open-task': (taskId) => opts.openTask(current, taskId),
       'remove-file': (id) => void enqueue((target) => opts.removeNoteFile(target, id), 'Fichier retiré'),

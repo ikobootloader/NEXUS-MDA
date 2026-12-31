@@ -665,7 +665,7 @@
       return [
         ['open_in_full', 'Ouvrir la fiche', () => opts.openTask(ref)],
         ['mail', 'Envoyer par e-mail', () => opts.emailTask(ref)],
-        ...(canEdit ? [['create_new_folder', 'Convertir en projet', () => opts.convertTask(ref)]] : []),
+        ...(canEdit ? [['event', 'Convertir en événement', () => opts.convertTaskToEvent(ref)], ['create_new_folder', 'Convertir en projet', () => opts.convertTask(ref)]] : []),
         ...(last.length ? [null, ...last] : [])
       ];
     }

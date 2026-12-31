@@ -129,11 +129,6 @@ const extendedEmojiPalette = [
   '\u{1F9FE}', '\u{1F5C3}\u{FE0F}', '\u{1F5C4}\u{FE0F}', '\u{1F4DC}', '\u{1F4C3}', '\u{1F9FE}', '\u{1F4F0}', '\u{1F3F7}\u{FE0F}', '\u{1F4A2}', '\u{1F53D}'
 ];
 
-/** Argument texte sûr d'un gestionnaire en ligne (voir `TaskMDACoreUtils.jsArg`). */
-function jsArg(value) {
-  return coreUtils.jsArg(value);
-}
-
 function getProfanityFilterMode() {
   const raw = String(localStorage.getItem(PROFANITY_FILTER_MODE_STORAGE_KEY) || '').trim().toLowerCase();
   return PROFANITY_FILTER_MODES.has(raw) ? raw : PROFANITY_FILTER_DEFAULT_MODE;
@@ -199,10 +194,9 @@ function extractDataUrlMimeType(url) {
   return mime;
 }
 
-/** Adresse sans danger dans la page : web, fichier de la page, ou contenu d'un des types donnés. Sinon, vide. */
-function sanitizeUrlForDom(url, types, { allowHttp = true } = {}) {
+/** Adresse sans danger dans la page : fichier de la page, ou contenu d'un des types donnés. Sinon, vide : rien n'est lu sur le web. */
+function sanitizeUrlForDom(url, types) {
   const raw = String(url || '').trim();
-  if (/^https?:\/\//i.test(raw)) return allowHttp ? raw : '';
   if (/^blob:/i.test(raw)) return raw;
   const mime = extractDataUrlMimeType(raw);
   return mime && types.some((type) => mime.startsWith(type)) ? raw : '';
@@ -215,7 +209,7 @@ function sanitizeAvatarDataUrl(url) {
 function safeAvatarInlineStyle(url, fallbackColor) {
   const safeUrl = sanitizeAvatarDataUrl(url);
   if (safeUrl) {
-    const escapedUrl = safeUrl.replace(/'/g, '%27').replace(/"/g, '%22');
+    const escapedUrl = safeUrl.replace(/['"&()\\]/g, encodeURIComponent).replace(/'/g, '%27');
     return `background-image:url('${escapedUrl}'); background-size:cover; background-position:center; color:transparent;`;
   }
   return `background:${fallbackColor};`;

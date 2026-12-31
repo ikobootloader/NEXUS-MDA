@@ -5,9 +5,7 @@
  */
 
 function normalizeMentionHandle(value) {
-  const raw = String(value || '').toLowerCase();
-  const noAccent = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  return noAccent.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'agent';
+  return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'agent';
 }
 
 /** Personnes que l'on peut citer, avec leur identifiant de mention (`handle`), et recherche de celles que désigne une mention. */
@@ -33,45 +31,28 @@ const MENTION_PATTERN = /@\[([^\]]+)\]|(?<![\w.-])@([a-z0-9][a-z0-9._-]{1,30})/g
 const extractMentionedUserIdsFromText = (text, catalog) => new Set([...text.matchAll(MENTION_PATTERN)].flatMap(([, name, handle]) => catalog.find(name, handle).map(({ userId }) => userId)));
 
 function renderGlobalFeedContentHtml(content, catalog) {
-  const raw = String(content || '');
-  const sanitizedHtml = sanitizeProjectDescriptionHtml(raw, { allowRichTextInlineStyles: true });
   const host = document.createElement('div');
-  host.innerHTML = sanitizedHtml;
-
-  const replaceMentionsInTextNode = (textNode) => {
-    const text = String(textNode?.textContent || '');
-    if (!text || !text.includes('@')) return;
-    let cursor = 0;
+  host.innerHTML = sanitizeProjectDescriptionHtml(String(content || ''), { allowRichTextInlineStyles: true });
+  const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  const texts = [];
+  while (walker.nextNode()) texts.push(walker.currentNode);
+  texts.forEach((node) => {
+    const text = node.textContent;
     const parts = [];
-
+    let cursor = 0;
     for (const match of text.matchAll(MENTION_PATTERN)) {
-      const end = match.index + match[0].length;
-      if (match.index > cursor) parts.push(document.createTextNode(text.slice(cursor, match.index)));
-      const [, name, handle] = match;
+      const [whole, name, handle] = match;
       const found = catalog.find(name, handle);
       const [user] = found;
-      const isAlone = found.length === 1 && user.choice === user.name;
-      const mentionLabel = isAlone ? `@${user.name} (@${user.handle})` : `@${name || (found.length === 1 ? user.choice : handle)}`;
-      const mentionEl = document.createElement('span');
-      mentionEl.className = 'feed-mention';
-      mentionEl.textContent = mentionLabel;
-      parts.push(mentionEl);
-      cursor = end;
+      const isAlone = found.length === 1;
+      const mention = document.createElement('span');
+      mention.className = 'feed-mention';
+      mention.textContent = isAlone && user.choice === user.name ? `@${user.name} (@${user.handle})` : `@${name || (isAlone ? user.choice : handle)}`;
+      parts.push(text.slice(cursor, match.index), mention);
+      cursor = match.index + whole.length;
     }
-    if (!parts.length) return;
-    if (cursor < text.length) {
-      parts.push(document.createTextNode(text.slice(cursor)));
-    }
-    textNode.replaceWith(...parts);
-  };
-
-  const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
-  const textNodes = [];
-  let current = null;
-  while ((current = walker.nextNode())) {
-    textNodes.push(current);
-  }
-  textNodes.forEach(replaceMentionsInTextNode);
+    if (parts.length) node.replaceWith(...parts, text.slice(cursor));
+  });
   return host.innerHTML;
 }
 
@@ -170,33 +151,14 @@ async function syncGlobalFeedFromSharedFolder() {
 const FEED_UNIT_TYPE_LABELS = Object.freeze({ community: 'Communauté', service: 'Service', group: 'Groupe' });
 let feedAudienceContextCache = null;
 
-function listFeedUnitIds(values) {
-  const out = [];
-  const visit = (value) => {
-    if (Array.isArray(value)) {
-      value.forEach(visit);
-      return;
-    }
-    String(value ?? '').split(',').forEach((part) => {
-      const id = part.trim();
-      if (id) out.push(id);
-    });
-  };
-  visit(values);
-  return Array.from(new Set(out));
-}
+/** Identifiants d'unités, quelle que soit leur écriture : liste, listes imbriquées ou texte à virgules. */
+const listFeedUnitIds = (values) => [...new Set([values].flat(Infinity).flatMap((value) => String(value ?? '').split(',')).map((id) => id.trim()).filter(Boolean))];
 
 function buildFeedUnitDirectory(communities, services, groups) {
-  const units = [];
-  (communities || []).forEach((row) => {
-    if (row?.id) units.push({ key: `community:${row.id}`, type: 'community', label: String(row.name || 'Communauté').trim(), parentKey: '' });
-  });
-  (services || []).forEach((row) => {
-    if (row?.id) units.push({ key: `service:${row.id}`, type: 'service', label: String(row.name || 'Service').trim(), parentKey: row.communityId ? `community:${row.communityId}` : '' });
-  });
-  (groups || []).forEach((row) => {
-    if (row?.id) units.push({ key: `group:${row.id}`, type: 'group', label: String(row.name || 'Groupe').trim(), parentKey: row.serviceId ? `service:${row.serviceId}` : '' });
-  });
+  const toUnits = (rows, type, parentType, parentField) => rows.filter(({ id }) => id).map((row) => ({
+    key: `${type}:${row.id}`, type, label: String(row.name || FEED_UNIT_TYPE_LABELS[type]).trim(), parentKey: row[parentField] ? `${parentType}:${row[parentField]}` : ''
+  }));
+  const units = [...toUnits(communities, 'community'), ...toUnits(services, 'service', 'community', 'communityId'), ...toUnits(groups, 'group', 'service', 'serviceId')];
   return { units, byKey: new Map(units.map((unit) => [unit.key, unit])) };
 }
 
@@ -205,24 +167,25 @@ function buildFeedUnitDirectory(communities, services, groups) {
  * une information ciblant une unité touche ainsi toutes les unités qu'elle contient.
  */
 function computeFeedMemberUnitKeys(myAgents, groups, directory) {
-  const keys = new Set();
-  const agentIds = new Set((myAgents || []).map((agent) => String(agent?.id || '')).filter(Boolean));
-  (myAgents || []).forEach((agent) => {
-    listFeedUnitIds([agent?.communityId, agent?.communityIds]).forEach((id) => keys.add(`community:${id}`));
-    listFeedUnitIds([agent?.serviceId, agent?.serviceIds]).forEach((id) => keys.add(`service:${id}`));
-    listFeedUnitIds(agent?.groupIds).forEach((id) => keys.add(`group:${id}`));
-  });
-  (groups || []).forEach((group) => {
-    if (group?.id && listFeedUnitIds(group.memberAgentIds).some((id) => agentIds.has(id))) keys.add(`group:${group.id}`);
-  });
-  Array.from(keys).forEach((key) => {
-    let parentKey = directory.byKey.get(key)?.parentKey || '';
-    for (let depth = 0; parentKey && depth < 5; depth += 1) {
-      keys.add(parentKey);
-      parentKey = directory.byKey.get(parentKey)?.parentKey || '';
-    }
+  const agentIds = new Set(myAgents.map(({ id }) => id));
+  const toKeys = (type, values) => listFeedUnitIds(values).map((id) => `${type}:${id}`);
+  const keys = new Set([
+    ...myAgents.flatMap((agent) => [...toKeys('community', [agent.communityId, agent.communityIds]), ...toKeys('service', [agent.serviceId, agent.serviceIds]), ...toKeys('group', agent.groupIds)]),
+    ...groups.filter(({ memberAgentIds }) => listFeedUnitIds(memberAgentIds).some((id) => agentIds.has(id))).map(({ id }) => `group:${id}`)
+  ]);
+  // Une clé ajoutée pendant le parcours est visitée à son tour : on remonte ainsi jusqu'à la communauté.
+  keys.forEach((key) => {
+    const { parentKey } = directory.byKey.get(key) || {};
+    if (parentKey) keys.add(parentKey);
   });
   return keys;
+}
+
+/** Nom de chaque compte ; la première liste qui le connaît l'emporte. */
+function readAccountNames(...lists) {
+  const names = new Map();
+  lists.flat().forEach(({ userId, name }) => { if (userId && !names.has(userId)) names.set(userId, String(name || '').trim()); });
+  return names;
 }
 
 /**
@@ -240,27 +203,13 @@ async function readWorkflowMembers() {
     getAllDecrypted('users', 'userId'),
     getAllDecrypted('directoryUsers', 'userId')
   ]);
-  const directory = buildFeedUnitDirectory(communities, services, groups);
-  const membersByKey = new Map(directory.units.map((unit) => [unit.key, new Set()]));
-  const accounts = new Map();
-  [].concat(users || [], directoryUsers || []).forEach((row) => {
-    const userId = String(row?.userId || '').trim();
-    if (userId && !accounts.has(userId)) accounts.set(userId, String(row?.name || '').trim());
-  });
-  (agents || []).forEach((agent) => {
-    const userId = String(agent?.metadata?.userId || '').trim();
-    if (userId && !accounts.has(userId)) accounts.set(userId, String(agent?.displayName || '').trim());
-  });
+  const { units, ...directory } = buildFeedUnitDirectory(communities, services, groups);
+  const accounts = readAccountNames(users, directoryUsers, agents.map(({ metadata, displayName }) => ({ userId: metadata?.userId, name: displayName })));
   const agentsByAccount = new Map([...accounts].map(([userId, name]) => [userId, window.TaskMDAWorkflow.getWorkflowAgentsForIdentity(agents, userId, name)]));
-  agentsByAccount.forEach((accountAgents, userId) => {
-    computeFeedMemberUnitKeys(accountAgents, groups, directory).forEach((key) => membersByKey.get(key)?.add(userId));
-  });
-  const unitGroups = directory.units.map((unit) => ({
-    groupKey: unit.key,
-    name: `${FEED_UNIT_TYPE_LABELS[unit.type]} · ${unit.label}`,
-    description: 'Workflow › Organisation',
-    memberUserIds: Array.from(membersByKey.get(unit.key) || []),
-    source: 'workflow'
+  const keysByAccount = [...agentsByAccount].map(([userId, mine]) => [userId, computeFeedMemberUnitKeys(mine, groups, directory)]);
+  const unitGroups = units.map(({ key, type, label }) => ({
+    groupKey: key, name: `${FEED_UNIT_TYPE_LABELS[type]} · ${label}`, description: 'Workflow › Organisation', source: 'workflow',
+    memberUserIds: keysByAccount.filter(([, keys]) => keys.has(key)).map(([userId]) => userId)
   }));
   return { agents, agentsByAccount, unitGroups };
 }
@@ -309,10 +258,7 @@ async function convertLocalGroupsToWorkflow(groupKeys = null) {
     showToast('Conversion réservée aux Admins application et managers Workflow');
     return 0;
   }
-  const wanted = Array.isArray(groupKeys) ? new Set(groupKeys) : null;
-  const changedGroups = new Set();
-  const localGroups = ((await getAllDecrypted('globalGroups', 'groupKey')) || [])
-    .filter((group) => group?.groupKey && (!wanted || wanted.has(group.groupKey)));
+  const localGroups = (await getAllDecrypted('globalGroups', 'groupKey')).filter(({ groupKey }) => !groupKeys || groupKeys.includes(groupKey));
   if (!localGroups.length) return 0;
   const [workflowGroups, agents, users, directoryUsers, workflowTasks, procedures] = await Promise.all([
     getAllDecrypted('workflowGroups', 'id'),
@@ -322,60 +268,34 @@ async function convertLocalGroupsToWorkflow(groupKeys = null) {
     getAllDecrypted('workflowTasks', 'id'),
     getAllDecrypted('workflowProcedures', 'id')
   ]);
-  const accountNames = new Map();
-  [].concat(users || [], directoryUsers || []).forEach((row) => {
-    const userId = String(row?.userId || '').trim();
-    if (userId && !accountNames.has(userId)) accountNames.set(userId, String(row?.name || '').trim());
-  });
+  const accountNames = readAccountNames(users, directoryUsers);
   const toHex = (value) => Array.from(new TextEncoder().encode(value), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const changedGroups = new Set();
   const changedAgents = new Set();
   const keyMap = new Map();
   const stamp = Date.now();
+  const dates = { createdAt: stamp, updatedAt: stamp };
 
   for (const local of localGroups) {
     const name = String(local.name || local.groupKey).trim();
     const nameKey = normalizeSearch(name).trim();
-    let group = (workflowGroups || []).find((row) => normalizeSearch(row?.name || '').trim() === nameKey);
+    let group = workflowGroups.find((row) => normalizeSearch(row.name || '').trim() === nameKey);
     if (!group) {
       group = {
-        id: `wf-group-local-${toHex(nameKey)}`,
-        name,
-        description: String(local.description || '').trim(),
-        type: 'metier',
-        serviceId: null,
-        memberAgentIds: [],
-        metadata: { convertedFrom: 'globalGroup' },
-        createdAt: stamp,
-        updatedAt: stamp
+        id: `wf-group-local-${toHex(nameKey)}`, name, description: String(local.description || '').trim(), type: 'metier', serviceId: null, memberAgentIds: [],
+        metadata: { convertedFrom: 'globalGroup' }, ...dates
       };
       workflowGroups.push(group);
     }
     const memberAgentIds = new Set(listFeedUnitIds(group.memberAgentIds));
-    for (const rawUserId of (local.memberUserIds || [])) {
-      const userId = String(rawUserId || '').trim();
-      if (!userId) continue;
+    for (const userId of (local.memberUserIds || []).filter(Boolean)) {
       const displayName = accountNames.get(userId) || userId;
-      let agent = (window.TaskMDAWorkflow.getWorkflowAgentsForIdentity(agents, userId, displayName) || [])[0];
+      let [agent] = window.TaskMDAWorkflow.getWorkflowAgentsForIdentity(agents, userId, displayName);
       if (!agent) {
         agent = {
-          id: `wf-agent-user-${toHex(userId)}`,
-          displayName,
-          handle: buildUniqueWorkflowAgentHandle(displayName, agents),
-          title: 'Agent',
-          serviceId: null,
-          serviceIds: [],
-          communityId: null,
-          communityIds: [],
-          groupIds: [],
-          managerAgentId: null,
-          mission: '',
-          responsibilities: [],
-          skills: [],
-          tools: [],
-          canEditWorkflow: false,
-          metadata: { userId, source: 'group_conversion' },
-          createdAt: stamp,
-          updatedAt: stamp
+          id: `wf-agent-user-${toHex(userId)}`, displayName, handle: buildUniqueWorkflowAgentHandle(displayName, agents), title: 'Agent',
+          serviceId: null, serviceIds: [], communityId: null, communityIds: [], groupIds: [], managerAgentId: null,
+          mission: '', responsibilities: [], skills: [], tools: [], canEditWorkflow: false, metadata: { userId, source: 'group_conversion' }, ...dates
         };
         agents.push(agent);
         changedAgents.add(agent);
@@ -383,13 +303,11 @@ async function convertLocalGroupsToWorkflow(groupKeys = null) {
       memberAgentIds.add(agent.id);
       const agentGroupIds = listFeedUnitIds(agent.groupIds);
       if (!agentGroupIds.includes(group.id)) {
-        agent.groupIds = agentGroupIds.concat(group.id);
-        agent.updatedAt = stamp;
+        Object.assign(agent, { groupIds: [...agentGroupIds, group.id], updatedAt: stamp });
         changedAgents.add(agent);
       }
     }
-    group.memberAgentIds = Array.from(memberAgentIds);
-    group.updatedAt = stamp;
+    Object.assign(group, { memberAgentIds: [...memberAgentIds], updatedAt: stamp });
     changedGroups.add(group);
     keyMap.set(local.groupKey, `group:${group.id}`);
   }
@@ -397,8 +315,8 @@ async function convertLocalGroupsToWorkflow(groupKeys = null) {
     changedGroups.forEach((group) => tx.put('workflowGroups', group));
     changedAgents.forEach((agent) => tx.put('workflowAgents', agent));
     for (const [storeName, rows] of [['workflowTasks', workflowTasks], ['workflowProcedures', procedures]]) {
-      for (const row of (rows || [])) {
-        const keys = listFeedUnitIds(row?.linkedGroupKeys);
+      for (const row of rows) {
+        const keys = listFeedUnitIds(row.linkedGroupKeys);
         if (keys.some((key) => keyMap.has(key))) tx.put(storeName, { ...row, linkedGroupKeys: Array.from(new Set(keys.map((key) => keyMap.get(key) || key))) });
       }
     }
@@ -408,22 +326,11 @@ async function convertLocalGroupsToWorkflow(groupKeys = null) {
   return converted.ok ? localGroups.length : 0;
 }
 
-function getFeedPostAudience(post) {
-  return Array.isArray(post?.audienceUnits) ? post.audienceUnits : [];
-}
+const isGlobalPostForMyUnitsInContext = (post, ctx) => (post.audienceUnits || []).some(({ key }) => ctx.memberKeys.has(key));
 
-function isGlobalPostForMyUnitsInContext(post, ctx) {
-  return getFeedPostAudience(post).some((unit) => ctx.memberKeys.has(String(unit?.key || '')));
-}
-
-// Visible : information publique, ou auteur, personne mentionnée, membre d'une unité ciblée, super-admin.
-function isGlobalPostVisibleInContext(post, ctx) {
-  if (!getFeedPostAudience(post).length || ctx.isSuperAdmin) return true;
-  const me = ctx.userId;
-  if (me && String(post?.authorUserId || '') === me) return true;
-  if (me && (Array.isArray(post?.mentions) ? post.mentions : []).map((id) => String(id || '')).includes(me)) return true;
-  return isGlobalPostForMyUnitsInContext(post, ctx);
-}
+/** Visible : information publique, ou auteur, personne mentionnée, membre d'une unité ciblée, super-admin. */
+const isGlobalPostVisibleInContext = (post, ctx) => !post.audienceUnits?.length || ctx.isSuperAdmin || post.authorUserId === ctx.userId
+  || Boolean(post.mentions?.includes(ctx.userId)) || isGlobalPostForMyUnitsInContext(post, ctx);
 
 async function buildFeedAudienceContext() {
   const [communities, services, groups, agents] = await Promise.all([
@@ -433,7 +340,7 @@ async function buildFeedAudienceContext() {
     getAllDecrypted('workflowAgents', 'id')
   ]);
   const directory = buildFeedUnitDirectory(communities, services, groups);
-  const myAgents = window.TaskMDAWorkflow.getWorkflowAgentsForIdentity(agents, currentUser?.userId, currentUser?.name) || [];
+  const myAgents = window.TaskMDAWorkflow.getWorkflowAgentsForIdentity(agents, currentUser?.userId, currentUser?.name);
   feedAudienceContextCache = {
     directory,
     memberKeys: computeFeedMemberUnitKeys(myAgents, groups, directory),
@@ -445,7 +352,7 @@ async function buildFeedAudienceContext() {
 
 async function filterVisibleGlobalPosts(posts) {
   const ctx = await buildFeedAudienceContext();
-  return (Array.isArray(posts) ? posts : []).filter((post) => isGlobalPostVisibleInContext(post, ctx));
+  return posts.filter((post) => isGlobalPostVisibleInContext(post, ctx));
 }
 
 const isNotePost = (post) => /^(global|project)-note:/.test(post.sourceEventId || '');
@@ -590,59 +497,41 @@ async function createStandaloneDocuments(files, shared) {
   return ids;
 }
 
-async function cleanupGlobalDocsByIds(docIds = []) {
-  const normalizedIds = Array.from(new Set(
-    (Array.isArray(docIds) ? docIds : [])
-      .map((id) => String(id || '').trim())
-      .filter(Boolean)
-  ));
-  if (normalizedIds.length === 0) return;
-  for (const docId of normalizedIds) {
-    const doc = await nexusApi.documents.get(docId);
+/** Supprime des documents hors projet avec leur fichier. */
+async function cleanupGlobalDocsByIds(ids) {
+  for (const id of ids) {
+    const doc = await nexusApi.documents.get(id);
     if (!doc) continue;
-    if (doc.storageMode === 'fs'
-      && doc.storagePath
-      && sharedFolderHandle
-      && window.TaskMDADocumentStorage?.removeFile) {
-      try {
-        await window.TaskMDADocumentStorage.removeFile(sharedFolderHandle, doc.storagePath);
-      } catch (_) {}
-    }
-    await nexusApi.documents.remove(docId);
+    if (doc.storageMode === 'fs') await eraseDocumentFile(doc.storagePath).catch((error) => console.warn('Document file not erased:', error));
+    await nexusApi.documents.remove(id);
   }
 }
 
-function renderGlobalFeed() {
-  return listsRuntime.render('feed');
-}
+const renderGlobalFeed = () => listsRuntime.render('feed');
 
 /** Ouvre le projet, la tâche, la note ou l'événement lié à une information. */
 async function openGlobalFeedReference(type, refId) {
   const id = decodeURIComponent(refId);
-  if (type === 'project') await showProjectDetail(id, { resetScroll: true });
-  else if (type === 'task') {
-    await showGlobalWorkspace('tasks');
-    await openGlobalTaskDetails(id);
-  } else if (type === 'project-note') {
-    const [projectId, noteId] = id.split(':');
-    await showProjectDetail(projectId, { resetScroll: true });
-    setProjectView('notes');
-    await itemsRuntime.openNote({ projectId, noteId });
-  } else if (type === 'global-note') {
-    await showGlobalWorkspace('notes');
-    await itemsRuntime.openNote(id);
-  } else if (type === 'calendar-info') {
-    await showGlobalWorkspace('calendar');
-    await itemsRuntime.openEvent(id);
-  } else if (type === 'evolution') {
-    await showGlobalWorkspace('si');
-    await siRuntime.openEvolution(id);
-  } else if (type === 'proposal') {
-    await openProposal(id);
-  } else if (type === 'triage') {
-    await showGlobalWorkspace('si');
-    siRuntime.openTriage();
-  }
+  const inWorkspace = (view, open) => async () => {
+    await showGlobalWorkspace(view);
+    await open(id);
+  };
+  const openings = {
+    project: () => showProjectDetail(id, { resetScroll: true }),
+    task: inWorkspace('tasks', openGlobalTaskDetails),
+    async 'project-note'() {
+      const [projectId, noteId] = id.split(':');
+      await showProjectDetail(projectId, { resetScroll: true });
+      setProjectView('notes');
+      await itemsRuntime.openNote({ projectId, noteId });
+    },
+    'global-note': inWorkspace('notes', itemsRuntime.openNote),
+    'calendar-info': inWorkspace('calendar', itemsRuntime.openEvent),
+    evolution: inWorkspace('si', siRuntime.openEvolution),
+    proposal: inWorkspace('proposals', proposalsRuntime.open),
+    triage: inWorkspace('si', siRuntime.openTriage)
+  };
+  if (Object.hasOwn(openings, type)) await openings[type]();
 }
 
 async function openProposal(id) {
@@ -650,6 +539,4 @@ async function openProposal(id) {
   await proposalsRuntime.open(id);
 }
 
-function openGlobalFeedPost(postId) {
-  return feedRuntime.openPost(postId);
-}
+const openGlobalFeedPost = (postId) => feedRuntime.openPost(postId);

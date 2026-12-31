@@ -42,7 +42,7 @@
       const eventEntries = events.filter((item) => opts.getStartDate(item)).map((item) => {
         const { start, end } = readEventDates(item);
         return toEntry('event', item, {
-          title: item.title, text: item.notes || '', theme: item.theme || '', source: 'Hors projet', author: authorOf(item), start, end, from: item.startTime || '', to: item.endTime || '',
+          title: item.title, text: item.notes || '', theme: item.theme || '', source: 'Hors projet', author: authorOf(item), start, end, from: opts.getStartTime(item), to: opts.getEndTime(item),
           isPersonal: isPersonal('event', item), isMine: isMine(item), isArchived: Boolean(item.archivedAt), canEdit: opts.canManage(item)
         });
       });
@@ -110,6 +110,7 @@
         id: record.id, record, name: record.name || 'Document', theme: themes.join(', '), themes, projectId: record.sourceProjectId || null, projectName,
         isPersonal: !state && isPersonal('document', record), isMine: !isAttachment && isMine(record), author: isAttachment ? '' : authorOf(record), tasks,
         size: Number(record.size) || 0, at: Number(record.createdAt) || 0, canEdit: canManage, isAttachment, canRemove: canManage || canEditAttachment,
+        versions: isAttachment ? [] : global.TaskMDADocumentVersions.list(record), canVersion: canManage && (!state || opts.canEditProject(state)),
         // Le contenu d'un document de projet se modifie avec les droits sur le projet ; celui d'une pièce jointe, avec ceux sur la tâche.
         isEditable: opts.isDocumentEditable(record) && (isAttachment ? canEditAttachment : canManage && (!state || opts.canEditProject(state)))
       };
@@ -376,6 +377,21 @@
     };
     let editableProjects = [];
 
+    /** Versions à montrer dans la fiche, la plus récente d'abord. */
+    const describeVersions = ({ record, versions }) => versions.map((version) => ({
+      id: version.id, number: version.number, name: global.TaskMDADocumentVersions.nameWithNumber(record.name, version), note: version.note || '', isCurrent: global.TaskMDADocumentVersions.isCurrent(record, version),
+      details: [version.savedAt && global.TaskMDAFeed.describeMoment(version.savedAt), version.savedBy && opts.getUserName(version.savedBy, version.savedByName), version.size && opts.formatFileSize(version.size)].filter(Boolean).join(', ')
+    })).reverse();
+
+    /** Agit sur une version, relue à l'instant : un collègue a pu en ajouter ou en effacer. */
+    async function onVersion(target, versionId, act) {
+      const item = await findDocument(target);
+      const version = item?.versions.find(({ id }) => id === versionId);
+      if (version) return act(item, version);
+      notify('Cette version n’existe plus');
+      return null;
+    }
+
     /** Projets où la personne peut ranger un document. */
     async function refreshEditableProjects() {
       editableProjects = (await opts.listProjectStates()).filter((state) => !state.project.archivedAt && opts.canCreateDocument(state))
@@ -393,10 +409,10 @@
       async document(id) {
         const [item, projects] = [await findDocument(id), await refreshEditableProjects()];
         if (!item) return null;
-        const { record, projectId, projectName, isAttachment, canEdit, canRemove, isEditable } = item;
+        const { record, projectId, projectName, isAttachment, canEdit, canRemove, isEditable, canVersion } = item;
         const state = projectId ? await opts.getProjectState(projectId) : null;
         return {
-          item, record: { ...record, theme: item.theme }, projectId, projectName, isAttachment, canEdit: canEdit || (isAttachment && canRemove), canEditContent: isEditable,
+          item, record: { ...record, theme: item.theme }, projectId, projectName, isAttachment, canEdit: canEdit || (isAttachment && canRemove), canEditContent: isEditable, canVersion, versions: describeVersions(item),
           projects: projectId && !projects.some(([key]) => key === projectId) ? [...projects, [projectId, projectName]] : projects,
           tasks: isAttachment ? item.tasks.map((task) => [task.taskId, task.title]) : state ? state.tasks.filter((task) => !task.archivedAt || (record.linkedTaskIds || []).includes(task.taskId)).map((task) => [task.taskId, task.title || 'Tâche']) : [],
           files: [],
@@ -518,6 +534,16 @@
       download: async (sheet) => (sheet.kind === 'file' ? opts.downloadFile(await readDocument(sheet)) : opts.downloadDocument(sheet.record)),
       askConfirm: global.TaskMDAUI.askConfirm,
       readDocument, openContent: opts.openContent,
+      addVersion: async (target, file, note) => opts.addDocumentVersion(await findDocument(target), file, note),
+      readVersion: (target, versionId) => onVersion(target, versionId, opts.readDocumentVersion),
+      restoreVersion: async (target, versionId) => await onVersion(target, versionId, opts.restoreDocumentVersion) || REFUSED,
+      removeVersion: async (target, versionId) => await onVersion(target, versionId, opts.removeDocumentVersion) || REFUSED,
+      askNewVersion: ({ record }, file) => global.TaskMDAUI.ask({
+        title: 'Déposer une nouvelle version', confirmLabel: 'Déposer',
+        text: `Fichier : ${file.name}\n« ${global.TaskMDADocumentVersions.withExtensionOf(record.name, file.name)} » aura ce contenu. La version précédente reste consultable ; NEXUS garde les ${global.TaskMDADocumentVersions.MAX} dernières.`,
+        fields: [{ name: 'note', label: 'Commentaire (facultatif)', placeholder: 'Ce qui change' }]
+      }),
+      askDelete: global.TaskMDAUI.askDelete,
       saveContent: async (target, content) => opts.saveDocumentContent(await findDocument(target), content),
       refresh: (kind, target) => REFRESH[kind]({ projectId: readProjectId(target) })
     });

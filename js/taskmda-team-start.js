@@ -60,6 +60,7 @@ document.getElementById('btn-email-shared-attach')?.addEventListener('click', ()
 document.getElementById('btn-email-project-status')?.addEventListener('click', () => sendProjectStatusEmail(false));
 document.getElementById('btn-email-project-complete')?.addEventListener('click', () => sendProjectStatusEmail(true));
 bindProjectDiscussion();
+bindHierarchyDragAndDrop();
 // Documents cités dans un texte.
 document.addEventListener('click', (event) => {
   const link = event.target instanceof Element && event.target.closest('[data-open-doc-ref], [data-download-doc-ref]');
@@ -190,6 +191,33 @@ document.addEventListener('click', ({ target }) => {
   if (currentProjectState) renderMessages(currentProjectState.messages || []);
 });
 globalEmailRuntime?.bindDom();
+
+// Actions des boutons écrits avec `callAttrs`. Rien d'autre ne peut être lancé depuis le HTML.
+const PAGE_ACTIONS = {
+  openNotification, handleNotificationAction, toggleDashboardQuickLinks, focusElementById,
+  toggleProjectMessageReaction, toggleProjectReactionPicker, setProjectMessageReply, startEditMessage, saveEditedMessage, cancelEditMessage, deleteMessage,
+  inviteProjectMember, removeProjectMember, sendInvitationEmail, updateInviteStatus, selectProjectGroup, deleteProjectGroup, removeProjectTheme,
+  createProjectEpic, editProjectEpicPrompt, deleteProjectEpic, createProjectFeature, openProjectFeatureEditor, cancelProjectFeatureEditor, saveProjectFeatureEditor, deleteProjectFeature,
+  moveFeatureToEpicQuick, moveTaskToFeatureQuick
+};
+document.addEventListener('click', ({ target }) => {
+  const { call, args } = target.closest?.('[data-call]')?.dataset || {};
+  if (call && Object.hasOwn(PAGE_ACTIONS, call)) void PAGE_ACTIONS[call](...JSON.parse(args));
+});
+document.addEventListener('change', ({ target }) => {
+  if (target.dataset?.memberRole) void setProjectMemberRole(target.dataset.memberRole, target.value);
+});
+document.addEventListener('input', ({ target }) => {
+  if (target.matches?.('[data-message-draft]')) editingMessageDraft = target.value;
+});
+
+// Image jointe à un message, enregistrée dans le message même.
+document.addEventListener('click', (event) => {
+  const link = event.target.closest?.('a.message-attachment-chip');
+  if (!link) return;
+  event.preventDefault();
+  void downloadDataUrl(link.href, link.download, 'image/');
+});
 
 document.addEventListener('click', (event) => {
   const btn = event?.target instanceof Element

@@ -44,11 +44,11 @@
     return (2 * common) / (pairs(a).length + pairs(b).length);
   }
 
-  /** Adresse du service, sans fin inutile ; vide si elle n'est pas valable. */
+  /** Adresse du service, sans fin inutile ; vide si elle n'est pas valable, ou hors des sites de l'État : une clé d'accès lui est envoyée. */
   function cleanEndpoint(value) {
-    if (!/^https?:\/\//i.test(String(value || '').trim())) return '';
     try {
-      const { origin, host, pathname } = new URL(value.trim());
+      const { origin, host, pathname, protocol } = new URL(String(value || '').trim());
+      if (protocol !== 'https:' || !host.endsWith('.gouv.fr')) return '';
       const path = pathname.replace(/\/+$/, '');
       return origin + (host === 'gateway.api.esante.gouv.fr' && ['', '/fhir'].includes(path) ? '/fhir/v2' : path);
     } catch {
@@ -432,7 +432,7 @@
       byId('btn-via-annuaire-ror-test').addEventListener('click', async () => {
         const access = readAccess();
         if (!access.endpoint) {
-          opts.notify('Indiquez l’adresse du service');
+          opts.notify('Indiquez l’adresse du service, en https:// et sur un site en .gouv.fr');
           return;
         }
         opts.notify(await opts.runWithLoading(() => probe(access)).then(

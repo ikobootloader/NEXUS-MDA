@@ -37,7 +37,7 @@ async function listHomeExchanges() {
   }));
   const [post] = posts.filter(isManualUserWrittenGlobalFeedPost).sort(newestFirst);
   const title = post && (post.title || stripMentionMarkupForDashboard(getProjectDescriptionPlainText(post.content)));
-  return { conversations, post: post ? { postId: post.postId, title } : null };
+  return { conversations, post: post ? { postId: post.postId, title, importance: post.importance } : null };
 }
 
 /** Cinq projets : l'épinglé, puis les plus récents. */

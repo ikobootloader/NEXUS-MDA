@@ -18,7 +18,7 @@
         opts.showToast('Action non autorisée');
         return null;
       }
-      fields.theme = normalizeTaskThemeValue(fields.theme, 'General');
+      fields.theme = normalizeTaskThemeValue(fields.theme);
       const saved = await opts.runWithLoading(async () => {
         if (groupChoice) {
           const joined = await opts.joinTaskGroup(projectId, groupChoice);
@@ -81,7 +81,7 @@
       if (!updated.ok || updated.unchanged) return updated.ok;
       const { transition } = updated;
       if (transition.recurringRolloverApplied && transition.nextDueDate) {
-        opts.offerTaskUndo('🔁 Tâche récurrente replanifiée au ' + (opts.formatDate?.(transition.nextDueDate) || ''), updated);
+        opts.offerTaskUndo('🔁 Tâche récurrente replanifiée au ' + (opts.formatDate(transition.nextDueDate) || ''), updated);
       } else {
         opts.offerTaskUndo(status === 'termine' ? '✅ Tâche marquée comme réalisée' : '✅ Statut mis à jour', updated);
       }
@@ -115,11 +115,11 @@
       const projectId = getCurrentProjectId();
       if (!projectId) return;
 
-      const stateSnapshot = await opts.getProjectState?.(projectId);
+      const stateSnapshot = await opts.getProjectState(projectId);
       const task = stateSnapshot?.tasks?.find((t) => t.taskId === normalizedTaskId);
       if (!task) return;
-      if (!opts.canEditTaskInProject?.(task, stateSnapshot)) {
-        opts.showToast?.('Action non autorisée');
+      if (!opts.canEditTaskInProject(task, stateSnapshot)) {
+        opts.showToast('Action non autorisée');
         return;
       }
 
@@ -129,8 +129,8 @@
 
       const saved = await opts.tasksApi.update({ projectId, taskId: normalizedTaskId }, { attachments });
       if (!saved.ok) return;
-      opts.showToast?.('Document supprimé');
-      await opts.showProjectDetail?.(projectId);
+      opts.showToast('Document supprimé');
+      await opts.showProjectDetail(projectId);
     }
 
     return {

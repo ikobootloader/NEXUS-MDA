@@ -9,17 +9,10 @@ let globalMessageHiddenGroupChannels = readHiddenIds(GLOBAL_MESSAGE_HIDDEN_GROUP
 let globalMessageHiddenPeerConversations = readHiddenIds(GLOBAL_MESSAGE_HIDDEN_PEERS_STORAGE_KEY);
 let globalMessageClearedConversations = loadClearedConversations();
 
+/** Date de dernière lecture de chaque conversation, gardée sur ce poste. */
 function loadGlobalMessageReadMap() {
   try {
-    const raw = localStorage.getItem(GLOBAL_MESSAGE_READ_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    if (!parsed || typeof parsed !== 'object') return {};
-    const cleaned = {};
-    Object.entries(parsed).forEach(([key, value]) => {
-      const ts = Number(value || 0);
-      if (key && Number.isFinite(ts) && ts > 0) cleaned[String(key)] = ts;
-    });
-    return cleaned;
+    return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(GLOBAL_MESSAGE_READ_STORAGE_KEY)) || {}).map(([id, time]) => [id, Number(time)]).filter(([, time]) => time > 0));
   } catch {
     return {};
   }
@@ -27,24 +20,17 @@ function loadGlobalMessageReadMap() {
 
 function saveGlobalMessageReadMap() {
   try {
-    localStorage.setItem(GLOBAL_MESSAGE_READ_STORAGE_KEY, JSON.stringify(globalMessageReadMap || {}));
+    localStorage.setItem(GLOBAL_MESSAGE_READ_STORAGE_KEY, JSON.stringify(globalMessageReadMap));
   } catch {
-    // ignore quota/storage errors
+    // stockage du navigateur plein ou refusé : la lecture vaut jusqu'à la fermeture
   }
 }
 
-function getHiddenDocumentsStorageKey() {
-  return `taskmda_hidden_documents_v1:${currentUser?.userId || getCurrentUserId()}`;
-}
+const getHiddenDocumentsStorageKey = () => `taskmda_hidden_documents_v1:${currentUser?.userId || getCurrentUserId()}`;
 
 /** Documents de projet que la personne a retirés de sa seule vue (`projectId/docId`). */
-function readHiddenDocuments() {
-  return new Set(JSON.parse(localStorage.getItem(getHiddenDocumentsStorageKey()) || '[]'));
-}
-
-function writeHiddenDocuments(keys) {
-  localStorage.setItem(getHiddenDocumentsStorageKey(), JSON.stringify([...keys]));
-}
+const readHiddenDocuments = () => new Set(JSON.parse(localStorage.getItem(getHiddenDocumentsStorageKey()) || '[]'));
+const writeHiddenDocuments = (keys) => localStorage.setItem(getHiddenDocumentsStorageKey(), JSON.stringify([...keys]));
 
 /** Efface un fichier du dossier partagé ; `false` si celui-ci n'est pas connecté. Un fichier déjà absent convient. */
 async function eraseDocumentFile(storagePath) {
@@ -151,7 +137,7 @@ function buildMessageRecipientFields({ id, kind, peerId, memberIds }) {
   const base = { conversationId: id, source: sharedFolderHandle ? 'shared' : 'local' };
   if (kind === 'team') return { ...base, toUserId: GLOBAL_MESSAGE_BROADCAST_USER_ID, toUserIds: [], toName: GLOBAL_MESSAGE_BROADCAST_LABEL };
   const toUserIds = normalizeGlobalMessageUserIds([currentUser.userId, ...memberIds]);
-  if (kind === 'group') return { ...base, toUserId: buildGlobalGroupTargetUserId(id), toUserIds, toName: formatGlobalMessageNamedGroupLabel(toUserIds) };
+  if (kind === 'group') return { ...base, toUserId: `${GLOBAL_MESSAGE_GROUP_TARGET_PREFIX}${id}`, toUserIds, toName: `Groupe: ${getGroupConversationName(toUserIds)}` };
   return { ...base, toUserId: peerId, toUserIds, toName: resolveKnownUserIdentity(peerId, '').name };
 }
 
@@ -159,9 +145,9 @@ function buildMessageRecipientFields({ id, kind, peerId, memberIds }) {
 function getGroupConversationName(memberIds, record) {
   const known = findGlobalGroupNameByMembers(memberIds);
   if (known) return known;
-  const sent = String(record?.toName || '');
-  const isListOfPeople = !sent || sent === formatGlobalMessageGroupChannelLabel(memberIds.filter((id) => id !== record.fromUserId), true);
-  return (isListOfPeople ? formatGlobalMessageGroupChannelLabel(memberIds) : sent).replace(/^Groupe: /, '');
+  const sent = String(record?.toName || '').replace(/^Groupe: /, '');
+  const isListOfPeople = !sent || sent === formatGlobalMessageRecipientLabel(memberIds.filter((id) => id !== record.fromUserId));
+  return isListOfPeople ? formatGlobalMessageRecipientLabel(memberIds.filter((id) => id !== currentUser?.userId)) || 'Canal de groupe' : sent;
 }
 
 /** Groupes à qui écrire : les siens, ceux des référentiels et ceux des projets lisibles par tous. */
@@ -177,74 +163,33 @@ async function loadMessageGroups() {
     .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
 }
 
-async function renderGlobalMessages() {
-  await listsRuntime.render('messages');
+const renderGlobalMessages = () => listsRuntime.render('messages');
+
+const getDirectConversationId = (userA, userB) => (userA && userB ? [userA, userB].sort().join('__') : '');
+const getGlobalBroadcastConversationId = () => 'global__all';
+const isGlobalBroadcastTarget = (userId) => userId === GLOBAL_MESSAGE_BROADCAST_TARGET || userId === GLOBAL_MESSAGE_BROADCAST_USER_ID;
+const isGlobalGroupTarget = (userId) => String(userId || '').startsWith(GLOBAL_MESSAGE_GROUP_TARGET_PREFIX);
+const isGlobalGroupConversationId = (conversationId) => String(conversationId || '').startsWith(GLOBAL_MESSAGE_GROUP_CONVERSATION_PREFIX);
+
+/** Identifiants sans vide ni doublon, toujours dans le même ordre : l'identifiant d'un groupe en dépend. */
+const normalizeGlobalMessageUserIds = (userIds) => [...new Set((userIds || []).map((id) => String(id || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+
+function getGroupConversationId(userIds) {
+  const ids = normalizeGlobalMessageUserIds(userIds);
+  return ids.length < 2 ? '' : `${GLOBAL_MESSAGE_GROUP_CONVERSATION_PREFIX}${ids.join('__')}`;
 }
 
-function getDirectConversationId(userA, userB) {
-  const a = String(userA || '').trim();
-  const b = String(userB || '').trim();
-  if (!a || !b) return '';
-  return [a, b].sort().join('__');
-}
+const parseGroupConversationMemberIds = (conversationId) => (isGlobalGroupConversationId(conversationId)
+  ? normalizeGlobalMessageUserIds(String(conversationId).slice(GLOBAL_MESSAGE_GROUP_CONVERSATION_PREFIX.length).split('__'))
+  : []);
 
-function getGlobalBroadcastConversationId() {
-  return 'global__all';
-}
-
-function isGlobalBroadcastTarget(userId) {
-  const target = String(userId || '').trim();
-  return target === GLOBAL_MESSAGE_BROADCAST_TARGET || target === GLOBAL_MESSAGE_BROADCAST_USER_ID;
-}
-
-function isGlobalGroupTarget(userId) {
-  return String(userId || '').trim().startsWith(GLOBAL_MESSAGE_GROUP_TARGET_PREFIX);
-}
-
-function isGlobalGroupConversationId(conversationId) {
-  return String(conversationId || '').trim().startsWith(GLOBAL_MESSAGE_GROUP_CONVERSATION_PREFIX);
-}
-
-function normalizeGlobalMessageUserIds(userIds = []) {
-  return Array.from(new Set((userIds || [])
-    .map((id) => String(id || '').trim())
-    .filter(Boolean)))
-    .sort((a, b) => a.localeCompare(b, 'fr'));
-}
-
-function getGroupConversationId(userIds = []) {
-  const normalized = normalizeGlobalMessageUserIds(userIds);
-  if (normalized.length < 2) return '';
-  return `${GLOBAL_MESSAGE_GROUP_CONVERSATION_PREFIX}${normalized.join('__')}`;
-}
-
-function parseGroupConversationMemberIds(conversationId) {
-  const raw = String(conversationId || '').trim();
-  if (!isGlobalGroupConversationId(raw)) return [];
-  const payload = raw.slice(GLOBAL_MESSAGE_GROUP_CONVERSATION_PREFIX.length);
-  return normalizeGlobalMessageUserIds(payload.split('__'));
-}
-
-function buildGlobalGroupTargetUserId(conversationId) {
-  const cid = String(conversationId || '').trim();
-  if (!cid) return '';
-  return `${GLOBAL_MESSAGE_GROUP_TARGET_PREFIX}${cid}`;
-}
-
-function getGlobalMessageRecipientIds(msg) {
-  const fromField = Array.isArray(msg?.toUserIds) ? msg.toUserIds : [];
-  const normalizedField = normalizeGlobalMessageUserIds(fromField);
-  if (normalizedField.length > 0) return normalizedField;
-  const toUserId = String(msg?.toUserId || '').trim();
-  if (isGlobalGroupTarget(toUserId)) {
-    const fromConversation = parseGroupConversationMemberIds(String(msg?.conversationId || ''));
-    if (fromConversation.length > 0) return fromConversation;
-  }
-  if (toUserId && !isGlobalBroadcastTarget(toUserId)) {
-    const sender = String(msg?.fromUserId || '').trim();
-    return normalizeGlobalMessageUserIds([sender, toUserId]);
-  }
-  return [];
+/** Personnes d'une conversation, expéditeur compris ; aucune pour un message à toute l'équipe. */
+function getGlobalMessageRecipientIds({ toUserIds, toUserId, conversationId, fromUserId }) {
+  const listed = normalizeGlobalMessageUserIds(Array.isArray(toUserIds) ? toUserIds : []);
+  if (listed.length) return listed;
+  const inGroup = isGlobalGroupTarget(toUserId) ? parseGroupConversationMemberIds(conversationId) : [];
+  if (inGroup.length) return inGroup;
+  return toUserId && !isGlobalBroadcastTarget(toUserId) ? normalizeGlobalMessageUserIds([fromUserId, toUserId]) : [];
 }
 
 const isPrivateMessage = (msg) => !isGlobalBroadcastTarget(msg.toUserId);
@@ -255,86 +200,64 @@ const getMessageParticipantIds = (msg) => [...new Set([msg.fromUserId, ...getGlo
 const isMyMessage = (msg) => !isPrivateMessage(msg) || getMessageParticipantIds(msg).some((userId) => getCurrentUserIdAliases().has(userId));
 
 function isGlobalMessageVisibleForUser(msg, userId) {
-  const me = String(userId || '').trim();
-  if (!me || !msg) return false;
+  if (!userId || !msg) return false;
   if (Number(msg.receivedAt || msg.createdAt || 0) <= Number(globalMessageClearedConversations[msg.conversationId] || 0)) return false;
-  const fromId = String(msg.fromUserId || '').trim();
-  const toId = String(msg.toUserId || '').trim();
-  if (fromId === me) return true;
-  if (toId === me) return true;
-  if (isGlobalBroadcastTarget(toId)) return true;
-  if (!isGlobalGroupTarget(toId)) return false;
-  return getGlobalMessageRecipientIds(msg).includes(me);
+  return msg.fromUserId === userId || msg.toUserId === userId || isGlobalBroadcastTarget(msg.toUserId)
+    || (isGlobalGroupTarget(msg.toUserId) && getGlobalMessageRecipientIds(msg).includes(userId));
 }
 
-function formatGlobalMessageGroupChannelLabel(memberIds = [], includeSelf = false) {
-  const me = String(currentUser?.userId || '').trim();
-  const filtered = (memberIds || []).filter((id) => includeSelf ? true : String(id || '') !== me);
-  const recipientsLabel = formatGlobalMessageRecipientLabel(filtered);
-  return recipientsLabel ? `Groupe: ${recipientsLabel}` : 'Canal de groupe';
-}
-
-function findGlobalGroupNameByMembers(memberIds = []) {
-  const me = String(currentUser?.userId || '').trim();
-  const normalized = Array.from(new Set((memberIds || [])
-    .map((id) => String(id || '').trim())
-    .filter((id) => id && id !== me)))
-    .sort();
-  if (normalized.length === 0) return '';
-  for (const group of (groupCatalog || [])) {
-    const groupMembers = Array.from(new Set(((group?.memberUserIds || [])
-      .map((id) => String(id || '').trim())
-      .filter((id) => id && id !== me))))
-      .sort();
-    if (groupMembers.length !== normalized.length) continue;
-    if (groupMembers.every((id, idx) => id === normalized[idx])) {
-      return String(group?.name || '').trim();
-    }
-  }
-  return '';
-}
-
-function formatGlobalMessageNamedGroupLabel(memberIds = [], fallbackLabel = '') {
-  const groupName = findGlobalGroupNameByMembers(memberIds);
-  if (groupName) return `Groupe: ${groupName}`;
-  const fallback = String(fallbackLabel || '').trim();
-  if (fallback) return fallback;
-  return formatGlobalMessageGroupChannelLabel(memberIds);
+/** Groupe des référentiels composé des mêmes personnes ; soi-même n'est pas compté. */
+function findGlobalGroupNameByMembers(memberIds) {
+  const toKey = (ids) => normalizeGlobalMessageUserIds(ids).filter((id) => id !== currentUser?.userId).join('\n');
+  const key = toKey(memberIds);
+  return (key && groupCatalog.find((group) => toKey(group.memberUserIds) === key)?.name) || '';
 }
 
 /** Message tel qu'il est signé, envoyé et reçu. */
 function normalizeSharedMessage(msg) {
-  const incomingCreatedAt = Number(msg.createdAt || Date.now());
-  const incomingUpdatedAt = Number(msg.updatedAt || msg.editedAt || msg.deletedAt || incomingCreatedAt);
-  const normalizedRecipientIds = getGlobalMessageRecipientIds(msg);
+  const text = (value) => String(value || '');
+  const createdAt = Number(msg.createdAt || Date.now());
+  const { messageId, authorName, excerpt } = msg.replyTo || {};
   return {
-    messageId: String(msg.messageId || '').trim(),
-    conversationId: String(msg.conversationId || ''),
-    fromUserId: String(msg.fromUserId || ''),
-    fromName: String(msg.fromName || ''),
-    toUserId: String(msg.toUserId || ''),
-    toUserIds: normalizedRecipientIds,
-    toName: String(msg.toName || ''),
-    content: String(msg.content || ''),
+    messageId: text(msg.messageId).trim(),
+    conversationId: text(msg.conversationId),
+    fromUserId: text(msg.fromUserId),
+    fromName: text(msg.fromName),
+    toUserId: text(msg.toUserId),
+    toUserIds: getGlobalMessageRecipientIds(msg),
+    toName: text(msg.toName),
+    content: text(msg.content),
     contentHtml: sanitizeProjectDescriptionHtml(msg.contentHtml || ''),
     attachments: Array.isArray(msg.attachments) ? msg.attachments : [],
-    replyTo: msg.replyTo && typeof msg.replyTo === 'object'
-      ? {
-          messageId: String(msg.replyTo.messageId || '').trim(),
-          authorName: String(msg.replyTo.authorName || '').trim(),
-          excerpt: String(msg.replyTo.excerpt || '').trim()
-        }
-      : null,
+    replyTo: msg.replyTo && typeof msg.replyTo === 'object' ? { messageId: text(messageId).trim(), authorName: text(authorName).trim(), excerpt: text(excerpt).trim() } : null,
     reactions: normalizeMessageReactions(msg.reactions),
     reactionTimes: Object.fromEntries(Object.entries(msg.reactionTimes || {}).map(([userId, time]) => [userId, Number(time) || 0])),
-    createdAt: incomingCreatedAt,
+    createdAt,
     editedAt: Number(msg.editedAt || 0) || undefined,
     deletedAt: Number(msg.deletedAt || 0) || undefined,
-    updatedAt: incomingUpdatedAt,
+    updatedAt: Number(msg.updatedAt || msg.editedAt || msg.deletedAt || createdAt),
     source: 'shared',
     signature: msg.signature,
     reactionSignatures: { ...msg.reactionSignatures }
   };
+}
+
+/** Annonce un message reçu d'un collègue, s'il s'adresse à cette personne. */
+function notifyReceivedMessage(msg) {
+  const { messageId, conversationId, fromUserId, fromName, toUserId, toUserIds, toName } = msg;
+  const me = currentUser?.userId;
+  const isBroadcast = isGlobalBroadcastTarget(toUserId);
+  const isGroup = isGlobalGroupTarget(toUserId) || isGlobalGroupConversationId(conversationId);
+  if (fromUserId === me || !(toUserId === me || isBroadcast || (isGroup && toUserIds.includes(me)))) return;
+  const author = fromName || fallbackDirectoryName(fromUserId);
+  const [title, text, hint, linkLabel] = isBroadcast
+    ? ['Canal général', `${author} a publié dans le canal général`, GLOBAL_MESSAGE_BROADCAST_TARGET, 'Ouvrir le canal']
+    : isGroup
+      ? ['Canal groupe', `${author} a écrit dans ${toName || 'un canal de groupe'}`, `${GLOBAL_MESSAGE_GROUP_SELECTION_PREFIX}${conversationId}`, 'Ouvrir le canal']
+      : ['Message hors projet', `${author} vous a écrit`, '', 'Ouvrir la messagerie'];
+  addNotification(title, text, null, {
+    targetView: 'messages', targetType: 'global-message', targetId: messageId, hint, linkLabel, actorUserId: fromUserId, actorName: fromName, dedupeKey: `global-message:${messageId}`
+  });
 }
 
 async function syncGlobalMessagesFromSharedFolder() {
@@ -361,201 +284,94 @@ async function syncGlobalMessagesFromSharedFolder() {
       globalMessageHiddenGroupChannels.delete(msg.conversationId);
       if (msg.toUserId === me) globalMessageHiddenPeerConversations.delete(msg.fromUserId);
       saveHiddenConversations();
-      const toUserId = String(msg.toUserId || '');
-      const isBroadcast = isGlobalBroadcastTarget(toUserId);
-      const isGroup = isGlobalGroupTarget(toUserId) || isGlobalGroupConversationId(String(msg.conversationId || ''));
-      const isForMe = toUserId === me || isBroadcast || (isGroup && msg.toUserIds.includes(me));
-      if (isForMe && String(msg.fromUserId || '') !== me && msg.createdAt >= announcedFrom) {
-        const hintValue = isBroadcast
-          ? GLOBAL_MESSAGE_BROADCAST_TARGET
-          : (isGroup
-            ? `${GLOBAL_MESSAGE_GROUP_SELECTION_PREFIX}${String(msg.conversationId || '').trim()}`
-            : '');
-        addNotification(
-          isBroadcast ? 'Canal général' : (isGroup ? 'Canal groupe' : 'Message hors projet'),
-          isBroadcast
-            ? `${msg.fromName || fallbackDirectoryName(msg.fromUserId)} a publié dans le canal général`
-            : (isGroup
-              ? `${msg.fromName || fallbackDirectoryName(msg.fromUserId)} a écrit dans ${String(msg.toName || 'un canal de groupe')}`
-              : `${msg.fromName || fallbackDirectoryName(msg.fromUserId)} vous a écrit`),
-          null,
-          {
-            targetView: 'messages',
-            actorUserId: msg.fromUserId,
-            actorName: msg.fromName || '',
-            targetType: 'global-message',
-            targetId: messageId,
-            hint: hintValue,
-            dedupeKey: `global-message:${messageId}`,
-            linkLabel: isBroadcast || isGroup ? 'Ouvrir le canal' : 'Ouvrir la messagerie'
-          }
-        );
-      }
+      if (msg.createdAt >= announcedFrom) notifyReceivedMessage(msg);
     }
   } catch (error) {
     if (error?.name !== 'NotFoundError') {
       console.warn('Global message shared sync failed:', error);
     }
   }
-  if (loaded > 0 && workspaceMode === 'global' && globalWorkspaceView === 'messages') {
-    await renderGlobalMessages();
-  }
+  if (loaded > 0 && isGlobalViewActive('messages')) await renderGlobalMessages();
   return { loaded };
 }
 
-function formatGlobalMessageRecipientLabel(recipientIds = []) {
-  const labels = recipientIds
-    .map((id) => resolveKnownUserIdentity(id, knownUsersCache.get(String(id || '').trim())?.name || '').name || fallbackDirectoryName(id))
-    .filter(Boolean);
-  if (labels.length === 0) return '';
-  if (labels.length === 1) return labels[0];
-  if (labels.length === 2) return `${labels[0]} et ${labels[1]}`;
-  return `${labels[0]}, ${labels[1]} +${labels.length - 2}`;
+/** « Léa », « Léa et Paul » ou « Léa, Paul +3 ». */
+function formatGlobalMessageRecipientLabel(recipientIds) {
+  const names = recipientIds.map((id) => resolveKnownUserIdentity(id).name);
+  return names.length > 2 ? `${names[0]}, ${names[1]} +${names.length - 2}` : names.join(' et ');
 }
 
+/** Pièces jointes d'un message : à télécharger si le fichier y est contenu, à ouvrir s'il est dans le dossier partagé. */
 function renderMessageAttachments(attachments) {
-  if (!attachments || attachments.length === 0) return '';
-  return `
-        <div class="message-attachments">
-          ${attachments.map((att, idx) => {
-        const isImage = String(att.type || '').startsWith('image/');
-        const label = escapeHtml(att.name || `fichier-${idx + 1}`);
-        const rawName = String(att.name || `fichier-${idx + 1}`);
-        const safeHref = sanitizeDownloadHref(att.data || '', String(att.type || ''));
-        const href = safeHref ? safeHref.replace(/"/g, '&quot;') : '#';
-        const sizeLabel = formatFileSize(Number(att.size || 0));
-        const hasStoragePath = String(att.storagePath || '').trim().length > 0;
-        const isDownloadable = Boolean(safeHref) || hasStoragePath;
-        const preview = safeHref && isImage
-          ? `
-                <span class="message-attachment-thumb">
-                  <img src="${href}" alt="${label}" loading="lazy">
-                </span>
-              `
-          : `
-                <span class="material-symbols-outlined text-base">attach_file</span>
-              `;
-        if (safeHref) {
-          return `
-                <a href="${href}" download="${escapeHtml(rawName)}" class="message-attachment-chip ${isImage ? 'is-image' : 'is-file'}">
-                  ${preview}
-                  <span class="message-attachment-meta">
-                    <span class="message-attachment-name">${label}</span>
-                    <span class="message-attachment-size">${escapeHtml(sizeLabel)}</span>
-                  </span>
-                </a>
-              `;
-        }
-        return `
-              <button
-                type="button"
-                class="message-attachment-chip ${isImage ? 'is-image' : 'is-file'} ${isDownloadable ? '' : 'opacity-60 pointer-events-none'}"
-                data-storage-attachment-open="1"
-                data-storage-path="${escapeHtml(String(att.storagePath || ''))}"
-                data-storage-name="${escapeHtml(rawName)}"
-                data-storage-type="${escapeHtml(String(att.type || 'application/octet-stream'))}"
-                ${isDownloadable ? '' : 'disabled'}
-              >
-                ${preview}
-                <span class="message-attachment-meta">
-                  <span class="message-attachment-name">${label}</span>
-                  <span class="message-attachment-size">${escapeHtml(sizeLabel)}</span>
-                </span>
-              </button>
-            `;
-      }).join('')}
-        </div>
-      `;
+  if (!attachments?.length) return '';
+  const chips = attachments.map((file, index) => {
+    const [name, type, path] = [String(file.name || `fichier-${index + 1}`), String(file.type || ''), String(file.storagePath || '').trim()];
+    const href = escapeHtml(sanitizeDownloadHref(file.data || '', type) || '');
+    const isImage = type.startsWith('image/');
+    const className = `message-attachment-chip ${isImage ? 'is-image' : 'is-file'}`;
+    const content = `
+      ${href && isImage ? `<span class="message-attachment-thumb"><img src="${href}" alt="${escapeHtml(name)}" loading="lazy"></span>` : '<span class="material-symbols-outlined text-base">attach_file</span>'}
+      <span class="message-attachment-meta">
+        <span class="message-attachment-name">${escapeHtml(name)}</span>
+        <span class="message-attachment-size">${escapeHtml(formatFileSize(Number(file.size || 0)))}</span>
+      </span>`;
+    return href
+      ? `<a href="${href}" download="${escapeHtml(name)}" class="${className}">${content}</a>`
+      : `<button type="button" class="${className}${path ? '' : ' opacity-60 pointer-events-none'}" data-storage-attachment-open="1" data-storage-path="${escapeHtml(path)}"
+          data-storage-name="${escapeHtml(name)}" data-storage-type="${escapeHtml(type || 'application/octet-stream')}"${path ? '' : ' disabled'}>${content}</button>`;
+  });
+  return `<div class="message-attachments">${chips.join('')}</div>`;
 }
 
-async function openStoredAttachmentFromPath(storagePath = '', fileName = 'fichier', mimeType = 'application/octet-stream') {
-  const path = String(storagePath || '').trim();
-  if (!path || !sharedFolderHandle) {
+async function openStoredAttachmentFromPath(storagePath, fileName = 'fichier', mimeType = 'application/octet-stream') {
+  if (!storagePath || !sharedFolderHandle) {
     showToast('Fichier indisponible');
     return;
   }
   try {
-    downloadDataUrl(await window.TaskMDADocumentStorage.readDataUrl(sharedFolderHandle, path, mimeType), fileName, mimeType);
+    downloadDataUrl(await window.TaskMDADocumentStorage.readDataUrl(sharedFolderHandle, storagePath, mimeType), fileName, mimeType);
   } catch (_) {
     showToast('Impossible de lire le fichier');
   }
 }
 
-function ensureMessageRowActionsVisible(containerId, rowId) {
-  const container = document.getElementById(String(containerId || '').trim());
-  const row = document.getElementById(String(rowId || '').trim());
-  if (!container || !row) return;
+/** Fait défiler la discussion d'un projet pour montrer un message en entier, avec ses boutons. */
+function ensureMessageRowActionsVisible(messageId) {
   requestAnimationFrame(() => {
-    const cRect = container.getBoundingClientRect();
-    const rRect = row.getBoundingClientRect();
-    const bottomOverflow = rRect.bottom - cRect.bottom;
-    const topOverflow = cRect.top - rRect.top;
-    if (bottomOverflow > -6) {
-      container.scrollTo({
-        top: container.scrollTop + Math.max(0, bottomOverflow) + 70,
-        behavior: 'smooth'
-      });
-    } else if (topOverflow > 0) {
-      container.scrollTo({
-        top: Math.max(0, container.scrollTop - topOverflow - 20),
-        behavior: 'smooth'
-      });
-    }
+    const container = document.getElementById('messages-container');
+    const row = document.getElementById(`message-item-${messageId}`);
+    if (!row) return;
+    const [frame, line] = [container.getBoundingClientRect(), row.getBoundingClientRect()];
+    if (line.bottom > frame.bottom - 6) container.scrollBy({ top: Math.max(0, line.bottom - frame.bottom) + 70, behavior: 'smooth' });
+    else if (line.top < frame.top) container.scrollBy({ top: line.top - frame.top - 20, behavior: 'smooth' });
   });
 }
 
-function formatMessageDateTime(value) {
-  const timestamp = Number(value || 0);
-  if (!Number.isFinite(timestamp) || timestamp <= 0) return '';
-  return new Date(timestamp).toLocaleString('fr-FR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-}
+const formatMessageDateTime = (value) => (Number(value) > 0
+  ? new Date(Number(value)).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  : '');
 
 function getMessagePlainSnippet(msg, maxLen = 90) {
-  const collapsed = getProjectDescriptionPlainText(msg?.contentHtml) || String(msg?.content || '').replace(/\s+/g, ' ').trim();
-  if (!collapsed) return '(message)';
-  if (collapsed.length <= maxLen) return collapsed;
-  return `${collapsed.slice(0, Math.max(12, maxLen - 1)).trimEnd()}…`;
+  const text = getProjectDescriptionPlainText(msg?.contentHtml) || String(msg?.content || '').replace(/\s+/g, ' ').trim();
+  return text.length > maxLen ? `${text.slice(0, maxLen - 1).trimEnd()}…` : text || '(message)';
 }
 
+/** Réactions reçues d'un collègue : émoji -> personnes, sans vide ni doublon. */
 function normalizeMessageReactions(reactions) {
-  const out = {};
-  if (!reactions || typeof reactions !== 'object') return out;
-  Object.entries(reactions).forEach(([emoji, userIds]) => {
-    const safeEmoji = String(emoji || '').trim();
-    if (!safeEmoji) return;
-    const uniqueIds = Array.from(new Set(
-      (Array.isArray(userIds) ? userIds : [])
-        .map((id) => String(id || '').trim())
-        .filter(Boolean)
-    ));
-    if (uniqueIds.length > 0) out[safeEmoji] = uniqueIds;
-  });
-  return out;
-}
-
-function getUserReactionEmoji(reactions, userId) {
-  const uid = String(userId || '').trim();
-  if (!uid) return '';
-  const normalized = normalizeMessageReactions(reactions);
-  const found = Object.entries(normalized).find(([, userIds]) => Array.isArray(userIds) && userIds.includes(uid));
-  return found ? String(found[0] || '') : '';
+  if (!reactions || typeof reactions !== 'object') return {};
+  return Object.fromEntries(Object.entries(reactions)
+    .map(([emoji, userIds]) => [emoji.trim(), [...new Set((Array.isArray(userIds) ? userIds : []).map((id) => String(id || '').trim()).filter(Boolean))]])
+    .filter(([emoji, userIds]) => emoji && userIds.length));
 }
 
 function renderMessageReplyContext(replyTo) {
   if (!replyTo?.messageId) return '';
-  const author = escapeHtml(String(replyTo.authorName || 'Message').trim() || 'Message');
-  const excerpt = escapeHtml(String(replyTo.excerpt || '').trim() || '(message)');
+  const excerpt = escapeHtml(replyTo.excerpt || '(message)');
   return `
         <div class="discussion-reply-context" title="${excerpt}">
           <span class="material-symbols-outlined">reply</span>
           <div class="discussion-reply-context-text">
-            <p class="discussion-reply-context-author">${author}</p>
+            <p class="discussion-reply-context-author">${escapeHtml(replyTo.authorName || 'Message')}</p>
             <p class="discussion-reply-context-excerpt">${excerpt}</p>
           </div>
         </div>
@@ -563,113 +379,53 @@ function renderMessageReplyContext(replyTo) {
 }
 
 function renderProjectMessageReactions(messageId, reactions) {
-  const normalized = normalizeMessageReactions(reactions);
-  const entries = Object.entries(normalized);
-  if (entries.length === 0) return '';
-  const currentUserId = String(currentUser?.userId || '').trim();
-  return `
-        <div class="discussion-reactions">
-          ${entries.map(([emoji, userIds]) => {
-        const count = Array.isArray(userIds) ? userIds.length : 0;
-        const mine = Array.isArray(userIds) && userIds.includes(currentUserId);
-        const userNames = resolveReactionUserNames(userIds);
-        const usersFull = userNames.join(', ');
-        return `
-              <button
-                type="button"
-                class="discussion-reaction-chip ${mine ? 'is-mine' : ''}"
-                onclick="toggleProjectMessageReaction(${jsArg(String(messageId || ''))}, ${jsArg(emoji)})"
-                title="${count} reaction(s)"
-                aria-label="${escapeHtml(`${emoji} ${count} reaction(s) - ${usersFull || 'aucun nom disponible'}`)}"
-              >
-                <span class="discussion-reaction-emoji" title="${escapeHtml(usersFull || `${count} reaction(s)`)}">${escapeHtml(emoji)}</span>
-                <span class="discussion-reaction-count">${count}</span>
-              </button>
-            `;
-      }).join('')}
-        </div>
-      `;
+  const chips = Object.entries(normalizeMessageReactions(reactions)).map(([emoji, userIds]) => {
+    const names = escapeHtml([...new Set(userIds.map(resolveReactionUserName))].join(', '));
+    const count = `${userIds.length} réaction${userIds.length > 1 ? 's' : ''}`;
+    return `
+      <button type="button" class="discussion-reaction-chip ${userIds.includes(currentUser?.userId) ? 'is-mine' : ''}" ${callAttrs('toggleProjectMessageReaction', messageId, emoji)}
+        title="${count}" aria-label="${escapeHtml(emoji)} ${count} - ${names}">
+        <span class="discussion-reaction-emoji" title="${names}">${escapeHtml(emoji)}</span>
+        <span class="discussion-reaction-count">${userIds.length}</span>
+      </button>`;
+  });
+  return chips.length ? `<div class="discussion-reactions">${chips.join('')}</div>` : '';
 }
 
+/** Nom d'une personne qui a réagi : le sien, celui du projet, celui de ses messages ou celui de l'annuaire. */
 function resolveReactionUserName(userId) {
-  const id = String(userId || '').trim();
-  if (!id) return '';
-  if (id === String(currentUser?.userId || '').trim()) {
-    return String(currentUser?.name || fallbackDirectoryName(id));
-  }
-  const member = (currentProjectState?.members || []).find((row) => String(row?.userId || '').trim() === id);
-  if (member?.displayName) return String(member.displayName);
-  const fromMessages = (currentProjectState?.messages || []).find((row) => String(row?.author || '').trim() === id && String(row?.authorName || '').trim());
-  if (fromMessages?.authorName) return String(fromMessages.authorName);
-  const known = knownUsersCache.get(id);
-  if (known?.name) return String(known.name);
-  return fallbackDirectoryName(id);
+  const { members = [], messages = [] } = currentProjectState || {};
+  return (userId === currentUser?.userId && currentUser.name)
+    || members.find((member) => member.userId === userId)?.displayName
+    || messages.find((message) => message.author === userId && message.authorName)?.authorName
+    || resolveKnownUserIdentity(userId).name;
 }
 
-function resolveReactionUserNames(userIds) {
-  return Array.from(new Set(
-    (Array.isArray(userIds) ? userIds : [])
-      .map((id) => resolveReactionUserName(id))
-      .map((name) => String(name || '').trim())
-      .filter(Boolean)
-  ));
-}
-
-function renderProjectReactionPicker(messageId, reactions, isOpen = false) {
-  const id = escapeHtml(String(messageId || ''));
-  const selectedEmoji = getUserReactionEmoji(reactions, currentUser?.userId);
+function renderProjectReactionPicker(messageId, reactions, isOpen) {
+  const mine = window.TaskMDAListMerge.getReaction(normalizeMessageReactions(reactions), currentUser?.userId);
   return `
         <div class="discussion-reaction-picker ${isOpen ? 'is-open' : ''}">
-          ${MESSAGE_REACTION_EMOJIS.map((emoji) => `
-            <button type="button" class="discussion-reaction-pick-btn ${selectedEmoji === emoji ? 'is-selected' : ''}" onclick="toggleProjectMessageReaction(${jsArg(id)}, ${jsArg(emoji)})" title="Réagir ${escapeHtml(emoji)}">${escapeHtml(emoji)}</button>
-          `).join('')}
+          ${MESSAGE_REACTION_EMOJIS.map((emoji) => `<button type="button" class="discussion-reaction-pick-btn ${mine === emoji ? 'is-selected' : ''}" ${callAttrs('toggleProjectMessageReaction', messageId, emoji)} title="Réagir ${emoji}">${emoji}</button>`).join('')}
         </div>
       `;
 }
 
 function updateProjectReplyComposerUi() {
-  const wrap = document.getElementById('project-message-reply-context');
-  const text = document.getElementById('project-message-reply-context-text');
-  if (!wrap || !text) return;
-  if (!projectMessageReplyTarget) {
-    wrap.classList.add('hidden');
-    text.textContent = '';
-    return;
-  }
-  const author = String(projectMessageReplyTarget.authorName || 'Message').trim() || 'Message';
-  const excerpt = String(projectMessageReplyTarget.excerpt || '').trim() || '(message)';
-  text.textContent = `${author} · ${excerpt}`;
-  wrap.classList.remove('hidden');
-}
-
-function getProjectReplyPayload() {
-  if (!projectMessageReplyTarget?.messageId) return null;
-  return {
-    messageId: String(projectMessageReplyTarget.messageId),
-    authorName: String(projectMessageReplyTarget.authorName || '').trim(),
-    excerpt: String(projectMessageReplyTarget.excerpt || '').trim()
-  };
+  const { authorName, excerpt } = projectMessageReplyTarget || {};
+  document.getElementById('project-message-reply-context').classList.toggle('hidden', !projectMessageReplyTarget);
+  document.getElementById('project-message-reply-context-text').textContent = projectMessageReplyTarget ? `${authorName} · ${excerpt}` : '';
 }
 
 function renderMessages(messages) {
   const container = document.getElementById('messages-container');
-  if (!container) return;
-
   const allMessages = nexusApi.applyPendingMessages(currentProjectId, messages || []);
-  if (projectReactionPickerMessageId) {
-    const stillExists = allMessages.some((msg) => String(msg?.messageId || '') === String(projectReactionPickerMessageId));
-    if (!stillExists) projectReactionPickerMessageId = '';
-  }
+  if (!allMessages.some(({ messageId }) => messageId === projectReactionPickerMessageId)) projectReactionPickerMessageId = '';
   updateProjectReplyComposerUi();
+  const query = messageFilters.query.trim().toLowerCase();
   // Les messages arrivent dans le désordre : chaque poste reçoit d'abord les siens.
-  let filtered = [...allMessages].sort((a, b) => Number(a.timestamp || 0) - Number(b.timestamp || 0));
-  if (messageFilters.query.trim()) {
-    const q = messageFilters.query.trim().toLowerCase();
-    filtered = filtered.filter(msg => [msg.content, msg.contentHtml, msg.authorName].some(v => String(v || '').toLowerCase().includes(q)));
-  }
-  if (messageFilters.onlyMine && currentUser?.userId) {
-    filtered = filtered.filter(msg => msg.author === currentUser.userId);
-  }
+  const filtered = [...allMessages].sort((a, b) => Number(a.timestamp || 0) - Number(b.timestamp || 0)).filter((msg) => (
+    (!query || [msg.content, msg.contentHtml, msg.authorName].some((value) => String(value || '').toLowerCase().includes(query)))
+    && (!messageFilters.onlyMine || msg.author === currentUser?.userId)));
 
   if (filtered.length === 0) {
     const emptyLabel = allMessages.length === 0 ? 'Aucun message' : 'Aucun message ne correspond aux filtres';
@@ -679,71 +435,42 @@ function renderMessages(messages) {
 
   // On ne revient en bas du fil que si la personne y était déjà.
   const scrollTop = container.scrollHeight - container.scrollTop - container.clientHeight < 40 ? null : container.scrollTop;
-  container.innerHTML = filtered.map((msg, idx) => {
-    const mine = msg.author === currentUser?.userId;
-    const identity = resolveKnownUserIdentity(msg.author, msg.authorName || 'Utilisateur');
-    const avatarHtml = `<span class="discussion-avatar" style="${
-      safeAvatarInlineStyle(identity.avatarDataUrl, stringToColor(identity.userId || identity.name || String(idx)))
-    }">${escapeHtml(getInitials(identity.name))}</span>`;
-    const timeLabel = formatMessageDateTime(msg.timestamp);
-    const contentRaw = String(msg.content || '');
-    const contentHtml = sanitizeProjectDescriptionHtml(msg.contentHtml || '');
-    const displayContent = msg.editedAt
-      ? contentRaw.replace(/\n?\s*\(modifi(?:e|é)\)\s*$/i, '').trimEnd()
-      : contentRaw;
-    const replyContextHtml = renderMessageReplyContext(msg.replyTo);
-    const reactionsHtml = renderProjectMessageReactions(msg.messageId, msg.reactions);
-    const pickerOpen = String(projectReactionPickerMessageId || '') === String(msg.messageId || '');
-    const replyBtn = `
-          <button
-            onclick="setProjectMessageReply(${jsArg(String(msg.messageId || ''))})"
-            class="project-icon-btn"
-            title="Répondre"
-            aria-label="Répondre"
-          >
-            <span class="material-symbols-outlined" aria-hidden="true">reply</span>
-          </button>
-        `;
-    const reactBtn = `
-          <button
-            onclick="toggleProjectReactionPicker(${jsArg(String(msg.messageId || ''))})"
-            class="project-icon-btn discussion-react-trigger-btn"
-            title="Réagir"
-            aria-label="Réagir"
-          >
-            <span aria-hidden="true">👍</span>
-          </button>
-        `;
-
+  const actionButton = (name, label, action, messageId) => `<button ${callAttrs(action, messageId)} class="project-icon-btn" title="${label}" aria-label="${label}"><span class="material-symbols-outlined" aria-hidden="true">${name}</span></button>`;
+  container.innerHTML = filtered.map((msg) => {
+    const { messageId } = msg;
+    const side = msg.author === currentUser?.userId ? 'is-mine' : 'is-other';
+    const { userId, name, avatarDataUrl } = resolveKnownUserIdentity(msg.author, msg.authorName || 'Utilisateur');
+    const text = String(msg.content || '');
+    const displayContent = msg.editedAt ? text.replace(/\n?\s*\(modifi(?:e|é)\)\s*$/i, '').trimEnd() : text;
+    const canEdit = canEditProjectMessage(msg, currentProjectState);
     return `
-          <div id="message-item-${msg.messageId}" class="discussion-message-row ${mine ? 'is-mine' : 'is-other'}">
-            ${avatarHtml}
+          <div id="message-item-${escapeHtml(messageId)}" class="discussion-message-row ${side}">
+            <span class="discussion-avatar" style="${safeAvatarInlineStyle(avatarDataUrl, stringToColor(userId || name))}">${escapeHtml(getInitials(name))}</span>
             <div class="discussion-message-wrap">
               <div class="discussion-message-meta">
-                <span class="discussion-author">${escapeHtml(identity.name || 'Utilisateur')}</span>
-                <span class="discussion-time">${timeLabel}</span>
+                <span class="discussion-author">${escapeHtml(name)}</span>
+                <span class="discussion-time">${formatMessageDateTime(msg.timestamp)}</span>
                 ${msg.editedAt ? '<span class="discussion-edited">(modifié)</span>' : ''}
               </div>
-              <div class="discussion-bubble ${mine ? 'is-mine' : 'is-other'}">
-                ${editingMessageId === msg.messageId ? `
+              <div class="discussion-bubble ${side}">
+                ${editingMessageId === messageId ? `
                   <div class="space-y-2">
-                    <textarea id="message-edit-input-${msg.messageId}" oninput="editingMessageDraft = this.value" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">${escapeHtml(editingMessageDraft)}</textarea>
+                    <textarea id="message-edit-input-${escapeHtml(messageId)}" data-message-draft class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">${escapeHtml(editingMessageDraft)}</textarea>
                     <div class="flex items-center gap-2 text-xs">
-                      <button onclick="saveEditedMessage(${jsArg(msg.messageId)})" class="home-link">Enregistrer</button>
-                      <button onclick="cancelEditMessage()" class="home-link">Annuler</button>
+                      <button ${callAttrs('saveEditedMessage', messageId)} class="home-link">Enregistrer</button>
+                      <button ${callAttrs('cancelEditMessage')} class="home-link">Annuler</button>
                     </div>
                   </div>
                 ` : `
-                  ${replyContextHtml}
-                  <div class="markdown-content">${contentHtml || renderSafeMarkdown(displayContent)}</div>
+                  ${renderMessageReplyContext(msg.replyTo)}
+                  <div class="markdown-content">${sanitizeProjectDescriptionHtml(msg.contentHtml || '') || renderSafeMarkdown(displayContent)}</div>
                   ${renderMessageAttachments(msg.attachments)}
-                  ${reactionsHtml}
-                  ${renderProjectReactionPicker(msg.messageId, msg.reactions, pickerOpen)}
+                  ${renderProjectMessageReactions(messageId, msg.reactions)}
+                  ${renderProjectReactionPicker(messageId, msg.reactions, projectReactionPickerMessageId === messageId)}
                   <div class="discussion-message-actions flex items-center gap-2 text-xs">
-                    ${replyBtn}
-                    ${reactBtn}
-                    ${canEditProjectMessage(msg, currentProjectState) ? `<button onclick="startEditMessage(${jsArg(String(msg.messageId || ''))})" class="project-icon-btn" title="Modifier" aria-label="Modifier"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button>` : ''}
-                    ${canDeleteProjectMessage(msg, currentProjectState) ? `<button onclick="deleteMessage(${jsArg(String(msg.messageId || ''))})" class="project-icon-btn" title="Supprimer" aria-label="Supprimer"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>` : ''}
+                    ${actionButton('reply', 'Répondre', 'setProjectMessageReply', messageId)}
+                    <button ${callAttrs('toggleProjectReactionPicker', messageId)} class="project-icon-btn discussion-react-trigger-btn" title="Réagir" aria-label="Réagir"><span aria-hidden="true">👍</span></button>
+                    ${canEdit ? actionButton('edit', 'Modifier', 'startEditMessage', messageId) + actionButton('delete', 'Supprimer', 'deleteMessage', messageId) : ''}
                   </div>
                 `}
               </div>
@@ -755,35 +482,20 @@ function renderMessages(messages) {
   container.scrollTop = scrollTop ?? container.scrollHeight;
 }
 
-function setProjectTaskStatus(taskId, status) {
-  return taskLifecycleDomainRuntime.setProjectTaskStatus(taskId, status);
-}
+const setProjectTaskStatus = (taskId, status) => taskLifecycleDomainRuntime.setProjectTaskStatus(taskId, status);
+const deleteTask = (taskId) => taskLifecycleDomainRuntime.deleteTask(taskId);
+const archiveTask = (taskId) => taskLifecycleDomainRuntime.archiveTask(taskId);
+const removeAttachment = (taskId, attachmentIndex) => taskLifecycleDomainRuntime.removeAttachment(taskId, attachmentIndex);
 
-async function deleteTask(taskId) {
-  await taskLifecycleDomainRuntime?.deleteTask?.(taskId);
-}
-
-async function archiveTask(taskId) {
-  await taskLifecycleDomainRuntime?.archiveTask?.(taskId);
-}
-
-async function removeAttachment(taskId, attachmentIndex) {
-  await taskLifecycleDomainRuntime?.removeAttachment?.(taskId, attachmentIndex);
-}
+const redrawMessages = () => renderMessages(currentProjectState?.messages);
 
 function setProjectMessageReply(messageId) {
-  const id = String(messageId || '').trim();
-  if (!id || !currentProjectState) return;
-  const msg = (currentProjectState.messages || []).find((row) => String(row?.messageId || '') === id);
+  const msg = currentProjectState?.messages.find((row) => row.messageId === messageId);
   if (!msg) return;
-  projectMessageReplyTarget = {
-    messageId: id,
-    authorName: String(msg.authorName || fallbackDirectoryName(msg.author || '')),
-    excerpt: getMessagePlainSnippet(msg)
-  };
+  projectMessageReplyTarget = { messageId, authorName: msg.authorName || fallbackDirectoryName(msg.author), excerpt: getMessagePlainSnippet(msg) };
   updateProjectReplyComposerUi();
-  document.getElementById('message-input')?.focus();
-  ensureMessageRowActionsVisible('messages-container', `message-item-${id}`);
+  document.getElementById('message-input').focus();
+  ensureMessageRowActionsVisible(messageId);
 }
 
 function clearProjectMessageReply() {
@@ -792,15 +504,9 @@ function clearProjectMessageReply() {
 }
 
 function toggleProjectReactionPicker(messageId) {
-  const id = String(messageId || '').trim();
-  if (!id) return;
-  projectReactionPickerMessageId = (projectReactionPickerMessageId === id) ? '' : id;
-  if (currentProjectState) {
-    renderMessages(currentProjectState.messages || []);
-    if (projectReactionPickerMessageId) {
-      ensureMessageRowActionsVisible('messages-container', `message-item-${id}`);
-    }
-  }
+  projectReactionPickerMessageId = projectReactionPickerMessageId === messageId ? '' : messageId;
+  redrawMessages();
+  if (projectReactionPickerMessageId) ensureMessageRowActionsVisible(messageId);
 }
 
 async function toggleProjectMessageReaction(messageId, emoji) {
@@ -810,9 +516,13 @@ async function toggleProjectMessageReaction(messageId, emoji) {
   await refreshMessageViews(reacted);
 }
 
+function stopEditingMessage() {
+  editingMessageId = null;
+  editingMessageDraft = '';
+}
+
 function startEditMessage(messageId) {
-  if (!currentProjectState) return;
-  const msg = (currentProjectState.messages || []).find(m => m.messageId === messageId);
+  const msg = currentProjectState?.messages.find((row) => row.messageId === messageId);
   if (!msg) return;
   if (!canEditProjectMessage(msg, currentProjectState)) {
     showToast('Action non autorisée');
@@ -820,27 +530,20 @@ function startEditMessage(messageId) {
   }
   editingMessageId = messageId;
   editingMessageDraft = msg.content || '';
-  renderMessages(currentProjectState.messages || []);
-  setTimeout(() => {
-    const input = document.getElementById(`message-edit-input-${messageId}`);
-    if (input) input.focus();
-  }, 0);
+  redrawMessages();
+  document.getElementById(`message-edit-input-${messageId}`)?.focus();
 }
 
 function cancelEditMessage() {
-  editingMessageId = null;
-  editingMessageDraft = '';
-  if (currentProjectState) {
-    renderMessages(currentProjectState.messages || []);
-  }
+  stopEditingMessage();
+  redrawMessages();
 }
 
 async function saveEditedMessage(messageId) {
   const content = applyProfanityFilterToText(document.getElementById(`message-edit-input-${messageId}`).value.trim());
   const saved = await nexusApi.messages.update({ projectId: currentProjectId, messageId }, content);
   if (!saved.ok) return;
-  editingMessageId = null;
-  editingMessageDraft = '';
+  stopEditingMessage();
   offerUndo('Message modifié', saved, refreshMessageViews);
   await refreshMessageViews(saved);
 }
@@ -848,13 +551,8 @@ async function saveEditedMessage(messageId) {
 async function deleteMessage(messageId) {
   const removed = await nexusApi.messages.removeLater({ projectId: currentProjectId, messageId });
   if (!removed.ok) return;
-  if (editingMessageId === messageId) {
-    editingMessageId = null;
-    editingMessageDraft = '';
-  }
-  if (String(projectMessageReplyTarget?.messageId || '') === String(messageId || '')) {
-    clearProjectMessageReply();
-  }
+  if (editingMessageId === messageId) stopEditingMessage();
+  if (projectMessageReplyTarget?.messageId === messageId) clearProjectMessageReply();
   const commit = async () => {
     if ((await removed.commit()).ok) await refreshMessageViews(removed);
   };
@@ -862,92 +560,59 @@ async function deleteMessage(messageId) {
 }
 
 async function deleteProjectConversation() {
-  if (!currentProjectId) return;
   const state = await getProjectState(currentProjectId);
   if (!state?.project) return;
-  const allMessages = Array.isArray(state.messages) ? state.messages : [];
-  if (allMessages.length === 0) {
-    showToast('Aucun message à supprimer');
+  const targets = state.messages.filter((msg) => canDeleteProjectMessage(msg, state));
+  if (!targets.length) {
+    showToast(state.messages.length ? 'Action non autorisée' : 'Aucun message à supprimer');
     return;
   }
-  const targets = allMessages.filter((msg) => canDeleteProjectMessage(msg, state));
-  if (targets.length === 0) {
-    showToast('Action non autorisée');
-    return;
-  }
-  const noun = targets.length > 1 ? 'messages' : 'message';
-  if (!await window.TaskMDAUI.askDelete(`Supprimer ${targets.length} ${noun} de cette conversation ?`)) return;
+  if (!await window.TaskMDAUI.askDelete(`Supprimer ${targets.length} message${targets.length > 1 ? 's' : ''} de cette conversation ?`)) return;
   await runWithLoading(async () => {
-    for (const msg of targets) await nexusApi.messages.remove({ projectId: currentProjectId, messageId: msg.messageId });
+    for (const { messageId } of targets) await nexusApi.messages.remove({ projectId: currentProjectId, messageId });
   });
-  if (editingMessageId) {
-    editingMessageId = null;
-    editingMessageDraft = '';
-  }
+  stopEditingMessage();
   clearProjectMessageReply();
   projectReactionPickerMessageId = '';
-  if (targets.length < allMessages.length) {
-    showToast(`${targets.length} message(s) supprimé(s) (droits limités)`);
-  } else {
-    showToast('Conversation supprimée');
-  }
+  showToast(targets.length < state.messages.length ? `${targets.length} message(s) supprimé(s) (droits limités)` : 'Conversation supprimée');
   await showProjectDetail(currentProjectId);
 }
 
 let taskTitleContextMenuEl = null;
 
 function hideTaskTitleContextMenu() {
-  if (!taskTitleContextMenuEl) return;
-  taskTitleContextMenuEl.classList.add('hidden');
-  taskTitleContextMenuEl.removeAttribute('data-selected-text');
+  taskTitleContextMenuEl?.classList.add('hidden');
 }
 
 function getSelectedTextFromTaskTitleInput() {
-  const input = document.getElementById('task-sheet-title');
-  const start = Number.isFinite(input.selectionStart) ? Number(input.selectionStart) : 0;
-  const end = Number.isFinite(input.selectionEnd) ? Number(input.selectionEnd) : 0;
-  if (end <= start) return '';
-  return String(input.value || '').slice(start, end).trim();
+  const { value, selectionStart, selectionEnd } = document.getElementById('task-sheet-title');
+  return value.slice(selectionStart, selectionEnd).trim();
 }
 
-function appendTextToTaskDescriptionEditor(textValue) {
-  const text = String(textValue || '').trim();
-  if (!text) return false;
+function appendTextToTaskDescriptionEditor(text) {
   const quill = projectDescriptionQuillEditors.get('task-description-editor');
   const insertAt = Math.max(0, quill.getLength() - 1);
-  const prefix = quill.getText().trim() ? '\n' : '';
-  quill.insertText(insertAt, `${prefix}${text}`, 'user');
-  quill.setSelection(insertAt + prefix.length + text.length, 0, 'user');
+  const added = `${quill.getText().trim() ? '\n' : ''}${text}`;
+  quill.insertText(insertAt, added, 'user');
+  quill.setSelection(insertAt + added.length, 0, 'user');
   return true;
 }
 
+/** Menu du titre d'une tâche, pour le texte choisi (`data-selected-text`). */
 function ensureTaskTitleContextMenu() {
   if (taskTitleContextMenuEl) return taskTitleContextMenuEl;
   const menu = document.createElement('div');
   menu.id = 'task-title-context-menu';
   menu.className = 'task-title-context-menu hidden';
-  menu.innerHTML = `
-        <button type="button" data-task-title-action="copy-clipboard">Copier le texte</button>
-        <button type="button" data-task-title-action="copy-description">Copier dans la description</button>
-      `;
+  menu.innerHTML = '<button type="button" data-copy-to="clipboard">Copier le texte</button><button type="button" data-copy-to="description">Copier dans la description</button>';
   document.body.appendChild(menu);
-  menu.addEventListener('click', async (event) => {
-    const btn = event.target instanceof Element ? event.target.closest('button[data-task-title-action]') : null;
-    if (!(btn instanceof HTMLButtonElement)) return;
-    const action = String(btn.getAttribute('data-task-title-action') || '').trim();
-    const selectedText = String(menu.getAttribute('data-selected-text') || '').trim();
-    if (!selectedText) {
-      hideTaskTitleContextMenu();
-      return;
-    }
-    if (action === 'copy-clipboard') {
-      const ok = await copyTextToClipboard(selectedText);
-      showToast(ok ? 'Texte copié dans le presse-papiers' : 'Copie impossible');
-    } else if (action === 'copy-description') {
-      const inserted = await taskSheetRuntime.appendText(selectedText);
-      showToast(inserted ? 'Texte ajouté à la description' : 'Description indisponible');
-    }
+  menu.addEventListener('click', async ({ target }) => {
+    const { copyTo } = target.dataset;
+    if (!copyTo) return;
+    const text = menu.getAttribute('data-selected-text');
     hideTaskTitleContextMenu();
+    if (copyTo === 'clipboard') showToast(await copyTextToClipboard(text) ? 'Texte copié dans le presse-papiers' : 'Copie impossible');
+    else showToast(await taskSheetRuntime.appendText(text) ? 'Texte ajouté à la description' : 'Description indisponible');
   });
   taskTitleContextMenuEl = menu;
   return menu;
@@ -957,28 +622,22 @@ function openMessageImagePreview(src, altText = '') {
   void itemsRuntime.openFile({ name: altText || 'Image', type: src.match(/^data:([^;,]+)/)?.[1] || 'image/png', data: src });
 }
 
+/** Insère du HTML déjà nettoyé là où se trouve le curseur, ou à la fin. */
 function insertHtmlAtCursor(editable, html) {
-  if (!editable || !editable.isContentEditable) return;
   editable.focus();
   const selection = window.getSelection();
-  if (!selection) return;
-  let range = null;
-  if (selection.rangeCount > 0) {
-    range = selection.getRangeAt(0);
-  } else {
-    range = document.createRange();
+  const range = selection.rangeCount ? selection.getRangeAt(0) : document.createRange();
+  if (!selection.rangeCount) {
     range.selectNodeContents(editable);
     range.collapse(false);
   }
   range.deleteContents();
-  const template = document.createElement('template');
-  template.innerHTML = String(html || '');
-  const fragment = template.content;
-  const last = fragment.lastChild;
-  range.insertNode(fragment);
+  const { content } = Object.assign(document.createElement('template'), { innerHTML: html });
+  const last = content.lastChild;
+  range.insertNode(content);
   if (last) {
     range.setStartAfter(last);
-    range.setEndAfter(last);
+    range.collapse(true);
     selection.removeAllRanges();
     selection.addRange(range);
   }
@@ -1047,7 +706,7 @@ function bindProjectDiscussion() {
   byId('btn-clear-project-message-reply').addEventListener('click', clearProjectMessageReply);
   const filter = (change) => {
     Object.assign(messageFilters, change);
-    renderMessages(currentProjectState?.messages || []);
+    redrawMessages();
   };
   byId('chat-search-input').addEventListener('input', ({ target }) => filter({ query: target.value }));
   byId('chat-filter-mine').addEventListener('change', ({ target }) => filter({ onlyMine: target.checked }));
@@ -1078,7 +737,7 @@ async function sendProjectMessage(projectId) {
   const filesList = document.getElementById('message-files-list');
   const content = applyProfanityFilterToText(coreUtils.htmlToText(input.innerHTML));
   const contentHtml = sanitizeProjectDescriptionHtml(input.innerHTML);
-  const replyTo = getProjectReplyPayload();
+  const replyTo = projectMessageReplyTarget;
   const files = [...filesInput.files];
   if (!content && !contentHtml && !files.length) return;
 

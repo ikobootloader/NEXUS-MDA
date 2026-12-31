@@ -20,59 +20,33 @@ function setProjectView(requested) {
   }
 }
 
-async function getDirectoryUsersMap() {
-  const directoryUsers = await getAllDecrypted('directoryUsers', 'userId');
-  return new Map((directoryUsers || []).map(u => [u.userId, u]));
-}
-
 async function getProjectMembersResolved(state) {
-  const directoryMap = await getDirectoryUsersMap();
-  const users = await getAllDecrypted('users', 'userId');
-  const usersMap = new Map((users || []).map(u => [u.userId, u]));
-  return nexusApi.applyPendingMembers(state?.project?.projectId, state?.members || []).map(member => {
-    const known = usersMap.get(member.userId) || directoryMap.get(member.userId);
-    return {
-      ...member,
-      displayNameResolved: known?.name || member.displayName || fallbackDirectoryName(member.userId)
-    };
-  });
+  const [directory, users] = await Promise.all([getAllDecrypted('directoryUsers', 'userId'), getAllDecrypted('users', 'userId')]);
+  const names = new Map([...directory, ...users].map(({ userId, name }) => [userId, name]));
+  return nexusApi.applyPendingMembers(state?.project?.projectId, state?.members || [])
+    .map((member) => ({ ...member, displayNameResolved: names.get(member.userId) || member.displayName || fallbackDirectoryName(member.userId) }));
 }
 
-function isValidEmailAddress(value) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
-}
+const isValidEmailAddress = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
 
+/** « Nom », « adresse » ou « Nom <adresse> ». */
 function parseAssigneeToken(rawToken) {
   const token = String(rawToken || '').trim();
   if (!token) return null;
-  const bracketMatch = token.match(/^(.*?)<([^<>]+)>$/);
-  if (bracketMatch) {
-    const name = String(bracketMatch[1] || '').trim();
-    const email = String(bracketMatch[2] || '').trim().toLowerCase();
-    if (isValidEmailAddress(email)) {
-      return {
-        name: name || email,
-        email
-      };
-    }
-  }
-  if (isValidEmailAddress(token)) {
-    return { name: token, email: token.toLowerCase() };
-  }
-  return { name: token, email: '' };
+  const [, name, address] = /^(.*?)<([^<>]+)>$/.exec(token) || [null, '', token];
+  const email = isValidEmailAddress(address) ? address.trim().toLowerCase() : '';
+  return { name: (email && name.trim()) || (email && address !== token ? email : token), email };
 }
 
-/**
- * Suggestions du champ "Tiers": noms déjà utilisés dans les tâches (projets + hors projet).
- */
+/** Tiers déjà cités dans des tâches, une fois chacun. */
 function collectThirdPartyNames(tasks) {
-  const byKey = new Map();
-  (tasks || []).forEach((task) => {
-    const name = String(task?.thirdPartyName || '').trim();
+  const names = new Map();
+  tasks.forEach(({ thirdPartyName }) => {
+    const name = String(thirdPartyName || '').trim();
     const key = normalizeSearch(name).trim();
-    if (name && !byKey.has(key)) byKey.set(key, name);
+    if (name && !names.has(key)) names.set(key, name);
   });
-  return Array.from(byKey.values()).sort((a, b) => a.localeCompare(b, 'fr'));
+  return [...names.values()].sort((a, b) => a.localeCompare(b, 'fr'));
 }
 
 /** Adresses des membres et des personnes invitées ; celles des responsables de `task`, ou de toutes les tâches si demandé. `state` vide : tâche hors projet. */
@@ -88,139 +62,66 @@ async function collectProjectRecipientEmails(state, { task = null, includeProjec
   return [...new Set(emails.filter(isValidEmailAddress))];
 }
 
-function normalizeMailText(value) {
-  return String(value || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[’‘]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/\u2026/g, '...');
-}
+/** Sans accent ni signe rare : des messageries Windows lisent mal ceux d'une adresse `mailto:`. */
+const normalizeMailText = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\u2026/g, '...');
 
 function openMailto({ to = [], bcc = [], subject = '', body = '' }) {
-  const normalizeCsv = (value) => (Array.isArray(value) ? value.join(',') : String(value || ''));
-  const toValue = normalizeCsv(to);
-  const bccValue = normalizeCsv(bcc);
-  // Outlook/clients Windows can misread UTF-8 percent-encoding in mailto.
-  // We normalize to ASCII-safe text to avoid mojibake in generated drafts.
-  const safeSubject = normalizeMailText(subject);
-  const safeBody = normalizeMailText(body);
-  const queryParts = [];
-  if (bccValue) queryParts.push(`bcc=${encodeURIComponent(bccValue)}`);
-  queryParts.push(`subject=${encodeURIComponent(safeSubject)}`);
-  queryParts.push(`body=${encodeURIComponent(safeBody)}`);
-  const mailto = `mailto:${encodeURIComponent(toValue)}?${queryParts.join('&')}`;
-  window.location.href = mailto;
+  const fields = { ...(bcc.length && { bcc: bcc.join(',') }), subject: normalizeMailText(subject), body: normalizeMailText(body) };
+  window.location.href = `mailto:${encodeURIComponent(to.join(','))}?${Object.entries(fields).map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('&')}`;
 }
 
 async function sendCollaborativeAttachEmail() {
-  if (!currentProjectId) return;
   const state = await getProjectState(currentProjectId, { ignoreAccessCheck: true });
-  if (!state?.project) {
-    showToast('Projet introuvable');
-    return;
-  }
-  if (normalizeSharingMode(state.project.sharingMode, 'private') !== 'shared') {
-    showToast('Ce projet n\'est pas en mode collaboratif');
-    return;
-  }
-  const recipients = await collectProjectRecipientEmails(state);
-  if (!recipients.length) {
-    showToast('Aucun destinataire email trouvé');
-    return;
-  }
-  const includePassphrase = !!document.getElementById('project-attach-email-include-passphrase')?.checked;
-  const sharedKeyData = await getDecrypted('sharedKeys', currentProjectId, 'projectId');
-  const passphrase = String(sharedKeyData?.passphrase || state.project?.joinPassphrase || '').trim();
-  const creatorIdentity = resolveKnownUserIdentity(
-    String(state.project?.createdBy || ''),
-    String(state.project?.createdByName || fallbackDirectoryName(state.project?.createdBy || ''))
-  );
-  const creatorName = String(creatorIdentity?.name || state.project?.createdByName || fallbackDirectoryName(state.project?.createdBy || '') || 'Utilisateur').trim();
-  const subject = `[NEXUS MDA] Rattachement projet collaboratif: ${state.project?.name || currentProjectId}`;
-  if (includePassphrase && !passphrase) {
-    showToast('Ce projet n’a pas de phrase secrète : ses membres reçoivent une invitation dans l’application');
-    return;
-  }
+  if (!state?.project) return;
+  const { name, sharingMode, createdBy, createdByName, joinPassphrase } = state.project;
+  const isShared = normalizeSharingMode(sharingMode, 'private') === 'shared';
+  const recipients = isShared ? await collectProjectRecipientEmails(state) : [];
+  const includePassphrase = document.getElementById('project-attach-email-include-passphrase').checked;
+  const passphrase = String((await getDecrypted('sharedKeys', currentProjectId, 'projectId'))?.passphrase || joinPassphrase || '').trim();
   const hasInvitations = ['ready', 'locked'].includes(teamExchange.getState());
-  if (!hasInvitations && !passphrase) {
-    showToast('L’administrateur doit d’abord choisir un mot de passe d’équipe (Réglages › Dossier partagé)');
+  const problem = (!isShared && 'Ce projet n\'est pas en mode collaboratif')
+    || (!recipients.length && 'Aucun destinataire email trouvé')
+    || (includePassphrase && !passphrase && 'Ce projet n’a pas de phrase secrète : ses membres reçoivent une invitation dans l’application')
+    || (!hasInvitations && !passphrase && 'L’administrateur doit d’abord choisir un mot de passe d’équipe (Réglages › Dossier partagé)');
+  if (problem) {
+    showToast(problem);
     return;
   }
-  const bodyLines = [
+  const body = [
     'Bonjour,',
     '',
-    `Vous pouvez rejoindre le projet partagé "${state.project?.name || 'Projet'}".`,
-    `Créé par : ${creatorName}`,
-    ''
-  ];
-  if (hasInvitations) {
-    bodyLines.push('Ouvrez NEXUS MDA et reliez le dossier partagé : une invitation s\'affiche en haut de l\'écran, cliquez sur « Rejoindre ».', '');
-  }
-  if (passphrase) {
-    bodyLines.push(
+    `Vous pouvez rejoindre le projet partagé "${name || 'Projet'}".`,
+    `Créé par : ${resolveKnownUserIdentity(createdBy, createdByName).name}`,
+    '',
+    ...(hasInvitations ? ['Ouvrez NEXUS MDA et reliez le dossier partagé : une invitation s\'affiche en haut de l\'écran, cliquez sur « Rejoindre ».', ''] : []),
+    ...(passphrase ? [
       'Avec la phrase secrète : ouvrez Réglages › Dossier partagé, cliquez sur « Saisir une phrase secrète » et saisissez la phrase du projet.',
       includePassphrase ? `Phrase secrète : ${passphrase}` : 'Phrase secrète : envoyée séparément.',
       ''
-    );
-  }
-  bodyLines.push('Cordialement,', String(currentUser?.name || 'Équipe projet'));
-  openMailto({ to: '', bcc: recipients, subject, body: bodyLines.join('\n') });
+    ] : []),
+    'Cordialement,',
+    currentUser.name || 'Équipe projet'
+  ].join('\n');
+  openMailto({ bcc: recipients, subject: `[NEXUS MDA] Rattachement projet collaboratif: ${name || currentProjectId}`, body });
   showToast(`Email préparé (${recipients.length} destinataire(s) en BCC)`);
 }
 
-window.sendInvitationEmail = async (inviteId) => {
-  await projectMembersDomainRuntime?.sendInvitationEmail?.(inviteId);
-};
-window.updateInviteStatus = async (inviteId, status) => {
-  await projectMembersDomainRuntime?.updateInviteStatus?.(inviteId, status);
-};
-window.selectProjectGroup = (groupId) => {
-  projectMembersDomainRuntime?.selectProjectGroup?.(groupId);
-};
-window.deleteProjectGroup = async (groupId) => {
-  await projectMembersDomainRuntime?.deleteProjectGroup?.(groupId);
-};
-window.removeProjectTheme = async (theme) => {
-  await projectMembersDomainRuntime?.removeProjectTheme?.(theme);
-};
+// Boutons des cartes de l'équipe d'un projet.
+['sendInvitationEmail', 'updateInviteStatus', 'selectProjectGroup', 'deleteProjectGroup', 'removeProjectTheme', 'removeProjectMember', 'inviteProjectMember', 'setProjectMemberRole']
+  .forEach((name) => { window[name] = (...values) => projectMembersDomainRuntime[name](...values); });
 
-function uniqueThemeNames(rawThemes) {
-  const seen = new Set();
-  const out = [];
-  (rawThemes || []).forEach((item) => {
-    const name = String(item || '').trim();
-    if (!name) return;
+/** Thématiques sans vide ni doublon (casse et accents ignorés), par ordre alphabétique. */
+function uniqueThemeNames(themes) {
+  const names = new Map();
+  (themes || []).map((theme) => String(theme || '').trim()).forEach((name) => {
     const key = normalizeCatalogKey(name);
-    if (!key || seen.has(key)) return;
-    seen.add(key);
-    out.push(name);
+    if (key && !names.has(key)) names.set(key, name);
   });
-  return out.sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
+  return [...names.values()].sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
 }
 
-function extractThemeTokens(rawValue) {
-  return String(rawValue || '')
-    .split(/[;\n,|]+/g)
-    .map((value) => String(value || '').trim())
-    .filter(Boolean);
-}
-
-function normalizeTaskThemeValue(rawValue, fallback = 'General') {
-  const tokens = uniqueThemeNames(extractThemeTokens(rawValue));
-  if (!tokens.length) return String(fallback || 'General').trim() || 'General';
-  return tokens.join('; ');
-}
-
-window.removeProjectMember = async (userId) => {
-  await projectMembersDomainRuntime?.removeProjectMember?.(userId);
-};
-window.inviteProjectMember = async (userId) => {
-  await projectMembersDomainRuntime?.inviteProjectMember?.(userId);
-};
-window.setProjectMemberRole = async (userId, role) => {
-  await projectMembersDomainRuntime?.setProjectMemberRole?.(userId, role);
-};
+const extractThemeTokens = (value) => String(value || '').split(/[;\n,|]+/).map((name) => name.trim()).filter(Boolean);
+const normalizeTaskThemeValue = (value) => uniqueThemeNames(extractThemeTokens(value)).join('; ') || 'General';
 
 /** Ouvre la fiche d'une nouvelle tâche, dans un projet ou hors projet ; `prefill` : valeurs proposées. */
 function composeTask(prefill = {}, projectId = null) {
@@ -327,35 +228,17 @@ function renderProjectDescription(descriptionText = '') {
   if (isEmpty) descEl.textContent = currentProjectInlineCanEdit ? 'Cliquez pour décrire le projet.' : 'Aucune description.';
 }
 
-function decorateProjectInlineEditableElement(el, field) {
-  if (!el) return;
-  el.dataset.inlineProjectField = field;
-  el.classList.toggle('task-detail-inline-editable', !!currentProjectInlineCanEdit);
-  if (currentProjectInlineCanEdit) {
-    el.setAttribute('title', 'Cliquer pour modifier');
-    el.setAttribute('tabindex', '0');
-    el.setAttribute('role', 'button');
-  } else {
-    el.removeAttribute('title');
-    el.removeAttribute('tabindex');
-    el.removeAttribute('role');
-  }
-}
-
+/** Titre ou description d'un projet : se modifie d'un clic, si la personne en a le droit. */
 function refreshProjectInlineDisplay(field, value) {
-  if (field === 'title') {
-    const titleEl = document.getElementById('project-title');
-    if (titleEl) {
-      titleEl.textContent = String(value || '').trim() || 'Projet';
-      decorateProjectInlineEditableElement(titleEl, 'title');
-    }
-    return;
-  }
-  if (field === 'description') {
-    renderProjectDescription(value || '');
-    const descEl = document.getElementById('project-description-display');
-    decorateProjectInlineEditableElement(descEl, 'description');
-  }
+  if (field === 'title') document.getElementById('project-title').textContent = String(value || '').trim() || 'Projet';
+  else renderProjectDescription(value);
+  const element = document.getElementById(field === 'title' ? 'project-title' : 'project-description-display');
+  element.dataset.inlineProjectField = field;
+  element.classList.toggle('task-detail-inline-editable', currentProjectInlineCanEdit);
+  Object.entries({ title: 'Cliquer pour modifier', tabindex: '0', role: 'button' }).forEach(([name, text]) => {
+    if (currentProjectInlineCanEdit) element.setAttribute(name, text);
+    else element.removeAttribute(name);
+  });
 }
 
 async function persistProjectInlineField(projectId, field, value) {

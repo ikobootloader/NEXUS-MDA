@@ -36,10 +36,10 @@
       .filter(Boolean);
   }
 
-  function isValidRelativePath(relativePath = '') {
+  /** Dossiers puis nom d'un fichier joint ; `null` hors de `documents/`. Un chemin reçu ne doit mener ni aux échanges de l'équipe, ni à ses réglages. */
+  function readDocumentPath(relativePath) {
     const parts = splitRelativePath(relativePath);
-    if (!parts.length) return false;
-    return parts.every((part) => part !== '.' && part !== '..' && !part.includes(':'));
+    return parts.length > 1 && parts[0] === ROOT_DIR && parts.every((part) => part !== '.' && part !== '..' && !part.includes(':')) ? parts : null;
   }
 
   async function ensureDirectory(rootHandle, relativeDirPath = '', create = true) {
@@ -51,12 +51,10 @@
     return current;
   }
 
-  async function resolveFileHandle(rootHandle, relativePath, options = {}) {
-    if (!rootHandle || !isValidRelativePath(relativePath)) return null;
-    const parts = splitRelativePath(relativePath);
-    if (!parts.length) return null;
+  async function resolveFileHandle(rootHandle, relativePath, { create = false } = {}) {
+    const parts = readDocumentPath(relativePath);
+    if (!rootHandle || !parts) return null;
     const fileName = parts.pop();
-    const create = options.create === true;
     const dir = await ensureDirectory(rootHandle, parts.join('/'), create);
     return dir.getFileHandle(fileName, { create });
   }
@@ -141,18 +139,19 @@
   }
 
   async function readFile(rootHandle, storagePath) {
-    const fileHandle = await resolveFileHandle(rootHandle, storagePath, { create: false });
+    const fileHandle = await resolveFileHandle(rootHandle, storagePath);
     return fileHandle ? openSealed(await fileHandle.getFile()) : null;
   }
 
   async function isFileSealed(rootHandle, storagePath) {
-    const fileHandle = await resolveFileHandle(rootHandle, storagePath, { create: false });
-    return !!await readSealedOwner(await fileHandle.getFile());
+    const fileHandle = await resolveFileHandle(rootHandle, storagePath);
+    return !fileHandle || !!await readSealedOwner(await fileHandle.getFile()); // hors de `documents/`, rien à chiffrer
   }
 
   /** Chiffre sur place un fichier déjà présent avec la clé actuelle. Il est relu avec succès avant d'être remplacé. */
   async function sealStoredFile(rootHandle, storagePath, owner) {
-    const fileHandle = await resolveFileHandle(rootHandle, storagePath, { create: false });
+    const fileHandle = await resolveFileHandle(rootHandle, storagePath);
+    if (!fileHandle) return;
     const sealed = await seal(await openSealed(await fileHandle.getFile()), owner);
     if (!sealed) return;
     await openSealed(sealed);
@@ -162,6 +161,10 @@
   /** Chiffré, un fichier ne laisse voir ni son contenu, ni son nom, ni sa thématique. */
   async function writeFile(rootHandle, file, meta = {}) {
     if (!rootHandle || !file) throw new Error('invalid-storage-input');
+    // Chiffré, il échapperait à l'antivirus du serveur.
+    if (globalScope.TaskMDACoreUtils.describeFileRisk(file.name) === 'program') {
+      throw Object.assign(new Error(`« ${file.name} » est un programme : NEXUS n’en garde pas dans le dossier partagé.`), { name: 'FileRefusedError' });
+    }
     const sealed = await seal(file, meta.projectId || 'global');
     const desiredPath = buildStoragePath({
       rubric: meta.rubric,
@@ -231,10 +234,9 @@
   }
 
   async function removeFile(rootHandle, storagePath) {
-    if (!rootHandle || !isValidRelativePath(storagePath)) return false;
-    const parts = splitRelativePath(storagePath);
+    const parts = readDocumentPath(storagePath);
+    if (!rootHandle || !parts) return false;
     const fileName = parts.pop();
-    if (!fileName) return false;
     await (await ensureDirectory(rootHandle, parts.join('/'), false)).removeEntry(fileName);
     return true;
   }

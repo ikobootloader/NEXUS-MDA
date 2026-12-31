@@ -33,7 +33,6 @@ async function ensurePdfJsDigestReady() {
     console.warn('PDF.js unavailable:', error);
     return false;
   }
-  window.pdfjsLib.GlobalWorkerOptions.workerSrc ||= 'vendor/pdf.worker.min.js';
   return true;
 }
 
@@ -41,7 +40,7 @@ async function readPdfDigest(file) {
   if (!await ensurePdfJsDigestReady()) return { kind: 'pdf', text: '', problem: 'lecteur de PDF indisponible' };
   const buffer = await file.arrayBuffer();
   const markdown = await feedDigestPdfRuntime.extractPdfMarkdown(new Uint8Array(buffer.slice(0)));
-  const pdf = await window.pdfjsLib.getDocument({ data: buffer, isEvalSupported: false }).promise;
+  const pdf = await window.pdfjsLib.getDocument({ data: buffer }).promise;
   const { info = {} } = await pdf.getMetadata().catch(() => ({}));
   const labels = { Title: 'Titre', Author: 'Auteur', Subject: 'Sujet', Creator: 'Créateur', Producer: 'Producteur', CreationDate: 'Création', ModDate: 'Modification', PDFFormatVersion: 'Version PDF' };
   const metadata = [`Pages : ${pdf.numPages}`, ...Object.entries(labels).filter(([key]) => info?.[key]).map(([key, label]) => `${label} : ${info[key]}`)].join('\n');

@@ -96,6 +96,35 @@
     patchChildren(container, template.content);
   }
 
+  /**
+   * Dessin d'une fiche, bloc par bloc : un bloc n'est remplacé que s'il a changé, sans effacer une saisie en cours (`onBusy`)
+   * ni perdre le focus. `find(name)` rend l'élément ; `fill(block, html)` le remplit. `draw.drawn` : ce qui est affiché, à vider quand la fiche change d'élément.
+   */
+  function createDrawer(find, { fill = (block, html) => { block.innerHTML = html; }, onBusy = () => {} } = {}) {
+    const drawn = new Map();
+    function draw(name, html) {
+      if (drawn.get(name) === html) return;
+      const block = find(name);
+      const active = block.contains(document.activeElement) ? document.activeElement : null;
+      if (active && 'defaultValue' in active && active.type !== 'checkbox' && active.value !== active.defaultValue) {
+        onBusy();
+        return;
+      }
+      drawn.set(name, html);
+      fill(block, html);
+      if (!block.hasAttribute('popover')) block.classList.toggle('hidden', !html);
+      if (active?.id && document.activeElement !== active) document.getElementById(active.id)?.focus({ preventScroll: true });
+    }
+    return Object.assign(draw, { drawn });
+  }
+
+  /** État d'une fiche : « Enregistré », « Saisie en cours »… */
+  function showState(element, [symbol, label]) {
+    if (element.dataset.label === label) return;
+    element.dataset.label = label;
+    element.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${symbol}</span><span>${label}</span>`;
+  }
+
   /** Fenêtre fermée par `[data-close]` ou, sauf `sticky`, par un clic à côté ; `onAction` reçoit les autres clics. */
   function createDialog(id, onAction, { sticky = false } = {}) {
     const dialog = document.createElement('dialog');
@@ -246,6 +275,8 @@
     askDelete,
     tell,
     patchHtml,
+    createDrawer,
+    showState,
     isBlankText,
     bindFields
   };

@@ -9,7 +9,7 @@
 
   /** Affiche le PDF dans `host`. Rejette si le fichier est illisible ou protégé. */
   async function open(host, bytes) {
-    const pdf = await global.pdfjsLib.getDocument({ data: bytes, isEvalSupported: false }).promise;
+    const pdf = await global.pdfjsLib.getDocument({ data: bytes }).promise;
     const { width, height } = (await pdf.getPage(1)).getViewport({ scale: 1 });
     const near = new Set(); // pages à l'écran ou proches
     const layers = new Map(); // page dessinée → morceaux de son texte
@@ -35,15 +35,16 @@
       const canvas = document.createElement('canvas');
       canvas.width = Math.floor(viewport.width * density);
       canvas.height = Math.floor(viewport.height * density);
-      await page.render({ canvasContext: canvas.getContext('2d'), viewport: page.getViewport({ scale: scale * density }) }).promise;
-      const textDivs = [];
+      await page.render({ canvas, viewport: page.getViewport({ scale: scale * density }) }).promise;
       const text = document.createElement('div');
       text.className = 'pdf-text';
-      await global.pdfjsLib.renderTextLayer({ textContent: await page.getTextContent(), container: text, viewport, textDivs }).promise;
+      text.style.setProperty('--total-scale-factor', scale);
+      const textLayer = new global.pdfjsLib.TextLayer({ textContentSource: await page.getTextContent(), container: text, viewport });
+      await textLayer.render();
       if (!near.has(section)) return;
       section.dataset.width = shownWidth;
       section.replaceChildren(canvas, text); // l'ancien dessin reste visible jusque-là
-      layers.set(section, textDivs);
+      layers.set(section, textLayer.textDivs);
       paintFound();
     }
     const plan = (section) => {
@@ -64,7 +65,7 @@
       onClose() {
         watcher.disconnect();
         near.clear();
-        void pdf.destroy();
+        void pdf.loadingTask.destroy();
       }
     });
     const watcher = new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {

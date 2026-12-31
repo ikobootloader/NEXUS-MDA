@@ -42,7 +42,7 @@
         if (active && link.matches('.section-tab')) localStorage.setItem(`taskmda_nav_${link.parentElement.dataset.navTabs}`, link.id);
       });
       refreshNavGroups();
-      opts.applyWorkspaceWidthMode?.();
+      opts.applyWorkspaceWidthMode();
     }
 
     function openMobileSidebar() {
@@ -185,10 +185,10 @@
       document.getElementById('mobile-menu-btn')?.addEventListener('click', openMobileSidebar);
       document.getElementById('mobile-overlay')?.addEventListener('click', closeMobileSidebar);
 
-      opts.updateTopbarHeightVar?.();
-      global.requestAnimationFrame(() => opts.updateTopbarHeightVar?.());
+      opts.updateTopbarHeightVar();
+      global.requestAnimationFrame(() => opts.updateTopbarHeightVar());
       global.addEventListener('resize', () => {
-        opts.updateTopbarHeightVar?.();
+        opts.updateTopbarHeightVar();
         // Le menu reste réduit tant qu'une fiche occupe la droite de l'écran.
         const sheetOpen = Boolean(document.querySelector('.task-sheet:not(.hidden)'));
         applySidebarCollapsedState(sheetOpen || localStorage.getItem(SIDEBAR_COMPACT_STORAGE_KEY) === '1', false);
@@ -277,14 +277,14 @@
 
       searchInput.addEventListener('focus', () => {
         const query = String(searchInput.value || '').trim();
-        if (query.length >= 2 && (opts.getResults?.().length || 0) > 0) {
-          opts.renderResults?.();
+        if (query.length >= 2 && (opts.getResults().length || 0) > 0) {
+          opts.renderResults();
         }
       });
 
       searchInput.addEventListener('keydown', async (e) => {
         if (e.key === 'Escape') {
-          opts.hideResults?.();
+          opts.hideResults();
           return;
         }
         if (e.key === 'Enter') {
@@ -295,20 +295,20 @@
           if (item) await opts.executeResult(item);
           return;
         }
-        const results = opts.getResults?.() || [];
+        const results = opts.getResults() || [];
         if (!results.length) return;
         if (e.key === 'ArrowDown') {
           e.preventDefault();
-          const current = Number(opts.getActiveIndex?.() || 0);
-          opts.setActiveIndex?.(Math.min(results.length - 1, current + 1));
-          opts.renderResults?.();
+          const current = Number(opts.getActiveIndex() || 0);
+          opts.setActiveIndex(Math.min(results.length - 1, current + 1));
+          opts.renderResults();
           return;
         }
         if (e.key === 'ArrowUp') {
           e.preventDefault();
-          const current = Number(opts.getActiveIndex?.() || 0);
-          opts.setActiveIndex?.(Math.max(0, current - 1));
-          opts.renderResults?.();
+          const current = Number(opts.getActiveIndex() || 0);
+          opts.setActiveIndex(Math.max(0, current - 1));
+          opts.renderResults();
           return;
         }
       });
@@ -317,16 +317,16 @@
         const row = e.target?.closest?.('[data-search-result-index]');
         if (!row) return;
         const idx = Number(row.dataset.searchResultIndex);
-        const results = opts.getResults?.() || [];
+        const results = opts.getResults() || [];
         if (!Number.isFinite(idx) || idx < 0 || idx >= results.length) return;
-        await opts.executeResult?.(results[idx]);
+        await opts.executeResult(results[idx]);
       });
 
       document.addEventListener('click', (e) => {
         const wrap = document.getElementById('header-search-wrap');
         if (!wrap) return;
         if (wrap.contains(e.target)) return;
-        opts.hideResults?.();
+        opts.hideResults();
       });
     }
 

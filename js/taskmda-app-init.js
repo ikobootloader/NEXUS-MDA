@@ -6,19 +6,19 @@
     const { state } = opts;
 
     async function initApp() {
-      opts.debugLog?.('Initializing NEXUS MDA...');
+      opts.debugLog('Initializing NEXUS MDA...');
 
       try {
         await opts.runWithLoading(prepare);
-        opts.showMainContent?.();
-        opts.startIconButtonTitleObserver?.();
-        opts.showDashboard?.();
-        opts.updateSyncStatus?.('disconnected');
-        await opts.tryConnectSavedFolder?.();
-        if (!opts.isFileSystemSupported?.()) {
-          opts.showToast?.('File System Access API non supporté: visibilité privée uniquement');
+        opts.showMainContent();
+        opts.startIconButtonTitleObserver();
+        opts.showDashboard();
+        opts.updateSyncStatus('disconnected');
+        await opts.tryConnectSavedFolder();
+        if (!opts.isFileSystemSupported()) {
+          opts.showToast('File System Access API non supporté: visibilité privée uniquement');
         }
-        opts.debugLog?.('App initialized');
+        opts.debugLog('App initialized');
       } catch (error) {
         console.error('Init error:', error);
         await global.TaskMDAUI.tell('NEXUS ne peut pas s’ouvrir', `${error.message}\n\nVos données ne sont pas touchées. Libérez de la place sur le disque si besoin ; la page va se recharger.`);
@@ -31,60 +31,60 @@
       const { config = {} } = (global.TaskMDACrypto.isUnlocked() && await global.TaskMDACrypto.loadEncryptedData()) || {};
       ['userId', 'clientId'].forEach((key) => { if (config[key]) localStorage.setItem(key, config[key]); });
 
-      await opts.initDatabase?.();
-      await opts.encryptPlainRows?.();
-      await opts.refreshGlobalTaxonomyCache?.();
+      await opts.initDatabase();
+      await opts.encryptPlainRows();
+      await opts.refreshGlobalTaxonomyCache();
 
-      const currentUser = await opts.initializeCurrentUser?.();
+      const currentUser = await opts.initializeCurrentUser();
       state.setCurrentUser(currentUser);
       // Avant tout affichage : un projet peut n'être accessible que par sa clé partagée.
-      await opts.refreshLocalSharedKeyProjectIds?.();
+      await opts.refreshLocalSharedKeyProjectIds();
       const rebuilt = await opts.recoverLocalProjectsFromEvents();
-      if (rebuilt) opts.showToast?.(`${rebuilt} projet(s) restauré(s) localement`);
-      await opts.refreshCurrentUserIdAliases?.();
-      opts.refreshGlobalMessageHiddenGroupsForCurrentUser?.();
-      await opts.refreshDirectoryFromKnownSources?.();
+      if (rebuilt) opts.showToast(`${rebuilt} projet(s) restauré(s) localement`);
+      await opts.refreshCurrentUserIdAliases();
+      opts.refreshGlobalMessageHiddenGroupsForCurrentUser();
+      await opts.refreshDirectoryFromKnownSources();
       if (config.userName && currentUser) {
         currentUser.name = config.userName;
         state.setCurrentUser(currentUser);
       }
       if (config.userIdHistory?.length) opts.saveUserIdHistory([...opts.loadUserIdHistory(), ...config.userIdHistory]);
-      await opts.refreshCurrentUserIdAliases?.();
-      await opts.loadAppBrandingConfig?.();
-      await opts.loadViewOptions?.();
-      opts.updateUserInfo?.();
-      await opts.loadNotifications?.();
-      state.setNotifiedCollaboratorEventIds(opts.loadNotifiedEventIds?.() || new Set());
-      state.setDueReminderMemory(opts.loadReminderMemory?.() || {});
-      opts.renderNotifications?.();
-      opts.warnAboutRecoveryKey?.();
+      await opts.refreshCurrentUserIdAliases();
+      await opts.loadAppBrandingConfig();
+      await opts.loadViewOptions();
+      opts.updateUserInfo();
+      await opts.loadNotifications();
+      state.setNotifiedCollaboratorEventIds(opts.loadNotifiedEventIds() || new Set());
+      state.setDueReminderMemory(opts.loadReminderMemory() || {});
+      opts.renderNotifications();
+      opts.warnAboutRecoveryKey();
 
-      await opts.saveEncryptedConfig?.();
+      await opts.saveEncryptedConfig();
     }
 
     async function handleSelectFolder() {
       try {
-        const handle = await opts.selectSharedFolder?.();
-        const shouldReload = await opts.askCollaborativeReload?.('liaison manuelle');
+        const handle = await opts.selectSharedFolder();
+        const shouldReload = await opts.askCollaborativeReload('liaison manuelle');
         await opts.runWithLoading(() => opts.connectSharedFolderHandle(handle, true, { rebuildLocal: shouldReload }));
       } catch (error) {
         if (error?.name === 'AbortError') {
           console.info("Selection de dossier annulee par l'utilisateur.");
-          opts.showToast?.('Sélection du dossier annulée');
+          opts.showToast('Sélection du dossier annulée');
           return;
         }
 
         console.error('Error:', error);
-        opts.showToast?.(error?.name === 'NotFoundError' ? 'Le dossier partagé ne répond pas, ou n’existe plus' : `Erreur dossier partagé: ${error.message}`);
+        opts.showToast(error?.name === 'NotFoundError' ? 'Le dossier partagé ne répond pas, ou n’existe plus' : `Erreur dossier partagé: ${error.message}`);
       }
     }
 
     async function handleContinueWithoutFolder() {
       try {
-        await opts.disconnectSharedFolder?.();
+        await opts.disconnectSharedFolder();
       } catch (error) {
         console.error('Error:', error);
-        opts.showToast?.(`Erreur déconnexion dossier: ${error.message}`);
+        opts.showToast(`Erreur déconnexion dossier: ${error.message}`);
       }
     }
 
@@ -93,11 +93,11 @@
       try {
         await opts.closeTaskSheet();
         await global.TaskMDAUI.settleUndo();
-        opts.closeMobileSidebar?.();
-        opts.toggleNotificationsPanel?.(false);
-        opts.stopPolling?.();
-        opts.stopDueReminders?.();
-        opts.stopBackupReminders?.();
+        opts.closeMobileSidebar();
+        opts.toggleNotificationsPanel(false);
+        opts.stopPolling();
+        opts.stopDueReminders();
+        opts.stopBackupReminders();
         opts.stopTaskAutoArchiveScheduler();
         global.TaskMdaFileWatcher.stopAll();
         state.resetSessionState();
@@ -117,13 +117,13 @@
         document.getElementById('main-content')?.classList.add('hidden');
       } catch (error) {
         console.error('Logout error:', error);
-        opts.showToast?.(`Erreur déconnexion: ${error.message}`);
+        opts.showToast(`Erreur déconnexion: ${error.message}`);
       }
     }
 
     function startApp() {
-      opts.initTheme?.();
-      if (!opts.checkDependencies?.()) return;
+      opts.initTheme();
+      if (!opts.checkDependencies()) return;
 
       if (global.TaskMDACrypto) {
         global.TaskMDACrypto.initCryptoUI();
@@ -153,10 +153,10 @@
               if (!hasSalt && result && !result.isNewUser) return;
               opts.askFolderAccessOnLogin();
               if (!hasSalt) {
-                opts.showRecoveryKeyInstructions?.(result?.recoveryCode || '', 'Clé de récupération initiale');
+                opts.showRecoveryKeyInstructions(result?.recoveryCode || '', 'Clé de récupération initiale');
               }
               await initApp();
-              if (!hasSalt && restoreFile) await opts.restoreBackupFile?.(restoreFile);
+              if (!hasSalt && restoreFile) await opts.restoreBackupFile(restoreFile);
             });
           };
         }

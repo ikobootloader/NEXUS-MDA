@@ -71,39 +71,22 @@ function stopTaskAutoArchiveScheduler() {
   taskAutoArchiveInterval = null;
 }
 
+/** Responsables d'une tâche ; à défaut de liste, le responsable unique des anciennes tâches. */
 function getTaskAssigneeEntries(task, state = currentProjectState) {
   if (!task) return [];
-  const memberMap = new Map((state?.members || []).map(m => [m.userId, m.displayName || '']));
-  if (Array.isArray(task.assignees) && task.assignees.length > 0) {
-    const dedup = [];
-    const seen = new Set();
-    task.assignees.forEach((entry) => {
-      const agentId = String(entry?.agentId || '').trim();
-      const userId = String(entry?.userId || '').trim();
-      const fallbackName = userId ? (memberMap.get(userId) || '') : '';
-      const resolvedKnownName = userId ? resolveKnownUserIdentity(userId, String(entry?.name || fallbackName || '').trim()).name : '';
-      const name = String(resolvedKnownName || entry?.name || fallbackName || (agentId ? `Agent ${agentId.slice(0, 8)}` : '')).trim();
-      const email = String(entry?.email || '').trim().toLowerCase();
-      const key = `${agentId}|${userId}|${normalizeSearch(name)}|${email}`;
-      if (!agentId && !userId && !name) return;
-      if (seen.has(key)) return;
-      seen.add(key);
-      dedup.push({ agentId: agentId || null, userId: userId || null, name, email });
-    });
-    return dedup;
+  const memberName = (userId) => state?.members?.find((member) => member.userId === userId)?.displayName || '';
+  if (Array.isArray(task.assignees) && task.assignees.length) {
+    const entries = task.assignees.map((entry) => {
+      const [agentId, userId, given] = [entry?.agentId, entry?.userId, entry?.name].map((value) => String(value || '').trim());
+      const name = userId ? resolveKnownUserIdentity(userId, given || memberName(userId)).name : given || (agentId ? `Agent ${agentId.slice(0, 8)}` : '');
+      return { agentId: agentId || null, userId: userId || null, name, email: String(entry?.email || '').trim().toLowerCase() };
+    }).filter(({ agentId, userId, name }) => agentId || userId || name);
+    return [...new Map(entries.map((entry) => [`${entry.agentId || ''}|${entry.userId || ''}|${normalizeSearch(entry.name)}|${entry.email}`, entry])).values()];
   }
-  const member = (state?.members || []).find(m => m.userId === task.assigneeUserId);
-  const legacyName = task.assignee || member?.displayName || '';
-  if (!task.assigneeUserId && !legacyName) return [];
-  const parsedLegacy = parseAssigneeToken(legacyName);
-  const resolvedLegacyName = task.assigneeUserId
-    ? resolveKnownUserIdentity(task.assigneeUserId, String(parsedLegacy?.name || legacyName || '').trim()).name
-    : String(parsedLegacy?.name || legacyName || '').trim();
-  return [{
-    userId: task.assigneeUserId || null,
-    name: String(resolvedLegacyName || '').trim(),
-    email: String(parsedLegacy?.email || '').trim().toLowerCase()
-  }];
+  const userId = task.assigneeUserId || null;
+  const written = parseAssigneeToken(task.assignee || memberName(userId));
+  if (!userId && !written) return [];
+  return [{ userId, name: userId ? resolveKnownUserIdentity(userId, written?.name).name : written.name, email: written?.email || '' }];
 }
 
 /** Responsables d'une tâche, tels qu'on les enregistre ailleurs que dans son projet : leur nom ne dépend plus de ses membres. */
@@ -112,33 +95,12 @@ function readTaskAssigneeFields(task, state) {
   return { assignees, assignee: assignees[0]?.name || '', assigneeUserId: assignees[0]?.userId || null };
 }
 
-function getTaskAssigneeNames(task, state = currentProjectState) {
-  return getTaskAssigneeEntries(task, state)
-    .map(a => String(a.name || '').trim())
-    .filter(Boolean);
-}
-
-function getTaskAssigneeName(task, state = currentProjectState) {
-  return getTaskAssigneeNames(task, state).join(', ');
-}
+const getTaskAssigneeNames = (task, state = currentProjectState) => getTaskAssigneeEntries(task, state).map(({ name }) => name).filter(Boolean);
+const getTaskAssigneeName = (task, state = currentProjectState) => getTaskAssigneeNames(task, state).join(', ');
 
 function getTaskAssigneeAllocationKind(task, state = currentProjectState) {
-  const entries = getTaskAssigneeEntries(task, state);
-  let hasAgent = false;
-  let hasMember = false;
-  entries.forEach((entry) => {
-    if (String(entry?.agentId || '').trim()) {
-      hasAgent = true;
-      return;
-    }
-    if (String(entry?.userId || '').trim()) {
-      hasMember = true;
-    }
-  });
-  if (hasAgent && hasMember) return 'mixed';
-  if (hasAgent) return 'agent';
-  if (hasMember) return 'member';
-  return 'none';
+  const kinds = new Set(getTaskAssigneeEntries(task, state).map(({ agentId, userId }) => (agentId ? 'agent' : userId && 'member')).filter(Boolean));
+  return kinds.size > 1 ? 'mixed' : [...kinds][0] || 'none';
 }
 
 /** `members`, `agents`, `mixed`, ou `person:` suivi de l'identifiant (à défaut, du nom) d'un responsable. */
@@ -159,68 +121,33 @@ function buildGlobalTaskRef(task) {
   }));
 }
 
-function buildTaskCompletionFxQueueKey(payload = {}) {
-  const sourceType = payload.sourceType === 'standalone' ? 'standalone' : 'project';
-  const projectId = sourceType === 'project' ? String(payload.projectId || '').trim() : '';
-  const entityId = String(payload.entityId || '').trim();
-  return `${sourceType}::${projectId}::${entityId}`;
+/** Retient une tâche tout juste terminée : un pouce s'affiche sur sa carte au prochain affichage. */
+function queueTaskCompletionFx({ sourceType, projectId = '', entityId, eventTs = Date.now() }) {
+  if (!entityId || Date.now() - eventTs > TASK_COMPLETION_FX_MAX_EVENT_AGE_MS) return;
+  const isStandalone = sourceType === 'standalone';
+  const entry = { sourceType: isStandalone ? 'standalone' : 'project', projectId: isStandalone ? '' : projectId, entityId, queuedAt: Date.now() };
+  taskCompletionFxQueue.set(`${entry.sourceType}::${entry.projectId}::${entityId}`, entry);
 }
 
-function queueTaskCompletionFx(payload = {}) {
-  const entityId = String(payload.entityId || payload.taskId || payload.id || '').trim();
-  if (!entityId) return;
-  const sourceType = payload.sourceType === 'standalone' ? 'standalone' : 'project';
-  const projectId = sourceType === 'project' ? String(payload.projectId || currentProjectId || '').trim() : '';
-  const eventTs = Number(payload.eventTs || Date.now()) || Date.now();
-  if (Date.now() - eventTs > TASK_COMPLETION_FX_MAX_EVENT_AGE_MS) return;
-  const entry = {
-    sourceType,
-    projectId,
-    entityId,
-    queuedAt: Date.now()
-  };
-  taskCompletionFxQueue.set(buildTaskCompletionFxQueueKey(entry), entry);
-}
-
-function playTaskCompletionFx(anchorEl) {
-  if (!(anchorEl instanceof HTMLElement)) return;
+function playTaskCompletionFx(card) {
   const emote = document.createElement('span');
   emote.className = 'task-completion-fx-emote';
   emote.textContent = '👍';
   emote.setAttribute('aria-hidden', 'true');
-  const driftX = (Math.random() * 52) - 26;
-  emote.style.setProperty('--task-fx-drift-x', `${driftX.toFixed(1)}px`);
-  anchorEl.appendChild(emote);
-  requestAnimationFrame(() => {
-    emote.classList.add('is-active');
-  });
-  emote.addEventListener('animationend', () => {
-    emote.remove();
-  }, { once: true });
+  emote.style.setProperty('--task-fx-drift-x', `${(Math.random() * 52 - 26).toFixed(1)}px`);
+  card.appendChild(emote);
+  requestAnimationFrame(() => emote.classList.add('is-active'));
+  emote.addEventListener('animationend', () => emote.remove(), { once: true });
 }
 
 function flushTaskCompletionFxQueue() {
-  if (!taskCompletionFxQueue.size) return;
-  const now = Date.now();
-  for (const [queueKey, payload] of taskCompletionFxQueue.entries()) {
-    if (!payload || (now - Number(payload.queuedAt || 0) > TASK_COMPLETION_FX_QUEUE_TTL_MS)) {
-      taskCompletionFxQueue.delete(queueKey);
-      continue;
-    }
-    const sourceType = payload.sourceType === 'standalone' ? 'standalone' : 'project';
-    const candidates = Array.from(document.querySelectorAll('.task-completion-fx-anchor')).filter((node) => {
-      if (!(node instanceof HTMLElement)) return false;
-      if (String(node.dataset.taskEntityId || '').trim() !== payload.entityId) return false;
-      if (String(node.dataset.taskSourceType || '').trim() !== sourceType) return false;
-      if (sourceType === 'project') {
-        return String(node.dataset.taskProjectId || '').trim() === String(payload.projectId || '').trim();
-      }
-      return true;
-    });
-    if (!candidates.length) continue;
-    playTaskCompletionFx(candidates[0]);
-    taskCompletionFxQueue.delete(queueKey);
-  }
+  taskCompletionFxQueue.forEach(({ sourceType, projectId, entityId, queuedAt }, key) => {
+    const isExpired = Date.now() - queuedAt > TASK_COMPLETION_FX_QUEUE_TTL_MS;
+    const card = !isExpired && [...document.querySelectorAll('.task-completion-fx-anchor')].find(({ dataset }) => (
+      dataset.taskEntityId === entityId && dataset.taskSourceType === sourceType && (sourceType === 'standalone' || dataset.taskProjectId === projectId)));
+    if (card) playTaskCompletionFx(card);
+    if (card || isExpired) taskCompletionFxQueue.delete(key);
+  });
 }
 
 function parseGlobalTaskRef(ref) {
@@ -232,21 +159,15 @@ function parseGlobalTaskRef(ref) {
 }
 
 async function resolveGlobalTaskFromRef(ref) {
-  const parsed = parseGlobalTaskRef(ref);
-  if (!parsed) return null;
-  if (parsed.sourceType === 'standalone' && parsed.id) {
-    const task = await getDecrypted('globalTasks', parsed.id, 'id');
-    if (!task) return null;
-    return { task, sourceType: 'standalone' };
+  const { sourceType, sourceProjectId: projectId, taskId, id } = parseGlobalTaskRef(ref) || {};
+  if (sourceType === 'standalone' && id) {
+    const task = await getDecrypted('globalTasks', id, 'id');
+    return task ? { task, sourceType } : null;
   }
-  if (parsed.sourceType === 'project' && parsed.sourceProjectId && parsed.taskId) {
-    const state = await getProjectState(parsed.sourceProjectId);
-    if (!state?.project) return null;
-    const task = (state.tasks || []).find(t => t.taskId === parsed.taskId);
-    if (!task) return null;
-    return { task, state, sourceType: 'project', projectId: parsed.sourceProjectId };
-  }
-  return null;
+  if (sourceType !== 'project' || !projectId || !taskId) return null;
+  const state = await getProjectState(projectId);
+  const task = state?.project && state.tasks.find((item) => item.taskId === taskId);
+  return task ? { task, state, sourceType, projectId } : null;
 }
 
 /** Clé d'une tâche, gardée dans `movedFrom` quand elle change de projet. */
@@ -260,107 +181,76 @@ async function findMovedTaskRef(ref) {
   return task ? buildGlobalTaskRef(task) : null;
 }
 
+/** Sous-tâches, dont celles des anciennes tâches et des imports : un simple texte, ou un titre. */
 function normalizeTaskSubtasks(task) {
-  const subtasks = Array.isArray(task?.subtasks) ? task.subtasks : [];
-  return subtasks
-    .map((item, index) => {
-      if (typeof item === 'string') {
-        return { id: `subtask-${index}`, text: item, done: false };
-      }
-      return {
-        id: String(item?.id || `subtask-${index}`),
-        text: String(item?.text || item?.label || item?.title || '').trim(),
-        done: Boolean(item?.done)
-      };
-    })
-    .filter(item => item.text);
+  return (Array.isArray(task?.subtasks) ? task.subtasks : []).map((item, index) => ({
+    id: String(item?.id || `subtask-${index}`),
+    text: String((typeof item === 'string' ? item : item?.text || item?.label || item?.title) || '').trim(),
+    done: Boolean(item?.done)
+  })).filter(({ text }) => text);
 }
 
+/** Réglage complet d'une répétition, y compris celles d'anciennes versions ; `null` si la tâche ne se répète pas. */
 function normalizeTaskRecurringConfig(rawConfig) {
-  const cfg = rawConfig && typeof rawConfig === 'object' ? rawConfig : {};
-  const enabled = !!cfg.enabled;
-  if (!enabled) return null;
-  const rawFrequency = String(cfg.frequency || cfg.type || '').trim();
-  const frequency = ['weekly', 'monthly', 'yearly'].includes(rawFrequency)
-    ? rawFrequency
-    : 'weekly';
-  const interval = Math.max(1, Number.parseInt(String(cfg.interval || '1'), 10) || 1);
-  const startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(cfg.startDate || '')) ? String(cfg.startDate) : toYmd(new Date());
-  const rawEndType = String(cfg.endType || '').trim();
-  const mappedEndType = rawEndType === 'never'
-    ? 'infinite'
-    : rawEndType === 'date'
-      ? 'until'
-      : rawEndType === 'occurrences'
-        ? 'count'
-        : rawEndType;
-  const endType = ['infinite', 'count', 'until'].includes(mappedEndType)
-    ? mappedEndType
-    : 'infinite';
-  const rawDays = Array.isArray(cfg.days) ? cfg.days : [];
-  const weekdays = Array.isArray(cfg.weekdays)
-    ? [...new Set(cfg.weekdays.map((v) => Number.parseInt(String(v), 10)).filter((v) => Number.isInteger(v) && v >= 0 && v <= 6))]
-    : [...new Set(rawDays.map((v) => Number.parseInt(String(v), 10)).filter((v) => Number.isInteger(v) && v >= 0 && v <= 6))];
-  const monthDays = Array.isArray(cfg.monthDays)
-    ? [...new Set(cfg.monthDays.map((v) => Number.parseInt(String(v), 10)).filter((v) => Number.isInteger(v) && v >= 1 && v <= 31))]
-    : [...new Set(rawDays.map((v) => Number.parseInt(String(v), 10)).filter((v) => Number.isInteger(v) && v >= 1 && v <= 31))];
-  const rawYearDates = Array.isArray(cfg.yearDates) ? cfg.yearDates : (Array.isArray(cfg.dates) ? cfg.dates : []);
-  const yearDates = [...new Set(rawYearDates.map((v) => String(v || '').trim()).filter((v) => /^\d{2}-\d{2}$/.test(v)))];
-  const normalized = {
+  const config = rawConfig || {};
+  if (!config.enabled) return null;
+  const isYmd = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || '');
+  const toCount = (value, fallback) => Math.max(1, Number.parseInt(value, 10) || fallback);
+  const askedFrequency = String(config.frequency || config.type || '').trim();
+  const frequency = ['weekly', 'monthly', 'yearly'].includes(askedFrequency) ? askedFrequency : 'weekly';
+  /** Valeurs permises, sans doublon ; `fallback` si aucune ne convient. */
+  const choose = (forFrequency, values, isAllowed, fallback) => {
+    if (frequency !== forFrequency) return [];
+    const kept = [...new Set((Array.isArray(values) ? values : []).filter(isAllowed))];
+    return kept.length ? kept : [fallback];
+  };
+  const toDays = (values) => (Array.isArray(values) ? values : Array.isArray(config.days) ? config.days : []).map((value) => Number.parseInt(value, 10));
+  const askedEnd = String(config.endType || '').trim();
+  const endType = { count: 'count', occurrences: 'count', until: 'until', date: 'until' }[askedEnd] || 'infinite';
+  const startDate = isYmd(config.startDate) ? config.startDate : toYmd(new Date());
+  const endDate = config.endDate || config.untilDate;
+  return {
     enabled: true,
     frequency,
-    interval,
-    weekdays: frequency === 'weekly' ? (weekdays.length ? weekdays : [1]) : [],
-    monthDays: frequency === 'monthly' ? (monthDays.length ? monthDays : [1]) : [],
-    yearDates: frequency === 'yearly' ? (yearDates.length ? yearDates : ['01-01']) : [],
+    interval: toCount(config.interval, 1),
+    weekdays: choose('weekly', toDays(config.weekdays), (day) => day >= 0 && day <= 6, 1),
+    monthDays: choose('monthly', toDays(config.monthDays), (day) => day >= 1 && day <= 31, 1),
+    yearDates: choose('yearly', (Array.isArray(config.yearDates) ? config.yearDates : Array.isArray(config.dates) ? config.dates : []).map((value) => String(value || '').trim()), (value) => /^\d{2}-\d{2}$/.test(value), '01-01'),
     endType,
-    startDate
+    startDate,
+    ...(endType === 'count' && { endCount: toCount(config.endCount ?? config.count, 10) }),
+    ...(endType === 'until' && { endDate: isYmd(endDate) ? endDate : startDate })
   };
-  if (endType === 'count') {
-    normalized.endCount = Math.max(1, Number.parseInt(String((cfg.endCount ?? cfg.count) || '10'), 10) || 10);
-  } else if (endType === 'until') {
-    const endDateRaw = String(cfg.endDate || cfg.untilDate || '');
-    normalized.endDate = /^\d{4}-\d{2}-\d{2}$/.test(endDateRaw)
-      ? endDateRaw
-      : startDate;
-  }
-  return normalized;
 }
 
-function shouldIgnoreInlineActivationKeydown(target, trigger) {
-  if (!(target instanceof Element) || !(trigger instanceof Element)) return true;
-  if (trigger.querySelector('.task-detail-inline-editor-wrap')) return true;
-  if (target.closest('input, textarea, select, button, a[href], [contenteditable="true"], [contenteditable=""]')) return true;
-  return false;
-}
+/** Une touche tapée dans un champ, un lien ou un bouton n'ouvre pas la modification du bloc qui le contient. */
+const shouldIgnoreInlineActivationKeydown = (target, trigger) => Boolean(trigger.querySelector('.task-detail-inline-editor-wrap')
+  || target.closest('input, textarea, select, button, a[href], [contenteditable="true"], [contenteditable=""]'));
 
-function renderTaskDescriptionToElement(task = {}, targetEl = null) {
-  if (!targetEl) return;
+function renderTaskDescriptionToElement(task, element) {
   const html = sanitizeRichTextHtmlPreserve(task.descriptionHtml || '');
-  if (html) {
-    targetEl.innerHTML = html;
-    return;
-  }
-  targetEl.textContent = applyProfanityFilterToText(String(task.description || '').trim()) || 'Aucune description.';
+  if (html) element.innerHTML = html;
+  else element.textContent = applyProfanityFilterToText(String(task.description || '').trim()) || 'Aucune description.';
 }
 
-function mapTaskStatusToProjectStatus(taskStatus = '') {
-  const status = String(taskStatus || '').trim();
-  if (status === 'termine') return 'termine';
-  if (status === 'todo') return 'planifie';
-  return 'en-cours';
+const mapTaskStatusToProjectStatus = (status) => ({ termine: 'termine', todo: 'planifie' }[status] || 'en-cours');
+
+/** Tâche à convertir ; prévient si elle est introuvable ou si la personne n'a pas le droit d'y toucher. */
+async function findTaskToConvert(taskRef) {
+  const resolved = await resolveGlobalTaskFromRef(taskRef);
+  const problem = !resolved ? 'Tâche introuvable' : resolved.state && !canEditTaskInProject(resolved.task, resolved.state) ? 'Action non autorisée' : '';
+  if (problem) showToast(problem);
+  return problem ? null : resolved;
 }
 
 async function askTaskConversion(taskRef) {
-  const resolved = await resolveGlobalTaskFromRef(taskRef);
-  if (!resolved?.task) return showToast('Tâche introuvable');
+  const resolved = await findTaskToConvert(taskRef);
+  if (!resolved) return undefined;
   const { task, state } = resolved;
-  const isInProject = resolved.sourceType === 'project';
-  if (isInProject && !canEditTaskInProject(task, state)) return showToast('Action non autorisée');
-  const sharingMode = task.sharingMode || (isInProject && state.project.sharingMode);
+  const sharingMode = task.sharingMode || state?.project.sharingMode;
   const answer = await window.TaskMDAUI.ask({
     title: 'Convertir la tâche en projet',
-    text: `Tâche : ${task.title} (${isInProject ? state.project.name : 'hors projet'})`,
+    text: `Tâche : ${task.title} (${state?.project.name || 'hors projet'})`,
     fields: [
       { name: 'projectName', label: 'Nom du projet', value: task.title, required: true },
       { name: 'isShared', label: 'Partager avec l’équipe', type: 'checkbox', value: sharingMode === 'shared' },
@@ -384,108 +274,124 @@ async function undoTaskConversion(projectId, taskRef, archivedTask) {
   if (restored?.ok) await refreshTaskViews(restored);
 }
 
-async function convertTaskToProject(taskRef, options = {}) {
-  const resolved = await resolveGlobalTaskFromRef(taskRef);
-  if (!resolved?.task) {
-    showToast('Tâche introuvable');
-    return;
-  }
-  const task = resolved.task;
-  const sourceType = resolved.sourceType;
-  const sourceState = sourceType === 'project' ? resolved.state : null;
-  if (sourceType === 'project' && !canEditTaskInProject(task, sourceState)) {
-    showToast('Action non autorisée');
-    return;
-  }
-
-  const suggestedName = String(task.title || '').trim() || 'Nouveau projet';
-  const projectName = String(options?.projectName || suggestedName).trim();
-  if (!projectName) return;
-
-  const archiveSourceTask = options?.archiveSource === true;
-
+async function convertTaskToProject(taskRef, { projectName = '', archiveSource = false, sharingMode } = {}) {
+  const resolved = await findTaskToConvert(taskRef);
+  if (!resolved) return;
+  const { task, state = null } = resolved;
+  const source = state?.project;
   const projectId = `project-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-  const sourceProject = sourceState?.project || null;
-  const sharingMode = normalizeSharingMode(
-    options?.sharingMode || task.sharingMode || sourceProject?.sharingMode || 'private',
-    'private'
-  );
-  const readAccess = String(sourceProject?.readAccess || 'private') === 'public' ? 'public' : 'private';
-  const descriptionHtml = sanitizeProjectDescriptionHtml(
-    String(task.descriptionHtml || task.description || '').trim()
-  );
-  const firstTaskId = uuidv4();
+  const mode = normalizeSharingMode(sharingMode || task.sharingMode || source?.sharingMode, 'private');
+  const descriptionHtml = sanitizeProjectDescriptionHtml(String(task.descriptionHtml || task.description || '').trim());
   // Tout ce qui décrit la tâche suit, sauf son identité et sa place d'avant.
   const { id, createdAt, updatedAt, archivedAt, featureId, sharingMode: formerSharing, convertedProjectId, convertedAt, ...described } = task;
-  const firstGroupName = String(task.groupName || getTaskGroupName(task, sourceState) || '').trim();
-  const firstGroupId = firstGroupName ? uuidv4() : null;
-
-  let sharedKeyHex = null;
+  const groupName = getTaskGroupName(task, state).trim();
+  const groupId = groupName ? uuidv4() : null;
   let sending = null;
   try {
     await runWithLoading(async () => {
-      if (sharingMode === 'shared') {
-        sharedKeyHex = (await ensureProjectSharedKey(projectId)).sharedKey;
-      }
-
+      const sharedKey = mode === 'shared' && (await ensureProjectSharedKey(projectId)).sharedKey;
       const created = await nexusApi.projects.create({
-        name: projectName,
+        name: projectName.trim() || task.title,
         description: descriptionHtml,
-        status: mapTaskStatusToProjectStatus(task.status || ''),
-        readAccess,
-        sharingMode,
+        status: mapTaskStatusToProjectStatus(task.status),
+        readAccess: source?.readAccess === 'public' ? 'public' : 'private',
+        sharingMode: mode,
         joinPassphrase: null
-      }, {
-        projectId,
-        silent: true,
-        groups: firstGroupId ? [{ groupId: firstGroupId, name: firstGroupName, description: 'Groupe importé depuis une tâche convertie' }] : []
-      });
+      }, { projectId, silent: true, groups: groupId ? [{ groupId, name: groupName, description: 'Groupe importé depuis une tâche convertie' }] : [] });
       if (!created.ok) throw new Error(created.message);
-
-      const { event: createTaskEvent } = await nexusApi.tasks.create(
-        {
-          ...described,
-          taskId: firstTaskId,
-          createdBy: task.createdBy || currentUser.userId,
-          ...readTaskAssigneeFields(task, sourceState),
-          description: getProjectDescriptionPlainText(descriptionHtml).trim() || String(task.description || '').trim(),
-          descriptionHtml: descriptionHtml || '',
-          groupId: firstGroupId,
-          groupName: firstGroupName || null,
-          subtasks: normalizeTaskSubtasks(task),
-          attachments: await copyAttachmentsToProject(task.attachments || [], projectId)
-        },
-        { projectId, system: true, share: false }
-      );
-
-      if (sharingMode === 'shared') {
-        const bootstrapEvents = [
-          ...created.events,
-          createTaskEvent
-        ];
-        sending = syncProjectBootstrapToSharedSpace(projectId, sharedKeyHex, bootstrapEvents);
-      }
-
-      if (archiveSourceTask) {
-        await nexusApi.tasks.archive(taskRef, {
-          system: true,
-          changes: { convertedProjectId: projectId, convertedAt: Date.now() }
-        });
-      }
+      const { event } = await nexusApi.tasks.create({
+        ...described,
+        taskId: uuidv4(),
+        createdBy: task.createdBy || currentUser.userId,
+        ...readTaskAssigneeFields(task, state),
+        description: getProjectDescriptionPlainText(descriptionHtml).trim() || String(task.description || '').trim(),
+        descriptionHtml,
+        groupId,
+        groupName: groupName || null,
+        subtasks: normalizeTaskSubtasks(task),
+        attachments: await copyAttachmentsToProject(task.attachments || [], projectId)
+      }, { projectId, system: true, share: false });
+      if (sharedKey) sending = syncProjectBootstrapToSharedSpace(projectId, sharedKey, [...created.events, event]);
+      if (archiveSource) await nexusApi.tasks.archive(taskRef, { system: true, changes: { convertedProjectId: projectId, convertedAt: Date.now() } });
     });
-
     await taskSheetRuntime.close();
     await showProjectDetail(projectId);
     window.TaskMDAUI.showUndo('Tâche convertie en projet', {
       undo: async () => {
         await sending;
-        await undoTaskConversion(projectId, taskRef, archiveSourceTask ? task : null);
+        await undoTaskConversion(projectId, taskRef, archiveSource ? task : null);
       }
     });
   } catch (error) {
     console.error('Task convert to project failed:', error);
     showToast('❌ Conversion impossible');
   }
+}
+
+/** Ce que l'événement garde de la tâche en « Précisions » : description, sous-tâches et responsables. */
+function describeTaskForEvent(task, state) {
+  const people = getTaskAssigneeName(task, state);
+  return [
+    getProjectDescriptionPlainText(task.descriptionHtml || task.description || '').trim(),
+    normalizeTaskSubtasks(task).map(({ text, done }) => `${done ? '☑' : '☐'} ${text}`).join('\n'),
+    people && `Avec : ${people}`
+  ].filter(Boolean).join('\n\n');
+}
+
+async function askTaskToEvent(taskRef) {
+  const resolved = await findTaskToConvert(taskRef);
+  if (!resolved) return undefined;
+  const { task, state } = resolved;
+  const period = getTaskCalendarPeriod(task);
+  const lost = [task.attachments?.length && 'les fichiers joints', task.recurring?.enabled && 'la répétition'].filter(Boolean);
+  const answer = await window.TaskMDAUI.ask({
+    title: 'Convertir la tâche en événement',
+    text: [
+      `Tâche : ${task.title} (${state?.project.name || 'hors projet'})`,
+      state && 'Un événement n’appartient à aucun projet : vous serez seul à le voir, sauf si vous le montrez à toute l’équipe.',
+      lost.length && `Ne suivent pas : ${lost.join(' et ')}.`
+    ].filter(Boolean).join('\n'),
+    fields: [
+      { name: 'startDate', label: period ? 'Premier jour' : 'Date', type: 'date', value: period?.start || taskDueDateKey(task), required: true },
+      ...(period ? [{ name: 'endDate', label: 'Dernier jour', type: 'date', value: period.end, required: true }] : []),
+      { name: 'startTime', label: 'De (facultatif)', type: 'time' },
+      { name: 'endTime', label: 'À (facultatif)', type: 'time' },
+      { name: 'source', label: 'Que devient la tâche ?', type: 'select', value: 'archive', options: [{ value: 'archive', label: 'L’archiver' }, { value: 'remove', label: 'La supprimer' }, { value: 'keep', label: 'La garder' }] },
+      { name: 'isShared', label: 'Montrer à toute l’équipe', type: 'checkbox', value: !state && task.sharingMode === 'shared' }
+    ],
+    validate: ({ startDate, endDate = startDate, startTime, endTime }) => {
+      if (endDate < startDate) return 'Le dernier jour doit suivre le premier';
+      return startTime && endTime && endDate === startDate && endTime <= startTime ? 'L’heure de fin doit suivre l’heure de début' : '';
+    },
+    confirmLabel: 'Convertir'
+  });
+  if (!answer) return undefined;
+  await taskSheetRuntime.close(); // termine ses enregistrements : l'événement reprend le dernier texte écrit
+  return convertTaskToEvent(taskRef, answer);
+}
+
+/** Crée l'événement, puis archive, supprime ou garde la tâche. « Annuler » défait les deux. */
+async function convertTaskToEvent(taskRef, { source, isShared, startDate, endDate = startDate, startTime, endTime }) {
+  const resolved = await resolveGlobalTaskFromRef(taskRef);
+  if (!resolved?.task) return showToast('Tâche introuvable');
+  const { task, state } = resolved;
+  const created = await nexusApi.calendar.create({
+    title: task.title, date: startDate, startDate, endDate, startTime, endTime, theme: task.theme || 'General',
+    notes: describeTaskForEvent(task, state), sharingMode: isShared ? 'shared' : 'private'
+  });
+  if (!created.ok) return undefined;
+  const { id } = created.calendarItem;
+  const handled = source === 'keep' ? null : await (source === 'remove' ? nexusApi.tasks.removeLater(taskRef) : nexusApi.tasks.archive(taskRef));
+  window.TaskMDAUI.showUndo('Tâche convertie en événement', {
+    undo: async () => {
+      await nexusApi.calendar.remove(id);
+      if (handled?.ok) await handled.undo();
+      await refreshTaskViews(resolved);
+    },
+    commit: handled?.commit
+  });
+  await refreshTaskViews(resolved);
+  return itemsRuntime.openEvent(id);
 }
 
 async function openGlobalTaskDetails(taskRef) {
@@ -523,13 +429,8 @@ async function loadTaskExportScopes() {
   ];
 }
 
-async function renderGlobalTasks() {
-  await listsRuntime.render('tasks');
-}
-
-async function renderGlobalCalendar() {
-  await listsRuntime.render('calendar');
-}
+const renderGlobalTasks = () => listsRuntime.render('tasks');
+const renderGlobalCalendar = () => listsRuntime.render('calendar');
 
 /** Met à jour l'écran affiché après une action sur une tâche, sans changer d'écran. */
 async function refreshTaskViews(result) {
@@ -561,7 +462,7 @@ function renderDocumentViews(projectId) {
 }
 
 function renderMemberViews(projectId) {
-  if (isProjectDisplayed(projectId)) void projectMembersDomainRuntime?.renderProjectMembers?.(currentProjectState);
+  if (isProjectDisplayed(projectId)) void projectMembersDomainRuntime.renderProjectMembers(currentProjectState);
 }
 
 async function refreshMemberViews({ projectId }) {
@@ -575,7 +476,7 @@ async function refreshMemberViews({ projectId }) {
 }
 
 function renderCalendarView() {
-  if (workspaceMode === 'global' && globalWorkspaceView === 'calendar') void renderGlobalCalendar();
+  if (isGlobalViewActive('calendar')) void renderGlobalCalendar();
 }
 
 function renderMessageViews(projectId) {
@@ -669,6 +570,4 @@ async function updateGlobalTask(taskRef, changes, message) {
   await refreshTaskViews(updated);
 }
 
-function markGlobalTaskDone(taskRef) {
-  return setGlobalTaskStatus(taskRef, 'termine');
-}
+const markGlobalTaskDone = (taskRef) => setGlobalTaskStatus(taskRef, 'termine');

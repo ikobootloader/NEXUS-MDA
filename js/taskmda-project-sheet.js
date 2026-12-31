@@ -47,7 +47,7 @@
     let skipped = false; // un bloc attend la fin d'une saisie pour être redessiné
     let queue = Promise.resolve();
     const added = new Set(); // informations ajoutées, encore vides
-    const drawn = new Map();
+    const draw = global.TaskMDAUI.createDrawer(byId, { onBusy: () => { skipped = true; } });
 
     const isDraft = () => !current.projectId;
     const isShared = () => current.project.sharingMode === 'shared';
@@ -162,7 +162,7 @@
       await opts.closeOthers();
       current = next;
       added.clear();
-      drawn.clear();
+      draw.drawn.clear();
       failed = false;
       deadlineMode = readDeadline().mode;
       showName(next.project.name || '');
@@ -274,21 +274,6 @@
       byId(name).innerHTML = options.map(([value, label]) => `<option value="${escapeHtml(value)}">${label}</option>`).join('');
     }
 
-    /** Remplace un bloc s'il a changé, sans effacer une saisie en cours ni perdre le focus. */
-    function draw(name, html) {
-      if (drawn.get(name) === html) return;
-      const block = byId(name);
-      const active = block.contains(document.activeElement) ? document.activeElement : null;
-      if (active && 'defaultValue' in active && active.type !== 'checkbox' && active.value !== active.defaultValue) {
-        skipped = true;
-        return;
-      }
-      drawn.set(name, html);
-      block.innerHTML = html;
-      block.classList.toggle('hidden', !html);
-      if (active?.id) document.getElementById(active.id)?.focus({ preventScroll: true });
-    }
-
     function redrawSkipped() {
       if (!skipped || pressed) return;
       skipped = false;
@@ -297,16 +282,13 @@
 
     function paintState() {
       if (!current) return;
-      let [name, label] = ['check', 'Enregistré'];
-      if (isDraft()) [name, label] = creating ? ['sync', 'Création en cours'] : ['edit', 'Pas encore créé'];
-      else if (pending) [name, label] = ['sync', 'Enregistrement'];
-      else if (nameTimer || textTimer) [name, label] = ['edit', 'Saisie en cours'];
-      else if (failed) [name, label] = ['error', 'Non enregistré'];
+      let state = ['check', 'Enregistré'];
+      if (isDraft()) state = creating ? ['sync', 'Création en cours'] : ['edit', 'Pas encore créé'];
+      else if (pending) state = ['sync', 'Enregistrement'];
+      else if (nameTimer || textTimer) state = ['edit', 'Saisie en cours'];
+      else if (failed) state = ['error', 'Non enregistré'];
       byId('create').disabled = creating;
-      const state = byId('state');
-      if (state.dataset.label === label) return;
-      state.dataset.label = label;
-      state.innerHTML = `${icon(name)}<span>${label}</span>`;
+      global.TaskMDAUI.showState(byId('state'), state);
     }
 
     const textButton = (label, action) => `<button type="button" class="home-link" data-act="${action}">${label}</button>`;
@@ -480,8 +462,8 @@
       byId('text-edit').textContent = textEdit ? 'Terminer' : 'Modifier';
       if (textEdit) return;
       const { description } = current.project;
-      if (drawn.get('text') === description) return;
-      drawn.set('text', description);
+      if (draw.drawn.get('text') === description) return;
+      draw.drawn.set('text', description);
       const isBlank = isBlankText(description);
       byId('text').classList.toggle('is-blank', isBlank);
       if (isBlank) byId('text').textContent = 'Ajouter une description';

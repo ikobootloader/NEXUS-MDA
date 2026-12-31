@@ -23,153 +23,56 @@
 
 /* --- taskmda-attachments-ui.js --- */
 (function initTaskMdaAttachmentsUiModule(global) {
-  // Module role: UI/domain boundary for TaskMdaAttachmentsUiModule.
   'use strict';
 
-  function createModule(options) {
-    // Injected dependencies: callbacks/state accessors provided by taskmda-team orchestrator.
-    // Attachment pipeline extracted from taskmda-team:
-    // - task/doc attachments
-    // - message attachments with image optimization
-    // The module is stateless and relies on injected helpers.
-    const opts = options || {};
+  const isImage = ({ type }) => /^image\//i.test(type || '');
+  const describeFile = ({ name, size, type }) => ({ name: name || 'piece-jointe', size: size || 0, type: type || 'application/octet-stream' });
 
-    function getSharedFolderHandle() {
-      return typeof opts.getSharedFolderHandle === 'function' ? opts.getSharedFolderHandle() : null;
-    }
+  function createModule(opts) {
+    const storeAttachmentFile = (file, place) => global.TaskMDADocumentStorage.writeFile(opts.getSharedFolderHandle(), file, place);
 
-    function canUseSharedFilesystemStorage() {
-      return Boolean(getSharedFolderHandle());
-    }
-
-    async function storeAttachmentFile(file, context = {}) {
-      const theme = String(context.theme || 'General').trim() || 'General';
-      const scope = String(context.scope || 'project').trim() || 'project';
-      const rubric = String(context.rubric || 'attachment').trim() || 'attachment';
-      const projectId = String(context.projectId || 'global').trim() || 'global';
-      const fsMeta = await global.TaskMDADocumentStorage.writeFile(getSharedFolderHandle(), file, {
-        rubric,
-        scope,
-        projectId,
-        theme
-      });
-      return {
-        storageMode: fsMeta.storageMode || 'fs',
-        storageProvider: fsMeta.storageProvider || 'shared-folder',
-        storagePath: fsMeta.storagePath || '',
-        storedAt: Number(fsMeta.storedAt || Date.now()) || Date.now()
-      };
-    }
-
-    function renameFileExtension(name, extensionWithDot) {
-      const safeName = String(name || 'image').trim();
-      const ext = String(extensionWithDot || '.jpg').trim() || '.jpg';
-      const dot = safeName.lastIndexOf('.');
-      if (dot <= 0) return safeName + ext;
-      return safeName.slice(0, dot) + ext;
-    }
-
-    async function optimizeMessageAttachment(file, rawDataUrl) {
-      const fallback = {
-        name: String(file?.name || 'piece-jointe'),
-        size: Number(file?.size || 0),
-        type: String(file?.type || 'application/octet-stream') || 'application/octet-stream',
-        data: rawDataUrl
-      };
-      const isImage = /^image\//i.test(String(file?.type || ''));
-      if (!isImage) return fallback;
-
-      const optimized = await opts.resizeImageDataUrl?.(rawDataUrl, {
-        maxWidth: 1280,
-        maxHeight: 1280,
-        quality: 0.82,
-        outputType: 'image/jpeg'
-      });
-      if (!optimized) return fallback;
-
-      return {
-        name: renameFileExtension(fallback.name, '.jpg'),
-        size: opts.estimateDataUrlBytes?.(optimized) || fallback.size,
-        type: 'image/jpeg',
-        data: optimized
-      };
+    /** Une image part dans le message : réduite, en JPEG. */
+    async function readInlineFile(file) {
+      const original = { ...describeFile(file), data: await opts.fileToDataUrl(file) };
+      const data = isImage(file) && await opts.resizeImageDataUrl(original.data, { maxWidth: 1280, maxHeight: 1280, quality: 0.82, outputType: 'image/jpeg' });
+      return data ? { name: `${original.name.replace(/(?!^)\.[^.]*$/, '')}.jpg`, size: opts.estimateDataUrlBytes(data) || original.size, type: 'image/jpeg', data } : original;
     }
 
     /** Dépose les fichiers dans le dossier partagé ; sans lui, une image part dans le message, réduite. */
     async function readMessageFiles(files, projectId) {
-      const isStored = canUseSharedFilesystemStorage();
-      if (!isStored && files.some(({ type }) => !/^image\//i.test(type))) {
-        throw new Error('Versement indisponible: liez un dossier partagé.');
-      }
-
+      const isStored = Boolean(opts.getSharedFolderHandle());
+      if (!isStored && !files.every(isImage)) throw new Error('Versement indisponible: liez un dossier partagé.');
       const attachments = [];
       const rejected = [];
       for (const file of files) {
         try {
-          if (!isStored) {
-            attachments.push(await optimizeMessageAttachment(file, await opts.fileToDataUrl(file)));
-            continue;
-          }
-          const fsMeta = await storeAttachmentFile(file, {
-            rubric: 'message-attachment',
-            scope: 'project',
-            projectId: projectId || 'global',
-            theme: 'Messages'
-          });
-          attachments.push({
-            name: String(file.name || 'piece-jointe'),
-            size: Number(file.size || 0) || 0,
-            type: String(file.type || 'application/octet-stream') || 'application/octet-stream',
-            data: '',
-            storageMode: fsMeta.storageMode,
-            storageProvider: fsMeta.storageProvider,
-            storagePath: fsMeta.storagePath,
-            storedAt: fsMeta.storedAt
-          });
+          attachments.push(isStored
+            ? { ...describeFile(file), data: '', ...await storeAttachmentFile(file, { rubric: 'message-attachment', scope: 'project', projectId: projectId || 'global', theme: 'Messages' }) }
+            : await readInlineFile(file));
         } catch (error) {
-          rejected.push(error.name === 'FileRefusedError' ? error.message : '"' + file.name + '" est illisible');
+          rejected.push(error.name === 'FileRefusedError' ? error.message : `"${file.name}" est illisible`);
         }
       }
-      if (rejected.length > 0) {
-        // Keep legacy UX: first error + optional count suffix.
-        const suffix = rejected.length > 1 ? ' (+' + (rejected.length - 1) + ')' : '';
-        opts.showToast?.('⚠ Pièce jointe ignorée: ' + rejected[0] + suffix);
-      }
+      if (rejected.length) opts.showToast(`⚠ Pièce jointe ignorée: ${rejected[0]}${rejected.length > 1 ? ` (+${rejected.length - 1})` : ''}`);
       return attachments;
     }
 
-    function buildInlineMessageImageHtml(dataUrl, altText) {
-      const safeSrc = String(dataUrl || '').trim();
-      if (!safeSrc) return '';
-      const safeAlt = opts.escapeHtml?.(String(altText || 'image').slice(0, 120)) || 'image';
-      return '<p><img src="' + safeSrc + '" alt="' + safeAlt + '" class="desc-img-align-center discussion-inline-image" data-desc-image-width="58" style="width:58%;max-width:100%;height:auto"></p>';
-    }
-
     async function insertImageFilesIntoDiscussionInput(input, files) {
-      if (!input || !input.isContentEditable) return 0;
-      const list = Array.from(files || []).filter((file) => /^image\//i.test(String(file?.type || '')));
-      if (!list.length) return 0;
+      if (!input?.isContentEditable) return 0;
       let inserted = 0;
-      for (const file of list) {
+      for (const file of [...files].filter(isImage)) {
         try {
-          const rawData = await opts.fileToDataUrl?.(file);
-          const optimized = await optimizeMessageAttachment(file, rawData);
-          const imageHtml = buildInlineMessageImageHtml(optimized?.data || rawData, file.name || 'image');
-          if (!imageHtml) continue;
-          opts.insertHtmlAtCursor?.(input, imageHtml);
+          const { data } = await readInlineFile(file);
+          opts.insertHtmlAtCursor(input, `<p><img src="${opts.escapeHtml(data)}" alt="${opts.escapeHtml((file.name || 'image').slice(0, 120))}" class="desc-img-align-center discussion-inline-image" data-desc-image-width="58" style="width:58%;max-width:100%;height:auto"></p>`);
           inserted += 1;
-        } catch (error) {
-          // ignore one file failure to keep others
+        } catch {
+          // une image illisible n'empêche pas les autres
         }
       }
       return inserted;
     }
 
-    return {
-      storeAttachmentFile,
-      readMessageFiles,
-      insertImageFilesIntoDiscussionInput
-    };
+    return { storeAttachmentFile, readMessageFiles, insertImageFilesIntoDiscussionInput };
   }
 
   global.TaskMDAAttachmentsUI = {

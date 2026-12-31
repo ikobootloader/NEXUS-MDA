@@ -38,15 +38,15 @@
   };
 
   const escapeHtml = (value) => global.TaskMDACoreUtils.escapeHtml(String(value ?? ''));
-  const icon = (name, className = '') => `<span class="material-symbols-outlined ${className}" aria-hidden="true">${name}</span>`;
+  const icon = (name, className = '') => `<span class="material-symbols-outlined ${className}" aria-hidden="true">${escapeHtml(name)}</span>`;
   const optionsHtml = (list, value = '') => list.map(([key, label]) => `<option value="${escapeHtml(key)}"${String(key) === String(value ?? '') ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
   const textButton = (label, data, className = '') => `<button type="button" class="home-link ${className}" ${data}>${label}</button>`;
   const iconButton = (name, label, data, className = '') => `<button type="button" class="project-icon-btn ${className}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}" ${data}>${icon(name)}</button>`;
   const newLabel = (kind) => `${{ agent: 'Nouvel', community: 'Nouvelle' }[kind] || (TYPES[kind].feminine ? 'Nouvelle' : 'Nouveau')} ${TYPES[kind].label.toLowerCase()}`;
   const tag = (codes, code, tone = TONES[code]) => `<span class="flow-tag${tone ? ` is-${tone}` : ''}">${escapeHtml(labelOf(codes, code))}</span>`;
-  const warning = (text) => `<span class="is-late">${icon('warning')}${escapeHtml(text)}</span>`;
-  /** Détails sous un titre ; un morceau qui commence par « < » est déjà du HTML. */
-  const details = (...parts) => { const shown = parts.filter(Boolean); return shown.length ? `<p class="flow-details">${shown.map((part) => (String(part).startsWith('<') ? part : `<span>${escapeHtml(part)}</span>`)).join('')}</p>` : ''; };
+  const warning = (text) => ({ html: `<span class="is-late">${icon('warning')}${escapeHtml(text)}</span>` });
+  /** Détails sous un titre : des textes, ou `{ html }` pour un morceau déjà mis en forme. */
+  const details = (...parts) => { const shown = parts.filter(Boolean); return shown.length ? `<p class="flow-details">${shown.map((part) => part.html || `<span>${escapeHtml(part)}</span>`).join('')}</p>` : ''; };
 
   /** Menu d'actions `[icône, texte, geste, danger]` ; `null` fait un trait. */
   function createMenu(id) {
@@ -235,7 +235,7 @@
     };
     /** `[détails, colonnes]` d'une ligne. */
     const LINES = {
-      agent: (agent) => [details(flow.jobTitleOf(agent) || 'Sans poste', nameList(idList(agent.roleIds).map((id) => nameOf('role', id)).filter(Boolean)), flow.read('agent', agent, 'canEditWorkflow') && `<span>${icon('edit')}Peut modifier Workflow</span>`),
+      agent: (agent) => [details(flow.jobTitleOf(agent) || 'Sans poste', nameList(idList(agent.roleIds).map((id) => nameOf('role', id)).filter(Boolean)), flow.read('agent', agent, 'canEditWorkflow') && { html: `<span>${icon('edit')}Peut modifier Workflow</span>` }),
         [escapeHtml(agent.phoneInternal || agent.email || ''), escapeHtml(nameOf('service', agent.serviceId)), countOf(rows.tasks.filter((task) => task.ownerAgentId === agent.id && flow.isOpen(task)).length, 'tâche')]],
       process(process) {
         const missing = flow.missingIn(process);
@@ -243,8 +243,8 @@
         return [details(process.description, missing.length && warning(`Manque : ${nameList(missing)}`)),
           [tag('processStatus', process.status), escapeHtml(nameOf('agent', process.ownerAgentId) || 'Personne'), `${level} sur ${requiredLevels}`, countOf(flow.stepsOf(process.id).length, 'étape')]];
       },
-      template: (template) => [details(template.description, template.parentTemplateId && `Variante de « ${nameOf('template', template.parentTemplateId) || 'modèle supprimé'} »`, countOf((template.templateSteps || []).length, 'étape')), [tag('templateStatus', template.status), escapeHtml(nameOf('agent', template.ownerAgentId)), `v${template.version || 1}`]],
-      procedure: (procedure) => [details(procedure.summary), [`v${procedure.version || 1}`, countOf(idList(procedure.steps).length, 'étape'), countOf(tasksOf('procedure', procedure).length, 'tâche')]],
+      template: (template) => [details(template.description, template.parentTemplateId && `Variante de « ${nameOf('template', template.parentTemplateId) || 'modèle supprimé'} »`, countOf((template.templateSteps || []).length, 'étape')), [tag('templateStatus', template.status), escapeHtml(nameOf('agent', template.ownerAgentId)), escapeHtml(`v${template.version || 1}`)]],
+      procedure: (procedure) => [details(procedure.summary), [escapeHtml(`v${procedure.version || 1}`), countOf(idList(procedure.steps).length, 'étape'), countOf(tasksOf('procedure', procedure).length, 'tâche')]],
       software: (software) => [details(findBase(software) && `Module de ${findBase(software).name}`, software.category, software.description), [escapeHtml(flow.currentVersionOf(software)?.version || 'Inconnue'), escapeHtml(countOf(flow.accessesOf(software.id).filter((access) => !flow.isRevoked(access)).length, 'accès', 'accès')), countOf(tasksOf('software', software).length, 'tâche')]],
       jobTitle: (jobTitle) => [details(jobTitle.description, jobTitle.active === false && 'N’est plus proposé'), [countOf(rows.agents.filter((agent) => agent.titleRefId === jobTitle.id).length, 'agent'), escapeHtml(jobTitle.category || '')]],
       role: (role) => [details(role.description), [people(rows.agents.filter((agent) => idList(agent.roleIds).includes(role.id)).map(({ id }) => id)), escapeHtml(nameOf('service', role.serviceId) || 'Tous')]],

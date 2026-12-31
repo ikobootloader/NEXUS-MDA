@@ -3661,6 +3661,13 @@ html.dark .home-progress {
   background: var(--project-soft);
 }
 
+.news-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
 .news-reason {
   display: inline-flex;
   align-items: center;
@@ -3743,6 +3750,16 @@ html.dark .home-progress {
   width: auto;
   min-width: 0;
   margin-right: 0;
+}
+
+.news-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.news-line > .flow-tag {
+  flex: none;
 }
 
 .news-next .home-row-title {
@@ -4971,6 +4988,7 @@ html.carto-fullscreen #side-sheet {
 .project-screen,
 .project-journal,
 #dashboard-news,
+#home-exchanges,
 .settings-screen,
 .task-sheet,
 .task-repeat,
@@ -4995,6 +5013,7 @@ html.carto-fullscreen #side-sheet {
 html.dark .project-screen,
 html.dark .project-journal,
 html.dark #dashboard-news,
+html.dark #home-exchanges,
 html.dark .settings-screen,
 html.dark .task-sheet,
 html.dark .task-repeat,
@@ -8542,6 +8561,55 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   max-width: 100%;
 }
 
+/* Versions d'un document */
+.version-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.version-list > li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+}
+
+.version-list > li + li {
+  border-top: 1px solid var(--outline-ghost);
+}
+
+.version-list > li > :first-child {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+  padding: 8px 0;
+  text-align: left;
+}
+
+.version-list small {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.version-note {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+.version-add {
+  gap: 6px;
+  margin-left: -10px;
+}
+
+.version-open:hover strong {
+  color: var(--accent-lien);
+  text-decoration: underline;
+}
+
 .sheet-pills {
   display: flex;
   flex-wrap: wrap;
@@ -8885,16 +8953,35 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
 
 /* Texte transparent posé sur le dessin de la page, pour le sélectionner. */
 .pdf-text {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
   line-height: 1;
+  transform-origin: 0 0;
+}
+
+/* Page enregistrée tournée : PDF.js place le texte comme si elle ne l'était pas. */
+.pdf-text[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.pdf-text[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.pdf-text[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
 }
 
 .pdf-text :is(span, br) {
   position: absolute;
   color: transparent;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size, 1) * var(--font-height, 0));
   white-space: pre;
   cursor: text;
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size, 1)));
   transform-origin: 0 0;
 }
 
@@ -8916,6 +9003,36 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
 .pptx-preview-host {
   max-width: 100%;
   overflow: auto;
+}
+
+/* Images d'un document Word : la largeur de 100 % posée partout les réduisait à rien quand elles flottent. */
+.nexus-docx-preview :is(img, svg) {
+  max-width: none;
+}
+
+.nexus-docx-preview svg {
+  display: inline-block;
+}
+
+.nexus-docx-preview {
+  isolation: isolate; /* une image « derrière le texte » reste devant le fond de la page */
+}
+
+.nexus-docx-preview div > img:not(:only-child) {
+  position: absolute !important; /* images d'un même groupe */
+}
+
+.word-missing-image {
+  display: inline-grid;
+  place-content: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 4px;
+  border: 1px dashed #64748b;
+  background: #f8fafc;
+  color: #334155;
+  font: 12px/1.3 system-ui, sans-serif;
+  text-align: center;
 }
 
 .item-sheet-preview .nexus-docx-preview-wrapper {

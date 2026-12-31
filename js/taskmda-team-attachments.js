@@ -230,12 +230,24 @@ async function insertFilesIntoTaskDescription(event, files) {
   return { ids, attachable: canUseSharedFilesystemDocumentStorage() ? files : files.filter((file) => ids.has(file)) };
 }
 
-function downloadDataUrl(dataUrl, fileName, mimeType) {
+/** Un fichier reçu peut être un piège : un programme n'est jamais téléchargé, un document qui peut contenir du code l'est après une question. */
+async function confirmDownload(name) {
+  const risk = coreUtils.describeFileRisk(name);
+  if (risk === 'program') {
+    await window.TaskMDAUI.tell('Téléchargement bloqué', `« ${name} » est un programme. Un programme reçu peut prendre le contrôle du poste : NEXUS ne le télécharge pas.`);
+    return false;
+  }
+  return !risk || window.TaskMDAUI.askConfirm(`Télécharger « ${name} » ?\nCe type de fichier peut contenir du code. Ne l’ouvrez que si vous l’attendiez, et n’activez pas ses macros sans avoir demandé à la personne qui l’a joint.`, { confirmLabel: 'Télécharger' });
+}
+
+async function downloadDataUrl(dataUrl, rawName, mimeType) {
+  const fileName = coreUtils.cleanFileName(rawName);
   const href = sanitizeDownloadHref(dataUrl, mimeType);
   if (!href) {
     showToast('Fichier illisible');
     return;
   }
+  if (!await confirmDownload(fileName)) return;
   const link = document.createElement('a');
   link.href = href;
   link.download = fileName;
@@ -244,11 +256,13 @@ function downloadDataUrl(dataUrl, fileName, mimeType) {
   link.remove();
 }
 
-function downloadFile(file) {
+async function downloadFile(file) {
+  const fileName = coreUtils.cleanFileName(file.name);
+  if (!await confirmDownload(fileName)) return;
   const url = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = url;
-  link.download = file.name;
+  link.download = fileName;
   document.body.appendChild(link);
   link.click();
   link.remove();

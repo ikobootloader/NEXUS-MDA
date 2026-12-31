@@ -23,7 +23,7 @@
       'Tableau, liste, cartes et calendrier ; regroupement par échéance, projet, personne ou statut.',
       'Plusieurs tâches peuvent être choisies pour une même action.',
       'Une tâche peut revenir chaque semaine, chaque mois ou chaque année, avec un intervalle et une fin.',
-      'Une tâche se convertit en projet depuis son menu ; la conversion s’annule pendant 8 secondes.'
+      'Une tâche se convertit en projet ou en événement du calendrier depuis son menu ; la conversion s’annule pendant 8 secondes.'
     ]],
     ['calendar', 'Calendrier', [
       'Mois, semaine, année ou liste, avec événements et échéances.',
@@ -35,7 +35,8 @@
       'Liste ou cartes, tri, filtres et groupes ; une seule fiche avec aperçu.',
       'Un PDF se lit en défilant, au besoin en plein écran ; Ctrl + molette agrandit la page, Ctrl + F y cherche un mot, et son texte se copie.',
       'Plusieurs documents peuvent être choisis pour une même action.',
-      'Texte, tableur et CSS se modifient dans la fiche, avec « Modifier le contenu » ; le dossier partagé doit être relié.'
+      'Texte, tableur et CSS se modifient dans la fiche, avec « Modifier le contenu » ; le dossier partagé doit être relié.',
+      '« Déposer une nouvelle version » remplace le fichier sans perdre l’ancien : les 10 dernières versions se consultent, se rétablissent ou s’effacent dans la fiche.'
     ]],
     ['notes', 'Notes', [
       'Enregistrées pendant la frappe, avec étiquettes et favoris.',

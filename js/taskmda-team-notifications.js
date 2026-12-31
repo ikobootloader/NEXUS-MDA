@@ -300,7 +300,7 @@ function renderNotifications() {
         <div class="w-full text-left rounded-xl border px-3 py-2 ${
       item.read ? 'border-slate-100 bg-white' : 'border-blue-200 bg-blue-50 shadow-sm'
     } hover:bg-slate-50">
-          <button type="button" onclick="openNotification(${jsArg(item.id)})" class="w-full text-left">
+          <button type="button" ${callAttrs('openNotification', item.id)} class="w-full text-left">
           <div class="flex items-start justify-between gap-2">
             <p class="text-sm ${item.read ? 'font-medium text-slate-700' : 'font-bold text-slate-900'}">${escapeHtml(item.title || 'Information')}</p>
             <span class="text-[10px] text-slate-500">${window.TaskMDAFeed.describeMoment(item.timestamp)}</span>
@@ -324,7 +324,7 @@ function renderNotifications() {
             <div class="mt-2">
               <button
                 type="button"
-                onclick="event.stopPropagation(); handleNotificationAction(${jsArg(item.id)})"
+                ${callAttrs('handleNotificationAction', item.id)}
                 class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
               >
                 <span class="material-symbols-outlined text-[14px]">task_alt</span>

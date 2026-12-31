@@ -4,137 +4,75 @@
  * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
-function getProjectNotePostId(projectId, noteId) {
-  return `project-note-${String(projectId || '').trim()}-${String(noteId || '').trim()}`;
-}
+const getProjectNotePostId = (projectId, noteId) => `project-note-${projectId}-${noteId}`;
+const getProjectNotesForState = (state = currentProjectState) => nexusApi.applyPendingNotes(state?.project?.projectId, state?.notes || []);
+const getProjectDocumentsForState = (state = currentProjectState) => nexusApi.applyPendingDocuments(state?.project?.projectId, state?.documents || []);
+const findProjectNote = (state, noteId) => getProjectNotesForState(state).find((note) => note.noteId === noteId);
 
-function getProjectNotesForState(state = currentProjectState) {
-  return Array.isArray(state?.notes) ? nexusApi.applyPendingNotes(state.project?.projectId, state.notes) : [];
-}
-
-function getProjectDocumentsForState(state = currentProjectState) {
-  return nexusApi.applyPendingDocuments(state?.project?.projectId, state?.documents || []);
-}
-
-function canCreateProjectNote(state = currentProjectState) {
-  return canSendProjectMessage(state);
-}
+const canCreateProjectNote = canSendProjectMessage;
 
 function canManageProjectNote(note, state = currentProjectState) {
-  if (!note || !state?.project) return false;
-  if (canEditProjectMeta(state)) return true;
-  if (!canSendProjectMessage(state)) return false;
-  return String(note.createdBy || '') === String(currentUser?.userId || '');
+  return Boolean(note && state?.project) && (canEditProjectMeta(state) || (canSendProjectMessage(state) && note.createdBy === currentUser?.userId));
 }
 
 async function copyTextToClipboard(text) {
-  const value = String(text || '').trim();
-  if (!value) return false;
+  if (!text?.trim()) return false;
   try {
-    await navigator.clipboard.writeText(value);
+    await navigator.clipboard.writeText(text.trim());
     return true;
   } catch (_) {
     return false;
   }
 }
 
-function normalizeProjectNoteSelectionSnippet(snippetValue = null) {
-  if (!snippetValue) return { text: '', html: '' };
-  if (typeof snippetValue === 'string') {
-    const text = String(snippetValue || '').trim();
-    return {
-      text,
-      html: text ? sanitizeRichTextHtmlPreserve(plainTextToRichHtml(text)) : ''
-    };
-  }
-  const text = String(snippetValue.text || '').trim();
-  let html = sanitizeRichTextHtmlPreserve(String(snippetValue.html || '').trim());
-  if (!html && text) html = sanitizeRichTextHtmlPreserve(plainTextToRichHtml(text));
-  return { text, html };
+/** Ajoute à une description un passage choisi dans une note (`{ text, html }`) ; vide si le passage l'est. */
+function appendPassage(existingHtml, { text, html }) {
+  const added = sanitizeRichTextHtmlPreserve(html?.trim() || (text?.trim() ? plainTextToRichHtml(text.trim()) : ''));
+  const existing = sanitizeRichTextHtmlPreserve(existingHtml || '');
+  return added && existing ? `${existing}<p><br></p>${added}` : added;
 }
 
-function buildSnippetAppendHtml(existingHtml = '', snippetValue = null) {
-  const safeExisting = sanitizeRichTextHtmlPreserve(String(existingHtml || ''));
-  const snippet = normalizeProjectNoteSelectionSnippet(snippetValue);
-  const snippetHtml = String(snippet.html || '').trim();
-  if (!snippetHtml) return safeExisting;
-  if (!safeExisting) return snippetHtml;
-  return `${safeExisting}<p><br></p>${snippetHtml}`;
-}
-
-async function appendProjectNoteSelectionToProjectDescription(snippetValue, options = {}) {
-  const silent = Boolean(options && options.silent);
-  const projectId = options.projectId || currentProjectId;
-  if (!projectId) return false;
-  const snippet = normalizeProjectNoteSelectionSnippet(snippetValue);
-  if (!snippet.text && !snippet.html) {
-    if (!silent) showToast('Aucun texte sélectionné');
-    return false;
-  }
+async function appendProjectNoteSelectionToProjectDescription(passage, { projectId = currentProjectId } = {}) {
   const state = await getProjectState(projectId);
   if (!state?.project) return false;
-  if (!canEditProjectMeta(state)) {
-    if (!silent) showToast('Action non autorisée');
-    return false;
+  const description = appendPassage(state.project.description, passage);
+  const problem = !description ? 'Aucun texte sélectionné' : !canEditProjectMeta(state) ? 'Action non autorisée' : '';
+  if (!problem) {
+    await persistProjectInlineField(projectId, 'description', description);
+    if (projectId === currentProjectId) refreshProjectInlineDisplay('description', description);
   }
-  const nextHtml = buildSnippetAppendHtml(state.project.description || '', snippet);
-  await persistProjectInlineField(projectId, 'description', nextHtml, { force: true });
-  if (currentProjectState?.project && String(currentProjectState.project.projectId || '') === projectId) {
-    currentProjectState.project.description = nextHtml;
-  }
-  refreshProjectInlineDisplay('description', nextHtml);
-  if (!silent) showToast('Texte copié dans la description du projet');
-  return true;
+  showToast(problem || 'Texte copié dans la description du projet');
+  return !problem;
 }
 
-async function appendProjectNoteSelectionToTaskDescription(taskId, snippetValue, options = {}) {
-  const silent = Boolean(options && options.silent);
-  const projectId = options.projectId || currentProjectId;
-  const tid = String(taskId || '').trim();
-  if (!projectId || !tid) return false;
-  const snippet = normalizeProjectNoteSelectionSnippet(snippetValue);
-  if (!snippet.text && !snippet.html) {
-    if (!silent) showToast('Aucun texte sélectionné');
-    return false;
-  }
+async function appendProjectNoteSelectionToTaskDescription(taskId, passage, { projectId = currentProjectId } = {}) {
   const state = await getProjectState(projectId);
-  if (!state?.project) return false;
-  const task = (state.tasks || []).find((row) => String(row?.taskId || '') === tid);
-  if (!task) {
-    if (!silent) showToast('Tâche introuvable');
+  const task = state?.tasks.find((row) => row.taskId === taskId);
+  const descriptionHtml = task && appendPassage(task.descriptionHtml?.trim() || plainTextToRichHtml(task.description || ''), passage);
+  const problem = !task ? 'Tâche introuvable' : !descriptionHtml ? 'Aucun texte sélectionné' : !canEditTaskInProject(task, state) ? 'Action non autorisée' : '';
+  if (problem) {
+    showToast(problem);
     return false;
   }
-  if (!canEditTaskInProject(task, state)) {
-    if (!silent) showToast('Action non autorisée');
-    return false;
-  }
-  const baseHtml = String(task.descriptionHtml || '').trim() || plainTextToRichHtml(String(task.description || '').trim());
-  const nextHtml = buildSnippetAppendHtml(baseHtml, snippet);
-  const changes = {
-    descriptionHtml: nextHtml,
-    description: getProjectDescriptionPlainText(nextHtml).trim()
-  };
-  const saved = await nexusApi.tasks.update({ projectId, taskId: tid }, changes, { silent });
+  const saved = await nexusApi.tasks.update({ projectId, taskId }, { descriptionHtml, description: getProjectDescriptionPlainText(descriptionHtml).trim() });
   if (!saved.ok) return false;
-  if (String(currentProjectId || '') === projectId) {
+  if (projectId === currentProjectId) {
     currentProjectState = await getProjectState(projectId);
+    if (workspaceMode === 'project') projectScreenRuntime.render();
   }
-  if (workspaceMode === 'project' && String(currentProjectId || '') === projectId && currentProjectState?.project) {
-    projectScreenRuntime.render();
-  }
-  if (!silent) showToast('Texte copié dans la description de la tâche');
+  showToast('Texte copié dans la description de la tâche');
   return true;
 }
 
 /** Publie ou met à jour l'information du Fil d'info qui présente une note. */
 async function saveNotePost(postId, note, title, refs, sourceEventId) {
   const existing = await getDecrypted('globalPosts', postId, 'postId');
-  const author = resolveKnownUserIdentity(String(note.createdBy || ''), String(note.createdByName || fallbackDirectoryName(note.createdBy || '')));
+  const authorUserId = note.createdBy || currentUser.userId;
   const content = String(note.content || '').trim();
   await nexusApi.posts.saveRecord({
     postId,
-    authorUserId: String(note.createdBy || currentUser?.userId || ''),
-    authorName: author.name || note.createdByName || currentUser?.name || 'Utilisateur',
+    authorUserId,
+    authorName: resolveKnownUserIdentity(authorUserId, note.createdByName).name,
     importance: window.TaskMDACoreUtils.normalizeImportance(note.importance),
     content: `🗒️ ${title}${content ? `\n\n${content}` : ''}`,
     mentions: [],
@@ -170,19 +108,11 @@ async function removeProjectNoteFromGlobalFeed(projectId, noteId) {
 async function syncProjectNoteGlobalFeed(projectId, noteId) {
   const state = await getProjectState(projectId);
   if (!state?.project) return;
-  const note = getProjectNotesForState(state).find((item) => String(item.noteId || '') === String(noteId || ''));
-  if (!note) {
-    await removeProjectNoteFromGlobalFeed(projectId, noteId);
-    return;
-  }
-  if (note.shareToGlobalFeed && !note.archivedAt) {
-    await upsertProjectNoteGlobalFeedPost(projectId, state, note);
-  } else {
-    await removeProjectNoteFromGlobalFeed(projectId, note.noteId);
-  }
+  const note = findProjectNote(state, noteId);
+  await (note?.shareToGlobalFeed && !note.archivedAt ? upsertProjectNoteGlobalFeedPost(projectId, state, note) : removeProjectNoteFromGlobalFeed(projectId, noteId));
 }
 
-const currentProjectNoteTarget = (noteId) => ({ projectId: currentProjectId, noteId: String(noteId || '') });
+const currentProjectNoteTarget = (noteId) => ({ projectId: currentProjectId, noteId });
 
 /** Note commencée dans l'ancienne fenêtre et jamais enregistrée : elle est reprise une fois. */
 async function openNewProjectNote() {
@@ -217,54 +147,37 @@ async function refreshNoteViews({ projectId }) {
 }
 
 async function convertProjectNoteToTask(noteId) {
-  if (!currentProjectId) return;
-  const state = await getProjectState(currentProjectId);
-  if (!state?.project) return;
-  const note = getProjectNotesForState(state).find((item) => String(item.noteId || '') === String(noteId || ''));
+  const projectId = currentProjectId;
+  const state = await getProjectState(projectId);
+  const note = findProjectNote(state, noteId);
   if (!note) return;
   if (!canManageProjectNote(note, state)) {
     showToast('Action non autorisée');
     return;
   }
-  const title = String(note.title || '').trim() || 'Tâche issue d’une note';
-  const created = await nexusApi.tasks.create(
-    {
-      title,
-      description: String(note.content || '').trim(),
-      status: 'todo',
-      urgency: 'medium',
-      dueDate: null,
-      requestDate: toYmd(new Date()),
-      assignee: '',
-      assignees: [],
-      theme: String(note.theme || (Array.isArray(note.tags) && note.tags.length > 0 ? note.tags[0] : 'General') || 'General'),
-      subtasks: [],
-      attachments: []
-    },
-    { projectId: currentProjectId }
-  );
+  const created = await nexusApi.tasks.create({
+    title: note.title?.trim() || 'Tâche issue d’une note',
+    description: String(note.content || '').trim(),
+    status: 'todo',
+    urgency: 'medium',
+    dueDate: null,
+    requestDate: toYmd(new Date()),
+    assignee: '',
+    assignees: [],
+    theme: note.theme || note.tags?.[0] || 'General',
+    subtasks: [],
+    attachments: []
+  }, { projectId });
   if (!created.ok) return;
-  const linked = await nexusApi.notes.update(currentProjectNoteTarget(note.noteId), {
-    linkedTaskIds: Array.from(new Set([...(note.linkedTaskIds || []), created.task.taskId]))
-  });
+  const linked = await nexusApi.notes.update(currentProjectNoteTarget(noteId), { linkedTaskIds: [...new Set([...(note.linkedTaskIds || []), created.task.taskId])] });
   if (!linked.ok) return;
   await refreshNoteViews(linked);
   showToast('Tâche créée depuis la note');
 }
 
-function getGlobalNotePostId(noteId) {
-  return `global-note-${String(noteId || '').trim()}`;
-}
-
-function canManageGlobalNote(note) {
-  if (!note) return false;
-  if (isAppAdmin(currentUser?.userId)) return true;
-  return String(note.createdBy || '').trim() === String(currentUser?.userId || '').trim();
-}
-
-function normalizeGlobalNoteVisibility(value) {
-  return String(value || '').trim().toLowerCase() === 'transverse' ? 'transverse' : 'private';
-}
+const getGlobalNotePostId = (noteId) => `global-note-${noteId}`;
+const canManageGlobalNote = (note) => Boolean(note) && (isAppAdmin() || note.createdBy === currentUser?.userId);
+const normalizeGlobalNoteVisibility = (value) => (String(value || '').trim().toLowerCase() === 'transverse' ? 'transverse' : 'private');
 
 async function upsertGlobalNoteFeedPost(note) {
   const title = String(note.title || '').trim() || 'Note transverse';
@@ -276,14 +189,8 @@ async function removeGlobalNoteFromFeed(noteId) {
 }
 
 async function syncGlobalNoteFeed(note) {
-  const shouldPublish = normalizeGlobalNoteVisibility(note.visibility) === 'transverse'
-    && !Number(note.archivedAt || 0)
-    && note.shareToGlobalFeed === true;
-  if (shouldPublish) {
-    await upsertGlobalNoteFeedPost(note);
-  } else {
-    await removeGlobalNoteFromFeed(note.noteId);
-  }
+  const isPublished = normalizeGlobalNoteVisibility(note.visibility) === 'transverse' && !note.archivedAt && note.shareToGlobalFeed === true;
+  await (isPublished ? upsertGlobalNoteFeedPost(note) : removeGlobalNoteFromFeed(note.noteId));
 }
 
 /** Les fichiers joints à une note hors projet sont lus par les mêmes personnes qu'elle, sauf s'ils servent ailleurs. */
@@ -307,54 +214,25 @@ async function syncNoteLinks({ projectId, note, removed }, changes) {
   await (removed ? removeGlobalNoteFromFeed(note.noteId) : syncGlobalNoteFeed(note));
 }
 
+/** Une fois par poste : les documents autrefois insérés dans le texte d'une note deviennent des fichiers joints. */
 async function migrateLegacyInlineGlobalNoteAttachmentsOnce() {
   if (globalNotesInlineDocsMigrationDone) return;
   globalNotesInlineDocsMigrationDone = true;
-  try {
-    if (localStorage.getItem(GLOBAL_NOTES_INLINE_DOCS_MIGRATION_KEY) === '1') return;
-  } catch (_) {}
-  const notes = await getAllDecrypted('globalNotes', 'noteId');
-  if (!Array.isArray(notes) || notes.length === 0) {
-    try { localStorage.setItem(GLOBAL_NOTES_INLINE_DOCS_MIGRATION_KEY, '1'); } catch (_) {}
-    return;
-  }
-  const docs = await getAllDecrypted('globalDocs', 'id');
+  if (localStorage.getItem(GLOBAL_NOTES_INLINE_DOCS_MIGRATION_KEY) === '1') return;
+  const [notes, docs] = await Promise.all([getAllDecrypted('globalNotes', 'noteId'), getAllDecrypted('globalDocs', 'id')]);
   let changedCount = 0;
   for (const note of notes) {
-    const noteId = String(note?.noteId || '').trim();
-    if (!noteId) continue;
-    const rawContentHtml = String(note?.contentHtml || '').trim();
-    const inlineDocIds = extractLinkedGlobalDocIdsFromHtml(rawContentHtml);
-    const cleanedContentHtml = sanitizeRichTextHtmlPreserve(stripInlineAttachedDocumentBlocksFromHtml(rawContentHtml));
-    const cleanedContentText = getProjectDescriptionPlainText(cleanedContentHtml);
-    const storedLinked = Array.isArray(note?.linkedDocIds)
-      ? note.linkedDocIds.map((id) => String(id || '').trim()).filter(Boolean)
-      : [];
-    const inferredLinked = (Array.isArray(docs) ? docs : [])
-      .filter((doc) => Array.isArray(doc?.linkedNoteIds) && doc.linkedNoteIds.map((id) => String(id || '').trim()).includes(noteId))
-      .map((doc) => String(doc?.id || '').trim())
-      .filter(Boolean);
-    const mergedLinked = Array.from(new Set([...storedLinked, ...inlineDocIds, ...inferredLinked]));
-    const htmlChanged = cleanedContentHtml !== rawContentHtml;
-    const linksChanged = mergedLinked.length !== storedLinked.length
-      || mergedLinked.some((id) => !storedLinked.includes(id));
-    if (!htmlChanged && !linksChanged) continue;
-    const updatedNote = {
-      ...note,
-      contentHtml: cleanedContentHtml,
-      content: cleanedContentText,
-      linkedDocIds: mergedLinked
-    };
-    await putEncrypted('globalNotes', updatedNote, 'noteId');
-    await syncGlobalNoteLinkedDocuments(noteId, mergedLinked);
+    const before = String(note.contentHtml || '').trim();
+    const contentHtml = sanitizeRichTextHtmlPreserve(stripInlineAttachedDocumentBlocksFromHtml(before));
+    const known = note.linkedDocIds || [];
+    const linkedDocIds = [...new Set([...known, ...extractLinkedGlobalDocIdsFromHtml(before), ...docs.filter((doc) => doc.linkedNoteIds?.includes(note.noteId)).map(({ id }) => id)])];
+    if (contentHtml === before && linkedDocIds.length === known.length) continue;
+    await putEncrypted('globalNotes', { ...note, contentHtml, content: getProjectDescriptionPlainText(contentHtml), linkedDocIds }, 'noteId');
+    await syncGlobalNoteLinkedDocuments(note.noteId, linkedDocIds);
     changedCount += 1;
   }
-  try { localStorage.setItem(GLOBAL_NOTES_INLINE_DOCS_MIGRATION_KEY, '1'); } catch (_) {}
-  if (changedCount > 0) {
-    showToast(`Nettoyage notes globales: ${changedCount} note(s) migrée(s)`);
-  }
+  localStorage.setItem(GLOBAL_NOTES_INLINE_DOCS_MIGRATION_KEY, '1');
+  if (changedCount) showToast(`Notes hors projet : ${changedCount} mise(s) au nouveau format`);
 }
 
-async function renderGlobalNotes() {
-  await listsRuntime.render('notes');
-}
+const renderGlobalNotes = () => listsRuntime.render('notes');

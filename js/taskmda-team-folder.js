@@ -577,6 +577,26 @@ async function askFolderRenamed(name) {
   }
 }
 
+const APP_IN_SHARED_FOLDER_KEY = 'taskmda_app_in_shared_folder'; // emplacement déjà signalé sur ce poste
+
+/** Rangée dans le dossier partagé, l'application est modifiable par tous : un seul poste infecté l'atteindrait chez chacun. Signalé une fois par emplacement. */
+async function warnIfAppIsShared(handle) {
+  const hasApp = (folder) => folder.getDirectoryHandle('js').then((scripts) => scripts.getFileHandle('taskmda-crypto.js')).then(() => true, () => false);
+  let place = await hasApp(handle) ? handle.name : '';
+  for await (const entry of handle.values()) {
+    if (!place && entry.kind === 'directory' && await hasApp(entry)) place = `${handle.name} › ${entry.name}`;
+  }
+  if (localStorage.getItem(APP_IN_SHARED_FOLDER_KEY) === place) return;
+  localStorage.setItem(APP_IN_SHARED_FOLDER_KEY, place); // vide : corrigé, un retour serait de nouveau signalé
+  if (!place) return;
+  addNotification(
+    'Sécurité',
+    `Le dossier partagé contient NEXUS (« ${place} ») : toute personne qui peut y écrire, ou un virus sur son poste, pourrait le modifier pour toute l’équipe. Placez l’application sur chaque poste, ou dans un dossier que seul l’administrateur peut modifier.`,
+    null,
+    { actorName: 'Système', allowSelf: true, targetView: 'settings', dedupeKey: 'app-in-shared-folder' }
+  );
+}
+
 async function connectSharedFolderHandle(handle, showNotice = true, options = {}) {
   if (!handle) return false;
   try {
@@ -665,6 +685,7 @@ async function connectSharedFolderHandle(handle, showNotice = true, options = {}
       }
       void offerUnsharedProjects();
     }
+    void warnIfAppIsShared(handle).catch((error) => console.warn('Shared folder check failed:', error));
     if (teamExchange.getState() === 'locked') void askTeamPassword();
     else void teamExchange.convert().catch((error) => console.warn('Team exchange protection pending:', error));
     return true;

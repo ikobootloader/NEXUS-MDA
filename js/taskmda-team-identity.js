@@ -4,62 +4,21 @@
  * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
-/**
- * Tente de déduire un nom lisible depuis le chemin local (best effort),
- * utilisé uniquement comme valeur initiale d'accueil.
- */
-function detectOsUsernameGuess() {
-  try {
-    const rawPath = decodeURIComponent(window.location.pathname || '');
-    const normalized = rawPath.replace(/\\/g, '/');
-
-    const windowsMatch = normalized.match(/\/Users\/([^/]+)/i);
-    const unixMatch = normalized.match(/\/home\/([^/]+)/i);
-    const picked = windowsMatch?.[1] || unixMatch?.[1] || '';
-    if (!picked) return null;
-
-    const clean = picked.replace(/[._-]+/g, ' ').trim();
-    if (!clean) return null;
-
-    return clean
-      .split(' ')
-      .filter(Boolean)
-      .map(part => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(' ');
-  } catch {
-    return null;
-  }
+/** Nom proposé au premier lancement, d'après le dossier de l'ordinateur : `/Users/paul.martin/` → « Paul Martin ». */
+function guessUserName() {
+  const [, folder = ''] = /\/(?:Users|home)\/([^/]+)/i.exec(decodeURIComponent(window.location.pathname).replace(/\\/g, '/')) || [];
+  return folder.split(/[._\s-]+/).filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join(' ');
 }
 
-/**
- * Initialise l'identité utilisateur locale:
- * - récupère/crée `userId`,
- * - hydrate/crée le profil minimal,
- * - alimente l'historique d'alias.
- */
+/** Personne qui se sert de ce poste ; créée au premier lancement. */
 async function initializeCurrentUser() {
-  let userId = localStorage.getItem('userId');
-
-  if (!userId) {
-    userId = uuidv4();
-    localStorage.setItem('userId', userId);
-  }
+  const userId = localStorage.getItem('userId') || uuidv4();
+  localStorage.setItem('userId', userId);
   rememberUserId(userId);
-
-  let user = await getDecrypted('users', userId, 'userId');
-
-  if (!user) {
-    const nameGuess = detectOsUsernameGuess();
-    user = {
-      userId,
-      name: nameGuess || ('Utilisateur ' + Math.floor(Math.random() * 1000)),
-      createdAt: Date.now()
-    };
-    await putEncrypted('users', user, 'userId');
-  }
-
-  rememberUserId(user.userId);
-
+  const known = await getDecrypted('users', userId, 'userId');
+  if (known) return known;
+  const user = { userId, name: guessUserName() || `Utilisateur ${Math.floor(Math.random() * 1000)}`, createdAt: Date.now() };
+  await putEncrypted('users', user, 'userId');
   return user;
 }
 
@@ -79,95 +38,31 @@ const DEFAULT_PROJECT_ROLE_CATALOG = Object.freeze([
   { roleKey: 'member', label: 'Membre', baseRole: 'member', isSystem: true }
 ]);
 
-/**
- * Normalise un rôle projet vers le socle RBAC minimal.
- */
-function normalizeProjectRoleBase(role) {
-  return role === 'owner' || role === 'manager' || role === 'member' ? role : 'member';
-}
+const BASE_ROLE_LABELS = Object.fromEntries(DEFAULT_PROJECT_ROLE_CATALOG.map(({ roleKey, label }) => [roleKey, label]));
 
-/**
- * Normalise le catalogue de rôles projet:
- * - fusionne les rôles système par défaut,
- * - conserve les rôles custom,
- * - garantit un tri stable pour l'UI.
- */
-function normalizeProjectRoleCatalog(rawCatalog = []) {
-  const defaultsByKey = new Map(DEFAULT_PROJECT_ROLE_CATALOG.map(item => [item.roleKey, item]));
-  const merged = new Map(DEFAULT_PROJECT_ROLE_CATALOG.map(item => [item.roleKey, { ...item }]));
+/** Droits d'un rôle : propriétaire, manager ou membre ; un rôle inconnu n'a que ceux d'un membre. */
+const normalizeProjectRoleBase = (role) => (Object.hasOwn(BASE_ROLE_LABELS, role) ? role : 'member');
+const getBaseProjectRoleLabel = (role) => BASE_ROLE_LABELS[normalizeProjectRoleBase(role)];
+
+/** Rôles de l'application, renommés au besoin, puis habilitations personnalisées par ordre alphabétique. */
+function normalizeProjectRoleCatalog(rawCatalog) {
+  const catalog = new Map(DEFAULT_PROJECT_ROLE_CATALOG.map((item) => [item.roleKey, item]));
   (Array.isArray(rawCatalog) ? rawCatalog : []).forEach((item) => {
-    const inputKey = String(item?.roleKey || '').trim();
-    const fallbackKey = defaultsByKey.has(inputKey) || inputKey.startsWith('custom:') ? inputKey : `custom:${normalizeCatalogKey(item?.label || '')}`;
-    const roleKey = fallbackKey || `custom:${uuidv4()}`;
-    const baseRole = normalizeProjectRoleBase(item?.baseRole || roleKey);
-    const defaultEntry = defaultsByKey.get(roleKey);
-    const label = String(item?.label || defaultEntry?.label || '').trim() || (defaultEntry?.label || 'Rôle');
-    if (defaultEntry) {
-      merged.set(roleKey, {
-        roleKey,
-        label,
-        baseRole,
-        isSystem: true
-      });
-      return;
-    }
-    merged.set(roleKey, {
-      roleKey,
-      label,
-      baseRole,
-      isSystem: false
-    });
+    const key = String(item?.roleKey || '').trim();
+    const isSystem = Object.hasOwn(BASE_ROLE_LABELS, key);
+    const roleKey = isSystem || key.startsWith('custom:') ? key : `custom:${normalizeCatalogKey(item?.label || '')}`;
+    const label = String(item?.label || '').trim() || (isSystem ? BASE_ROLE_LABELS[key] : 'Rôle');
+    catalog.set(roleKey, { roleKey, label, baseRole: normalizeProjectRoleBase(item?.baseRole || roleKey), isSystem });
   });
-  return Array.from(merged.values())
-    .filter(item => item && item.roleKey && item.label)
-    .sort((a, b) => {
-      if (a.isSystem && !b.isSystem) return -1;
-      if (!a.isSystem && b.isSystem) return 1;
-      return String(a.label || '').localeCompare(String(b.label || ''), 'fr');
-    });
+  return [...catalog.values()].sort((a, b) => b.isSystem - a.isSystem || a.label.localeCompare(b.label, 'fr'));
 }
 
-/**
- * Retourne le catalogue de rôles effectif (branding + defaults).
- */
-function getProjectRoleCatalog() {
-  return normalizeProjectRoleCatalog(appBranding?.roleCatalog || []);
-}
+const getProjectRoleCatalog = () => normalizeProjectRoleCatalog(appBranding?.roleCatalog);
 
-/**
- * Libellé UI du rôle RBAC de base.
- */
-function getBaseProjectRoleLabel(baseRole) {
-  const normalized = normalizeProjectRoleBase(baseRole);
-  if (normalized === 'owner') return 'Propriétaire';
-  if (normalized === 'manager') return 'Manager';
-  return 'Membre';
-}
-
-/**
- * Résout les métadonnées complètes d'un rôle (label/base/system/custom).
- */
+/** Rôle du catalogue ; à défaut, celui dont il a les droits. */
 function getProjectRoleMeta(role) {
-  const roleKey = String(role || '').trim();
   const catalog = getProjectRoleCatalog();
-  const byKey = new Map(catalog.map(item => [String(item.roleKey || ''), item]));
-  const exact = roleKey ? byKey.get(roleKey) : null;
-  if (exact) {
-    return {
-      roleKey: exact.roleKey,
-      label: exact.label,
-      baseRole: normalizeProjectRoleBase(exact.baseRole),
-      isSystem: Boolean(exact.isSystem)
-    };
-  }
-  const baseRole = normalizeProjectRoleBase(roleKey);
-  const base = byKey.get(baseRole);
-  return {
-    roleKey: baseRole,
-    label: base.label,
-    baseRole,
-    isSystem: true
-  };
+  return catalog.find(({ roleKey }) => roleKey === role) || catalog.find(({ roleKey }) => roleKey === normalizeProjectRoleBase(role));
 }
 
 /**
@@ -186,68 +81,43 @@ function readMemberRole({ role, roleKey, roleLabel }) {
   return resolveProjectRole(role) || { role: 'member', roleKey: null, roleLabel: null };
 }
 
-/**
- * Helper court pour obtenir le libellé d'un rôle.
- */
-function getProjectRoleLabel(role) {
-  return getProjectRoleMeta(role).label;
-}
+const getProjectRoleLabel = (role) => getProjectRoleMeta(role).label;
 
-/**
- * Valide/nettoie une couleur CSS de branding.
- */
-function normalizeChromeBackgroundColor(rawValue, fallback = DEFAULT_APP_BRANDING.chromeBgLight) {
+/** Couleur CSS valable, ou `fallback`. */
+function normalizeChromeBackgroundColor(rawValue, fallback) {
   const value = String(rawValue || '').trim();
-  if (!value) return fallback;
-  const probe = document.createElement('span');
-  probe.style.color = '';
-  probe.style.color = value;
-  return probe.style.color ? value : fallback;
+  return value && CSS.supports('color', value) ? value : fallback;
 }
 
-/**
- * Convertit une couleur CSS (`#hex` ou `rgb[a]`) vers `#rrggbb`.
- */
+/** `#abc`, `#aabbcc` ou `rgb(…)` vers `#aabbcc`, seul format des champs de couleur. */
 function colorToHex(value, fallback = '#eceff8') {
-  const input = String(value || '').trim();
-  const hex = input.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
-  if (hex) {
-    const raw = hex[1];
-    if (raw.length === 3) {
-      return `#${raw[0]}${raw[0]}${raw[1]}${raw[1]}${raw[2]}${raw[2]}`.toLowerCase();
-    }
-    return `#${raw}`.toLowerCase();
-  }
-  const rgb = input.match(/^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,\/]+[\d.]+)?\s*\)$/i);
-  if (!rgb) return fallback;
-  const clamp = (n) => Math.max(0, Math.min(255, Number(n) || 0));
-  const toHex = (n) => clamp(n).toString(16).padStart(2, '0');
-  return `#${toHex(rgb[1])}${toHex(rgb[2])}${toHex(rgb[3])}`;
+  const input = String(value || '').trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(input)) return input;
+  if (/^#[0-9a-f]{3}$/.test(input)) return input.replace(/[0-9a-f]/g, '$&$&');
+  const rgb = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+[\d.]+)?\s*\)$/.exec(input);
+  return rgb ? `#${rgb.slice(1).map((part) => Math.min(255, Number(part)).toString(16).padStart(2, '0')).join('')}` : fallback;
 }
 
-/**
- * Normalise la configuration de branding applicatif persistée.
- */
-function normalizeAppBrandingConfig(raw = {}) {
-  const appName = String(raw?.appName || '').trim() || DEFAULT_APP_BRANDING.appName;
-  const appSubtitle = String(raw?.appSubtitle || '').trim() || DEFAULT_APP_BRANDING.appSubtitle;
-  const chromeBgLight = normalizeChromeBackgroundColor(
-    raw?.chromeBgLight || raw?.chromeBg || DEFAULT_APP_BRANDING.chromeBgLight,
-    DEFAULT_APP_BRANDING.chromeBgLight
-  );
-  const chromeBgDark = normalizeChromeBackgroundColor(
-    raw?.chromeBgDark || DEFAULT_APP_BRANDING.chromeBgDark,
-    DEFAULT_APP_BRANDING.chromeBgDark
-  );
-  const chromeMenuLight = normalizeChromeBackgroundColor(raw?.chromeMenuLight, '');
-  const chromeMenuDark = normalizeChromeBackgroundColor(raw?.chromeMenuDark, '');
-  const adminUserId = String(raw?.adminUserId || '').trim() || '';
-  const superAdminName = String(raw?.superAdminName || '').trim() || DEFAULT_SUPER_ADMIN_DISPLAY_NAME;
-  const superAdminUserId = String(raw?.superAdminUserId || '').trim();
-  const updatedAt = Number(raw?.updatedAt || 0) || Date.now();
-  const roleCatalog = normalizeProjectRoleCatalog(raw?.roleCatalog || []);
-  const superAdmins = keepSuperAdminPeriods(raw?.superAdmins, superAdminUserId, updatedAt);
-  return { appName, appSubtitle, chromeBgLight, chromeBgDark, chromeMenuLight, chromeMenuDark, adminUserId, superAdminName, superAdminUserId, superAdmins, roleCatalog, updatedAt };
+/** Nom, couleurs et rôles de l'application, tels qu'enregistrés par l'administrateur, et complétés. */
+function normalizeAppBrandingConfig(raw) {
+  const text = (field, fallback = '') => String(raw?.[field] || '').trim() || fallback;
+  const color = (field, value = raw?.[field]) => normalizeChromeBackgroundColor(value, DEFAULT_APP_BRANDING[field]);
+  const superAdminUserId = text('superAdminUserId');
+  const updatedAt = Number(raw?.updatedAt) || Date.now();
+  return {
+    appName: text('appName', DEFAULT_APP_BRANDING.appName),
+    appSubtitle: text('appSubtitle', DEFAULT_APP_BRANDING.appSubtitle),
+    chromeBgLight: color('chromeBgLight', raw?.chromeBgLight || raw?.chromeBg),
+    chromeBgDark: color('chromeBgDark'),
+    chromeMenuLight: color('chromeMenuLight'),
+    chromeMenuDark: color('chromeMenuDark'),
+    adminUserId: text('adminUserId'),
+    superAdminName: text('superAdminName', DEFAULT_SUPER_ADMIN_DISPLAY_NAME),
+    superAdminUserId,
+    superAdmins: keepSuperAdminPeriods(raw?.superAdmins, superAdminUserId, updatedAt),
+    roleCatalog: normalizeProjectRoleCatalog(raw?.roleCatalog),
+    updatedAt
+  };
 }
 
 /** Super-administrateurs successifs (`{ userId, from, to }`) : ce que chacun a fait en son temps reste valable après lui. */
@@ -266,38 +136,26 @@ async function getAppBrandingConfig() {
   return row ? normalizeAppBrandingConfig(row) : null;
 }
 
-/**
- * Sauvegarde le branding, applique l'effet UI local et synchronise
- * optionnellement la config vers l'espace partagé.
- */
-async function saveAppBrandingConfig(config, options = {}) {
-  const normalized = normalizeAppBrandingConfig(config);
-  await putEncrypted('appSettings', {
-    key: 'branding',
-    ...normalized
-  }, 'key');
-  appBranding = normalized;
+/** Enregistre la configuration et l'applique ; elle part aussi dans le dossier partagé, sauf `sync: false`. */
+async function saveAppBrandingConfig(config, { sync = true } = {}) {
+  appBranding = normalizeAppBrandingConfig(config);
+  await putEncrypted('appSettings', { key: 'branding', ...appBranding }, 'key');
   applyAppBrandingToHeader();
-  if (options.sync !== false && sharedFolderHandle) {
-    await adminFile.write(normalized).catch((error) => console.warn('App branding shared config write failed, retried at next connection:', error));
+  if (sync && sharedFolderHandle) {
+    await adminFile.write(appBranding).catch((error) => console.warn('App branding shared config write failed, retried at next connection:', error));
   }
-  return normalized;
+  return appBranding;
 }
 
-/**
- * Applique le branding effectif au header + variables CSS + titre document.
- */
 function applyAppBrandingToHeader() {
-  const effective = normalizeAppBrandingConfig(appBranding || {});
-  const titleEl = document.getElementById('app-header-name');
-  const subtitleEl = document.getElementById('app-header-subtitle');
-  if (titleEl) titleEl.textContent = effective.appName;
-  if (subtitleEl) subtitleEl.textContent = effective.appSubtitle;
-  document.documentElement.style.setProperty('--app-chrome-bg-light', effective.chromeBgLight);
-  document.documentElement.style.setProperty('--app-chrome-bg-dark', effective.chromeBgDark);
-  document.documentElement.style.setProperty('--app-chrome-menu-bg-light', effective.chromeMenuLight || effective.chromeBgLight);
-  document.documentElement.style.setProperty('--app-chrome-menu-bg-dark', effective.chromeMenuDark || effective.chromeBgDark);
-  document.title = `${effective.appName} | Privée et Collaborative`;
+  const brand = normalizeAppBrandingConfig(appBranding);
+  document.getElementById('app-header-name').textContent = brand.appName;
+  document.getElementById('app-header-subtitle').textContent = brand.appSubtitle;
+  Object.entries({
+    'bg-light': brand.chromeBgLight, 'bg-dark': brand.chromeBgDark,
+    'menu-bg-light': brand.chromeMenuLight || brand.chromeBgLight, 'menu-bg-dark': brand.chromeMenuDark || brand.chromeBgDark
+  }).forEach(([name, color]) => document.documentElement.style.setProperty(`--app-chrome-${name}`, color));
+  document.title = `${brand.appName} | Privée et Collaborative`;
 }
 
 const DEFAULT_SUPER_ADMIN_DISPLAY_NAME = 'Frédérick MURAT';
@@ -326,8 +184,7 @@ async function bindLegacySuperAdminIfEligible() {
   if (String(appBranding?.adminUserId || '').trim() !== userId) return;
   const expectedName = normalizePersonName(String(appBranding?.superAdminName || '').trim() || DEFAULT_SUPER_ADMIN_DISPLAY_NAME);
   if (normalizePersonName(currentUser?.name) !== expectedName) return;
-  appBranding = normalizeAppBrandingConfig({ ...(appBranding || {}), superAdminUserId: userId, updatedAt: Date.now() });
-  await saveAppBrandingConfig(appBranding, { sync: !!sharedFolderHandle });
+  await saveAppBrandingConfig({ ...appBranding, superAdminUserId: userId, updatedAt: Date.now() });
 }
 
 /**
@@ -358,13 +215,10 @@ function getCurrentClientId() {
   return clientId;
 }
 
-/**
- * Fallback lisible quand l'annuaire ne connaît pas encore l'identité.
- */
+/** Nom affiché tant que l'annuaire ne connaît pas la personne. */
 function fallbackDirectoryName(userId) {
-  const raw = String(userId || '').trim();
-  if (!raw) return 'Utilisateur';
-  return `Utilisateur ${raw.slice(0, 8)}`;
+  const id = String(userId || '').trim();
+  return id ? `Utilisateur ${id.slice(0, 8)}` : 'Utilisateur';
 }
 
 /** Retient des personnes dans l'annuaire de ce poste ; seuls un nom ou une adresse nouveaux s'enregistrent. */
@@ -392,81 +246,30 @@ async function refreshDirectoryFromKnownSources() {
   ])]);
 }
 
-/**
- * Reconstruit le cache mémoire des utilisateurs connus pour
- * résolution rapide des identités dans l'UI.
- */
+/** Personnes connues, gardées en mémoire pour l'affichage : un compte de ce poste l'emporte sur l'annuaire. */
 async function refreshKnownUsersCache() {
-  const [users, directoryUsers] = await Promise.all([
-    getAllDecrypted('users', 'userId'),
-    getAllDecrypted('directoryUsers', 'userId')
-  ]);
-  const map = new Map();
-  (users || []).forEach(user => {
-    if (!user?.userId) return;
-    map.set(user.userId, {
-      userId: user.userId,
-      name: String(user.name || '').trim(),
-      avatarDataUrl: String(user.avatarDataUrl || '').trim()
-    });
+  const [users, directoryUsers] = await Promise.all([getAllDecrypted('users', 'userId'), getAllDecrypted('directoryUsers', 'userId')]);
+  const people = new Map();
+  [...directoryUsers, ...users, currentUser].filter((user) => user?.userId).forEach(({ userId, name, avatarDataUrl }) => {
+    const known = people.get(userId);
+    people.set(userId, { userId, name: String(name || '').trim() || known?.name || '', avatarDataUrl: String(avatarDataUrl || '').trim() || known?.avatarDataUrl || '' });
   });
-  (directoryUsers || []).forEach(user => {
-    if (!user?.userId) return;
-    const existing = map.get(user.userId) || {};
-    map.set(user.userId, {
-      userId: user.userId,
-      name: existing.name || String(user.name || '').trim(),
-      avatarDataUrl: existing.avatarDataUrl || ''
-    });
-  });
-  if (currentUser?.userId) {
-    const existing = map.get(currentUser.userId) || {};
-    map.set(currentUser.userId, {
-      userId: currentUser.userId,
-      name: String(currentUser.name || existing.name || '').trim(),
-      avatarDataUrl: String(currentUser.avatarDataUrl || existing.avatarDataUrl || '').trim()
-    });
-  }
-  knownUsersCache = map;
+  knownUsersCache = people;
 }
 
-/**
- * Résout une identité affichable à partir d'un userId avec fallback robuste.
- */
+/** Nom et photo d'une personne ; `fallbackName` si l'annuaire ne la connaît pas. */
 function resolveKnownUserIdentity(userId, fallbackName = '') {
   const id = String(userId || '').trim();
-  const known = id ? knownUsersCache.get(id) : null;
-  const name = String(known?.name || fallbackName || (id ? fallbackDirectoryName(id) : 'Utilisateur')).trim();
-  return {
-    userId: id,
-    name,
-    avatarDataUrl: String(known?.avatarDataUrl || '').trim()
-  };
+  const known = knownUsersCache.get(id);
+  return { userId: id, name: String(known?.name || fallbackName || fallbackDirectoryName(id)).trim(), avatarDataUrl: known?.avatarDataUrl || '' };
 }
 
+/** Initiales ou photos, une par personne ; au-delà de `maxVisible`, le nombre des autres. */
 function renderParticipantsStack(participants, maxVisible = 3) {
-  const normalized = [];
-  const seen = new Set();
-  (participants || []).forEach(item => {
-    const uid = String(item?.userId || '').trim();
-    const key = uid || `name:${normalizeSearch(item?.name || '')}`;
-    if (!key || seen.has(key)) return;
-    seen.add(key);
-    normalized.push(resolveKnownUserIdentity(uid, String(item?.name || '').trim()));
-  });
-  if (normalized.length === 0) return '';
-  const visible = normalized.slice(0, Math.max(1, maxVisible));
-  const extra = Math.max(0, normalized.length - visible.length);
-  return `
-        <div class="participants-stack" title="${escapeHtml(normalized.map(p => p.name).join(', '))}">
-          ${visible.map((p, idx) => {
-        const style = safeAvatarInlineStyle(
-          p.avatarDataUrl,
-          stringToColor(p.userId || p.name || String(idx))
-        );
-        return `<span class="participant-chip" style="${style}" aria-label="${escapeHtml(p.name)}">${escapeHtml(getInitials(p.name))}</span>`;
-      }).join('')}
-          ${extra > 0 ? `<span class="participant-chip participant-chip-more">+${extra}</span>` : ''}
-        </div>
-      `;
+  const people = new Map((participants || []).filter((item) => item?.userId || item?.name)
+    .map(({ userId, name }) => [userId || `name:${normalizeSearch(name)}`, resolveKnownUserIdentity(userId, name)]));
+  if (!people.size) return '';
+  const shown = [...people.values()];
+  const chip = ({ userId, name, avatarDataUrl }) => `<span class="participant-chip" style="${safeAvatarInlineStyle(avatarDataUrl, stringToColor(userId || name))}" aria-label="${escapeHtml(name)}">${escapeHtml(getInitials(name))}</span>`;
+  return `<div class="participants-stack" title="${escapeHtml(shown.map(({ name }) => name).join(', '))}">${shown.slice(0, maxVisible).map(chip).join('')}${shown.length > maxVisible ? `<span class="participant-chip participant-chip-more">+${shown.length - maxVisible}</span>` : ''}</div>`;
 }

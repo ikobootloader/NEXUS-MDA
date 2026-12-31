@@ -770,10 +770,6 @@ video {
   max-width: 80rem;
 }
 
-.max-w-\[60\%\] {
-  max-width: 60%;
-}
-
 .max-w-full {
   max-width: 100%;
 }

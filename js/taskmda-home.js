@@ -31,8 +31,8 @@
       <button type="button" class="home-row${unread ? ' is-unread' : ''}" data-home-channel="${escapeHtml(channelId)}">${avatar} <span><span class="home-row-title">${escapeHtml(name)}</span> <span class="home-row-text">${escapeHtml(text)}</span></span></button>
     </li>`;
 
-    const renderPost = ({ postId, title }) => `<li>
-      <button type="button" class="home-row" data-home-post="${escapeHtml(postId)}"><span class="participant-chip home-post-icon">${icon('campaign')}</span> <span><span class="home-row-title">Fil d’info</span> <span class="home-row-text">${escapeHtml(title)}</span></span></button>
+    const renderPost = ({ postId, title, importance }) => `<li>
+      <button type="button" class="home-row" data-home-post="${escapeHtml(postId)}"><span class="participant-chip home-post-icon">${icon('campaign')}</span> <span><span class="news-tags"><span class="home-row-title">Fil d’info</span>${global.TaskMDACoreUtils.importanceBadge(importance)}</span> <span class="home-row-text">${escapeHtml(title)}</span></span></button>
     </li>`;
 
     const renderProject = ({ projectId, name, pinned, progress, deadline, team }) => `<li>

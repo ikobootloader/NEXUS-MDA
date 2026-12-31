@@ -36,7 +36,7 @@
   // Classement personnel d'une note : sans effet sur le Fil d'info.
   const NOTE_SORT_FIELDS = new Set(['favoriteAt', 'pinnedAt']);
   const isPersonal = (changes) => Object.keys(changes).every((field) => NOTE_SORT_FIELDS.has(field));
-  const DOCUMENT_PROTECTED_FIELDS = ['id', 'docId', 'createdAt', 'createdBy', 'removedAt', 'removedBy', 'removedByName', 'removalReason'];
+  const DOCUMENT_PROTECTED_FIELDS = ['id', 'docId', 'createdAt', 'createdBy', 'removedAt', 'removedBy', 'removedByName', 'removalReason', 'versions'];
   // Rubriques où un fichier du dossier partagé peut être cité.
   const FILE_STORES = ['localState', 'globalTasks', 'globalDocs', 'globalNotes', 'globalPosts', 'globalMessages'];
   const PROJECT_PROTECTED_FIELDS = ['projectId', 'createdAt', 'createdBy', 'deletedAt', 'archivedAt', 'archivedBy', 'archivedForAllAt', 'archivedForAllBy', 'archivedForAllByName', 'archiveReason'];
@@ -676,6 +676,7 @@
       if (!found.ok) return found;
       const renamed = options.renameFile && 'name' in changes && changes.name !== found.document.name;
       if (renamed || 'theme' in changes) Object.assign(changes, await opts.relocateDocument(found.document, changes, found.projectId, renamed));
+      if (changes.storagePath && found.document.versions) changes.versions = versionTools().follow(found.document, changes);
       const { undo, ...saved } = await documentWriter.write(found, changes, options);
       if (saved.ok) await eraseFormerFile(found.projectId, found.document, changes.storagePath);
       return saved;
@@ -712,31 +713,131 @@
       if (!found.ok) return found;
       const state = projectId ? await opts.getProjectState(projectId) : null;
       if (projectId && (!state?.project || !opts.canCreateDocument(state))) return refuse('forbidden', options, 'Action non autorisée sur le projet cible');
-      const { id, docId, createdAt, createdBy, updatedAt, linkedTaskIds, ...content } = found.document;
+      const { id, docId, createdAt, createdBy, updatedAt, linkedTaskIds, versions, ...content } = found.document;
       const stored = await opts.relocateDocument(found.document, changes, projectId || null, true);
       // Resté à sa place, le fichier garde la clé de son projet d'origine, que les membres de l'autre n'ont pas.
       if (content.storageMode === 'fs' && !stored.storagePath && found.projectId && state?.project.sharingMode === 'shared') {
         return refuse('offline', options, 'Déplacement impossible : le fichier n’est pas accessible dans le dossier partagé');
       }
-      const created = await createDocument({
-        ...content,
-        ...changes,
-        ...stored
-      }, { ...options, projectId: projectId || null });
+      const moved = { ...content, ...changes, ...stored };
+      if (versions) moved.versions = await relocateVersions(found.document, stored, changes, projectId || null);
+      const created = await createDocument(moved, { ...options, projectId: projectId || null });
       if (!created.ok) return created;
       const removed = await removeDocument(found, { ...options, system: true });
       if (!removed.ok) return removed;
-      await eraseFormerFile(found.projectId, found.document, stored.storagePath);
+      await eraseUnusedFiles(found, listGonePaths(found.document, moved));
       return created;
     }
 
-    /** Supprime la fiche du document ; son fichier reste dans le dossier partagé. */
+    /** Supprime la fiche du document ; son fichier reste dans le dossier partagé, sans ses versions précédentes, que rien d'autre ne montre. */
     async function removeDocument(target, options = {}) {
       const found = await checkDocument(target, options);
       if (!found.ok) return found;
       if (found.projectId) await publish(found.projectId, opts.EventTypes.DELETE_DOCUMENT, { docId: found.document.docId });
-      else await opts.deleteDocument(found.document.id);
+      else {
+        await opts.deleteDocument(found.document.id);
+        if (!options.system) await eraseUnusedFiles(found, listGonePaths(found.document, { storagePath: found.document.storagePath }));
+      }
       return found;
+    }
+
+    // -------------------------------------------------------------- Versions d'un document
+
+    const versionTools = () => global.TaskMDADocumentVersions;
+
+    function listGonePaths(before, after) {
+      const kept = versionTools().listPaths(after);
+      return versionTools().listPaths(before).filter((path) => !kept.includes(path));
+    }
+
+    /** Efface des fichiers qu'un document ne cite plus, sauf ceux qui servent ailleurs. */
+    async function eraseUnusedFiles(found, paths) {
+      for (const path of paths) {
+        try {
+          if (!await isFileUsedElsewhere(found, path)) await opts.eraseDocumentFile(path);
+        } catch (error) {
+          console.warn('[NexusAPI] ancien fichier non effacé', error);
+        }
+      }
+    }
+
+    /** Les versions précédentes suivent le document dans son nouveau projet, avec la clé de celui-ci. */
+    async function relocateVersions(document, stored, changes, projectId) {
+      const versions = stored.storagePath ? versionTools().follow(document, stored) : versionTools().read(document);
+      const next = [];
+      for (const version of versions) {
+        const isPlaced = versionTools().isCurrent(stored.storagePath ? stored : document, version);
+        const place = isPlaced ? {} : await opts.relocateDocument({ ...version, name: document.name, theme: document.theme }, changes, projectId, true);
+        next.push({ ...version, ...versionTools().pickFile(place) });
+      }
+      return next;
+    }
+
+    /** `commit()` efface les fichiers sortis de la liste ; `undo()` remet tout, et efface le fichier ajouté. */
+    async function writeVersions(target, found, changes, options) {
+      const { undo, ...saved } = await documentWriter.write(found, changes, options);
+      if (!saved.ok) return saved;
+      const before = found.document;
+      return {
+        ...saved,
+        commit: () => eraseUnusedFiles(found, listGonePaths(before, saved.document)),
+        async undo() {
+          const current = await checkDocument(target, options);
+          if (!current.ok) return current;
+          const previous = Object.fromEntries(Object.keys(changes).map((field) => [field, before[field] ?? (field === 'versions' ? [] : null)]));
+          const { undo: redo, ...undone } = await documentWriter.write(current, previous, options);
+          if (undone.ok) await eraseUnusedFiles(found, listGonePaths(saved.document, undone.document));
+          return undone;
+        }
+      };
+    }
+
+    /**
+     * Donne un nouveau fichier au document : `file` contient ses champs, déjà rangé dans le dossier partagé. `former` : fichier
+     * d'un ancien document gardé jusqu'ici dans la base, rangé à cette occasion. L'appelant appelle `commit()`, ou propose `undo()`.
+     */
+    async function addVersion(target, file, { note = '', isEdit = false, former = {} } = {}, options = {}) {
+      const found = await checkDocument(target, options);
+      if (!found.ok) return found;
+      const { createdBy: savedBy, createdByName: savedByName } = opts.getAuthor();
+      const versions = versionTools().add({ ...found.document, ...former }, file, { id: opts.uuid(), note, isEdit, savedBy, savedByName });
+      return writeVersions(target, found, { ...file, data: '', versions }, options);
+    }
+
+    async function findVersion(target, versionId, options) {
+      const found = await checkDocument(target, options);
+      if (!found.ok) return found;
+      const version = versionTools().list(found.document).find(({ id }) => id === versionId);
+      return version ? { ...found, version } : refuse('not-found', options, 'Cette version n’existe plus');
+    }
+
+    /** Une version précédente redevient l'actuelle ; les autres restent. `extra` : champs qui en dépendent, comme la vignette. */
+    async function restoreVersion(target, versionId, extra = {}, options = {}) {
+      const { version, ...found } = await findVersion(target, versionId, options);
+      if (!found.ok) return found;
+      const versions = versionTools().list(found.document);
+      const name = versionTools().withExtensionOf(found.document.name, version.name);
+      return writeVersions(target, found, { ...versionTools().pickFile(version), name, ...extra, data: '', versions }, options);
+    }
+
+    /** Efface définitivement une version précédente et son fichier. */
+    async function removeVersion(target, versionId, options = {}) {
+      const { version, ...found } = await findVersion(target, versionId, options);
+      if (!found.ok) return found;
+      if (versionTools().isCurrent(found.document, version)) return refuse('invalid', options, 'La version actuelle ne s’efface pas');
+      const versions = versionTools().list(found.document).filter(({ id }) => id !== versionId);
+      const { undo, ...saved } = await documentWriter.write(found, { versions }, options);
+      if (!saved.ok) return saved;
+      try {
+        const fileKept = await isFileUsedElsewhere(found, version.storagePath);
+        if (fileKept || await opts.eraseDocumentFile(version.storagePath)) return { ...saved, fileKept };
+      } catch (error) {
+        console.error('[NexusAPI] effacement impossible', error);
+      }
+      // Le fichier est toujours là : la version revient, pour pouvoir être effacée plus tard.
+      const current = await checkDocument(target, options);
+      if (current.ok) await documentWriter.write(current, { versions: versionTools().list(found.document) }, options);
+      return refuse('offline', options, 'Effacement impossible : le dossier partagé n’est pas accessible');
     }
 
     async function removeDocumentLater(target, options = {}) {
@@ -781,8 +882,8 @@
     }
 
     /** Le fichier est-il cité ailleurs que par ce document, dans ce qui est présent sur ce poste ? */
-    async function isFileUsedElsewhere({ projectId, document }) {
-      const quoted = JSON.stringify(document.storagePath);
+    async function isFileUsedElsewhere({ projectId, document }, path = document.storagePath) {
+      const quoted = JSON.stringify(path);
       const stores = await Promise.all(FILE_STORES.map((storeName) => opts.readAll(storeName)));
       return stores.flat().some((record) => {
         const others = record.project?.projectId === projectId
@@ -808,9 +909,10 @@
       if (!found.ok) return found;
       try {
         let fileKept = false;
-        if (found.document.storagePath) {
-          fileKept = await isFileUsedElsewhere(found);
-          if (!fileKept && !await opts.eraseDocumentFile(found.document.storagePath)) {
+        for (const path of versionTools().listPaths(found.document)) {
+          const isKept = await isFileUsedElsewhere(found, path);
+          fileKept ||= isKept;
+          if (!isKept && !await opts.eraseDocumentFile(path)) {
             return refuse('offline', options, 'Connectez le dossier partagé pour effacer aussi le fichier');
           }
         }
@@ -1861,6 +1963,7 @@
       documents: Object.freeze({
         list: listDocuments, get: getDocument, create: createDocument, update: updateDocument, move: moveDocument,
         remove: removeDocument, removeLater: removeDocumentLater, eraseFormerFile,
+        addVersion, restoreVersion, removeVersion,
         trash: trashDocument, restore: restoreDocument, erase: eraseDocument, listSetAside,
         hide: (target, options) => setDocumentHidden(target, true, options),
         show: (target, options) => setDocumentHidden(target, false, options)

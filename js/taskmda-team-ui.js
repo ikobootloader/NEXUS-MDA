@@ -222,9 +222,10 @@ function updateUserInfo() {
   const userAvatar = document.getElementById('user-avatar');
   const userName = document.getElementById('user-name');
 
-  if (currentUser.avatarDataUrl) {
+  const photo = sanitizeAvatarDataUrl(currentUser.avatarDataUrl);
+  if (photo) {
     userAvatar.textContent = '';
-    userAvatar.style.background = `center / cover no-repeat url('${currentUser.avatarDataUrl}')`;
+    userAvatar.style.background = `center / cover no-repeat url('${photo}')`;
   } else {
     userAvatar.textContent = getInitials(currentUser.name);
     userAvatar.style.background = stringToColor(currentUser.userId);

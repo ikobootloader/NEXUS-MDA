@@ -88,7 +88,8 @@
 }
 
 .flow-tag.is-warning {
-  background: var(--project-notice);
+  background: var(--project-today-soft);
+  color: var(--project-today);
 }
 
 .flow-tag.is-bad {

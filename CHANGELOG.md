@@ -1,5 +1,50 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (revue de code)
+
+- **Faille corrigée** : un document piégé, publié par un membre d'un projet, pouvait faire effacer ou réécrire par le poste d'un collègue un fichier du dossier partagé qui n'est pas un document (fichier de l'administrateur, par exemple). NEXUS ne touche plus qu'au contenu de `documents/`.
+- **Versions des documents** : rétablir une version d'un autre format redonne au document la bonne extension ; un historique abîmé ou piégé, reçu d'un autre poste, ne bloque plus la rubrique Documents et n'insère rien dans la fiche.
+- **Fiche de tâche** : renoncer à changer une tâche de projet réaffiche son vrai projet ; une date abîmée n'empêche plus d'ouvrir la fiche.
+- **Code allégé, sans fonction retirée** : 2 154 lignes de JavaScript en moins (44 889 → 42 735). Les quinze fichiers les plus anciens en perdent 27 % : contrôles répétés, replis jamais utilisés, étapes intermédiaires. Les fiches partagent leur mécanique d'affichage (`TaskMDAUI.createDrawer`).
+- Tests : versions piégées, chemins hors de `documents/`, déplacement refusé, date abîmée, e-mails types et tâche terminée ajoutés. Ancien et nouveau code comparés sur 145 000 cas tirés au hasard.
+
+## Mise à jour incrémentale - Décembre 2026 (versions des documents)
+
+- **Déposer une nouvelle version** depuis la fiche d'un document, quel que soit son format, avec un commentaire facultatif. Le document garde son nom, ses liens et son partage.
+- La fiche liste les 10 dernières versions : date, auteur, taille, commentaire. Chacune s'ouvre et se télécharge ; elle peut redevenir l'actuelle, ou être effacée définitivement avec son fichier.
+- Modifier un texte ou un classeur dans NEXUS, ou remplacer un fichier Word, garde aussi le contenu précédent. Il était effacé jusqu'ici.
+- Effacer un document de la corbeille efface toutes ses versions. Les pièces jointes des tâches n'ont pas de versions.
+- Tous les postes doivent être à jour : une version antérieure de NEXUS efface le fichier qu'elle remplace s'il n'a pas encore d'historique.
+
+## Mise à jour incrémentale - Décembre 2026 (importance dans les Actualités majeures)
+
+- Sur l'accueil, une information **Importante** ou **Urgente** porte maintenant son étiquette, comme dans le Fil d'info : dans **Actualités majeures**, et dans **Échanges** pour la dernière publiée. Dans les listes, elle suit le titre.
+- L'orange des étiquettes (« Importante », « En validation », « À préciser », risque moyen) est plus soutenu, et leur texte aussi.
+
+## Mise à jour incrémentale - Décembre 2026 (tâche convertie en événement)
+
+- **Convertir en événement**, dans les actions d'une tâche (fiche, listes, projet) : la date de la tâche est proposée, l'horaire peut être ajouté ; la description, les sous-tâches et les responsables passent dans les précisions de l'événement. La tâche est archivée, supprimée ou gardée, au choix. « Annuler » défait le tout.
+
+## Mise à jour incrémentale - Décembre 2026 (alerte « NEXUS dans le dossier partagé »)
+
+- Elle revenait, non lue, à chaque connexion. Elle n'apparaît plus qu'une fois par emplacement, qu'elle indique.
+
+## Mise à jour incrémentale - Décembre 2026 (images des documents Word)
+
+- Le lecteur Word affiche les images placées devant ou derrière le texte (logo d'en-tête, filigrane, cachet), les images groupées, celles qui remplissent une forme et les objets Office. Elles manquaient sans avertissement.
+- Une image qu'un navigateur ne sait pas lire (EMF, WMF, TIFF), ou qui n'est pas enregistrée dans le document, laisse un cadre qui l'explique.
+- Graphiques, SmartArt et textes placés dans un groupe d'images ne sont toujours pas affichés.
+
+## Mise à jour incrémentale - Décembre 2026 (contrôle de sécurité)
+
+- **Failles corrigées** : un texte piégé reçu d'un collègue ou d'un poste infecté pouvait exécuter du code depuis l'heure d'un événement, l'icône d'une communauté, la date d'un exercice, la version d'un modèle, le titre d'un agent ou une description Workflow.
+- **Barrière générale** : politique de sécurité de la page (CSP). Aucun code hors des fichiers de l'application, aucun envoi hors des services listés. Les boutons écrits en HTML passent par `callAttrs` ; `jsArg` est retiré.
+- **Fichiers** : un programme (`.exe`, `.bat`, `.js`, `.lnk`…) n'est ni joint ni téléchargé, même déguisé ; un fichier à macros ou une page HTML demande une confirmation. Une page HTML jointe s'affiche sans ses scripts.
+- **Bibliothèques** : PDF.js 6.5.438, html2pdf.js 0.14.0 (jsPDF 4.2.1, DOMPurify 3.5.2) et Mammoth 1.13.1 (underscore 1.13.9) remplacent des versions aux failles publiées. Elles s'assemblent avec `outils/assembler-bibliotheques.mjs`. `vendor/pdf.worker.min.js` ne sert plus : à supprimer. Les autres ont été comparées aux paquets d'origine.
+- **Éditeur de texte** : tout HTML est lu à part et débarrassé de ce qui pourrait s'exécuter avant d'entrer dans Quill, ce qui ferme la CVE-2021-3163, sans version corrigée.
+- **Installation** : NEXUS prévient s'il est rangé dans le dossier partagé. Photo de profil distante ignorée ; Annuaire Santé limité aux adresses `https://` en `.gouv.fr`.
+- Tests : `securite.test.js` (contenus piégés, politique de la page, empreinte de chaque bibliothèque). Constats et risques restants dans `DECISIONS_SECURITE.md`.
+
 ## Mise à jour incrémentale - Décembre 2026 (harmonisation des nouveautés)
 
 - **Lecteurs PDF et Word** : un seul cadre (`taskmda-reader.js`), chaque format ne fournissant que ses pages. Dans un document Word, agrandir garde désormais la page lue, la recherche part de la page affichée et ne bloque plus la frappe, et `Ctrl + F` ne s'ouvre plus derrière une question.

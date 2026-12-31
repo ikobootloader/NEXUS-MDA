@@ -9,6 +9,21 @@
   // Accessibilité clavier : Tab quitte l'éditeur au lieu d'insérer une tabulation. L'indentation des listes et des blocs
   // de code par Tab, gérée par d'autres raccourcis de Quill, est conservée.
   Quill.imports['modules/keyboard'].DEFAULTS.bindings.tab.handler = () => true;
+  // Quill analysait ce HTML dans la page même : un gestionnaire (`onerror`…) s'y exécutait (CVE-2021-3163). Il est lu à part,
+  // sans rien lancer, et n'entre dans la page qu'avec ces attributs. Le style reste : `readTable` y lit le gras et les lignes masquées.
+  const SAFE_ATTRIBUTES = /^(style|class|href|src|alt|title|width|height|colspan|rowspan|data-[\w-]+)$/;
+  const { prototype } = Quill.imports['modules/clipboard'];
+  const { convert } = prototype;
+  prototype.convert = function convertSafely(html) {
+    if (typeof html !== 'string') return convert.call(this, html);
+    const { body } = new DOMParser().parseFromString(html.replace(/>\r?\n +</g, '><'), 'text/html');
+    body.querySelectorAll('script, style, iframe, object, embed, svg, math, template, link, meta, base').forEach((node) => node.remove());
+    body.querySelectorAll('*').forEach((node) => [...node.attributes].forEach(({ name }) => {
+      if (!SAFE_ATTRIBUTES.test(name)) node.removeAttribute(name);
+    }));
+    this.container.replaceChildren(...body.childNodes);
+    return convert.call(this);
+  };
   if (!Quill.imports['modules/imageResize']) Quill.register('modules/imageResize', window.ImageResize);
   // Liens internes vers une pièce jointe de tâche (`#task-attachment:<id>`) : le filtre de protocole de Quill les
   // remplacerait par `about:blank` lorsque l'application est ouverte en `file://`.

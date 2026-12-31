@@ -113,7 +113,7 @@ nexusApi = window.TaskMDANexusApi.createModule({
   canEdit: canEditTaskInProject,
   canChangeStatus: canChangeTaskStatus,
   canDelete: canDeleteTaskInProject,
-  checkLock: (state, taskId, label) => ensureProjectResourceUnlockedForAction(state, LOCK_SCOPE_TASK, taskId, label).ok,
+  checkLock: (state, taskId, label) => isUnlockedForAction(state, LOCK_SCOPE_TASK, taskId, label),
   readAssignees: readTaskAssigneeFields,
   copyAttachments: copyAttachmentsToProject,
   buildMovedKey: movedTaskKey,
@@ -181,9 +181,9 @@ nexusApi = window.TaskMDANexusApi.createModule({
   getAssignees: getTaskAssigneeEntries,
   isSameName: (a, b) => normalizeSearch(a) === normalizeSearch(b),
   canDeleteProject: canDeleteProjectMeta,
-  checkProjectLock: (state, label) => ensureProjectResourceUnlockedForAction(state, LOCK_SCOPE_PROJECT, state.project.projectId, label).ok,
+  checkProjectLock: (state, label) => isUnlockedForAction(state, LOCK_SCOPE_PROJECT, state.project.projectId, label),
   writeProjectArchive,
-  onStandaloneCompleted: (id) => queueTaskCompletionFx({ sourceType: 'standalone', id }),
+  onStandaloneCompleted: (id) => queueTaskCompletionFx({ sourceType: 'standalone', entityId: id }),
   notify: showToast
 });
 window.NexusAPI = Object.freeze({
@@ -306,6 +306,7 @@ projectScreenRuntime = window.TaskMDAProjectScreen.createModule({
   archiveTask,
   restoreTask: restoreArchivedTask,
   emailTask: (taskId) => sendTaskEmailByRef(buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: currentProjectId, taskId })),
+  convertTaskToEvent: (taskId) => askTaskToEvent(buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: currentProjectId, taskId })),
   convertTask: (taskId) => askTaskConversion(buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: currentProjectId, taskId })),
   onTasksRendered: flushTaskCompletionFxQueue,
   listNotes: getProjectNotesForState,
@@ -421,6 +422,7 @@ listsRuntime = window.TaskMDALists.createModule({
   restoreTask: restoreGlobalTask,
   deleteTask: deleteGlobalTask,
   emailTask: sendTaskEmailByRef,
+  convertTaskToEvent: askTaskToEvent,
   convertTask: askTaskConversion,
   refreshTasks: refreshTaskViews,
   onTasksRendered: flushTaskCompletionFxQueue,
@@ -491,6 +493,8 @@ itemsRuntime = window.TaskMDAItems.createModule({
     await refreshHome();
   },
   getStartDate: getCalendarItemStartDate,
+  getStartTime: getCalendarItemStartTime,
+  getEndTime: getCalendarItemEndTime,
   getEndDate: getCalendarItemEndDate,
   listTasks: listCurrentTasks,
   getTaskPeriod: getTaskCalendarPeriod,
@@ -507,6 +511,10 @@ itemsRuntime = window.TaskMDAItems.createModule({
   trash: documentTrash,
   listDocuments: getGlobalDocumentsList,
   saveDocumentContent,
+  addDocumentVersion,
+  readDocumentVersion,
+  restoreDocumentVersion,
+  removeDocumentVersion,
   openContent: docEditorRuntime.open,
   downloadFile: ({ data, name, type }) => downloadDataUrl(data, name, type),
   listProjectDocuments: getProjectDocumentsForState,
@@ -795,7 +803,7 @@ siRuntime = window.TaskMDASi.createModule({
   sheet: sideSheet,
   escapeHtml,
   toYmd,
-  parseYmd: parseCalendarYmdToDate,
+  parseYmd: parseYmdLocalToDate,
   simplify: normalizeSearch,
   uuid: uuidv4,
   formatFileSize,
@@ -964,6 +972,7 @@ taskSheetRuntime = window.TaskMDATaskSheet.createModule({
   openDocument: (doc, place) => openTaskFile(doc, { ...doc, ...place, sourceType: 'project-doc' }),
   adviseEmail: (task) => resolveTaskEmailTemplate(task, 'auto'),
   sendEmail: sendTaskEmailByRef,
+  convertToEvent: askTaskToEvent,
   convert: askTaskConversion,
   openProject: showProjectDetail,
   hasFolder: () => getSharedFolderName() !== null
@@ -1114,7 +1123,7 @@ docPreviewModalUiRuntime = window.TaskMDADocPreviewModalUI.createModule({
   decodeBytes: decodeDataUrlToBytes,
   encodeBytes: encodeBytesToDataUrl,
   sanitizeHtml: sanitizeRichTextHtmlPreserve,
-  downloadAttachment: (attachment) => downloadBlobFile(attachment.content, attachment.filename, attachment.mimeType),
+  downloadAttachment: ({ content, filename, mimeType }) => downloadFile(new File([content], filename || 'piece-jointe', { type: mimeType })),
   readText: (dataUrl) => window.TaskMDADocEditor.decode(decodeDataUrlToBytes(dataUrl))
 });
 
@@ -1127,7 +1136,6 @@ const taskLifecycleDomainRuntime = window.TaskMDATaskLifecycleDomain.createModul
   joinTaskGroup,
   storeTaskFiles,
   linkTaskDocument,
-  normalizeTaskThemeValue,
   getProjectState,
   canEditTaskInProject,
   canCreateTaskInProject,
@@ -1251,27 +1259,12 @@ const appInitRuntime = window.TaskMDAAppInit.createModule({
 });
 
 const globalEmailRuntime = window.TaskMDAEmailGenerator.createModule({
-  actions: {
-    load: async () => {
-      try {
-        const row = await getDecrypted('appSettings', 'emailGeneratorConfig', 'key');
-        return row?.value || null;
-      } catch (error) {
-        const message = String(error?.message || '');
-        if (message.includes('Database not initialized')) return null;
-        throw error;
-      }
-    },
-    save: async (value) => {
-      await putEncrypted('appSettings', { key: 'emailGeneratorConfig', value }, 'key');
-    }
-  },
-  helpers: {
-    showToast,
-    escapeHtml,
-    getAppName: () => String(document.getElementById('app-header-name')?.textContent || 'NEXUS MDA').trim() || 'NEXUS MDA',
-    getUserName: () => String(currentUser?.name || 'Utilisateur').trim() || 'Utilisateur'
-  }
+  load: async () => (await getDecrypted('appSettings', 'emailGeneratorConfig', 'key'))?.value,
+  save: (value) => putEncrypted('appSettings', { key: 'emailGeneratorConfig', value }, 'key'),
+  notify: showToast,
+  escapeHtml,
+  getAppName: () => appBranding.appName,
+  getUserName: () => currentUser.name
 });
 
 const viaAnnuaireUiRuntime = window.TaskMDAViaAnnuaireUI.createModule({

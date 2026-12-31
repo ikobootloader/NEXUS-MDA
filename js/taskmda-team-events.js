@@ -46,38 +46,12 @@ const EventTypes = {
 
 const DEFAULT_LOCK_TTL_MS = 10 * 60 * 1000;
 
-/**
- * Purge les verrous expirés d'une map de verrous ressources.
- * Utilisé pour maintenir un état local cohérent sans cleanup global coûteux.
- */
-function pruneResourceLocksMap(lockMap, now = Date.now()) {
-  const source = (lockMap && typeof lockMap === 'object') ? lockMap : {};
-  const next = {};
-  Object.entries(source).forEach(([key, value]) => {
-    if (!value || typeof value !== 'object') return;
-    const expiresAt = Number(value.expiresAt || 0);
-    if (!Number.isFinite(expiresAt) || expiresAt <= now) return;
-    next[key] = value;
-  });
-  return next;
-}
+/** Verrous encore valables. */
+const pruneResourceLocksMap = (locks, now = Date.now()) => Object.fromEntries(Object.entries(locks || {}).filter(([, lock]) => Number(lock?.expiresAt) > now));
 
-/**
- * Fabrique un événement normalisé (event-sourcing) avec métadonnées runtime.
- */
+/** Changement à publier dans un projet. */
 function createEvent(type, projectId, author, payload) {
-  return {
-    eventId: uuidv4(),
-    type,
-    projectId,
-    author,
-    timestamp: Date.now(),
-    payload,
-    metadata: {
-      appVersion: '3.0-standalone',
-      clientId: getCurrentClientId()
-    }
-  };
+  return { eventId: uuidv4(), type, projectId, author, timestamp: Date.now(), payload, metadata: { appVersion: '3.0-standalone', clientId: getCurrentClientId() } };
 }
 
 const eventOrder = window.TaskMDAEventOrder;
@@ -173,64 +147,35 @@ function writeProjectArchive(projectId, changes) {
   });
 }
 
-async function mirrorCreationEventToGlobalFeed(event, state) {
-  if (!event || !state?.project || state.project.deletedAt) return;
-  const isProjectCreate = event.type === EventTypes.CREATE_PROJECT;
-  const isTaskCreate = event.type === EventTypes.CREATE_TASK;
-  if (!isProjectCreate && !isTaskCreate) return;
-  if (!hasProjectAccess(state)) return;
-
-  const sourceEventId = String(event.eventId || '').trim();
-  if (!sourceEventId) return;
-  const postId = `auto-event-${sourceEventId}`;
-  const existing = await getDecrypted('globalPosts', postId, 'postId');
-  if (existing) return;
-
-  const projectName = String(state.project.name || 'Projet').trim() || 'Projet';
-  const authorUserId = String(event.author || '').trim();
-  const authorIdentity = resolveKnownUserIdentity(authorUserId, fallbackDirectoryName(authorUserId));
-  const authorName = authorIdentity?.name || fallbackDirectoryName(authorUserId);
-
-  const refs = [{ type: 'project', id: event.projectId, label: projectName }];
-  let content = `Nouveau projet créé: ${projectName}`;
-  let autoKind = 'project-created';
-
-  if (isTaskCreate) {
-    const taskId = String(event.payload?.taskId || '').trim();
-    const createdTask = (state.tasks || []).find((task) => String(task.taskId || '') === taskId);
-    const taskTitle = String(createdTask?.title || event.payload?.title || 'Tâche').trim() || 'Tâche';
-    const taskRef = buildGlobalTaskRef({
-      sourceType: 'project',
-      sourceProjectId: event.projectId,
-      taskId,
-      id: null
-    });
-    refs.push({ type: 'task', id: taskRef, label: `${taskTitle} • ${projectName}` });
-    content = taskTitle;
-    autoKind = 'task-created';
-  }
-
+/** Annonce dans le Fil d'info un projet ou une tâche de projet qui vient d'être créé. */
+async function mirrorCreationEventToGlobalFeed({ type, projectId, eventId, author, payload, timestamp }, state) {
+  const isTask = type === EventTypes.CREATE_TASK;
+  if ((!isTask && type !== EventTypes.CREATE_PROJECT) || !state?.project || state.project.deletedAt || !hasProjectAccess(state)) return;
+  const postId = `auto-event-${eventId}`;
+  if (await getDecrypted('globalPosts', postId, 'postId')) return;
+  const projectName = String(state.project.name || '').trim() || 'Projet';
+  const taskId = payload?.taskId;
+  const title = isTask && (String(state.tasks.find((task) => task.taskId === taskId)?.title || payload?.title || '').trim() || 'Tâche');
   // Toute l'équipe lit le fil du dossier partagé : seul un projet qu'elle peut lire y est annoncé.
   const announce = getSharedFolderName() !== null && isOpenToTeam(state.project);
-  const autoPost = {
+  // Réécrite par un collègue, l'annonce porterait la mauvaise signature : seul son auteur l'envoie.
+  await nexusApi.posts.saveRecord({
     postId,
-    authorUserId,
-    authorName,
-    content,
+    authorUserId: author,
+    authorName: resolveKnownUserIdentity(author).name,
+    content: isTask ? title : `Nouveau projet créé: ${projectName}`,
     mentions: [],
-    refs,
-    createdAt: Number(event.timestamp || Date.now()),
+    refs: [
+      { type: 'project', id: projectId, label: projectName },
+      ...(isTask ? [{ type: 'task', id: buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: projectId, taskId }), label: `${title} • ${projectName}` }] : [])
+    ],
+    createdAt: Number(timestamp) || Date.now(),
     source: announce ? 'shared' : 'local',
     isAuto: true,
-    autoKind,
-    sourceEventId
-  };
-
-  // Réécrite par un collègue, l'annonce porterait la mauvaise signature : seul son auteur l'envoie.
-  await nexusApi.posts.saveRecord(autoPost, { share: announce && authorUserId === currentUser.userId });
-  if (isGlobalViewActive('feed')) {
-    await renderGlobalFeed();
-  }
+    autoKind: isTask ? 'task-created' : 'project-created',
+    sourceEventId: eventId
+  }, { share: announce && author === currentUser.userId });
+  if (isGlobalViewActive('feed')) await renderGlobalFeed();
 }
 
 const isOpenToTeam = ({ sharingMode, readAccess }) => normalizeSharingMode(sharingMode, 'private') === 'shared' && normalizeProjectReadAccess(readAccess) === 'public';
@@ -456,7 +401,7 @@ async function foldEvent(state, receivedEvent, isNew = true) {
             queueTaskCompletionFx({
               sourceType: 'project',
               projectId: event.projectId,
-              taskId: nextTask.taskId,
+              entityId: nextTask.taskId,
               eventTs: event.timestamp
             });
             nextTask.completedAt = Number(event.payload.changes?.completedAt) || event.timestamp;

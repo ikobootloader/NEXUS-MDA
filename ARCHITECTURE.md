@@ -49,7 +49,7 @@ Les projets reposent sur un journal d'événements : chaque changement est un é
 | `invites` (invitations par e-mail) | `create`, `setStatus` |
 | `tasks` | `list`, `create`, `update`, `setStatus`, `archive`, `restore`, `move`, `remove`, `removeLater`, `saveStandaloneRecord` |
 | `notes` | `list`, `get`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater` |
-| `documents` | `list`, `get`, `create`, `update`, `move`, `remove`, `removeLater` ; pour un document de projet : `trash`, `restore`, `erase`, `hide`, `show`, `listSetAside` |
+| `documents` | `list`, `get`, `create`, `update`, `move`, `remove`, `removeLater` ; pour un document de projet : `trash`, `restore`, `erase`, `hide`, `show`, `listSetAside` ; pour ses versions : `addVersion`, `restoreVersion`, `removeVersion` |
 | `messages` | `list`, `send`, `update`, `react`, `remove`, `removeLater` |
 | `posts` (fil d'info) | `list`, `get`, `create`, `update`, `remove`, `removeLater`, `saveRecord` (annonces automatiques) |
 | `calendar` | `list`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater` |
@@ -112,6 +112,13 @@ documents/                     fichiers joints
 ## Protocoles de sécurité
 
 Le modèle de confiance est décrit dans le [README](README.md#modèle-de-confiance), et les raisons des choix dans [`DECISIONS_SECURITE.md`](DECISIONS_SECURITE.md).
+
+### Contenu piégé
+
+- `index.html` porte une politique de sécurité (CSP) : aucun code en ligne (`onclick`, `<script>`), ni `eval`, ni script distant ; connexions limitées aux services de l'annuaire et de la carte. Un nouveau service en ligne s'ajoute dans `connect-src` ou `img-src`.
+- Un bouton écrit dans du HTML s'écrit avec `callAttrs('action', …)` ; l'action figure dans `PAGE_ACTIONS` (`taskmda-team-start.js`).
+- Toute valeur insérée dans du HTML passe par `escapeHtml` ; un texte mis en forme, par `sanitizeProjectDescriptionHtml`.
+- Une page HTML jointe s'affiche dans un cadre `sandbox`, sans script. Les fichiers à risque sont décrits par `describeFileRisk` (`taskmda-core-utils.js`).
 
 ### Données du poste
 
@@ -210,7 +217,7 @@ Dans l'ordre de chargement.
 | `taskmda-team-hierarchy.js` | Chantiers et lots d'un projet |
 | `taskmda-team-notes.js` | Notes de projet et notes hors projet |
 | `taskmda-team-docx.js` | Fabrication d'un fichier Word (.docx) sans bibliothèque |
-| `taskmda-team-tasks.js` | Tâches : responsables, statuts, archivage automatique, conversion en projet, corbeille |
+| `taskmda-team-tasks.js` | Tâches : responsables, statuts, archivage automatique, conversion en projet ou en événement, corbeille |
 | `taskmda-team-documents.js` | Documents : ouverture, aperçu, modification et rangement |
 | `taskmda-team-messages.js` | Messagerie : conversations, lecture, réactions, réponses et brouillon |
 | `taskmda-team-digest.js` | Reprise du contenu d'un PDF, d'un e-mail ou d'un document Word dans un texte |
@@ -264,6 +271,7 @@ Dans l'ordre de chargement.
 | `taskmda-task-export.js`, `taskmda-tasks.js` | Exports des tâches, et export annuel Excel |
 | `taskmda-agenda.js` | Calendrier |
 | `taskmda-library.js` | Documents et Notes |
+| `taskmda-document-versions.js` | Liste des versions d'un document : ajout, limite, suivi du fichier |
 | `taskmda-items.js`, `taskmda-item-sheet.js` | Lien avec NexusAPI, et fiche d'un événement, d'un document ou d'une note |
 | `taskmda-note-export.js` | Exports des notes |
 | `taskmda-doc.js`, `taskmda-doc-editor.js`, `taskmda-document-trash.js` | Versement et aperçu, modification du contenu, corbeille |

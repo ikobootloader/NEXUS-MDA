@@ -1,45 +1,45 @@
 (function initTaskMdaProjectMembersDomainModule(global) {
   'use strict';
 
-  function createModule(options) {
-    const opts = options || {};
-    const state = opts.state || {};
+  const emptyCard = (title, text, action = '') => `
+    <div class="empty-state-card"><p class="empty-state-title">${title}</p><p class="empty-state-text">${text}</p>${action}</div>`;
 
-    const { getCurrentProjectId, getCurrentProjectState, getCurrentUser } = global.TaskMDACoreUtils.createStateAccessors(state);
+  function createModule(opts) {
+    const { getCurrentProjectId, getCurrentProjectState, getCurrentUser, getSelectedProjectGroupId, setSelectedProjectGroupId } = opts.state;
+    const { callAttrs, escapeHtml } = global.TaskMDACoreUtils;
+    const byId = (id) => document.getElementById(id);
+    const focusButton = (id, label) => `<button class="empty-state-cta" ${callAttrs('focusElementById', id)}>${label}</button>`;
 
-    function getSelectedProjectGroupId() {
-      return typeof state.getSelectedProjectGroupId === 'function' ? state.getSelectedProjectGroupId() : null;
-    }
-
-    function setSelectedProjectGroupId(value) {
-      if (typeof state.setSelectedProjectGroupId === 'function') {
-        state.setSelectedProjectGroupId(value || null);
-      }
+    /** Bouton d'ajout d'une liste, et champs qui l'accompagnent : actifs pour qui gère le projet. Renvoie ce droit. */
+    function enableFor(state, buttonId, ...fieldIds) {
+      const canManage = opts.canManageProjectCollaboration(state);
+      byId(buttonId).classList.toggle('opacity-50', !canManage);
+      [buttonId, ...fieldIds].forEach((id) => { byId(id).disabled = !canManage; });
+      return canManage;
     }
 
     async function addProjectMember() {
       const state = getCurrentProjectState();
       if (!getCurrentProjectId() || !state) return;
-      const input = document.getElementById('member-name-input');
-      const roleInput = document.getElementById('member-role-input');
-      const name = String(input?.value || '').trim();
+      const input = byId('member-name-input');
+      const name = input.value.trim();
       if (!name) {
-        opts.showToast?.('Saisissez le nom du membre');
-        input?.focus();
+        opts.showToast('Saisissez le nom du membre');
+        input.focus();
         return;
       }
-      const added = await addMemberByName(state, name, String(roleInput?.value || 'member').trim() || 'member');
+      const added = await addMemberByName(state, name, byId('member-role-input').value || 'member');
       if (!added) return;
-      if (input) input.value = '';
+      input.value = '';
       opts.showToast((await sendProjectInvitation(state, added.userId, added.displayName, added, 'Membre ajouté')).message);
-      await opts.showProjectDetail?.(state.project.projectId);
+      await opts.showProjectDetail(state.project.projectId);
     }
 
     /** Ajoute une personne au projet, sans l'inviter ; `name` : son nom, tel que les listes le montrent. Renvoie le membre, ou `null` si c'est refusé. */
     async function addMemberByName(state, name, roleKey = 'member', email = '') {
       const { projectId } = state.project;
-      const users = await opts.getAllDecrypted?.('users', 'userId') || [];
-      const directoryUsers = await opts.getAllDecrypted?.('directoryUsers', 'userId') || [];
+      const users = await opts.getAllDecrypted('users', 'userId');
+      const directoryUsers = await opts.getAllDecrypted('directoryUsers', 'userId');
       const isSame = (a, b) => opts.normalizeSearch(a).trim() === opts.normalizeSearch(b).trim();
       const people = await opts.listPeopleToChoose();
       const chosen = people.find(({ choice }) => isSame(choice, name));
@@ -57,7 +57,7 @@
       const user = known || { userId: source.userId, name: source.name, email: source.email || '', createdAt: Date.now() };
       const added = await opts.members.add(projectId, { userId: user.userId, displayName: user.name }, roleKey);
       if (!added.ok) return null;
-      if (!known) await opts.putEncrypted?.('users', user, 'userId');
+      if (!known) await opts.putEncrypted('users', user, 'userId');
       await opts.rememberPeople([user]);
       return added.member;
     }
@@ -117,7 +117,6 @@
     async function askHandover(name, count, userId) {
       const members = (await opts.getProjectMembersResolved(getCurrentProjectState())).filter((member) => member.userId !== userId);
       const people = await opts.listPeopleToChoose();
-      const { escapeHtml } = opts;
       handoverDialog ||= global.TaskMDAUI.createDialog('member-removal');
       handoverDialog.innerHTML = `
         <form method="dialog">
@@ -182,20 +181,10 @@
     }
 
     async function renderProjectMembers(state) {
-      const container = document.getElementById('project-members-list');
-      const addBtn = document.getElementById('btn-add-member');
-      const nameInput = document.getElementById('member-name-input');
-      const roleInput = document.getElementById('member-role-input');
-      if (!container || !addBtn || !nameInput || !roleInput) return;
-
-      const members = await opts.getProjectMembersResolved?.(state) || [];
-      const canManage = opts.canManageProjectCollaboration?.(state);
+      const container = byId('project-members-list');
+      const members = await opts.getProjectMembersResolved(state);
       renderProjectRoleSelectors(state);
-
-      addBtn.disabled = !canManage;
-      addBtn.classList.toggle('opacity-50', !canManage);
-      nameInput.disabled = !canManage;
-      roleInput.disabled = !canManage;
+      enableFor(state, 'btn-add-member', 'member-name-input', 'member-role-input');
       const people = await opts.listPeopleToChoose();
       renderMemberDirectoryAutocomplete(state, people);
 
@@ -208,13 +197,13 @@
       const isShared = state?.project?.sharingMode === 'shared';
       const invitationLabels = { sent: 'Invitation envoyée', declined: 'Invitation déclinée', unreachable: 'Invitation à sa première connexion' };
       container.innerHTML = members.map((member) => {
-        const displayName = opts.escapeHtml(choiceOf(people, member));
+        const displayName = escapeHtml(choiceOf(people, member));
         const current = assignableRoles.find((item) => item.roleKey === (member.roleKey || member.role) && (item.isSystem || item.baseRole === member.role));
         // Habilitation supprimée, ou dont les droits ont changé depuis : affichée telle qu'attribuée.
-        const outdated = current ? '' : `<option value="" selected disabled>${opts.escapeHtml(getMemberRoleLabel(member))}</option>`;
+        const outdated = current ? '' : `<option value="" selected disabled>${escapeHtml(getMemberRoleLabel(member))}</option>`;
         const roleControl = assignableRoles.length > 1 && opts.canManageProjectMember(member, member.role, state)
-          ? `<select onchange="setProjectMemberRole(${global.TaskMDACoreUtils.jsArg(member.userId)}, this.value)" aria-label="Rôle de ${displayName}" class="mt-1 px-2 py-1 border border-slate-300 rounded-lg text-xs">${outdated}${renderRoleOptions(assignableRoles, current?.roleKey)}</select>`
-          : `<p class="text-xs text-slate-500">Rôle: ${opts.escapeHtml(getMemberRoleLabel(member))}</p>`;
+          ? `<select data-member-role="${escapeHtml(member.userId)}" aria-label="Rôle de ${displayName}" class="mt-1 px-2 py-1 border border-slate-300 rounded-lg text-xs">${outdated}${renderRoleOptions(assignableRoles, current?.roleKey)}</select>`
+          : `<p class="text-xs text-slate-500">Rôle: ${escapeHtml(getMemberRoleLabel(member))}</p>`;
         const invitation = isShared && opts.canManageProjectMember(member, null, state)
           ? opts.invitations.getStatus(state.project.projectId, member.userId)
           : null;
@@ -225,10 +214,10 @@
           ? '<span class="member-invitation">Application à mettre à jour</span>'
           : '';
         const inviteBtn = ['none', 'declined', 'withdrawn'].includes(invitation)
-          ? `<button onclick="inviteProjectMember(${global.TaskMDACoreUtils.jsArg(member.userId)})" class="document-removal-btn">Inviter</button>`
+          ? `<button ${callAttrs('inviteProjectMember', member.userId)} class="document-removal-btn">Inviter</button>`
           : '';
         const removeBtn = opts.canManageProjectMember(member, null, state)
-          ? `<button onclick="removeProjectMember(${global.TaskMDACoreUtils.jsArg(member.userId)})" class="document-removal-btn">Retirer</button>`
+          ? `<button ${callAttrs('removeProjectMember', member.userId)} class="document-removal-btn">Retirer</button>`
           : '';
         return `
           <div class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 bg-slate-50">
@@ -243,28 +232,22 @@
     }
 
     function renderMemberDirectoryAutocomplete(state, people) {
-      const input = document.getElementById('member-name-input');
-      const list = document.getElementById('member-name-options');
-      if (!input || !list) return;
       const existingMemberIds = new Set((state?.members || []).map((m) => m.userId));
-      list.innerHTML = people.filter(({ userId }) => !existingMemberIds.has(userId))
-        .map(({ choice }) => `<option value="${opts.escapeHtml(choice)}"></option>`).join('');
+      byId('member-name-options').innerHTML = people.filter(({ userId }) => !existingMemberIds.has(userId))
+        .map(({ choice }) => `<option value="${escapeHtml(choice)}"></option>`).join('');
     }
 
-    function getAssignableProjectRolesForUser(state = getCurrentProjectState()) {
-      const myRole = opts.normalizeProjectRole?.(opts.getMyProjectRole?.(state));
-      const catalog = opts.getProjectRoleCatalog?.() || [];
+    function getAssignableProjectRolesForUser(state) {
+      const myRole = opts.normalizeProjectRole(opts.getMyProjectRole(state));
+      const catalog = opts.getProjectRoleCatalog();
       if (myRole === 'owner') return catalog;
-      if (myRole === 'manager') {
-        return catalog.filter((item) => opts.normalizeProjectRoleBase?.(item?.baseRole) === 'member');
-      }
-      return [];
+      return myRole === 'manager' ? catalog.filter((item) => opts.normalizeProjectRoleBase(item.baseRole) === 'member') : [];
     }
 
     function renderRoleOptions(roles, selectedKey) {
       return roles.map((item) => {
         const label = item.isSystem ? item.label : `${item.label} (${opts.getBaseProjectRoleLabel(item.baseRole)})`;
-        return `<option value="${opts.escapeHtml(item.roleKey)}"${item.roleKey === selectedKey ? ' selected' : ''}>${opts.escapeHtml(label)}</option>`;
+        return `<option value="${escapeHtml(item.roleKey)}"${item.roleKey === selectedKey ? ' selected' : ''}>${escapeHtml(label)}</option>`;
       }).join('');
     }
 
@@ -274,23 +257,13 @@
       return `${label} (${opts.getBaseProjectRoleLabel(member.role)})`;
     }
 
-    function renderProjectRoleSelectors(state = getCurrentProjectState()) {
-      const roleInputs = [
-        document.getElementById('member-role-input'),
-        document.getElementById('invite-role-input')
-      ].filter(Boolean);
-      if (roleInputs.length === 0) return;
-      const options = getAssignableProjectRolesForUser(state);
-      roleInputs.forEach((input) => {
-        const previous = String(input.value || '').trim();
-        input.innerHTML = renderRoleOptions(options);
-        if (options.length === 0) {
-          input.disabled = true;
-          return;
-        }
-        input.disabled = false;
-        const hasPrev = options.some((item) => item.roleKey === previous);
-        input.value = hasPrev ? previous : options[0].roleKey;
+    function renderProjectRoleSelectors(state) {
+      const roles = getAssignableProjectRolesForUser(state);
+      ['member-role-input', 'invite-role-input'].map(byId).forEach((input) => {
+        const previous = input.value;
+        input.innerHTML = renderRoleOptions(roles);
+        input.disabled = !roles.length;
+        if (roles.length) input.value = roles.some(({ roleKey }) => roleKey === previous) ? previous : roles[0].roleKey;
       });
     }
 
@@ -300,7 +273,7 @@
       if (!sent.ok) return;
       const { invite } = sent;
       const projectName = getCurrentProjectState()?.project?.name || 'Projet';
-      const roleLabel = opts.getProjectRoleLabel?.(invite.role) || 'membre';
+      const roleLabel = opts.getProjectRoleLabel(invite.role);
       const typeLabel = invite.inviteType === 'agent' ? 'agent' : 'utilisateur';
       const subject = `[NEXUS MDA] Invitation projet: ${projectName}`;
       const body = [
@@ -313,8 +286,8 @@
         `Envoyé par: ${getCurrentUser()?.name || 'Équipe projet'}`,
         `Date: ${new Date().toLocaleDateString('fr-FR')}`
       ].join('\n');
-      opts.openMailto?.({ to: [invite.email], subject, body });
-      await opts.showProjectDetail?.(projectId);
+      opts.openMailto({ to: [invite.email], subject, body });
+      await opts.showProjectDetail(projectId);
     }
 
     const INVITE_STATUSES = {
@@ -333,44 +306,32 @@
       const state = await opts.getProjectState(projectId);
       const isMember = state.members.some((member) => opts.normalizeSearch(member.displayName) === opts.normalizeSearch(displayName));
       if (status === 'accepted' && !isMember) await addMemberByName(state, displayName, role, email);
-      opts.showToast?.(`Invitation : ${INVITE_STATUSES[status][0].toLowerCase()}`);
-      await opts.showProjectDetail?.(projectId);
+      opts.showToast(`Invitation : ${INVITE_STATUSES[status][0].toLowerCase()}`);
+      await opts.showProjectDetail(projectId);
     }
 
     async function addProjectInvite() {
       const projectId = getCurrentProjectId();
-      const [nameInput, emailInput, typeInput, roleInput] = ['name', 'email', 'type', 'role'].map((field) => document.getElementById(`invite-${field}-input`));
+      const [nameInput, emailInput, typeInput, roleInput] = ['name', 'email', 'type', 'role'].map((field) => byId(`invite-${field}-input`));
       const created = await opts.invites.create(projectId, {
         displayName: nameInput.value, email: emailInput.value, inviteType: typeInput.value, role: roleInput.value || 'member'
       });
       if (!created.ok) return;
       nameInput.value = '';
       emailInput.value = '';
-      opts.showToast?.('Invitation créée');
-      await opts.showProjectDetail?.(projectId);
+      opts.showToast('Invitation créée');
+      await opts.showProjectDetail(projectId);
     }
 
     function renderProjectInvitations(state) {
-      const container = document.getElementById('project-invites-list');
-      const btn = document.getElementById('btn-send-invite');
-      if (!container || !btn) return;
-      const canManage = opts.canManageProjectCollaboration?.(state);
-      const myRole = opts.normalizeProjectRole?.(opts.getMyProjectRole?.(state));
-      btn.disabled = !canManage;
-      btn.classList.toggle('opacity-50', !canManage);
-
-      const invites = state?.invites || [];
-      if (invites.length === 0) {
-        container.innerHTML = `
-          <div class="empty-state-card">
-            <p class="empty-state-title">Aucune invitation envoyée</p>
-            <p class="empty-state-text">Invitez un utilisateur ou un agent pour activer la collaboration.</p>
-            ${canManage ? '<button class="empty-state-cta" onclick="focusElementById(\'invite-email-input\')">Envoyer une invitation</button>' : ''}
-          </div>
-        `;
+      const container = byId('project-invites-list');
+      const canManage = enableFor(state, 'btn-send-invite');
+      const myRole = opts.normalizeProjectRole(opts.getMyProjectRole(state));
+      const invites = state.invites || [];
+      if (!invites.length) {
+        container.innerHTML = emptyCard('Aucune invitation envoyée', 'Invitez un utilisateur ou un agent pour activer la collaboration.', canManage ? focusButton('invite-email-input', 'Envoyer une invitation') : '');
         return;
       }
-
 
       container.innerHTML = invites
         .slice()
@@ -380,15 +341,15 @@
           <div class="rounded-lg border border-slate-200 bg-white p-3">
             <div class="flex items-start justify-between gap-2">
               <div>
-                <p class="text-sm font-semibold text-slate-800">${opts.escapeHtml?.(inv.displayName || 'Invité') || (inv.displayName || 'Invité')}</p>
-                <p class="text-xs text-slate-500">${opts.escapeHtml?.(inv.email || '') || (inv.email || '')} • ${(inv.inviteType === 'agent' ? 'Agent' : 'Utilisateur')} • ${opts.escapeHtml?.(opts.getProjectRoleLabel?.(inv.role || 'member') || 'member') || (opts.getProjectRoleLabel?.(inv.role || 'member') || 'member')}</p>
+                <p class="text-sm font-semibold text-slate-800">${escapeHtml(inv.displayName || 'Invité')}</p>
+                <p class="text-xs text-slate-500">${escapeHtml(inv.email || '')} • ${(inv.inviteType === 'agent' ? 'Agent' : 'Utilisateur')} • ${escapeHtml(opts.getProjectRoleLabel(inv.role || 'member'))}</p>
               </div>
               <span class="text-[10px] px-2 py-1 rounded-full font-semibold ${look}">${label}</span>
             </div>
             <div class="mt-2 flex flex-wrap gap-2 text-xs">
-              ${canManage ? `<button onclick="sendInvitationEmail(${global.TaskMDACoreUtils.jsArg(inv.inviteId)})" class="home-link">Email</button>` : ''}
-              ${canManage && (myRole === 'owner' || opts.normalizeProjectRole?.(inv.role) === 'member') ? `<button onclick="updateInviteStatus(${global.TaskMDACoreUtils.jsArg(inv.inviteId)},'accepted')" class="home-link">Accepté</button>` : ''}
-              ${canManage ? `<button onclick="updateInviteStatus(${global.TaskMDACoreUtils.jsArg(inv.inviteId)},'declined')" class="document-removal-btn">Refusé</button>` : ''}
+              ${canManage ? `<button ${callAttrs('sendInvitationEmail', inv.inviteId)} class="home-link">Email</button>` : ''}
+              ${canManage && (myRole === 'owner' || opts.normalizeProjectRole(inv.role) === 'member') ? `<button ${callAttrs('updateInviteStatus', inv.inviteId, 'accepted')} class="home-link">Accepté</button>` : ''}
+              ${canManage ? `<button ${callAttrs('updateInviteStatus', inv.inviteId, 'declined')} class="document-removal-btn">Refusé</button>` : ''}
             </div>
           </div>
         `).join('');
@@ -396,99 +357,73 @@
 
     function clearGroupForm() {
       setSelectedProjectGroupId(null);
-      ['group-name-input', 'group-description-input'].forEach((id) => { document.getElementById(id).value = ''; });
-      Array.from(document.getElementById('group-members-input').options).forEach((option) => { option.selected = false; });
+      ['group-name-input', 'group-description-input'].forEach((id) => { byId(id).value = ''; });
+      Array.from(byId('group-members-input').options).forEach((option) => { option.selected = false; });
     }
 
     async function createProjectGroup() {
       const projectId = getCurrentProjectId();
-      const [nameInput, descInput, membersSelect] = ['name', 'description', 'members'].map((field) => document.getElementById(`group-${field}-input`));
+      const [nameInput, descInput, membersSelect] = ['name', 'description', 'members'].map((field) => byId(`group-${field}-input`));
       const editedId = getSelectedProjectGroupId();
       const data = {
         name: nameInput.value, description: descInput.value, memberUserIds: Array.from(membersSelect.selectedOptions, (option) => option.value)
       };
       const saved = editedId ? await opts.groups.update(projectId, editedId, data) : await opts.groups.create(projectId, data);
       if (!saved.ok) return;
-      await opts.refreshGlobalTaxonomyCache?.();
+      await opts.refreshGlobalTaxonomyCache();
       clearGroupForm();
-      opts.showToast?.(editedId ? 'Groupe modifié' : 'Groupe créé');
-      await opts.showProjectDetail?.(projectId);
+      opts.showToast(editedId ? 'Groupe modifié' : 'Groupe créé');
+      await opts.showProjectDetail(projectId);
     }
 
     async function deleteProjectGroup(groupId) {
       const projectId = getCurrentProjectId();
-      const groupName = opts.getGroupNameById?.(getCurrentProjectState(), groupId) || 'ce groupe';
+      const groupName = opts.getGroupNameById(getCurrentProjectState(), groupId);
       if (!await global.TaskMDAUI.askDelete(`Supprimer le groupe "${groupName}" ?`)) return;
       if (!(await opts.groups.remove(projectId, groupId)).ok) return;
       if (getSelectedProjectGroupId() === groupId) clearGroupForm();
-      opts.showToast?.('Groupe supprimé');
-      await opts.showProjectDetail?.(projectId);
+      opts.showToast('Groupe supprimé');
+      await opts.showProjectDetail(projectId);
     }
 
+    /** Groupe de personnes qui correspond au groupe du projet : même identifiant, ou même nom. */
+    const findUserGroup = (state, { groupId, name }) => (state.userGroups || []).find((item) => item.groupId === groupId || opts.normalizeSearch(item.name) === opts.normalizeSearch(name));
+
     async function renderProjectGroups(state) {
-      const container = document.getElementById('project-groups-list');
-      const createBtn = document.getElementById('btn-create-group');
-      const membersSelect = document.getElementById('group-members-input');
-      if (!container || !createBtn || !membersSelect) return;
-      const canManage = opts.canManageProjectCollaboration?.(state);
-      createBtn.disabled = !canManage;
-      createBtn.classList.toggle('opacity-50', !canManage);
-      membersSelect.disabled = !canManage;
-
-      await opts.renderProjectGroupMemberSelect?.(state);
-      const members = await opts.getProjectMembersResolved?.(state) || [];
-      const byId = new Map(members.map((m) => [m.userId, m.displayNameResolved]));
-
-      const groups = state?.groups || [];
-      if (groups.length === 0) {
-        container.innerHTML = `
-          <div class="empty-state-card">
-            <p class="empty-state-title">Aucun groupe configuré</p>
-            <p class="empty-state-text">Créez des groupes et assignez des membres pour faciliter la répartition.</p>
-            ${canManage ? '<button class="empty-state-cta" onclick="focusElementById(\'group-name-input\')">Créer un groupe</button>' : ''}
-          </div>
-        `;
-        setSelectedProjectGroupId(null);
-        createBtn.textContent = 'Créer groupe';
+      const container = byId('project-groups-list');
+      const canManage = enableFor(state, 'btn-create-group', 'group-members-input');
+      await opts.renderProjectGroupMemberSelect(state);
+      const names = new Map((await opts.getProjectMembersResolved(state)).map((member) => [member.userId, member.displayNameResolved]));
+      const groups = state.groups || [];
+      if (!groups.some(({ groupId }) => groupId === getSelectedProjectGroupId())) setSelectedProjectGroupId(null);
+      byId('btn-create-group').textContent = getSelectedProjectGroupId() ? 'Enregistrer modifications' : 'Créer groupe';
+      if (!groups.length) {
+        container.innerHTML = emptyCard('Aucun groupe configuré', 'Créez des groupes et assignez des membres pour faciliter la répartition.', canManage ? focusButton('group-name-input', 'Créer un groupe') : '');
         return;
-      }
-
-      if (getSelectedProjectGroupId() && !groups.find((g) => g.groupId === getSelectedProjectGroupId())) {
-        setSelectedProjectGroupId(null);
       }
 
       container.innerHTML = groups.map((group) => {
         const active = group.groupId === getSelectedProjectGroupId();
-        const assignedCount = (state?.tasks || []).filter((t) => t.groupId === group.groupId).length;
-        const linkedUserGroup = (state?.userGroups || []).find((ug) =>
-          ug.groupId === group.groupId || opts.normalizeSearch?.(ug.name) === opts.normalizeSearch?.(group.name)
-        );
-        const memberNames = (linkedUserGroup?.memberUserIds || []).map((id) => byId.get(id) || opts.fallbackDirectoryName?.(id) || id);
-        const groupName = opts.escapeHtml?.(group.name) || group.name;
-        const groupDescription = opts.escapeHtml?.(group.description || 'Sans description') || (group.description || 'Sans description');
-        const memberSummary = opts.escapeHtml?.(memberNames.join(', ') || 'Aucun membre') || (memberNames.join(', ') || 'Aucun membre');
+        const assignedCount = state.tasks.filter((t) => t.groupId === group.groupId).length;
+        const memberIds = findUserGroup(state, group)?.memberUserIds || [];
         return `
           <div class="rounded-lg border ${active ? 'border-primary bg-blue-50' : 'border-slate-200 bg-white'} p-3">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <p class="text-sm font-semibold text-slate-800 truncate">${groupName}</p>
-                <p class="text-xs text-slate-500 truncate">${groupDescription}</p>
-                <p class="text-[11px] text-slate-500 mt-1">${assignedCount} tâche(s) • ${(linkedUserGroup?.memberUserIds || []).length} membre(s)</p>
-                <p class="text-[11px] text-slate-500 truncate">${memberSummary}</p>
+                <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(group.name)}</p>
+                <p class="text-xs text-slate-500 truncate">${escapeHtml(group.description || 'Sans description')}</p>
+                <p class="text-[11px] text-slate-500 mt-1">${assignedCount} tâche(s) • ${memberIds.length} membre(s)</p>
+                <p class="text-[11px] text-slate-500 truncate">${escapeHtml(memberIds.map((id) => names.get(id) || opts.fallbackDirectoryName(id) || id).join(', ') || 'Aucun membre')}</p>
               </div>
               <div class="flex items-center gap-2 text-xs">
-                <button onclick="selectProjectGroup(${global.TaskMDACoreUtils.jsArg(group.groupId)})" class="home-link">Modifier</button>
-                ${canManage ? `<button onclick="deleteProjectGroup(${global.TaskMDACoreUtils.jsArg(group.groupId)})" class="document-removal-btn">Supprimer</button>` : ''}
+                <button ${callAttrs('selectProjectGroup', group.groupId)} class="home-link">Modifier</button>
+                ${canManage ? `<button ${callAttrs('deleteProjectGroup', group.groupId)} class="document-removal-btn">Supprimer</button>` : ''}
               </div>
             </div>
           </div>
         `;
       }).join('');
 
-      const selectedGroup = getSelectedProjectGroupId()
-        ? (groups.find((g) => g.groupId === getSelectedProjectGroupId()) || null)
-        : null;
-      createBtn.textContent = selectedGroup ? 'Enregistrer modifications' : 'Créer groupe';
     }
 
     /** Remplit le formulaire avec le groupe choisi. Un redessin n'y touche plus : la saisie en cours reste. */
@@ -497,18 +432,17 @@
       setSelectedProjectGroupId(groupId);
       await renderProjectGroups(state);
       const group = state.groups.find((item) => item.groupId === groupId);
-      const linked = (state.userGroups || []).find((item) => item.groupId === groupId || opts.normalizeSearch(item.name) === opts.normalizeSearch(group.name));
-      const memberIds = new Set(linked?.memberUserIds || []);
-      document.getElementById('group-name-input').value = group.name || '';
-      document.getElementById('group-description-input').value = group.description || '';
-      const membersSelect = document.getElementById('group-members-input');
+      const memberIds = new Set(findUserGroup(state, group)?.memberUserIds);
+      byId('group-name-input').value = group.name || '';
+      byId('group-description-input').value = group.description || '';
+      const membersSelect = byId('group-members-input');
       Array.from(membersSelect.options).forEach((option) => { option.selected = memberIds.has(option.value); });
       membersSelect.focus();
     }
 
     async function addProjectTheme() {
       const projectId = getCurrentProjectId();
-      const input = document.getElementById('theme-name-input');
+      const input = byId('theme-name-input');
       const added = await opts.projects.addTheme(projectId, input.value);
       if (!added.ok) return;
       await opts.upsertGlobalTheme(added.theme);
@@ -526,95 +460,63 @@
     }
 
     function renderProjectThemes(state) {
-      const container = document.getElementById('project-themes-list');
-      const btn = document.getElementById('btn-add-theme');
-      if (!container || !btn) return;
-      const canManage = opts.canManageProjectCollaboration?.(state);
-      btn.disabled = !canManage;
-      btn.classList.toggle('opacity-50', !canManage);
-      const themes = state?.themes || [];
-      if (themes.length === 0) {
-        container.innerHTML = `
-          <div class="empty-state-card">
-            <p class="empty-state-title">Aucune thématique définie</p>
-            <p class="empty-state-text">Ajoutez des thématiques pour faciliter la recherche transverse.</p>
-            ${canManage ? '<button class="empty-state-cta" onclick="focusElementById(\'theme-name-input\')">Ajouter une thématique</button>' : ''}
-          </div>
-        `;
+      const container = byId('project-themes-list');
+      const canManage = enableFor(state, 'btn-add-theme');
+      const themes = state.themes || [];
+      if (!themes.length) {
+        container.innerHTML = emptyCard('Aucune thématique définie', 'Ajoutez des thématiques pour faciliter la recherche transverse.', canManage ? focusButton('theme-name-input', 'Ajouter une thématique') : '');
         return;
       }
       container.innerHTML = themes.map((theme) => `
         <span class="inline-flex items-center gap-2 text-xs px-2 py-1 rounded-full bg-slate-200 text-slate-700">
-          ${opts.escapeHtml?.(theme) || theme}
-          ${canManage ? `<button onclick="removeProjectTheme(decodeURIComponent(${global.TaskMDACoreUtils.jsArg(encodeURIComponent(theme))}))" class="text-slate-600 hover:text-rose-700">x</button>` : ''}
+          ${escapeHtml(theme)}
+          ${canManage ? `<button ${callAttrs('removeProjectTheme', theme)} class="text-slate-600 hover:text-rose-700">x</button>` : ''}
         </span>
       `).join('');
     }
 
     function renderProjectPermissionMatrix(state) {
-      const tbody = document.getElementById('project-permissions-matrix');
-      const roleRaw = opts.getMyProjectRole?.(state);
-      const role = opts.normalizeProjectRole?.(roleRaw);
-      const me = (state?.members || []).find((member) => member.userId === getCurrentUser()?.userId);
-      const myRoleLabel = me?.role === roleRaw ? getMemberRoleLabel(me) : opts.getProjectRoleLabel?.(roleRaw);
-      document.getElementById('project-permission-role').textContent = roleRaw ? `Votre rôle : ${myRoleLabel}` : 'Vous n’êtes pas membre du projet';
+      const roleRaw = opts.getMyProjectRole(state);
+      const role = opts.normalizeProjectRole(roleRaw);
+      const me = (state.members || []).find((member) => member.userId === getCurrentUser().userId);
+      const myRoleLabel = me?.role === roleRaw ? getMemberRoleLabel(me) : opts.getProjectRoleLabel(roleRaw);
+      byId('project-permission-role').textContent = roleRaw ? `Votre rôle : ${myRoleLabel}` : 'Vous n’êtes pas membre du projet';
 
-      const rows = [
-        { action: 'Lire le projet (tâches, docs, discussion)', owner: true, manager: true, member: true },
-        { action: 'Modifier les infos projet', owner: true, manager: true, member: false },
-        { action: 'Supprimer le projet', owner: true, manager: false, member: false },
-        { action: 'Créer une tâche', owner: true, manager: true, member: true },
-        { action: 'Éditer/supprimer ses tâches', owner: true, manager: true, member: true },
-        { action: 'Éditer/supprimer toutes les tâches', owner: true, manager: true, member: false },
-        { action: 'Changer statut de toute tâche', owner: true, manager: true, member: false },
-        { action: 'Envoyer un message', owner: true, manager: true, member: true },
-        { action: 'Éditer/supprimer tous les messages', owner: true, manager: true, member: false },
-        { action: 'Consulter le journal activité', owner: true, manager: true, member: false },
-        { action: 'Invitations / Groupes sur-mesure (avec membres) / Thématiques', owner: true, manager: true, member: false },
-        { action: 'Gérer les membres du projet*', owner: true, manager: true, member: false }
-      ];
-
-      const renderCell = (allowed, isCurrentCol) => {
-        const base = 'py-2 px-2 border-b border-slate-100';
-        const current = isCurrentCol ? ' bg-indigo-50' : '';
-        if (allowed) {
-          return `<td class="${base}${current}"><span class="inline-flex items-center text-emerald-700 font-semibold" title="Autorisé"><span class="material-symbols-outlined text-base">check_circle</span></span></td>`;
-        }
-        return `<td class="${base}${current}"><span class="inline-flex items-center text-slate-400 font-semibold" title="Non autorisé"><span class="material-symbols-outlined text-base">remove_circle</span></span></td>`;
+      const [everyone, managers, owner] = [['owner', 'manager', 'member'], ['owner', 'manager'], ['owner']];
+      const cell = (allowed, column) => {
+        const [color, title, symbol] = allowed.includes(column) ? ['text-emerald-700', 'Autorisé', 'check_circle'] : ['text-slate-400', 'Non autorisé', 'remove_circle'];
+        return `<td class="py-2 px-2 border-b border-slate-100${column === role ? ' bg-indigo-50' : ''}"><span class="inline-flex items-center ${color} font-semibold" title="${title}"><span class="material-symbols-outlined text-base">${symbol}</span></span></td>`;
       };
-
-      tbody.innerHTML = rows.map((row) => `
-        <tr>
-          <td class="py-2 pr-3 border-b border-slate-100 text-slate-700">${opts.escapeHtml?.(row.action) || row.action}</td>
-          ${renderCell(row.owner, role === 'owner')}
-          ${renderCell(row.manager, role === 'manager')}
-          ${renderCell(row.member, role === 'member')}
-        </tr>
-      `).join('');
+      byId('project-permissions-matrix').innerHTML = [
+        ['Lire le projet (tâches, docs, discussion)', everyone],
+        ['Modifier les infos projet', managers],
+        ['Supprimer le projet', owner],
+        ['Créer une tâche', everyone],
+        ['Éditer/supprimer ses tâches', everyone],
+        ['Éditer/supprimer toutes les tâches', managers],
+        ['Changer statut de toute tâche', managers],
+        ['Envoyer un message', everyone],
+        ['Éditer/supprimer tous les messages', managers],
+        ['Consulter le journal activité', managers],
+        ['Invitations / Groupes sur-mesure (avec membres) / Thématiques', managers],
+        ['Gérer les membres du projet*', managers]
+      ].map(([action, allowed]) => `<tr><td class="py-2 pr-3 border-b border-slate-100 text-slate-700">${action}</td>${everyone.map((column) => cell(allowed, column)).join('')}</tr>`).join('');
     }
 
     function bindDom() {
-      const bindEnterSubmit = (inputId, handler) => {
-        const input = document.getElementById(inputId);
-        if (!input || typeof handler !== 'function') return;
-        input.addEventListener('keydown', async (e) => {
-          if (e.key !== 'Enter') return;
-          e.preventDefault();
-          await handler();
+      [
+        ['btn-add-member', 'member-name-input', addProjectMember],
+        ['btn-send-invite', 'invite-email-input', addProjectInvite],
+        ['btn-create-group', 'group-name-input', createProjectGroup],
+        ['btn-add-theme', 'theme-name-input', addProjectTheme]
+      ].forEach(([buttonId, inputId, submit]) => {
+        byId(buttonId).addEventListener('click', submit);
+        byId(inputId).addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          void submit();
         });
-      };
-
-      document.getElementById('btn-add-member')?.addEventListener('click', addProjectMember);
-      bindEnterSubmit('member-name-input', addProjectMember);
-
-      document.getElementById('btn-send-invite')?.addEventListener('click', addProjectInvite);
-      bindEnterSubmit('invite-email-input', addProjectInvite);
-
-      document.getElementById('btn-create-group')?.addEventListener('click', createProjectGroup);
-      bindEnterSubmit('group-name-input', createProjectGroup);
-
-      document.getElementById('btn-add-theme')?.addEventListener('click', addProjectTheme);
-      bindEnterSubmit('theme-name-input', addProjectTheme);
+      });
     }
 
     return {
@@ -625,7 +527,6 @@
       setProjectMemberRole,
       removeProjectMember,
       renderProjectMembers,
-      renderProjectRoleSelectors,
       sendInvitationEmail,
       updateInviteStatus,
       addProjectInvite,

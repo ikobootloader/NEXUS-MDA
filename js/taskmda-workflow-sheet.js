@@ -39,7 +39,7 @@
     let paintTimer = 0;
     let focusNext = '';
     let gestures = [];
-    const drawn = new Map();
+    const draw = global.TaskMDAUI.createDrawer(byId, { fill: global.TaskMDAUI.patchHtml });
 
     const row = () => current.draft || get(current.kind, current.id);
     const isNew = () => Boolean(current.draft);
@@ -165,7 +165,7 @@
       if (document.activeElement !== document.body && !root.contains(document.activeElement)) opener = document.activeElement;
       await opts.closeOthers();
       current = { added: new Set(), chosen: '', source: '', showsAll: false, rgpd: null, isReading: false, ...sheet };
-      drawn.clear();
+      draw.drawn.clear();
       failed = false;
       byId('name').readOnly = !canEdit();
       byId('body').scrollTop = 0;
@@ -272,30 +272,15 @@
       focusNext = '';
     }
 
-    /** Remplace un bloc s'il a changé, sans effacer une saisie en cours ni perdre le focus. */
-    function draw(name, html) {
-      if (drawn.get(name) === html) return;
-      const block = byId(name);
-      const active = block.contains(document.activeElement) ? document.activeElement : null;
-      if (active && 'defaultValue' in active && active.type !== 'checkbox' && active.value !== active.defaultValue) return;
-      drawn.set(name, html);
-      global.TaskMDAUI.patchHtml(block, html);
-      block.classList.toggle('hidden', !html);
-      if (active?.id && document.activeElement !== active) document.getElementById(active.id)?.focus({ preventScroll: true });
-    }
-
     function paintState() {
       if (!current) return;
-      let [name, label] = ['check', 'Enregistré'];
-      if (!canEdit()) [name, label] = ['lock', 'Lecture seule'];
-      else if (pending) [name, label] = ['sync', 'Enregistrement'];
-      else if (nameTimer || textTimer) [name, label] = ['edit', 'Saisie en cours'];
-      else if (failed) [name, label] = ['error', 'Non enregistré'];
-      else if (isNew()) [name, label] = ['edit', 'Pas encore créé'];
-      const state = byId('state');
-      if (state.dataset.label === label) return;
-      state.dataset.label = label;
-      state.innerHTML = `${icon(name)}<span>${label}</span>`;
+      let state = ['check', 'Enregistré'];
+      if (!canEdit()) state = ['lock', 'Lecture seule'];
+      else if (pending) state = ['sync', 'Enregistrement'];
+      else if (nameTimer || textTimer) state = ['edit', 'Saisie en cours'];
+      else if (failed) state = ['error', 'Non enregistré'];
+      else if (isNew()) state = ['edit', 'Pas encore créé'];
+      global.TaskMDAUI.showState(byId('state'), state);
     }
 
     function paintText() {
@@ -471,7 +456,7 @@
       if (get('step', chosen)) {
         if (key === 'title' && !value) {
           opts.notify('Le nom ne peut pas être vide');
-          drawn.delete('main');
+          draw.drawn.delete('main');
           render();
         } else void track(flow.change('step', chosen, { [key]: key === 'estimatedDurationMinutes' ? Number(value) || 0 : value || (key === 'title' ? '' : null) }));
       } else void track(flow.changeFlow(chosen, { [key]: value }));
@@ -550,7 +535,7 @@
       const [label, next] = { draft: ['Publier', 'published'], published: ['Archiver', 'archived'], archived: ['Réactiver', 'draft'] }[status] || ['Publier', 'published'];
       return block('Utiliser', `<div class="project-tools">${mainAction('Créer un processus', () => screen.askProcess(template.id))}${action('Créer une variante', () => screen.askVariant(template.id))}${action(label, () => track(flow.setTemplateStatus(template.id, next)))}</div>
         ${variants.map(({ id }) => `<p class="task-sheet-empty">Variante : ${link('template', id, 'home-link')}</p>`).join('')}${get('template', template.parentTemplateId) ? `<p class="task-sheet-empty">Variante de ${link('template', template.parentTemplateId, 'home-link')}</p>` : ''}`, tag('templateStatus', status))
-        + block(counted('Étapes', steps.length), steps.length ? `<ol class="flow-numbers">${steps.map((step) => `<li>${escapeHtml(step.title || 'Étape')} <small>${escapeHtml(labelOf('stepType', step.stepType || 'action'))}</small></li>`).join('')}</ol>` : '<p class="task-sheet-empty">Un modèle vide : dessinez un processus, puis « Créer un modèle ».</p>', `<span class="task-sheet-empty">Version ${template.version || 1}</span>`);
+        + block(counted('Étapes', steps.length), steps.length ? `<ol class="flow-numbers">${steps.map((step) => `<li>${escapeHtml(step.title || 'Étape')} <small>${escapeHtml(labelOf('stepType', step.stepType || 'action'))}</small></li>`).join('')}</ol>` : '<p class="task-sheet-empty">Un modèle vide : dessinez un processus, puis « Créer un modèle ».</p>', `<span class="task-sheet-empty">Version ${escapeHtml(String(template.version || 1))}</span>`);
     }
 
     const everyone = () => [...choicesOf('agent').map(([id, name]) => [`agent:${id}`, name]), ...choicesOf('group').map(([id, name]) => [`group:${id}`, `Groupe ${name}`]), ...choicesOf('role').map(([id, name]) => [`role:${id}`, `Rôle ${name}`]), ...flow.listUsers().filter(([userId]) => !rows.agents.some((agent) => agent.metadata?.userId === userId)).map(([userId, name]) => [`user:${userId}`, `${name}, membre de NEXUS`])];

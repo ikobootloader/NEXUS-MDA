@@ -225,7 +225,7 @@
   const parseYmd = (day) => new Date(`${day}T00:00`);
   /** « Aujourd’hui », « Demain », « 24 déc. », ou avec l'année si ce n'est pas la même. */
   function formatDay(day) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return String(day || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return ''; // une date reçue s'affiche telle quelle : rien d'autre qu'une date
     const near = { [today()]: 'Aujourd’hui', [inDays(1)]: 'Demain', [inDays(-1)]: 'Hier' }[day];
     return near || parseYmd(day).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(day.slice(0, 4) === today().slice(0, 4) ? {} : { year: 'numeric' }) });
   }

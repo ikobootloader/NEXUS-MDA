@@ -102,7 +102,7 @@ async function queueProjectEvents(projectId, events) {
 }
 
 // Identifiants reçus du dossier partagé : enregistrement ignoré si un identifiant contient " ` \ < > ou un
-// caractère de contrôle (défense en profondeur ; les gestionnaires en ligne passent par `jsArg`, l'apostrophe,
+// caractère de contrôle (défense en profondeur ; tout est échappé à l'affichage ; l'apostrophe,
 // fréquente dans les clés de thématiques, est donc acceptée).
 const SHARED_ID_KEY_PATTERN = /^(id|mentions)$|Id$|Ids$/;
 const UNSAFE_SHARED_ID_CHARS = /["`\\<>\u0000-\u001f\u2028\u2029]/;

@@ -8,6 +8,7 @@
 
   const { countOf, icon, daysBetween } = global.TaskMDAProjectScreen;
   const { describeMoment, describeSource } = global.TaskMDAFeed;
+  const { importanceBadge } = global.TaskMDACoreUtils;
   const DAY = 86400000;
   const MAX_AGE = 30; // jours ; au-delà, une information non lue n'est plus une actualité
   const KEEP_SEEN = 60; // jours ; plus longtemps que la plus longue attente ci-dessus
@@ -89,7 +90,7 @@
       const { image, links, html } = splitContent(item);
       const chips = links.map(([url, label]) => `<a class="feed-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" data-news-site>${icon('open_in_new')}${escapeHtml(label)}</a>`)
         .concat(item.links.map((ref) => `<button type="button" class="feed-link" data-news-ref="${escapeHtml(JSON.stringify([ref.type, ref.id]))}">${icon(LINK_ICONS[ref.type])}${escapeHtml(ref.label || 'Ouvrir')}</button>`)).join('');
-      return `<article class="news-lead" id="news-${id}" data-news="${id}">${renderReason(item)}
+      return `<article class="news-lead" id="news-${id}" data-news="${id}"><span class="news-tags">${renderReason(item)}${importanceBadge(item.importance)}</span>
         <h3><button type="button" class="news-title" data-news-open>${escapeHtml(nameOf(item))}</button></h3>
         ${image ? `<img class="news-image" src="${escapeHtml(image)}" alt="" loading="lazy">` : ''}
         ${html && item.title ? `<div class="feed-item-body markdown-content${opts.isShort() ? ' is-short' : ''}">${html}</div>` : ''}
@@ -100,7 +101,7 @@
     function renderRow(item) {
       const id = escapeHtml(item.id);
       const name = escapeHtml(nameOf(item));
-      return `<li id="news-${id}" data-news="${id}"><button type="button" class="home-row" data-news-open><span>${item.reason?.rank ? renderReason(item) : ''}<span class="home-row-title">${name}</span>${renderOrigin(item)}</span></button>
+      return `<li id="news-${id}" data-news="${id}"><button type="button" class="home-row" data-news-open><span>${item.reason?.rank ? renderReason(item) : ''}<span class="news-line"><span class="home-row-title">${name}</span>${importanceBadge(item.importance)}</span>${renderOrigin(item)}</span></button>
         ${item.reason ? `<button type="button" class="project-icon-btn" data-news-seen aria-label="Marquer comme lue : ${name}" title="Marquer comme lue">${icon('check')}</button>` : ''}</li>`;
     }
 

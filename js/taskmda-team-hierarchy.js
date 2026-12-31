@@ -42,8 +42,7 @@ async function createProjectFeature() {
   await showHierarchyChange(await nexusApi.features.create(currentProjectId, { name, epicId }), 'Lot créé');
 }
 
-async function editProjectEpicPrompt(epicIdEncoded) {
-  const epicId = decodeURIComponent(epicIdEncoded);
+async function editProjectEpicPrompt(epicId) {
   const epic = (currentProjectState.epics || []).find((item) => item.epicId === epicId);
   const answer = await window.TaskMDAUI.ask({
     title: 'Renommer le chantier',
@@ -54,15 +53,13 @@ async function editProjectEpicPrompt(epicIdEncoded) {
   await showHierarchyChange(await nexusApi.epics.update(currentProjectId, epicId, { name: answer.name }), 'Chantier mis à jour');
 }
 
-async function deleteProjectEpic(epicIdEncoded) {
-  const epicId = decodeURIComponent(epicIdEncoded);
+async function deleteProjectEpic(epicId) {
   const epic = (currentProjectState.epics || []).find((item) => item.epicId === epicId);
   if (!await window.TaskMDAUI.askDelete(`Supprimer le chantier « ${epic?.name || 'Chantier'} » ? Ses lots seront détachés.`)) return;
   await showHierarchyChange(await nexusApi.epics.remove(currentProjectId, epicId), 'Chantier supprimé');
 }
 
-function openProjectFeatureEditor(featureIdEncoded) {
-  const featureId = decodeURIComponent(featureIdEncoded);
+function openProjectFeatureEditor(featureId) {
   const feature = currentProjectState.features.find((item) => item.featureId === featureId);
   Object.entries({ id: featureId, name: feature.name, description: feature.description, epic: feature.epicId })
     .forEach(([field, value]) => { document.getElementById(`project-feature-edit-${field}`).value = value || ''; });
@@ -80,8 +77,7 @@ async function saveProjectFeatureEditor() {
   await showHierarchyChange(await nexusApi.features.update(currentProjectId, featureId, { name, description, epicId: epicId || null }), 'Lot mis à jour');
 }
 
-async function deleteProjectFeature(featureIdEncoded) {
-  const featureId = decodeURIComponent(featureIdEncoded);
+async function deleteProjectFeature(featureId) {
   const feature = (currentProjectState.features || []).find((item) => item.featureId === featureId);
   if (!await window.TaskMDAUI.askDelete(`Supprimer le lot « ${feature?.name || 'Lot'} » ? Ses tâches seront détachées.`)) return;
   await showHierarchyChange(await nexusApi.features.remove(currentProjectId, featureId), 'Lot supprimé');
@@ -105,26 +101,26 @@ async function moveTaskToFeatureQuick() {
   await moveTaskToFeature(document.getElementById('project-hierarchy-move-task-id').value, document.getElementById('project-hierarchy-move-task-feature-id').value);
 }
 
-function allowHierarchyDrop(event) {
-  if (!event) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-}
-
-function startHierarchyDrag(event, idEncoded) {
-  event.dataTransfer.setData('text/plain', decodeURIComponent(idEncoded));
-  event.dataTransfer.effectAllowed = 'move';
-}
-
-async function dropFeatureOnEpic(event, epicIdEncoded) {
-  event.preventDefault();
-  await moveFeatureToEpic(event.dataTransfer.getData('text/plain'), decodeURIComponent(epicIdEncoded));
-}
-
-async function dropTaskOnFeature(event, featureIdEncoded) {
-  const taskId = event.dataTransfer.getData('text/plain');
-  if (!currentProjectState.tasks.some((task) => task.taskId === taskId)) return; // un lot : il va dans le chantier autour
-  event.preventDefault();
-  event.stopPropagation();
-  await moveTaskToFeature(taskId, decodeURIComponent(featureIdEncoded));
+/** Glisser-déposer : une tâche va dans un lot, un lot dans un chantier. */
+function bindHierarchyDragAndDrop() {
+  const panel = document.getElementById('project-hierarchy-panel');
+  panel.addEventListener('dragstart', ({ target, dataTransfer }) => {
+    const id = target.closest('[data-hierarchy-drag]')?.dataset.hierarchyDrag;
+    if (!id) return;
+    dataTransfer.setData('text/plain', id);
+    dataTransfer.effectAllowed = 'move';
+  });
+  panel.addEventListener('dragover', (event) => {
+    if (!event.target.closest('[data-drop-feature], [data-drop-epic]')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+  });
+  panel.addEventListener('drop', (event) => {
+    const id = event.dataTransfer.getData('text/plain');
+    const isTask = currentProjectState.tasks.some(({ taskId }) => taskId === id);
+    const place = event.target.closest(isTask ? '[data-drop-feature]' : '[data-drop-epic]')?.dataset;
+    if (!place) return;
+    event.preventDefault();
+    void (isTask ? moveTaskToFeature(id, place.dropFeature) : moveFeatureToEpic(id, place.dropEpic));
+  });
 }

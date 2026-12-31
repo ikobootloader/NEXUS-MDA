@@ -134,30 +134,23 @@ function encodeDocumentPreviewRef(doc = {}, fallbackProjectId = '') {
   }
 }
 
-function canUseSharedFilesystemDocumentStorage() {
-  return !!docStorageBindingRuntime?.canUseSharedFilesystemDocumentStorage?.();
-}
+const canUseSharedFilesystemDocumentStorage = () => docStorageBindingRuntime.canUseSharedFilesystemDocumentStorage();
 
 function formatDocumentStoragePathForDisplay(doc = {}) {
   return docPreviewModalUiRuntime.formatDocumentStoragePathForDisplay(doc);
 }
 
-async function hydrateDocumentDataForRuntime(doc = {}) {
-  return await docStorageBindingRuntime?.hydrateDocumentDataForRuntime?.(doc) || doc;
-}
+const hydrateDocumentDataForRuntime = (doc) => docStorageBindingRuntime.hydrateDocumentDataForRuntime(doc);
 
 /** Range le fichier d'un document selon sa thématique et son projet ; renvoie son nouvel emplacement. */
 function relocateDocumentFile(doc, changes, projectId, force) {
-  return maybeRelocateStoredDocumentByTheme({ ...doc, name: changes.name || doc.name }, changes.theme || doc.theme, {
+  return docStorageBindingRuntime.relocateDocument({ ...doc, name: changes.name || doc.name }, {
+    theme: changes.theme || doc.theme,
     scope: projectId ? 'project' : 'global',
     projectId: projectId || 'global',
     rubric: docStorageBindingRuntime.readStoragePath(doc.storagePath).rubric || (projectId ? 'project-doc-upload' : 'global-doc-upload'),
     force
   });
-}
-
-async function maybeRelocateStoredDocumentByTheme(doc = {}, nextTheme = '', context = {}) {
-  return await docStorageBindingRuntime?.maybeRelocateStoredDocumentByTheme?.(doc, nextTheme, context) || {};
 }
 
 /** Faux si le PDF ne peut pas être lu ici : le navigateur essaie alors de l'afficher. */
@@ -201,31 +194,71 @@ function encodeBytesToDataUrl(bytes, mimeType = 'application/octet-stream') {
   return `data:${mimeType};base64,${btoa(binary)}`;
 }
 
+/** Où ranger un nouveau fichier du document : à côté de l'ancien. */
+function readDocumentPlace({ record, projectId, projectName, isAttachment }) {
+  return {
+    rubric: docStorageBindingRuntime.readStoragePath(record.storagePath).rubric || (isAttachment ? 'task-attachment' : projectId ? 'project-doc' : 'document-edit'),
+    scope: projectId ? 'project' : 'global', projectId: projectId || 'global', theme: record.theme || projectName || 'General'
+  };
+}
+
+const toDocumentRef = ({ record, projectId }) => (projectId ? { projectId, docId: record.docId } : { id: record.id });
+
+/** Un ancien document gardé dans la base n'a pas encore de fichier : il en reçoit un, pour rester comme première version. */
+const storeFormerContent = async (item) => (item.record.data ? storeContent(item, { dataUrl: item.record.data, size: item.record.size }) : {});
+
 /** Enregistre le nouveau contenu d'un document, d'où qu'il vienne : `{ dataUrl, size }`, ou un fichier choisi `{ file, name, type, size }`. */
-async function saveDocumentContent({ record, projectId, projectName, tasks, isAttachment }, content) {
+async function saveDocumentContent(item, content) {
+  const { record, projectId, tasks, isAttachment } = item;
   if (!canUseSharedFilesystemDocumentStorage()) {
     showToast('Reliez d’abord le dossier partagé dans Réglages');
     return { ok: false };
   }
-  const stored = await runWithLoading(() => persistEditedDocumentToSharedStorage(record, { name: record.name, type: record.type, ...content }, {
-    rubric: isAttachment ? 'task-attachment' : projectId ? 'project-doc' : 'document-edit', scope: projectId ? 'project' : 'global', projectId: projectId || 'global',
-    theme: record.theme || projectName || 'General'
-  }));
+  const stored = await runWithLoading(() => storeContent(item, content));
   if (isAttachment) {
     const attachments = tasks[0].attachments.map((file, index) => (index === record.attachmentIndex ? { ...file, ...stored } : file));
     const saved = await nexusApi.tasks.update({ projectId, taskId: record.taskId }, { attachments });
     if (saved.ok) await nexusApi.documents.eraseFormerFile(projectId, record, stored.storagePath);
     return saved;
   }
-  return nexusApi.documents.update(projectId ? { projectId, docId: record.docId } : { id: record.id }, projectId ? { ...stored, uploadedAt: Date.now() } : stored);
+  const saved = await nexusApi.documents.addVersion(toDocumentRef(item), projectId ? { ...stored, uploadedAt: Date.now() } : stored, { isEdit: !content.file, former: await storeFormerContent(item) });
+  await saved.commit?.();
+  return saved;
 }
 
-/** Range le nouveau contenu à côté de l'ancien, dans la même rubrique ; renvoie les champs à enregistrer. */
-async function persistEditedDocumentToSharedStorage(sourceDoc, { file, dataUrl, name, type, size }, { rubric, scope, projectId, theme }) {
-  const place = { rubric: docStorageBindingRuntime.readStoragePath(sourceDoc.storagePath).rubric || rubric, scope, projectId, theme, fileName: name };
+/** Nouvelle version déposée depuis la fiche. Le document garde son nom ; « Annuler » revient à la précédente. */
+async function addDocumentVersion(item, file, note) {
+  const [stored] = await runWithLoading(() => docStorageBindingRuntime.storeDocumentFiles([file], readDocumentPlace(item)));
+  if (!stored) return { ok: false };
+  const { docId, uploadedAt, ...fields } = stored;
+  const name = window.TaskMDADocumentVersions.withExtensionOf(item.record.name, file.name);
+  return nexusApi.documents.addVersion(toDocumentRef(item), { ...fields, name, ...(item.projectId ? { uploadedAt } : {}) }, { note, former: await storeFormerContent(item) });
+}
+
+/** Contenu d'une version, prêt à montrer ou à télécharger ; `null` si son fichier n'est pas accessible. */
+async function readDocumentVersion({ record }, version) {
+  const { data } = await hydrateDocumentDataForRuntime({ ...version, data: '' });
+  return data ? { name: window.TaskMDADocumentVersions.nameWithNumber(record.name, version), type: version.type, size: version.size, data } : null;
+}
+
+async function restoreDocumentVersion(item, version) {
+  const found = await runWithLoading(() => readDocumentVersion(item, version));
+  if (!found) {
+    showToast('Le fichier de cette version n’est pas accessible');
+    return { ok: false };
+  }
+  const thumbnailDataUrl = await docStorageBindingRuntime.createDocumentThumbnailDataUrl(new File([decodeDataUrlToBytes(found.data)], item.record.name, { type: version.type }));
+  return nexusApi.documents.restoreVersion(toDocumentRef(item), version.id, { thumbnailDataUrl });
+}
+
+const removeDocumentVersion = (item, version) => nexusApi.documents.removeVersion(toDocumentRef(item), version.id);
+
+/** Range un contenu ; renvoie les champs à enregistrer. */
+async function storeContent(item, { file, dataUrl, name = item.record.name, type = item.record.type, size = 0 }) {
+  const place = { ...readDocumentPlace(item), fileName: name };
   const storage = window.TaskMDADocumentStorage;
-  const stored = file ? await storage.writeFile(sharedFolderHandle, file, place) : await storage.writeDataUrl(sharedFolderHandle, dataUrl, place);
-  return { name, type: type || 'application/octet-stream', size: size || 0, data: '', ...stored };
+  const stored = await (file ? storage.writeFile(sharedFolderHandle, file, place) : storage.writeDataUrl(sharedFolderHandle, dataUrl, place));
+  return { name, type: type || 'application/octet-stream', size, data: '', ...stored };
 }
 
 function estimateDataUrlBytes(dataUrl) {

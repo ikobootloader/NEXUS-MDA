@@ -11,9 +11,8 @@
 
 // Vérifier que les dépendances sont chargées
 function checkDependencies() {
-  if (!window.uuidv4 || !window.idb || !window.marked || !window.TaskMDACoreUtils) {
+  if (!window.idb || !window.marked || !window.TaskMDACoreUtils) {
     console.error('❌ Dépendances manquantes:', {
-      uuidv4: !!window.uuidv4,
       idb: !!window.idb,
       marked: !!window.marked,
       TaskMDACoreUtils: !!window.TaskMDACoreUtils
@@ -27,7 +26,7 @@ function checkDependencies() {
 checkDependencies();
 
 // Charger les dépendances
-const uuidv4 = window.uuidv4;
+const uuidv4 = () => crypto.randomUUID();
 const { openDB } = window.idb;
 const coreUtils = window.TaskMDACoreUtils;
 const {
@@ -39,6 +38,7 @@ const {
   normalizeProjectPriority,
   getProjectPriorityLabel: coreGetProjectPriorityLabel,
   escapeHtml,
+  callAttrs,
   normalizeCalendarYmd,
   parseYmdLocalToDate,
   normalizeSharingMode: coreNormalizeSharingMode,

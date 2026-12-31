@@ -94,8 +94,10 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 ### Calendrier, Documents et Notes
 
 - Calendrier par mois, semaine, année ou liste ; un événement ou une échéance se glisse vers un autre jour.
+- Une tâche se convertit en événement depuis ses actions ; elle est ensuite archivée, supprimée ou gardée, au choix.
 - Note ou description écrite à deux : chacun voit le texte de l'autre, et les changements sont réunis paragraphe par paragraphe.
 - Documents déposés n'importe où sur la page, avec aperçu ; textes, CSS, CSV et classeurs Excel modifiables sur place.
+- Versions d'un document : **Déposer une nouvelle version** depuis sa fiche, avec un commentaire ; les 10 dernières restent consultables, se rétablissent ou s'effacent définitivement. Un contenu modifié dans NEXUS crée aussi une version, une seule par heure et par personne.
 - Information du fil ou note inscrite au calendrier en deux clics, à la date lue dans son texte.
 - Fil d'info qui distingue les informations internes de celles qui viennent de l'extérieur, avec leur source.
 - Aperçu des PDF, des fichiers Word `.docx` et des présentations PowerPoint `.pptx` dans leur fiche ; le rendu Office peut différer de l'original. Les anciens formats `.doc` et `.ppt` restent téléchargeables sans aperçu.
@@ -174,6 +176,15 @@ Une sauvegarde est chiffrée par son propre mot de passe : sans lui, elle est ir
 | Notes, événements, documents hors projet, registre RGPD et propositions partagés | Toujours chiffrés : ils ne partent qu'avec un mot de passe d'équipe |
 | Messages à une personne ou à un groupe | Avec un mot de passe d'équipe : chiffrés pour leurs seuls participants, et absents des autres postes |
 | Changements partagés | Signés par leur auteur (ECDSA P-256) et vérifiés à la réception |
+| Contenu piégé (texte, page, fichier reçu) | Affiché comme du texte ; la politique de sécurité de la page (CSP) interdit tout code hors des fichiers de l'application, et tout envoi hors des services listés |
+| Fichiers joints | Programmes (`.exe`, `.bat`, `.js`, `.lnk`…) ni joints ni téléchargés ; confirmation pour un fichier à macros ou une page HTML |
+
+### Installation sûre
+
+- **Ne jamais ranger l'application dans le dossier partagé, ni dans un dossier modifiable par tous** : un seul poste infecté pourrait la modifier pour toute l'équipe. Une copie par poste, ou un dossier réseau en lecture seule que seul l'administrateur modifie. NEXUS prévient s'il se trouve dans le dossier relié.
+- Choisir le **mot de passe d'équipe** avant le premier échange : sans lui, messages, fil d'info et Workflow circulent en clair.
+- Limiter les droits d'accès au dossier partagé aux seuls membres de l'équipe, et en garder une sauvegarde hors ligne : aucun logiciel n'empêche un rançongiciel de chiffrer un dossier où le poste peut écrire.
+- Garder Chrome ou Edge à jour, et refermer sa session en quittant le poste.
 
 ### Modèle de confiance
 
@@ -258,9 +269,9 @@ La suite complète ouvre un seul Chrome à la fois, sans fenêtre et réseau cou
 
 ## Composants et données tiers
 
-Tous les composants sont fournis dans le dossier `vendor/`.
+Tous les composants sont fournis dans le dossier `vendor/` ; `tests/securite.test.js` vérifie qu'aucun n'a été modifié. PDF.js, html2pdf.js et Mammoth sont assemblés avec des dépendances à jour par `outils/assembler-bibliotheques.mjs`.
 
-- **Interface et documents** : Quill, Tabulator, SheetJS, PDF.js, pdf2md 0.2.2 (MIT), docx-preview 0.4.1 (Apache 2.0), JSZip 3.10.2 (MIT), PPTXjs 2.0.0 (MIT, `@meshesha/pptxjs`), postal-mime 2.4.4 (MIT-0), Mammoth, Marked, html2pdf.js (avec html2canvas et jsPDF), idb, Tailwind CSS ; polices Inter, Manrope et Material Symbols.
+- **Interface et documents** : Quill, Tabulator, SheetJS, PDF.js 6.5.438 (Apache 2.0), pdf2md 0.2.2 (MIT), docx-preview 0.4.1 (Apache 2.0), JSZip 3.10.2 (MIT), PPTXjs 2.0.0 (MIT, `@meshesha/pptxjs`), postal-mime 2.4.4 (MIT-0), Mammoth 1.13.1, Marked, html2pdf.js 0.14.0 (avec html2canvas 1.0.0, jsPDF 4.2.1 et DOMPurify 3.5.2), idb, Tailwind CSS ; polices Inter, Manrope et Material Symbols.
 - **Carte** : Leaflet 1.9.4 (BSD-2-Clause), Leaflet.markercluster 1.5.3 (MIT), MapLibre GL JS 5.24.2 (BSD-3-Clause), maplibre-gl-leaflet 0.1.4 (ISC).
 - **Contours des départements** : [france-geojson](https://github.com/gregoiredavid/france-geojson), d'après IGN ADMIN EXPRESS.
 - **Fonds de carte** : IGN ; OpenStreetMap, servi par [OpenFreeMap](https://openfreemap.org/).

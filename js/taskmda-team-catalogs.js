@@ -18,32 +18,15 @@ async function refreshGlobalTaxonomyCache() {
     groups.set(corrected.groupKey, corrected);
   }
 
-  globalThemeCatalog = (themes || [])
-    .filter(item => item && item.themeKey && item.name)
-    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
-  globalGroupCatalog = [...groups.values()]
-    .filter(item => item && item.groupKey && item.name)
-    .map((item) => {
-      const fromMemberUserIds = Array.isArray(item.memberUserIds) ? item.memberUserIds : [];
-      const fromMemberIds = Array.isArray(item.memberIds) ? item.memberIds : [];
-      const fromMembersArray = Array.isArray(item.members)
-        ? item.members.map((m) => typeof m === 'string' ? m : (m?.userId || '')).filter(Boolean)
-        : [];
-      const memberUserIds = Array.from(new Set([
-        ...fromMemberUserIds,
-        ...fromMemberIds,
-        ...fromMembersArray
-      ].map(id => String(id || '').trim()).filter(Boolean)));
-      return {
-        ...item,
-        memberUserIds
-      };
-    })
-    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
-  groupCatalog = (await readWorkflowMembers()).unitGroups
-    .concat(globalGroupCatalog.map((group) => ({ ...group, source: 'local' })));
-  globalSoftwareVersionCatalog = (softwareVersions || [])
-    .filter(item => item && item.softwareId && item.softwareName && item.version)
+  const byName = (a, b) => a.name.localeCompare(b.name, 'fr');
+  globalThemeCatalog = themes.filter(({ themeKey, name }) => themeKey && name).sort(byName);
+  globalGroupCatalog = [...groups.values()].filter(({ groupKey, name }) => groupKey && name).map((group) => ({
+    ...group,
+    // Anciens champs : `memberIds`, et `members` en identifiants ou en personnes.
+    memberUserIds: [...new Set([...(group.memberUserIds || []), ...(group.memberIds || []), ...(group.members || []).map((member) => member?.userId || member)].filter((id) => id && typeof id === 'string'))]
+  })).sort(byName);
+  groupCatalog = [...(await readWorkflowMembers()).unitGroups, ...globalGroupCatalog.map((group) => ({ ...group, source: 'local' }))];
+  globalSoftwareVersionCatalog = softwareVersions.filter(({ softwareId, softwareName, version }) => softwareId && softwareName && version)
     .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
 }
 
@@ -65,9 +48,7 @@ async function upsertGlobalTheme(theme, { renames = false } = {}) {
 
 async function getKnownUsersForGlobalGroups() {
   await refreshKnownUsersCache();
-  return Array.from(knownUsersCache.values())
-    .filter(u => u && u.userId && u.name)
-    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
+  return [...knownUsersCache.values()].filter(({ name }) => name).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
 }
 
 /**
@@ -106,62 +87,21 @@ async function distinguishPeople(people) {
 
 const listPeopleToChoose = async () => distinguishPeople(await getKnownUsersForGlobalGroups());
 
-async function deleteGlobalThemeByKey(themeKey) {
-  if (!isValidIdbKey(themeKey)) return;
-  await changeSharedRows(['globalThemes'], (tx) => tx.remove('globalThemes', themeKey));
-}
+const deleteGlobalThemeByKey = (themeKey) => changeSharedRows(['globalThemes'], (tx) => tx.remove('globalThemes', themeKey));
+const deleteGlobalGroupByKey = (groupKey) => changeSharedRows(['globalGroups'], (tx) => tx.remove('globalGroups', groupKey));
 
-async function deleteGlobalGroupByKey(groupKey) {
-  if (!isValidIdbKey(groupKey)) return;
-  await changeSharedRows(['globalGroups'], (tx) => tx.remove('globalGroups', groupKey));
-}
-
+/** Une fois par ouverture : un groupe commun resté vide reprend les membres des groupes de projet du même nom. */
 async function repairGlobalGroupsMembersFromProjects() {
   if (globalGroupMemberRepairAttempted) return 0;
   globalGroupMemberRepairAttempted = true;
-
-  const groups = await getAllDecrypted('globalGroups', 'groupKey');
-  const emptyGroups = (groups || []).filter((group) => {
-    const ids = Array.isArray(group?.memberUserIds) ? group.memberUserIds : [];
-    return ids.length === 0 && String(group?.groupKey || '').trim();
-  });
-  if (emptyGroups.length === 0) return 0;
-
-  const projects = await getAllProjects();
-  if (!projects || projects.length === 0) return 0;
-
-  const membersByGroupKey = new Map();
-  for (const project of projects) {
-    const projectId = String(project?.projectId || '').trim();
-    if (!projectId) continue;
-    let state = null;
-    try {
-      state = await getProjectState(projectId, { ignoreAccessCheck: true });
-    } catch {
-      state = null;
-    }
-    if (!state) continue;
-    const userGroups = Array.isArray(state.userGroups) ? state.userGroups : [];
-    userGroups.forEach((group) => {
-      const key = normalizeCatalogKey(group?.name || '');
-      if (!key) return;
-      const memberIds = Array.from(new Set((group?.memberUserIds || []).map((id) => String(id || '').trim()).filter(Boolean)));
-      if (memberIds.length === 0) return;
-      if (!membersByGroupKey.has(key)) membersByGroupKey.set(key, new Set());
-      const bucket = membersByGroupKey.get(key);
-      memberIds.forEach((id) => bucket.add(id));
-    });
-  }
-
-  const repaired = [];
-  for (const group of emptyGroups) {
-    const key = String(group.groupKey || '').trim();
-    if (!key) continue;
-    const membersSet = membersByGroupKey.get(key);
-    const memberUserIds = membersSet ? Array.from(membersSet) : [];
-    if (memberUserIds.length === 0) continue;
-    repaired.push({ ...group, memberUserIds, members: memberUserIds });
-  }
+  const emptyGroups = (await getAllDecrypted('globalGroups', 'groupKey')).filter(({ memberUserIds }) => !memberUserIds?.length);
+  if (!emptyGroups.length) return 0;
+  const userGroups = [];
+  for (const { projectId } of await getAllProjects()) userGroups.push(...((await getProjectState(projectId, { ignoreAccessCheck: true }))?.userGroups || []));
+  const repaired = emptyGroups.map((group) => {
+    const memberUserIds = [...new Set(userGroups.filter(({ name }) => normalizeCatalogKey(name) === group.groupKey).flatMap((item) => item.memberUserIds || []))];
+    return { ...group, memberUserIds, members: memberUserIds };
+  }).filter(({ memberUserIds }) => memberUserIds.length);
   if (repaired.length) await changeSharedRows(['globalGroups'], (tx) => repaired.forEach((group) => tx.put('globalGroups', group)));
   return repaired.length;
 }
@@ -199,21 +139,17 @@ async function takeOverAdministration() {
 
 async function saveProjectRoles(roleCatalog) {
   if (!await saveBranding({ roleCatalog })) return false;
-  if (currentProjectState) {
-    await renderProjectCollaborationPanels(currentProjectState, { includeExtended: false });
-  }
+  if (currentProjectState) await renderProjectCollaborationPanels(currentProjectState);
   return true;
 }
 
-async function renderProjectCollaborationPanels(state, options = {}) {
-  if (!state) return;
-  const includeExtended = options.includeExtended === true;
-  await projectMembersDomainRuntime?.renderProjectMembers?.(state);
-  projectMembersDomainRuntime?.renderProjectInvitations?.(state);
-  projectMembersDomainRuntime?.renderProjectPermissionMatrix?.(state);
+async function renderProjectCollaborationPanels(state, { includeExtended = false } = {}) {
+  await projectMembersDomainRuntime.renderProjectMembers(state);
+  projectMembersDomainRuntime.renderProjectInvitations(state);
+  projectMembersDomainRuntime.renderProjectPermissionMatrix(state);
   if (!includeExtended) return;
-  await projectMembersDomainRuntime?.renderProjectGroups?.(state);
-  projectMembersDomainRuntime?.renderProjectThemes?.(state);
+  await projectMembersDomainRuntime.renderProjectGroups(state);
+  projectMembersDomainRuntime.renderProjectThemes(state);
 }
 
 async function addGlobalTheme(name) {
@@ -292,11 +228,9 @@ const SHARED_THEMES_ONCE_KEY = 'taskmda_global_themes_shared_v1';
 async function shareExistingRowsOnce(storeName, idField, flagKey) {
   if (!sharedFolderHandle || localStorage.getItem(flagKey) === '1') return 0;
   const rows = await getAllDecrypted(storeName, idField);
-  for (const row of (rows || [])) {
-    await putWorkflowRowAndShare(storeName, row, idField);
-  }
+  for (const row of rows) await putWorkflowRowAndShare(storeName, row, idField);
   localStorage.setItem(flagKey, '1');
-  return (rows || []).length;
+  return rows.length;
 }
 
 /** Versions et évolutions de l'État du SI : envoi unique par un profil autorisé à saisir. */
@@ -307,23 +241,18 @@ async function shareExistingSiRowsOnce() {
 }
 
 /** Thématiques : envoi unique par tout poste (leur création est ouverte à tous). */
-async function shareExistingThemesOnce() {
-  return shareExistingRowsOnce('globalThemes', 'themeKey', SHARED_THEMES_ONCE_KEY);
-}
+const shareExistingThemesOnce = () => shareExistingRowsOnce('globalThemes', 'themeKey', SHARED_THEMES_ONCE_KEY);
 
-/**
- * Crée la fiche Workflow des logiciels qui n'en ont pas.
- */
-async function ensureWorkflowSoftwareFiches(names = []) {
-  const existing = await getAllDecrypted('workflowSoftware', 'id');
-  const known = new Set((existing || []).flatMap((item) => softwareNamesOf(item).map(softwareNameKey)).filter(Boolean));
+/** Crée la fiche Workflow des logiciels qui n'en ont pas. */
+async function ensureWorkflowSoftwareFiches(names) {
+  const software = await getAllDecrypted('workflowSoftware', 'id');
+  const known = new Set(software.flatMap((item) => softwareNamesOf(item).map(softwareNameKey)));
   const created = [];
-  for (const rawName of names) {
-    const name = String(rawName || '').trim();
+  for (const name of names.map((value) => String(value || '').trim())) {
     const key = softwareNameKey(name);
     if (!key || known.has(key)) continue;
     known.add(key);
-    const row = window.TaskMDASi.buildSoftware(name, key, [...(existing || []), ...created]);
+    const row = window.TaskMDASi.buildSoftware(name, key, [...software, ...created]);
     await putWorkflowRowAndShare('workflowSoftware', row, 'id');
     created.push(row);
   }
@@ -340,7 +269,7 @@ async function backfillWorkflowSoftwareFromVersions() {
   if (localStorage.getItem(SOFTWARE_FICHE_BACKFILL_KEY) === '1') return [];
   if (!(await canEditSiVersions())) return [];
   const versions = await getAllDecrypted('softwareVersions', 'softwareId');
-  const created = await ensureWorkflowSoftwareFiches((versions || []).map((entry) => entry?.softwareName));
+  const created = await ensureWorkflowSoftwareFiches(versions.map(({ softwareName }) => softwareName));
   localStorage.setItem(SOFTWARE_FICHE_BACKFILL_KEY, '1');
   return created;
 }
@@ -392,62 +321,35 @@ async function yieldToTeamSettings() {
   }
 }
 
-function normalizeQuickAccessCategory(rawCategory) {
-  return String(rawCategory || '').trim().replace(/\s+/g, ' ').slice(0, 80);
-}
+const normalizeQuickAccessCategory = (category) => String(category || '').trim().replace(/\s+/g, ' ').slice(0, 80);
 
-function resolveQuickAccessCategoryFromCatalog(rawCategory, categoryCatalog = []) {
-  const normalized = normalizeQuickAccessCategory(rawCategory);
-  if (!normalized) return '';
-  const key = normalizeSearch(normalized);
-  const match = (Array.isArray(categoryCatalog) ? categoryCatalog : [])
-    .find((item) => normalizeSearch(normalizeQuickAccessCategory(item)) === key);
-  return match ? normalizeQuickAccessCategory(match) : normalized;
-}
-
+/** Adresse web, complétée par `https://` ; vide si ce n'en est pas une (`javascript:`, `file:`…). */
 function normalizeQuickAccessUrl(rawUrl) {
-  let value = String(rawUrl || '').trim();
-  if (!value) return '';
-  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)) {
-    value = `https://${value}`;
-  }
+  const value = String(rawUrl || '').trim();
   try {
-    const parsed = new URL(value);
-    if (!/^https?:$/i.test(parsed.protocol)) return '';
-    return parsed.toString();
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`);
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
   } catch (_) {
     return '';
   }
 }
 
-function normalizeQuickAccessLinkEntry(raw, fallbackIndex = 0) {
-  const row = raw && typeof raw === 'object' ? raw : {};
-  const name = String(row.name || row.title || '').trim();
-  const url = normalizeQuickAccessUrl(row.url || row.href || '');
-  if (!name || !url) return null;
-  return {
-    id: String(row.id || `quick-link-${fallbackIndex}-${uuidv4()}`),
-    name: name.slice(0, 120),
-    url: url.slice(0, 500),
-    category: normalizeQuickAccessCategory(row.category || row.group || ''),
-    description: String(row.description || '').trim().slice(0, 240),
-    createdAt: Number(row.createdAt || Date.now()) || Date.now(),
-    updatedAt: Number(row.updatedAt || Date.now()) || Date.now()
-  };
-}
-
+/** Liens rapides reçus ou saisis, les plus récents d'abord ; sans nom ni adresse web, un lien est laissé de côté. */
 function normalizeQuickAccessLinks(rawList) {
-  const list = Array.isArray(rawList) ? rawList : [];
   const seen = new Set();
-  const rows = [];
-  list.forEach((item, index) => {
-    const normalized = normalizeQuickAccessLinkEntry(item, index);
-    if (!normalized) return;
-    if (seen.has(normalized.id)) normalized.id = `quick-link-${index}-${uuidv4()}`;
-    seen.add(normalized.id);
-    rows.push(normalized);
-  });
-  return rows.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+  return (Array.isArray(rawList) ? rawList : []).map((raw) => {
+    const row = raw || {};
+    const id = String(row.id || '');
+    return {
+      id: id && !seen.has(id) && seen.add(id) ? id : `quick-link-${uuidv4()}`,
+      name: String(row.name || row.title || '').trim().slice(0, 120),
+      url: normalizeQuickAccessUrl(row.url || row.href).slice(0, 500),
+      category: normalizeQuickAccessCategory(row.category || row.group),
+      description: String(row.description || '').trim().slice(0, 240),
+      createdAt: Number(row.createdAt) || Date.now(),
+      updatedAt: Number(row.updatedAt) || Date.now()
+    };
+  }).filter(({ name, url }) => name && url).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 async function getQuickAccessLinks() {
@@ -459,15 +361,8 @@ const DASHBOARD_QUICK_LINKS_VISIBLE_MAX = 6;
 let dashboardQuickLinksExpanded = false;
 
 async function renderDashboardQuickLinks() {
-  const wrap = document.getElementById('dashboard-quick-links');
-  const list = document.getElementById('dashboard-quick-links-list');
-  if (!wrap || !list) return;
   const links = await getQuickAccessLinks();
-  wrap.classList.toggle('hidden', links.length === 0);
-  if (!links.length) {
-    list.innerHTML = '';
-    return;
-  }
+  document.getElementById('dashboard-quick-links').classList.toggle('hidden', !links.length);
   const visible = dashboardQuickLinksExpanded ? links : links.slice(0, DASHBOARD_QUICK_LINKS_VISIBLE_MAX);
   const hiddenCount = links.length - visible.length;
   const linksHtml = visible.map((link) => {
@@ -475,9 +370,9 @@ async function renderDashboardQuickLinks() {
     return `<a class="dashboard-quick-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(title)}"><span class="dashboard-quick-link-name">${escapeHtml(link.name)}</span><span class="material-symbols-outlined" aria-hidden="true">open_in_new</span></a>`;
   }).join('');
   const toggleHtml = links.length > DASHBOARD_QUICK_LINKS_VISIBLE_MAX
-    ? `<button type="button" class="dashboard-quick-link dashboard-quick-link-more" onclick="toggleDashboardQuickLinks()" aria-expanded="${dashboardQuickLinksExpanded ? 'true' : 'false'}">${dashboardQuickLinksExpanded ? 'Réduire' : `+${hiddenCount} autre${hiddenCount > 1 ? 's' : ''}`}</button>`
+    ? `<button type="button" class="dashboard-quick-link dashboard-quick-link-more" ${callAttrs('toggleDashboardQuickLinks')} aria-expanded="${dashboardQuickLinksExpanded ? 'true' : 'false'}">${dashboardQuickLinksExpanded ? 'Réduire' : `+${hiddenCount} autre${hiddenCount > 1 ? 's' : ''}`}</button>`
     : '';
-  list.innerHTML = linksHtml + toggleHtml;
+  document.getElementById('dashboard-quick-links-list').innerHTML = linksHtml + toggleHtml;
 }
 
 function toggleDashboardQuickLinks() {
@@ -485,15 +380,15 @@ function toggleDashboardQuickLinks() {
   void renderDashboardQuickLinks();
 }
 
+/** Une catégorie déjà employée garde son écriture. */
 async function saveTeamLinks(list) {
-  const categories = (await getQuickAccessLinks()).map((link) => link.category);
-  return saveTeamSetting('team:links', normalizeQuickAccessLinks(list)
-    .map((link) => ({ ...link, category: resolveQuickAccessCategoryFromCatalog(link.category, categories) })));
+  const categories = new Map((await getQuickAccessLinks()).map(({ category }) => [normalizeSearch(category), category]));
+  return saveTeamSetting('team:links', normalizeQuickAccessLinks(list).map((link) => ({ ...link, category: categories.get(normalizeSearch(link.category)) || link.category })));
 }
 
 /** Met à jour l'écran Réglages, s'il est affiché. */
 async function renderGlobalSettings() {
-  if (workspaceMode === 'global' && globalWorkspaceView === 'settings') await settingsRuntime.render();
+  if (isGlobalViewActive('settings')) await settingsRuntime.render();
 }
 
 /** Ouvre une page des Réglages, et y montre au besoin un réglage. */
@@ -503,17 +398,11 @@ async function openSettingsPage(page, name) {
 }
 
 async function syncProjectTaxonomyToGlobal(state) {
-  if (!state?.project) return;
-  const themes = state.themes || [];
-  for (const theme of themes) {
-    await upsertGlobalTheme(theme);
-  }
+  for (const theme of state.themes || []) await upsertGlobalTheme(theme);
   await refreshGlobalTaxonomyCache();
 }
 
-function setActiveSidebarNav(navKey) {
-  shellUiRuntime?.setActiveSidebarNav(navKey);
-}
+const setActiveSidebarNav = (navKey) => shellUiRuntime?.setActiveSidebarNav(navKey);
 
 /** Groupe Workflow affiché, retrouvé à la prochaine ouverture. */
 function setActiveWorkflowSidebarGroup(group) {
@@ -521,22 +410,7 @@ function setActiveWorkflowSidebarGroup(group) {
 }
 
 async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 18000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, {
-      ...options,
-      signal: controller.signal,
-      headers: {
-        Accept: 'application/json',
-        ...(options.headers || {})
-      }
-    });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-  }
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs), headers: { Accept: 'application/json', ...options.headers } });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
 }
