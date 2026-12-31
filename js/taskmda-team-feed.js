@@ -229,8 +229,9 @@ function computeFeedMemberUnitKeys(myAgents, groups, directory) {
  * Groupes = unités Workflow (communautés, services, groupes), référence commune partagée entre postes.
  * Membres = comptes reliés aux agents de l'unité ou d'une unité qu'elle contient : même règle que la
  * diffusion ciblée du fil (`getWorkflowAgentsForIdentity` puis `computeFeedMemberUnitKeys`).
+ * Rend aussi les agents, et ceux de chaque compte (`agentsByAccount`).
  */
-async function buildWorkflowUnitGroups() {
+async function readWorkflowMembers() {
   const [communities, services, groups, agents, users, directoryUsers] = await Promise.all([
     getAllDecrypted('workflowCommunities', 'id'),
     getAllDecrypted('workflowServices', 'id'),
@@ -250,47 +251,36 @@ async function buildWorkflowUnitGroups() {
     const userId = String(agent?.metadata?.userId || '').trim();
     if (userId && !accounts.has(userId)) accounts.set(userId, String(agent?.displayName || '').trim());
   });
-  accounts.forEach((name, userId) => {
-    const accountAgents = window.TaskMDAWorkflow.getWorkflowAgentsForIdentity(agents, userId, name) || [];
-    if (!accountAgents.length) return;
+  const agentsByAccount = new Map([...accounts].map(([userId, name]) => [userId, window.TaskMDAWorkflow.getWorkflowAgentsForIdentity(agents, userId, name)]));
+  agentsByAccount.forEach((accountAgents, userId) => {
     computeFeedMemberUnitKeys(accountAgents, groups, directory).forEach((key) => membersByKey.get(key)?.add(userId));
   });
-  return directory.units.map((unit) => ({
+  const unitGroups = directory.units.map((unit) => ({
     groupKey: unit.key,
     name: `${FEED_UNIT_TYPE_LABELS[unit.type]} · ${unit.label}`,
     description: 'Workflow › Organisation',
     memberUserIds: Array.from(membersByKey.get(unit.key) || []),
     source: 'workflow'
   }));
+  return { agents, agentsByAccount, unitGroups };
 }
 
 /** Validateurs possibles d'une proposition, agents, unités puis comptes ; `count` : comptes qui peuvent répondre, sans le mien. */
 async function loadVoters() {
-  const [groups, people, agents] = await Promise.all([
-    buildWorkflowUnitGroups(), listPeopleToChoose(), getAllDecrypted('workflowAgents', 'id')
-  ]);
+  const [{ agents, agentsByAccount, unitGroups }, people] = await Promise.all([readWorkflowMembers(), listPeopleToChoose()]);
   const isMe = (userId) => getCurrentUserIdAliases().has(userId);
-  const accountsByAgent = new Map((agents || []).map((agent) => [String(agent.id || ''), new Set()]));
-  people.forEach(({ userId, name }) => {
-    if (!userId) return;
-    window.TaskMDAWorkflow.getWorkflowAgentsForIdentity(agents, userId, name)
-      .forEach((agent) => accountsByAgent.get(String(agent.id || ''))?.add(userId));
-  });
-  const named = (agents || []).filter((agent) => String(agent.id || '').trim())
-    .map((agent) => ({ agent, agentId: agent.id, userId: agent.metadata?.userId || '', name: String(agent.displayName || agent.title || agent.handle || 'Sans nom').trim() }));
+  const accountsByAgent = new Map(agents.map((agent) => [agent, []]));
+  // Ma seconde identité et les fiches provisoires d'un collègue, absentes de la liste, ne comptent pas comme d'autres comptes.
+  people.forEach(({ userId }) => agentsByAccount.get(userId)?.forEach((agent) => accountsByAgent.get(agent).push(userId)));
+  const named = agents.map((agent) => ({ agent, agentId: agent.id, userId: agent.metadata?.userId || '', name: String(agent.displayName || agent.title || agent.handle || 'Sans nom').trim() }));
   const agentVoters = (await distinguishPeople(named)).map(({ agent, choice }) => {
-    const linkedUserId = String(agent.metadata?.userId || '').trim();
-    const knownUserIds = accountsByAgent.get(String(agent.id)) || new Set();
-    const userId = linkedUserId || (knownUserIds.size === 1 ? [...knownUserIds][0] : '');
-    return {
-      key: `agent:${agent.id}`,
-      label: `Agent · ${choice}`,
-      count: userId && !isMe(userId) ? 1 : 0
-    };
+    const accounts = accountsByAgent.get(agent);
+    const userId = agent.metadata?.userId || (accounts.length === 1 ? accounts[0] : '');
+    return { key: `agent:${agent.id}`, label: `Agent · ${choice}`, count: userId && !isMe(userId) ? 1 : 0 };
   });
   return [
     ...agentVoters,
-    ...groups.map(({ groupKey, name, memberUserIds }) => ({ key: groupKey, label: name, count: memberUserIds.filter((userId) => !isMe(userId)).length })),
+    ...unitGroups.map(({ groupKey, name, memberUserIds }) => ({ key: groupKey, label: name, count: memberUserIds.filter((userId) => !isMe(userId)).length })),
     ...people.filter(({ userId }) => userId && !isMe(userId)).map(({ userId, choice }) => ({ key: `user:${userId}`, label: choice, count: 1 }))
   ];
 }
@@ -298,12 +288,12 @@ async function loadVoters() {
 /** Mes clés parmi les validateurs : mon compte, mes fiches agent et les unités dont je fais partie. */
 async function loadMyVoterKeys() {
   const mine = [...getCurrentUserIdAliases()];
-  const [groups, agents] = await Promise.all([buildWorkflowUnitGroups(), getAllDecrypted('workflowAgents', 'id')]);
+  const { agents, unitGroups } = await readWorkflowMembers();
   const agentIds = new Set(mine.flatMap((userId) => window.TaskMDAWorkflow.getWorkflowAgentsForIdentity(agents, userId, currentUser?.name).map(({ id }) => id)));
   return new Set([
     ...mine.map((userId) => `user:${userId}`),
     ...[...agentIds].map((id) => `agent:${id}`),
-    ...groups.filter(({ memberUserIds }) => memberUserIds.some((userId) => mine.includes(userId))).map(({ groupKey }) => groupKey)
+    ...unitGroups.filter(({ memberUserIds }) => memberUserIds.some((userId) => mine.includes(userId))).map(({ groupKey }) => groupKey)
   ]);
 }
 

@@ -556,20 +556,12 @@
       tripState = 'Recherche de votre position…';
       drawPanel();
       navigator.geolocation.getCurrentPosition(async ({ coords: { latitude: lat, longitude: lon } }) => {
-        if (tripStart) {
-          locating = false;
-          drawPanel();
-          return;
-        }
         let point = null;
         try {
           point = await Data.nearestAddress({ lat, lon });
         } catch (_) { /* repli sur les coordonnées du navigateur */ }
         locating = false;
-        if (tripStart) {
-          drawPanel();
-          return;
-        }
+        if (tripStart) return drawPanel(); // départ choisi entre-temps
         point ||= {
           id: `geo:${lat.toFixed(6)},${lon.toFixed(6)}`, name: 'Ma position', label: 'Ma position',
           postcode: '', city: '', oldcity: '', citycode: depOf({ lat, lon, cp: '' }), context: '',

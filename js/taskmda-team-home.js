@@ -13,19 +13,14 @@ function isMyTask(task, state) {
 /** Rendez-vous et informations du jour, par heure ; sans heure pour une période commencée avant. */
 async function listHomeAgenda() {
   const today = toYmd(new Date());
-  const [events, { tasks, stateByProjectId }] = await Promise.all([nexusApi.calendar.list(), listCurrentTasks()]);
-  const entries = events
+  return (await nexusApi.calendar.list())
     .filter((item) => !item.archivedAt && getCalendarItemStartDate(item) <= today && getCalendarItemEndDate(item) >= today)
     .map((item) => ({
       id: item.id,
       title: item.title || 'Information',
-      time: getCalendarItemStartDate(item) === today ? getCalendarItemStartTime(item) : '',
-      kind: 'event'
-    }));
-  const recurringTasks = tasks.filter((task) => task.recurring?.enabled && !task.archivedAt && !['termine', 'suspendu'].includes(normalizeTaskStatusValue(task.status))
-    && taskDueDateKey(task) === today && isMyTask(task, stateByProjectId.get(task.sourceProjectId)))
-    .map((task) => ({ id: buildGlobalTaskRef(task), title: task.title || 'Tâche', time: '', kind: 'task', recurring: true }));
-  return [...entries, ...recurringTasks].sort((a, b) => Number(a.kind === 'task') - Number(b.kind === 'task') || a.time.localeCompare(b.time));
+      time: getCalendarItemStartDate(item) === today ? getCalendarItemStartTime(item) : ''
+    }))
+    .sort((a, b) => a.time.localeCompare(b.time));
 }
 
 /** Dernier message reçu dans les trois conversations les plus récentes, et dernier post écrit du fil d'info. */

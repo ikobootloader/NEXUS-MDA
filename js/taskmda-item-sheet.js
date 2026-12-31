@@ -27,7 +27,7 @@
   const byId = (name) => document.getElementById(`item-sheet-${name}`);
   const { icon, optionsHtml } = global.TaskMDAWorkflowScreen;
   const { bindFields, isBlankText } = global.TaskMDAUI;
-  const { IMPORTANCE_LEVELS, normalizeImportance } = global.TaskMDACoreUtils;
+  const { IMPORTANCE_LEVELS } = global.TaskMDACoreUtils;
   const describeCalendar = (item) => global.TaskMDAFeed.describeCalendar(item);
 
   function createModule(opts) {
@@ -483,7 +483,7 @@
       file: []
     };
     const RENDERERS = {
-      importance: () => info('Importance', 'importance', `<select id="item-sheet-importance" class="project-input"${off()}>${optionsHtml(IMPORTANCE_LEVELS, normalizeImportance(current.record.importance))}</select>`),
+      importance: () => info('Importance', 'importance', `<select id="item-sheet-importance" class="project-input"${off()}>${optionsHtml(IMPORTANCE_LEVELS, current.record.importance || 'normal')}</select>`),
       start: () => info('Date', 'start', input('date', 'start', opts.readEventDates(current.record).start)),
       end: () => info('Dernier jour', 'end', input('date', 'end', opts.readEventDates(current.record).end)),
       hours: () => info('Horaire', 'from', `<div class="sheet-deadline">${input('time', 'from', current.record.startTime, 'De')}${input('time', 'to', current.record.endTime, 'À')}</div>`),
@@ -616,7 +616,7 @@
       else if (name === 'from' || name === 'to') saveHours();
       else if (name === 'theme') setTheme(value);
       else if (name === 'tag') addTag(value);
-      else if (name === 'importance') void save({ importance: normalizeImportance(value) }, 'Importance modifiée');
+      else if (name === 'importance') void save({ importance: value }, 'Importance modifiée');
       else if (name === 'remarks') {
         added.add('remarks');
         if (value.trim() !== (current.record.notes || '')) void save({ notes: value.trim() }, current.kind === 'event' ? 'Précisions modifiées' : 'Remarques modifiées');

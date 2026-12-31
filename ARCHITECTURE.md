@@ -47,7 +47,7 @@ Les projets reposent sur un journal d'événements : chaque changement est un é
 | `epics` (chantiers) | `create`, `update`, `remove` |
 | `features` (lots) | `create`, `update`, `move`, `remove`, `assignTask` |
 | `invites` (invitations par e-mail) | `create`, `setStatus` |
-| `tasks` | `list`, `create`, `update`, `setStatus`, `archive`, `restore`, `remove`, `removeLater`, `saveStandaloneRecord` |
+| `tasks` | `list`, `create`, `update`, `setStatus`, `archive`, `restore`, `move`, `remove`, `removeLater`, `saveStandaloneRecord` |
 | `notes` | `list`, `get`, `create`, `update`, `archive`, `restore`, `remove`, `removeLater` |
 | `documents` | `list`, `get`, `create`, `update`, `move`, `remove`, `removeLater` ; pour un document de projet : `trash`, `restore`, `erase`, `hide`, `show`, `listSetAside` |
 | `messages` | `list`, `send`, `update`, `react`, `remove`, `removeLater` |
@@ -267,7 +267,8 @@ Dans l'ordre de chargement.
 | `taskmda-items.js`, `taskmda-item-sheet.js` | Lien avec NexusAPI, et fiche d'un événement, d'un document ou d'une note |
 | `taskmda-note-export.js` | Exports des notes |
 | `taskmda-doc.js`, `taskmda-doc-editor.js`, `taskmda-document-trash.js` | Versement et aperçu, modification du contenu, corbeille |
-| `taskmda-pdf-reader.js` | Lecture des PDF : pages dessinées à l'approche, zoom, recherche, plein écran, texte à copier |
+| `taskmda-reader.js` | Cadre de lecture commun : numéro de page, zoom, recherche, plein écran |
+| `taskmda-pdf-reader.js`, `taskmda-word-reader.js` | Pages d'un PDF (dessinées à l'approche, texte à copier) et d'un document Word, dans ce cadre |
 | `taskmda-messenger.js` | Messagerie |
 | `taskmda-feed.js`, `taskmda-feed-sheet.js` | Fil d'info |
 | `taskmda-proposals.js` | Propositions : règles de décision, rubrique, fiche et annonces |

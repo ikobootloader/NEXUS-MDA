@@ -229,7 +229,7 @@
           return {
             id: note.noteId, target, record: note, name: note.title || 'Sans titre', text, ...readCalendar(target, note, text, events),
             theme: found.join(', '), themes: found, tags: note.tags || [], projectId: note.sourceProjectId || null, projectName: state?.project.name || '',
-            isPersonal: !state && isPersonal('note', note), isMine: isMine(note), isFavorite: Boolean(note.favoriteAt), isPublished: Boolean(note.shareToGlobalFeed),
+            isPersonal: !state && isPersonal('note', note), isMine: isMine(note), isFavorite: Boolean(note.favoriteAt), isPublished: Boolean(note.shareToGlobalFeed), importance: global.TaskMDACoreUtils.normalizeImportance(note.importance),
             files: filesByNote.get(note.noteId) || 0, author: authorOf(note), at: Number(note.updatedAt || note.createdAt) || 0, canEdit: state ? opts.canManageProjectNote(note, state) : opts.canManageNote(note)
           };
         })

@@ -45,10 +45,7 @@
     const isNew = () => Boolean(current.draft);
     const nameKey = () => TYPES[current.kind].name;
     const canEdit = () => flow.canEdit();
-    const read = (key) => {
-      const value = isNew() ? row()[key] : flow.read(current.kind, row(), key);
-      return current.kind === 'task' && key === 'assignee' && !value && row().ownerAgentId && !String(row().ownerAgentId).startsWith('user:') ? `agent:${row().ownerAgentId}` : value;
-    };
+    const read = (key) => (isNew() ? row()[key] : flow.read(current.kind, row(), key));
     const gesture = (run) => `data-run="${gestures.push(run) - 1}"`;
     const off = () => (canEdit() ? '' : ' disabled');
 

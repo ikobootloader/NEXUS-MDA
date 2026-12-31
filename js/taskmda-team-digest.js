@@ -123,11 +123,9 @@ function splitMail({ html, text }) {
 
 function renderMailDigest(mail, isFull) {
   const row = (label, value) => `<p><strong>${label} :</strong> ${escapeHtml(value || '-')}</p>`;
-  const sentAt = new Date(mail.date);
-  const date = Number.isNaN(sentAt.getTime()) ? mail.date : sentAt.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
   const [body, signature] = splitMail(isFull ? mail : { text: mail.text });
   const shorten = (html, ...limits) => (isFull || !html ? html : textToHtml(shortenDigest(coreUtils.htmlToText(html), ...limits)));
-  return `${row('Expéditeur', mail.author)}${row('Destinataires', mail.recipients)}${row('Objet', mail.title)}${date ? row('Date', date) : ''}
+  return `${row('Expéditeur', mail.author)}${row('Destinataires', mail.recipients)}${row('Objet', mail.title)}${mail.date ? row('Date', coreUtils.formatMailDate(mail.date)) : ''}
     <p><strong>Message :</strong></p>${shorten(body) || '<p>Aucun message détecté.</p>'}${signature ? `<p><strong>Signature :</strong></p>${shorten(signature, 420, 8)}` : ''}`;
 }
 

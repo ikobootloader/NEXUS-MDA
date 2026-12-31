@@ -8647,7 +8647,7 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   background: var(--project-notice);
 }
 
-#item-sheet:not(.is-large) .item-sheet-preview.is-folded:not(:has(.pdf-reader, .docx-reader)) {
+#item-sheet:not(.is-large) .item-sheet-preview.is-folded:not(:has(.reader)) {
   max-height: 52vh;
   overflow: hidden;
 }
@@ -8665,24 +8665,14 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   height: 75vh;
 }
 
-/* Lecteur de PDF : la barre reste en vue, les pages défilent dessous. */
-.pdf-reader {
+/* Lecture des PDF et des documents Word : la barre reste en vue, les pages défilent dessous. */
+.reader {
   border: 1px solid var(--project-border);
   border-radius: 12px;
   overflow: hidden;
 }
 
-.docx-reader {
-  display: flex;
-  flex-direction: column;
-  height: 64vh;
-  min-height: 300px;
-  border: 1px solid var(--project-border);
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.pdf-bar {
+.reader-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -8694,32 +8684,32 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   font-size: 14px;
 }
 
-.pdf-bar label {
+.reader-bar label {
   margin-left: 6px;
 }
 
-.pdf-bar label .project-input {
+.reader-bar label .project-input {
   display: inline-block;
   width: 64px;
   min-height: 34px;
   padding: 4px 8px;
 }
 
-.pdf-zoom {
+.reader-zoom {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   margin-left: auto;
 }
 
-.pdf-wheel-hint {
+.reader-hint {
   margin: 0 6px;
   color: var(--text-secondary);
   font-size: 11px;
   white-space: nowrap;
 }
 
-.pdf-pages {
+.reader-pages {
   position: relative;
   max-height: 64vh;
   padding: 8px;
@@ -8727,39 +8717,18 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   background: var(--project-soft);
 }
 
-.docx-pages {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-}
-
-#item-sheet.is-large .pdf-pages {
+#item-sheet.is-large .reader-pages {
   max-height: calc(100vh - 260px);
 }
 
-#item-sheet.is-large .docx-reader {
-  height: calc(100vh - 260px);
-}
-
-.pdf-reader:fullscreen {
+.reader:fullscreen {
   display: flex;
   flex-direction: column;
   border: 0;
   border-radius: 0;
 }
 
-.docx-reader:fullscreen {
-  height: 100vh;
-  border: 0;
-  border-radius: 0;
-}
-
-#item-sheet .pdf-reader:fullscreen .pdf-pages {
-  flex: 1;
-  max-height: none;
-}
-
-.docx-reader:fullscreen .docx-pages {
+#item-sheet .reader:fullscreen .reader-pages {
   flex: 1;
   max-height: none;
 }
@@ -8892,25 +8861,25 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   height: 100%;
 }
 
-.pdf-bar[hidden] {
+.reader-bar[hidden] {
   display: none;
 }
 
-.pdf-find .project-input {
+.reader-find .project-input {
   flex: 1 1 90px;
   min-width: 0;
   min-height: 34px;
 }
 
-.pdf-find [role="status"] {
+.reader-find [role="status"] {
   padding: 0 6px;
 }
 
-::highlight(pdf-found) {
+::highlight(reader-found) {
   background-color: rgb(255 200 0 / 0.4);
 }
 
-::highlight(pdf-chosen) {
+::highlight(reader-chosen) {
   background-color: rgb(255 120 0 / 0.55);
 }
 
@@ -8944,34 +8913,18 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   overflow-wrap: anywhere;
 }
 
-.docx-preview-style-host {
-  display: contents;
-}
-
-.docx-preview-body,
 .pptx-preview-host {
   max-width: 100%;
   overflow: auto;
 }
 
-.docx-preview-body {
-  overflow: visible;
-}
-
 .item-sheet-preview .nexus-docx-preview-wrapper {
-  padding: 12px 0;
+  padding: 0;
+  background: none;
 }
 
 .item-sheet-preview .pptxjs-viewer {
   max-width: 100%;
-}
-
-::highlight(docx-found) {
-  background-color: rgb(255 200 0 / 0.4);
-}
-
-::highlight(docx-chosen) {
-  background-color: rgb(255 120 0 / 0.55);
 }
 
 .doc-content-text {
@@ -9078,35 +9031,6 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   border-radius: 8px;
   background: var(--project-soft);
   color: var(--text-strong);
-}
-
-.importance-badge {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--project-soft);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.importance-badge.is-important {
-  background: var(--project-today-soft);
-  color: var(--project-today);
-}
-
-.importance-badge.is-urgent {
-  background: var(--project-late-soft);
-  color: var(--project-late);
-}
-
-.taskmda-importance {
-  display: grid;
-  gap: 6px;
-  margin-block: 8px;
 }
 
 .feed-links {

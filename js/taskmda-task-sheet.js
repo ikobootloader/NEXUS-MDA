@@ -879,7 +879,7 @@
           render();
           return;
         }
-        opts.offerUndo(`Tâche déplacée vers « ${moved.projectName || 'Hors projet'} »`, { ...moved, undo: () => (current?.ref === moved.ref ? followMove(moved.undo) : moved.undo()) });
+        opts.offerUndo(`Tâche déplacée vers « ${destinationName} »`, { ...moved, undo: () => (current?.ref === moved.ref ? followMove(moved.undo) : moved.undo()) });
         return;
       }
       const state = projectId ? await opts.getState(projectId) : null;

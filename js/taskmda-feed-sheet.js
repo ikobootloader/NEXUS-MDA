@@ -17,7 +17,7 @@
   const byId = (name) => document.getElementById(`feed-sheet-${name}`);
   const { icon, optionsHtml } = global.TaskMDAWorkflowScreen;
   const { isBlankText } = global.TaskMDAUI;
-  const { IMPORTANCE_LEVELS, normalizeImportance, importanceBadge } = global.TaskMDACoreUtils;
+  const { IMPORTANCE_LEVELS, importanceBadge } = global.TaskMDACoreUtils;
   const isBlank = ({ title, html, files }) => !title && isBlankText(html) && !files.length;
   const newDraft = () => ({ title: '', html: '', importance: 'normal', isTargeted: false, units: [], isExternal: false, source: '', links: {}, files: [], created: [] });
 
@@ -127,7 +127,7 @@
       const { record } = item;
       const links = Object.fromEntries((record.refs || []).filter(({ type }) => type in LINKS).map((ref) => [ref.type, ref]));
       const draft = {
-        title: record.title || '', html: item.html ? opts.stripFileBlocks(record.content || '') : '', importance: normalizeImportance(record.importance), isTargeted: item.units.length > 0, units: [...item.units], isExternal: Boolean(item.source), source: item.source, links,
+        title: record.title || '', html: item.html ? opts.stripFileBlocks(record.content || '') : '', importance: item.importance, isTargeted: item.units.length > 0, units: [...item.units], isExternal: Boolean(item.source), source: item.source, links,
         files: item.files.map(opts.toDescriptor), created: []
       };
       await begin({ mode: 'edit', item, draft });
@@ -215,7 +215,7 @@
       const others = (item?.record.refs || []).filter(({ type }) => !(type in LINKS));
       const audienceUnits = isTargeted ? units.map(({ key, type, label }) => ({ key, type, label })) : [];
       return {
-        title, content: html, importance: normalizeImportance(importance), audienceUnits, externalSource: isExternal ? source : '', mentions: await opts.findMentions(html), refs: [...others, ...Object.values(links).filter(Boolean)],
+        title, content: html, importance, audienceUnits, externalSource: isExternal ? source : '', mentions: await opts.findMentions(html), refs: [...others, ...Object.values(links).filter(Boolean)],
         linkedDocIds: files.map(({ id }) => id), files, summary: opts.summarize(html)
       };
     }
@@ -303,7 +303,7 @@
     const isShown = (type) => added.has(type) || Boolean(current.draft.links[type]);
 
     function renderImportance() {
-      return `<div class="taskmda-importance"><label class="task-sheet-label" for="feed-sheet-importance">Importance</label><select id="feed-sheet-importance" class="project-input">${optionsHtml(IMPORTANCE_LEVELS, normalizeImportance(current.draft.importance))}</select></div>`;
+      return `<div class="task-sheet-info"><div class="task-sheet-label"><label for="feed-sheet-importance">Importance</label></div><select id="feed-sheet-importance" class="project-input">${optionsHtml(IMPORTANCE_LEVELS, current.draft.importance)}</select></div>`;
     }
 
     function renderPills(action, items) {
@@ -471,7 +471,7 @@
         const unit = choices.units.find(({ key }) => key === target.value);
         changeDraft((draft) => { draft.units = [...draft.units, unit]; });
       } else if (target === byId('source')) keepDraft();
-      else if (target === byId('importance')) changeDraft((draft) => { draft.importance = normalizeImportance(target.value); });
+      else if (target === byId('importance')) changeDraft((draft) => { draft.importance = target.value; });
       else if (target.dataset.link) {
         const { link } = target.dataset;
         added.add(link);

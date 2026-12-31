@@ -202,7 +202,7 @@
       const { record } = item;
       const audienceUnits = chosen(answer).map(({ key, type, label }) => ({ key, type, label }));
       const created = await api.create({
-        title: record.title || '', content: record.content || '', importance: normalizeImportance(record.importance), refs: record.refs || [], linkedDocIds: record.linkedDocIds || [], files: item.files.map(toDescriptor), audienceUnits, externalSource: item.source,
+        title: record.title || '', content: record.content || '', importance: item.importance, refs: record.refs || [], linkedDocIds: record.linkedDocIds || [], files: item.files.map(toDescriptor), audienceUnits, externalSource: item.source,
         relay: {
           originPostId: record.relay?.originPostId || item.id, originAuthorName: record.relay?.originAuthorName || item.author,
           originCreatedAt: record.relay?.originCreatedAt || item.at, byName: opts.getMyName(), comment: answer.comment.slice(0, 1000)
@@ -258,6 +258,7 @@
           ['external', 'Externes', ({ source }) => Boolean(source), 'internal']
         ],
         filters: () => [
+          tools.importanceFilter,
           refFilter('project', 'Projet', 'project'),
           refFilter('task', 'Tâche liée', 'task'),
           ['person', 'Publiée par', unique(section.items.map(({ authorId, author }) => [authorId, author])), ({ authorId }, value) => authorId === value],

@@ -25,7 +25,6 @@ const home = window.TaskMDAHome.createModule({
   listProjects: listHomeProjects,
   countProposals: () => proposalsRuntime.countAwaited(),
   openEvent: (id) => itemsRuntime.openEvent(id),
-  openTask: openGlobalTaskDetails,
   openChannel: (channelId) => messengerRuntime.open(channelId),
   openPost: openGlobalFeedPost,
   openProject: (projectId) => showProjectDetail(projectId, { resetScroll: true }),
@@ -115,6 +114,9 @@ nexusApi = window.TaskMDANexusApi.createModule({
   canChangeStatus: canChangeTaskStatus,
   canDelete: canDeleteTaskInProject,
   checkLock: (state, taskId, label) => ensureProjectResourceUnlockedForAction(state, LOCK_SCOPE_TASK, taskId, label).ok,
+  readAssignees: readTaskAssigneeFields,
+  copyAttachments: copyAttachmentsToProject,
+  buildMovedKey: movedTaskKey,
   normalizeStatus: normalizeTaskStatusValue,
   buildStatusTransition: buildTaskStatusTransitionChanges,
   createEvent,
@@ -902,7 +904,7 @@ taskSheetRuntime = window.TaskMDATaskSheet.createModule({
   listGroupMembers: listTaskGroupMembers,
   joinGroup: joinTaskGroup,
   create: (task, projectId) => taskLifecycleDomainRuntime.createTask(task, projectId),
-  moveTask: moveTaskToProject,
+  moveTask: (ref, projectId) => nexusApi.tasks.move(ref, projectId),
   refreshViews: async (result) => {
     await refreshTaskViews(result);
     if (isGlobalViewActive('si')) await listsRuntime.render('si');

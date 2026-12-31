@@ -61,7 +61,7 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 
 ### Accueil et navigation
 
-- Résumé de la journée, tâches à faire, agenda (y compris les tâches récurrentes dues aujourd'hui), derniers échanges, projets et liens d'accès rapide.
+- Résumé de la journée, tâches à faire, agenda du jour, derniers échanges, projets et liens d'accès rapide.
 - Actualités majeures : ce qu'il reste à lire du Fil d'info, classé selon ce qui concerne chacun, avec la raison. Une actualité lue laisse sa place ; elle revient quand sa date approche, ou si elle est corrigée.
 - `Ctrl + K` : chercher dans toute l'application, ouvrir une rubrique ou créer un élément. Chaque mot est cherché séparément.
 - La plupart des changements sont enregistrés aussitôt et s'annulent pendant 8 secondes.
@@ -100,12 +100,12 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 - Fil d'info qui distingue les informations internes de celles qui viennent de l'extérieur, avec leur source.
 - Aperçu des PDF, des fichiers Word `.docx` et des présentations PowerPoint `.pptx` dans leur fiche ; le rendu Office peut différer de l'original. Les anciens formats `.doc` et `.ppt` restent téléchargeables sans aperçu.
 - Aperçu des fichiers `.eml` avec en-têtes, corps du message et pièces jointes téléchargeables.
-- Le lecteur Word propose navigation par page, zoom, recherche et plein écran, comme le lecteur PDF.
+- PDF et Word se lisent dans le même cadre : navigation par page, zoom qui garde la page lue, recherche à partir de la page affichée (`Ctrl + F`) et plein écran.
 - Dans les lecteurs PDF et Word, `Ctrl` + molette règle le zoom ; la molette seule fait défiler les pages.
 - Tableaux dans les textes : collés depuis Excel, Word ou un message, ou créés et modifiés sur place.
 - PDF lus en défilement continu, avec numéro de page, zoom, recherche, plein écran et texte à copier.
 - Notes enregistrées pendant la frappe, exportables en page web, PDF, Word ou texte.
-- Notes, informations du Fil d'info et propositions : niveau d'importance **Normale**, **Importante** ou **Urgente** ; les deux derniers sont signalés dans leur fiche et leur liste.
+- Notes, informations du Fil d'info et propositions : niveau d'importance **Normale**, **Importante** ou **Urgente** ; les deux derniers sont signalés dans leur fiche et leur liste, qui se filtre aussi par importance.
 - Dans les fiches qui acceptent des documents, le lien **Joindre des fichiers** ouvre le sélecteur ; il est aussi possible de glisser-déposer les fichiers n'importe où dans la fiche.
 - Événements, notes et documents hors projet : pour soi seul, ou pour toute l'équipe.
 
@@ -260,7 +260,7 @@ La suite complète ouvre un seul Chrome à la fois, sans fenêtre et réseau cou
 
 Tous les composants sont fournis dans le dossier `vendor/`.
 
-- **Interface et documents** : Quill, Tabulator, SheetJS, PDF.js, pdf2md 0.2.2 (MIT), postal-mime 2.4.4 (MIT-0), Mammoth, Marked, html2pdf.js (avec html2canvas et jsPDF), idb, Tailwind CSS ; polices Inter, Manrope et Material Symbols.
+- **Interface et documents** : Quill, Tabulator, SheetJS, PDF.js, pdf2md 0.2.2 (MIT), docx-preview 0.4.1 (Apache 2.0), JSZip 3.10.2 (MIT), PPTXjs 2.0.0 (MIT, `@meshesha/pptxjs`), postal-mime 2.4.4 (MIT-0), Mammoth, Marked, html2pdf.js (avec html2canvas et jsPDF), idb, Tailwind CSS ; polices Inter, Manrope et Material Symbols.
 - **Carte** : Leaflet 1.9.4 (BSD-2-Clause), Leaflet.markercluster 1.5.3 (MIT), MapLibre GL JS 5.24.2 (BSD-3-Clause), maplibre-gl-leaflet 0.1.4 (ISC).
 - **Contours des départements** : [france-geojson](https://github.com/gregoiredavid/france-geojson), d'après IGN ADMIN EXPRESS.
 - **Fonds de carte** : IGN ; OpenStreetMap, servi par [OpenFreeMap](https://openfreemap.org/).

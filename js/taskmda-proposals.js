@@ -112,7 +112,7 @@
     }
 
     /** Modifier ouvre un brouillon : les validateurs ne reçoivent que le texte terminé. */
-    const rewrite = ({ id, title, type, content, importance, validators, rule, dueDate, docIds }) => compose({ id, title, type, content, importance: normalizeImportance(importance), validators, rule, dueDate, docIds });
+    const rewrite = ({ id, title, type, content, importance, validators, rule, dueDate, docIds }) => compose({ id, title, type, content, importance, validators, rule, dueDate, docIds });
 
     async function remove(proposal) {
       const shown = sheet.getShown();
@@ -163,7 +163,7 @@
       }),
       async post(proposal) {
         const { id, title, content } = proposal;
-        const created = await opts.postsApi.create({ title: `Proposition acceptée : ${title}`, content: opts.toHtml(content), importance: normalizeImportance(proposal.importance), refs: [{ type: 'proposal', id, label: 'Voir la proposition' }] });
+        const created = await opts.postsApi.create({ title: `Proposition acceptée : ${title}`, content: opts.toHtml(content), importance: proposal.importance, refs: [{ type: 'proposal', id, label: 'Voir la proposition' }] });
         await follow(proposal, 'Annoncée dans le Fil d’info', created, { type: 'post', id: created.post?.postId, label: 'Information du Fil d’info' }, () => created.undo());
       }
     };
@@ -194,6 +194,7 @@
           ['decided', 'Décidées', (item) => !isOpen(item), 'open']
         ],
         filters: () => [
+          tools.importanceFilter,
           ['type', 'Type', TYPES, ({ type }, value) => type === value],
           ['status', 'Statut', STATUSES, ({ status }, value) => status === value]
         ],

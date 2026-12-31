@@ -25,11 +25,8 @@
   });
   const IMPORTANCE_LEVELS = Object.freeze([['normal', 'Normale'], ['important', 'Importante'], ['urgent', 'Urgente']]);
   const normalizeImportance = (value) => IMPORTANCE_LEVELS.some(([key]) => key === value) ? value : 'normal';
-  const importanceLabel = (value) => IMPORTANCE_LEVELS.find(([key]) => key === normalizeImportance(value))[1];
-  const importanceBadge = (value) => {
-    const level = normalizeImportance(value);
-    return level === 'normal' ? '' : `<span class="importance-badge is-${level}">${importanceLabel(level)}</span>`;
-  };
+  const IMPORTANCE_TAGS = Object.freeze({ important: '<span class="flow-tag is-warning">Importante</span>', urgent: '<span class="flow-tag is-bad">Urgente</span>' });
+  const importanceBadge = (value) => IMPORTANCE_TAGS[value] || '';
 
   function normalizeTaskStatusValue(rawStatus) {
     const value = normalizeSearch(rawStatus).trim();
@@ -122,6 +119,12 @@
     const date = new Date(dateValue);
     if (Number.isNaN(date.getTime())) return String(emptyLabel || '-');
     return date.toLocaleString('fr-FR');
+  }
+
+  /** Date d'un message, en toutes lettres ; telle quelle si elle est illisible. */
+  function formatMailDate(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value || '') : date.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
   }
 
   function normalizeCalendarYmd(rawValue) {
@@ -278,7 +281,6 @@
     normalizeTaskStatusValue,
     IMPORTANCE_LEVELS,
     normalizeImportance,
-    importanceLabel,
     importanceBadge,
     normalizeSearch,
     normalizeCatalogKey,
@@ -292,6 +294,7 @@
     formatFileSize,
     formatDate,
     formatDateTime,
+    formatMailDate,
     normalizeCalendarYmd,
     parseYmdLocalToDate,
     addDays,

@@ -44,7 +44,7 @@
 
   function createSections(tools, opts) {
     const { escapeHtml } = opts;
-    const { importanceBadge, normalizeImportance } = global.TaskMDACoreUtils;
+    const { importanceBadge } = global.TaskMDACoreUtils;
     const uniqueBy = (items, read) => [...new Map(items.map(read).filter(([key]) => key))].sort((a, b) => tools.byName(a[1], b[1]));
     const byDate = (a, b, direction = 1) => (b.at - a.at) * direction;
 
@@ -240,7 +240,7 @@
         ['feed', 'Dans le fil d’info', ({ isPublished }) => isPublished]
       ],
       filters: () => [
-        sharingFilter, projectFilter(notes), themeFilter(notes),
+        tools.importanceFilter, sharingFilter, projectFilter(notes), themeFilter(notes),
         ['tag', 'Étiquette', tools.listThemes(notes.items, ({ tags }) => tags), ({ tags }, value) => tags.includes(value)]
       ],
       summarize(items) {
@@ -290,7 +290,7 @@
       const choose = notes.chosen && tools.chooseHtml(notes, item, name);
       const star = `<button type="button" class="project-icon-btn list-action library-star" data-act="favorite" data-focus="favorite:${escapeHtml(item.id)}" aria-pressed="${item.isFavorite}" ${item.canEdit || !item.projectId ? '' : 'disabled'} aria-label="Favori : ${name}" title="${item.isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${icon('star')}</button>`;
       const info = details([
-        importanceBadge(normalizeImportance(item.record.importance)),
+        importanceBadge(item.importance),
         item.projectName && `${icon('folder')} ${escapeHtml(item.projectName)}`, personal(item), item.isPublished && `${icon('campaign')} Dans le fil d’info`,
         item.files && `${icon('attach_file')} ${countOf(item.files, 'fichier')}`, !item.isMine && escapeHtml(item.author), ...item.tags.map((tag) => `<span class="library-tag">${escapeHtml(tag)}</span>`)
       ]);

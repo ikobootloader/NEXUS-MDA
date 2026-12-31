@@ -1,5 +1,15 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (harmonisation des nouveautés)
+
+- **Lecteurs PDF et Word** : un seul cadre (`taskmda-reader.js`), chaque format ne fournissant que ses pages. Dans un document Word, agrandir garde désormais la page lue, la recherche part de la page affichée et ne bloque plus la frappe, et `Ctrl + F` ne s'ouvre plus derrière une question.
+- **Déplacement d'une tâche** : passe par `NexusAPI.tasks.move`, comme celui d'un document. Droits et pièces jointes sont vérifiés avant toute écriture.
+- **Workflow, tâches** : la liste et le tableau montrent de nouveau la pastille d'un agent, et le nom d'un groupe, d'un service ou d'une communauté. « Les miennes » comprend les tâches de mes groupes et de mes services.
+- **Importance** : filtre ajouté dans Notes, Fil d'info et Propositions ; étiquettes au même style que les statuts.
+- **Accueil** : une tâche récurrente due aujourd'hui n'est plus répétée dans l'agenda ; elle reste dans « Mes tâches ».
+- Doublons retirés : dates d'e-mail, position dans la cartographie, rattachement des comptes aux agents, normalisation de l'importance, responsable de secours dans Workflow.
+- README : docx-preview, JSZip et PPTXjs ajoutés aux bibliothèques, avec leur version.
+
 ## Mise à jour incrémentale - Décembre 2026 (corrections après revue de code)
 
 - **Workflow, attribution** : renseigner « Attribuée par » n'efface plus le responsable d'une tâche ancienne. « Attribuée à » et « Attribuée par » passent par le même enregistrement que les autres champs : bandeau « Annuler », historique de la fiche et restauration. `NexusAPI.workflow.assignTask` est retiré ; un destinataire supprimé entre-temps reste refusé.

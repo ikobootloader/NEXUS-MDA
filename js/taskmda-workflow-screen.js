@@ -166,7 +166,7 @@
       map: Object.entries(flow.FAMILIES),
       processes: [['approve', 'À valider par moi', flow.canApprove], ['mine', 'Les miens', isMine], ['incomplete', 'Incomplets', (process) => flow.missingIn(process).length > 0]],
       templates: [['published', 'Publiés', (template) => template.status === 'published']],
-      ...Object.fromEntries(['tasks', 'kanban', 'timeline'].map((key) => [key, [['mine', 'Les miennes', isMine], ['late', 'En retard', flow.isLate], ['high', 'Priorité haute', (task) => task.priority === 'high']]])),
+      ...Object.fromEntries(['tasks', 'kanban', 'timeline'].map((key) => [key, [['mine', 'Les miennes', flow.isMyTask], ['late', 'En retard', flow.isLate], ['high', 'Priorité haute', (task) => task.priority === 'high']]])),
       software: [['bare', 'Sans procédure', (software) => !flow.hasProcedure(software)]],
       contingency: [['late', 'Revue en retard', (plan) => Boolean(plan.nextReviewDate && plan.nextReviewDate < today())], ['untested', 'Jamais testés', (plan) => !plan.lastTestDate && !flow.exercisesOf(plan.id).length], ['critical', 'Critiques', (plan) => plan.criticality === 'critical']],
       governance: [['severe', 'Bloquant', ({ severe }) => severe], ['mine', 'Pour moi', ({ mine }) => mine]]
@@ -345,10 +345,11 @@
       const title = escapeHtml(nameIn('task', task));
       const off = canEdit() ? '' : ' disabled';
       const checklist = task.checklist || [];
+      const [party, partyId] = readParty(task.assignee);
       return {
         check: chosen ? chooser(task, nameIn('task', task)) : `<input type="checkbox" class="project-check" data-done="${id}" data-focus="done:${id}" aria-label="Terminée : ${title}"${flow.isOpen(task) ? '' : ' checked'}${off}>`,
         main: `<div class="project-task-main">${link('task', task.id)}${task.priority === 'high' ? icon('flag', 'project-task-flag').replace('aria-hidden="true"', 'role="img" aria-label="Priorité haute" title="Priorité haute"') : ''}${details(nameOf('process', task.processId), checklist.length && `${checklist.filter(({ done }) => done).length} sur ${checklist.length} cochés`, task.approvalStatus === 'rejected' && 'Refusée')}</div>`,
-        people: `<span class="project-task-people" title="${escapeHtml(task.assignedBy ? `Attribuée par ${flow.partyName(task.assignedBy)}` : '')}">${escapeHtml(flow.partyName(task.assignee || (task.ownerAgentId ? `agent:${task.ownerAgentId}` : '')) || 'Sans responsable')}</span>`,
+        people: `<span class="project-task-people" title="${escapeHtml(task.assignedBy ? `Attribuée par ${flow.partyName(task.assignedBy)}` : '')}">${(party === 'agent' && people([partyId])) || escapeHtml(flow.partyName(task.assignee) || 'Sans responsable')}</span>`,
         due: `<button type="button" class="project-task-due list-due${flow.isLate(task) ? ' is-late' : flow.isOpen(task) && task.dueDate === today() ? ' is-today' : ''}" data-menu="due" data-value="${id}" data-focus="due:${id}" popovertarget="workflow-menu" aria-label="Échéance de ${title} : ${task.dueDate ? formatDay(task.dueDate) : 'aucune'}"${off}>${task.dueDate ? formatDay(task.dueDate) : 'Échéance'}</button>`,
         status: `<select class="project-status" data-status="${id}" data-focus="status:${id}" aria-label="Statut : ${title}"${off}>${optionsHtml(optionsOf('taskStatus', task.status), task.status || 'todo')}</select>`,
         menu: menuButton('item', `task:${task.id}`, nameIn('task', task))
@@ -367,8 +368,8 @@
 
     const byLink = (kind, field, empty) => () => [...[...list(kind)].sort(byName(kind)).map((row) => [row.id, nameIn(kind, row), (task) => task[field] === row.id]), ['none', empty, (task) => !get(kind, task[field])]];
     const byParty = () => {
-      const values = [...new Set(rows.tasks.map((task) => task.assignee || (task.ownerAgentId ? `agent:${task.ownerAgentId}` : '')).filter(Boolean))];
-      return [...values.map((value) => [value, flow.partyName(value), (task) => (task.assignee || (task.ownerAgentId ? `agent:${task.ownerAgentId}` : '')) === value]), ['none', 'Sans responsable', (task) => !(task.assignee || task.ownerAgentId)]];
+      const values = [...new Set(rows.tasks.map(({ assignee }) => assignee).filter(Boolean))];
+      return [...values.map((value) => [value, flow.partyName(value), ({ assignee }) => assignee === value]), ['none', 'Sans responsable', ({ assignee }) => !assignee]];
     };
     const GROUPS = {
       when: ['Échéance', () => {

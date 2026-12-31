@@ -23,8 +23,8 @@
       return `${text[0].toUpperCase()}${text.slice(1)}.`;
     }
 
-    const renderEvent = ({ id, time, title, kind, recurring }) => `<li>
-      <button type="button" class="home-row" ${kind === 'task' ? `data-home-task="${escapeHtml(id)}"` : `data-home-event="${escapeHtml(id)}"`}><span class="home-time">${time || (kind === 'task' ? 'À faire' : 'Journée')}</span> <span class="home-row-title">${escapeHtml(title)}${kind === 'task' ? `<span class="home-row-text">${recurring ? 'Tâche récurrente' : 'Tâche'}</span>` : ''}</span></button>
+    const renderEvent = ({ id, time, title }) => `<li>
+      <button type="button" class="home-row" data-home-event="${escapeHtml(id)}"><span class="home-time">${time || 'Journée'}</span> <span class="home-row-title">${escapeHtml(title)}</span></button>
     </li>`;
 
     const renderMessage = ({ channelId, name, text, avatar, unread }) => `<li>
@@ -68,7 +68,6 @@
         if (!dataset) return;
         if (dataset.homeOpen) void opts.open(dataset.homeOpen);
         else if (dataset.homeEvent) void opts.openEvent(dataset.homeEvent);
-        else if (dataset.homeTask) void opts.openTask(dataset.homeTask);
         else if (dataset.homeChannel) void opts.openChannel(dataset.homeChannel);
         else if (dataset.homePost) void opts.openPost(dataset.homePost);
         else if (dataset.homeProject) void opts.openProject(dataset.homeProject);

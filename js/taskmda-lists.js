@@ -973,6 +973,7 @@
     /** `describe(tools)` renvoie les rubriques à ajouter : ce qui les distingue, avec les morceaux communs pour les dessiner. */
     function addSections(describe) {
       const added = describe({
+        importanceFilter: ['importance', 'Importance', global.TaskMDACoreUtils.IMPORTANCE_LEVELS, ({ importance }, value) => importance === value],
         textButton, optionsHtml, statusHtml, menuButtonHtml, chooseHtml, chosenClass, renderLimited, renderMonth, listThemes, moveTask, byName, readQuery, clearFilters, fillMenu, draw, render
       });
       added.forEach((section) => sections.push(Object.assign(section, { ...newState(), ...section })));

@@ -106,6 +106,12 @@ function getTaskAssigneeEntries(task, state = currentProjectState) {
   }];
 }
 
+/** Responsables d'une tâche, tels qu'on les enregistre ailleurs que dans son projet : leur nom ne dépend plus de ses membres. */
+function readTaskAssigneeFields(task, state) {
+  const assignees = getTaskAssigneeEntries(task, state || null);
+  return { assignees, assignee: assignees[0]?.name || '', assigneeUserId: assignees[0]?.userId || null };
+}
+
 function getTaskAssigneeNames(task, state = currentProjectState) {
   return getTaskAssigneeEntries(task, state)
     .map(a => String(a.name || '').trim())
@@ -378,97 +384,6 @@ async function undoTaskConversion(projectId, taskRef, archivedTask) {
   if (restored?.ok) await refreshTaskViews(restored);
 }
 
-async function moveTaskToProject(taskRef, projectId = null) {
-  const resolved = await resolveGlobalTaskFromRef(taskRef);
-  if (!resolved?.task) return { ok: false };
-  const nextProjectId = String(projectId || '').trim() || null;
-  const sourceProjectId = resolved.sourceType === 'project' ? resolved.projectId : null;
-  const sourceState = sourceProjectId ? resolved.state : null;
-  if (sourceProjectId === nextProjectId) return { ok: false, unchanged: true };
-  const source = resolved.task;
-  if (sourceProjectId) {
-    if (!canDeleteTaskInProject(source, sourceState)) {
-      showToast('Action non autorisée sur la tâche d’origine');
-      return { ok: false };
-    }
-    if (!ensureProjectResourceUnlockedForAction(sourceState, LOCK_SCOPE_TASK, source.taskId, 'Déplacement').ok) return { ok: false };
-  }
-  const targetState = nextProjectId ? await getProjectState(nextProjectId) : null;
-  if (nextProjectId && !targetState?.project) {
-    showToast('Projet introuvable');
-    return { ok: false };
-  }
-  if (nextProjectId && !canCreateTaskInProject(targetState)) {
-    showToast('Action non autorisée sur ce projet');
-    return { ok: false };
-  }
-
-  const projectOnlyFields = new Set([
-    'id', 'taskId', 'updatedAt', 'sharingMode', 'featureId', 'linkedDocIds',
-    'groupId', 'groupName', 'sourceType', 'sourceProjectId', 'sourceProjectName'
-  ]);
-  const described = Object.fromEntries(Object.entries(source).filter(([field]) => !projectOnlyFields.has(field)));
-  const assignees = getTaskAssigneeEntries(source, sourceState).map((entry) => ({
-    agentId: entry?.agentId ? String(entry.agentId).trim() : null,
-    userId: entry?.userId ? String(entry.userId).trim() : null,
-    name: String(entry?.name || '').trim(),
-    email: String(entry?.email || '').trim()
-  })).filter((entry) => entry.agentId || entry.userId || entry.name || entry.email);
-  const primary = assignees[0] || { userId: null, name: '', email: '' };
-  const sourceAttachments = source.attachments || [];
-  const attachments = await copyAttachmentsToProject(sourceAttachments, nextProjectId || 'global');
-  const failedCopy = sourceAttachments.some((attachment, index) => attachment?.storageMode === 'fs'
-    && attachment.storagePath && attachments[index]?.storagePath === attachment.storagePath);
-  if (failedCopy) {
-    showToast('Déplacement impossible : une pièce jointe du dossier partagé ne peut pas être recopiée.');
-    return { ok: false };
-  }
-  const taskData = {
-    ...described,
-    createdBy: source.createdBy || currentUser.userId,
-    movedFrom: [...(source.movedFrom || []), movedTaskKey({ sourceProjectId, taskId: source.taskId, id: source.id })],
-    movedAt: Date.now(),
-    assignee: primary.name || '',
-    assigneeUserId: primary.userId || null,
-    assignees,
-    theme: source.theme || targetState?.themes?.[0] || 'General',
-    subtasks: normalizeTaskSubtasks(source),
-    attachments,
-    featureId: null,
-    groupId: null,
-    groupName: null
-  };
-  if (!nextProjectId) taskData.sharingMode = 'private'; // hors projet, une tâche reste sur ce poste
-  const created = await nexusApi.tasks.create(taskData, nextProjectId ? { projectId: nextProjectId } : {});
-  if (!created.ok) return created;
-  const removed = await nexusApi.tasks.remove(taskRef, { silent: true });
-  if (!removed.ok) {
-    await nexusApi.tasks.remove(created.ref, { system: true, silent: true });
-    return removed;
-  }
-  return {
-    ok: true,
-    ref: created.ref,
-    projectId: nextProjectId,
-    sourceProjectId,
-    projectName: targetState?.project.name || 'Hors projet',
-    async undo() {
-      let restored = null;
-      if (sourceProjectId) {
-        restored = await nexusApi.tasks.create({ ...source, movedAt: Date.now() }, { projectId: sourceProjectId, system: true });
-        if (!restored.ok) return restored;
-      }
-      const removedTarget = await nexusApi.tasks.remove(created.ref, { system: true, silent: true });
-      if (!removedTarget.ok) {
-        if (restored?.ref) await nexusApi.tasks.remove(restored.ref, { system: true, silent: true });
-        return removedTarget;
-      }
-      if (!sourceProjectId) await nexusApi.tasks.saveStandaloneRecord(source);
-      return { ok: true, ref: taskRef, projectId: sourceProjectId, sourceProjectId: nextProjectId };
-    }
-  };
-}
-
 async function convertTaskToProject(taskRef, options = {}) {
   const resolved = await resolveGlobalTaskFromRef(taskRef);
   if (!resolved?.task) {
@@ -499,18 +414,6 @@ async function convertTaskToProject(taskRef, options = {}) {
   const descriptionHtml = sanitizeProjectDescriptionHtml(
     String(task.descriptionHtml || task.description || '').trim()
   );
-  const assignees = Array.isArray(task.assignees) && task.assignees.length > 0
-    ? task.assignees
-    : getTaskAssigneeEntries(task, sourceState);
-  const preparedAssignees = assignees
-    .map((entry) => ({
-      agentId: entry?.agentId ? String(entry.agentId).trim() : null,
-      userId: entry?.userId ? String(entry.userId).trim() : null,
-      name: String(entry?.name || '').trim(),
-      email: String(entry?.email || '').trim()
-    }))
-    .filter((entry) => entry.agentId || entry.userId || entry.name || entry.email);
-  const primaryAssignee = preparedAssignees[0] || { userId: null, name: '', email: '' };
   const firstTaskId = uuidv4();
   // Tout ce qui décrit la tâche suit, sauf son identité et sa place d'avant.
   const { id, createdAt, updatedAt, archivedAt, featureId, sharingMode: formerSharing, convertedProjectId, convertedAt, ...described } = task;
@@ -544,9 +447,7 @@ async function convertTaskToProject(taskRef, options = {}) {
           ...described,
           taskId: firstTaskId,
           createdBy: task.createdBy || currentUser.userId,
-          assignee: primaryAssignee.name || '',
-          assigneeUserId: primaryAssignee.userId || null,
-          assignees: preparedAssignees,
+          ...readTaskAssigneeFields(task, sourceState),
           description: getProjectDescriptionPlainText(descriptionHtml).trim() || String(task.description || '').trim(),
           descriptionHtml: descriptionHtml || '',
           groupId: firstGroupId,

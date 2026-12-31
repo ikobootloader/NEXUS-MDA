@@ -45,6 +45,7 @@
     failed: 'Enregistrement impossible, la modification est annulée'
   };
   const ARCHIVED_PROJECT = 'Projet archivé pour tous : il doit être restauré pour être modifié';
+  const { normalizeImportance } = global.TaskMDACoreUtils;
   const TASK_REFUSALS = { 'not-found': 'Tâche introuvable', invalid: 'Le titre est requis' };
   const NOTE_REFUSALS = { 'not-found': 'Note introuvable', invalid: 'Ajoutez un titre ou un contenu' };
   const DOCUMENT_REFUSALS = { 'not-found': 'Document introuvable', invalid: 'Le nom du document est requis' };
@@ -420,6 +421,47 @@
       return found.ok ? taskWriter.removeLater(found, options) : found;
     }
 
+    /** Déplace une tâche vers un autre projet, ou hors projet si `projectId` est vide. `undo()` la remet à sa place, sous sa première référence. */
+    async function move(target, projectId = null, options = {}) {
+      const found = await check(target, 'remove', { label: 'Déplacement', ...options });
+      if (!found.ok) return found;
+      const { task } = found;
+      const sourceProjectId = found.projectId || null;
+      const nextProjectId = projectId || null;
+      if (nextProjectId === sourceProjectId) return { ...found, unchanged: true };
+      const state = nextProjectId ? await opts.getProjectState(nextProjectId) : null;
+      if (nextProjectId && !state?.project) return refuse('not-found', options, PROJECT_REFUSALS['not-found']);
+      if (nextProjectId && !opts.canCreate(state)) return refuse('forbidden', options, 'Action non autorisée sur le projet cible');
+      const attachments = await opts.copyAttachments(task.attachments || [], nextProjectId || 'global');
+      // Restée à sa place, une pièce jointe garde la clé de son projet d'origine, que les membres de l'autre n'ont pas.
+      if (attachments.some(({ storageMode, storagePath }, index) => storageMode === 'fs' && storagePath === task.attachments[index].storagePath)) {
+        return refuse('offline', options, 'Déplacement impossible : une pièce jointe du dossier partagé ne peut pas être recopiée');
+      }
+      const { id, taskId, updatedAt, sharingMode, featureId, linkedDocIds, groupId, groupName, ...content } = task;
+      const created = await create({
+        ...content,
+        ...opts.readAssignees(task, found.state),
+        createdBy: task.createdBy || opts.getUserId(),
+        theme: task.theme || state?.themes?.[0] || 'General',
+        attachments,
+        movedFrom: [...(task.movedFrom || []), opts.buildMovedKey({ sourceProjectId, taskId, id })],
+        movedAt: Date.now(),
+        ...(nextProjectId ? {} : { sharingMode: 'private' }) // hors projet, une tâche reste sur ce poste
+      }, { ...options, projectId: nextProjectId });
+      if (!created.ok) return created;
+      await remove(found.ref, { system: true });
+      return {
+        ...created,
+        sourceProjectId,
+        async undo() {
+          if (sourceProjectId) await create({ ...task, movedAt: Date.now() }, { projectId: sourceProjectId, system: true });
+          else await opts.writeStandalone(task);
+          await remove(created.ref, { system: true, silent: true });
+          return { ok: true, ref: found.ref, projectId: sourceProjectId, sourceProjectId: nextProjectId };
+        }
+      };
+    }
+
     /** Enregistre telle quelle une tâche hors projet complète (import, reprise d'identités). */
     async function saveStandaloneRecord(task) {
       if (!task?.id) throw new Error('Tâche sans identifiant');
@@ -502,7 +544,7 @@
 
     async function updateNote(target, rawChanges, options = {}) {
       const changes = { ...rawChanges };
-      if ('importance' in changes) changes.importance = global.TaskMDACoreUtils.normalizeImportance(changes.importance);
+      if ('importance' in changes) changes.importance = normalizeImportance(changes.importance);
       NOTE_PROTECTED_FIELDS.forEach((field) => delete changes[field]);
       const found = await checkNote(target, options, isPersonal(changes));
       if (!found.ok) return found;
@@ -517,7 +559,7 @@
       const state = projectId ? await opts.getProjectState(projectId) : null;
       if (projectId && !state?.project) return refuse('not-found', options, PROJECT_REFUSALS['not-found']);
       if (projectId && !opts.canCreateNote(state)) return forbid(state, options);
-      const note = { ...data, importance: global.TaskMDACoreUtils.normalizeImportance(data.importance), noteId: data.noteId || opts.uuid(), ...opts.getAuthor() };
+      const note = { ...data, importance: normalizeImportance(data.importance), noteId: data.noteId || opts.uuid(), ...opts.getAuthor() };
       try {
         if (projectId) {
           await publish(projectId, opts.EventTypes.CREATE_NOTE, note);
@@ -963,7 +1005,7 @@
       if (isEmptyPost(data)) return refuse('invalid', options, POST_REFUSALS.invalid);
       const { createdBy, createdByName } = opts.getAuthor();
       const now = Date.now();
-      const post = { mentions: [], refs: [], audienceUnits: [], ...data, importance: global.TaskMDACoreUtils.normalizeImportance(data.importance), postId: opts.uuid(), authorUserId: createdBy, authorName: createdByName, createdAt: now, updatedAt: now };
+      const post = { mentions: [], refs: [], audienceUnits: [], ...data, importance: normalizeImportance(data.importance), postId: opts.uuid(), authorUserId: createdBy, authorName: createdByName, createdAt: now, updatedAt: now };
       try {
         await savePost(post);
       } catch (error) {
@@ -975,7 +1017,7 @@
 
     async function updatePost(postId, rawChanges, options = {}) {
       const changes = { ...rawChanges, editedAt: Date.now() };
-      if ('importance' in changes) changes.importance = global.TaskMDACoreUtils.normalizeImportance(changes.importance);
+      if ('importance' in changes) changes.importance = normalizeImportance(changes.importance);
       POST_PROTECTED_FIELDS.forEach((field) => delete changes[field]);
       const found = await checkPost(postId, options);
       if (!found.ok) return found;
@@ -1164,7 +1206,7 @@
       const id = opts.uuid();
       try {
         const saved = await persistProposal({ ok: true, id, proposal: {
-          type: 'other', content: '', rule: 'all', dueDate: '', docIds: [], ...data, importance: global.TaskMDACoreUtils.normalizeImportance(data.importance), ...opts.getAuthor(), id, refs: [], archivedAt: null, sharingMode: 'shared', createdAt: now, textAt: now
+          type: 'other', content: '', rule: 'all', dueDate: '', docIds: [], ...data, importance: normalizeImportance(data.importance), ...opts.getAuthor(), id, refs: [], archivedAt: null, sharingMode: 'shared', createdAt: now, textAt: now
         } }, {});
         return { ...saved, undo: () => removeProposal(id, options) };
       } catch (error) {
@@ -1178,7 +1220,7 @@
       const found = await checkProposal(id, options);
       if (!found.ok) return found;
       const changes = onlyChanged(found.proposal, rawChanges);
-      if ('importance' in changes) changes.importance = global.TaskMDACoreUtils.normalizeImportance(changes.importance);
+      if ('importance' in changes) changes.importance = normalizeImportance(changes.importance);
       if (!Object.keys(changes).length) return { ...found, id, unchanged: true };
       if (global.TaskMDAProposals.TEXT_FIELDS.some((field) => field in changes)) {
         if (found.state.status === 'accepted' || found.proposal.archivedAt) return refuse('forbidden', options, PROPOSAL_REFUSALS.forbidden);
@@ -1847,7 +1889,7 @@
       workflow: Object.freeze({
         load: loadWorkflow, list: (storeName) => workflowRows.get(storeName), get: findWorkflowRow, run: runWorkflow, canEdit: canEditWorkflow
       }),
-      tasks: Object.freeze({ list, create, update, setStatus, archive, restore, remove, removeLater, saveStandaloneRecord })
+      tasks: Object.freeze({ list, create, update, setStatus, archive, restore, move, remove, removeLater, saveStandaloneRecord })
     };
   }
 

@@ -40,7 +40,7 @@ async function refreshGlobalTaxonomyCache() {
       };
     })
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
-  groupCatalog = (await buildWorkflowUnitGroups())
+  groupCatalog = (await readWorkflowMembers()).unitGroups
     .concat(globalGroupCatalog.map((group) => ({ ...group, source: 'local' })));
   globalSoftwareVersionCatalog = (softwareVersions || [])
     .filter(item => item && item.softwareId && item.softwareName && item.version)

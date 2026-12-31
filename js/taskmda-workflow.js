@@ -321,6 +321,14 @@
     const serviceIdsOf = (agent) => idList([agent.serviceId, ...idList(agent.serviceIds)]);
     const groupsOf = (agent) => rows.groups.filter((group) => idList(group.memberAgentIds).includes(agent.id) || idList(agent.groupIds).includes(group.id));
 
+    /** Tâche attribuée à moi, à l'un de mes groupes ou à l'un de mes services. */
+    function isMyTask(task) {
+      const [kind, id] = readParty(task.assignee);
+      if (kind === 'group') return myAgents().some((agent) => groupsOf(agent).some((group) => group.id === id));
+      if (kind === 'service') return myAgents().some((agent) => serviceIdsOf(agent).includes(id));
+      return kind === 'agent' && isMe(id);
+    }
+
     /** Valeur d'un champ telle que la fiche la montre. */
     function read(kind, row, key) {
       if (kind !== 'agent') return row[key];
@@ -1161,8 +1169,8 @@
           actions: [...(canReject(process) ? [['Refuser', () => rejectProcess(process.id)]] : []), ...(canApprove(process) ? [['Approuver', () => approveProcess(process.id)]] : [])], mine: canApprove(process)
         });
       });
-      rows.tasks.filter((task) => task.status === 'ready_for_review').forEach((task) => add('approve', false, 'task', task.id, task.title, `Tâche terminée, à valider${task.ownerAgentId ? `. Responsable : ${nameOf('agent', task.ownerAgentId)}` : ''}`,
-        { actions: editable ? [['Approuver', () => change('task', task.id, { status: 'approved' })]] : [], mine: isMe(task.ownerAgentId) }));
+      rows.tasks.filter((task) => task.status === 'ready_for_review').forEach((task) => add('approve', false, 'task', task.id, task.title, `Tâche terminée, à valider${task.assignee ? `. Responsable : ${nameOf(...readParty(task.assignee))}` : ''}`,
+        { actions: editable ? [['Approuver', () => change('task', task.id, { status: 'approved' })]] : [], mine: isMyTask(task) }));
       const about = (row) => `${beneficiaryOf(row)}, ${nameOf('software', row.softwareId) || 'logiciel supprimé'}`;
       rows.permissionRequests.filter((request) => ['submitted', 'approved'].includes(request.status)).forEach((request) => {
         const isWaiting = request.status === 'submitted';
@@ -1328,7 +1336,7 @@
     }
 
     return Object.freeze({
-      rows, load, list, get, read, nameIn, nameOf, partyName, canEdit, isManager, isAdmin, listUsers, userName, isMe, myAgents, jobTitleOf, serviceIdsOf, groupsOf,
+      rows, load, list, get, read, nameIn, nameOf, partyName, canEdit, isManager, isAdmin, listUsers, userName, isMe, isMyTask, myAgents, jobTitleOf, serviceIdsOf, groupsOf,
       isOpen, isLate, stepsOf, flowsOf, isAssigned, actionsOf, activationOf, exercisesOf, reviewsOf, partsOf, readinessOf, alertsOf, versionsOf, currentVersionOf, validationOf, nextLevelOf, canApprove, canReject, missingIn, hasProcedure, strayGroupsOf,
       FAMILIES, relations, citedBy, historyOf, change, changeMany, create, describeRemoval, remove, restoreField,
       addStep, linkSteps, changeFlow, removeFlow, relink, moveStep, duplicateStep, addBranches,
