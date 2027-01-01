@@ -1,5 +1,15 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Janvier 2027 (taille du texte : la fiche seulement)
+
+- **Fil d'info** : agrandir le texte dans la fiche d'une information ne change plus la taille du texte dans le fil, ni sur l'accueil. Le choix reste gardé d'une fiche à l'autre.
+
+## Mise à jour incrémentale - Janvier 2027 (ViaTrajectoire pour les personnes âgées)
+
+- **Cartographie (1.0.2)** : la fiche d'un EHPAD ou d'une unité de soins de longue durée ouvre sa fiche ViaTrajectoire, comme pour le handicap.
+- Adresse vérifiée sur le site le 1er janvier 2027 : dans l'Orne, 52 des 53 établissements classés EHPAD et les 2 unités de soins de longue durée ont une fiche. L'exception est l'accueil de jour L'Intermède, classé EHPAD dans FINESS.
+- Pas de lien pour les résidences autonomie, les accueils de jour et les EHPA : ceux de l'Orne qui ont été essayés (18, 3 et 1) n'ont pas de fiche dans ViaTrajectoire.
+
 ## Mise à jour incrémentale - Janvier 2027 (« Établissements et adresses » retirée)
 
 - **La page `Réglages › Établissements et adresses` est retirée** : la Cartographie cherche désormais les structures et les adresses.

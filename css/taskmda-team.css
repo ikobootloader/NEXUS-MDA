@@ -307,8 +307,11 @@ html.dark .feed-mention {
   color: var(--bleu-82);
 }
 
+.feed-sheet-read .feed-item-body {
+  zoom: var(--reading-zoom, 1); /* choisie par qui lit, pour les fiches seulement */
+}
+
 .feed-item-body {
-  zoom: var(--reading-zoom, 1); /* choisie par qui lit, dans la fiche */
   font-size: 14px;
   line-height: 1.5;
   color: var(--ui-action-text);

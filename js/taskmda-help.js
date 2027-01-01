@@ -54,7 +54,7 @@
       'Publications de l’équipe et activité automatique regroupée ; une fiche pour lire, écrire et modifier.',
       '« Ajouter au calendrier » crée un événement déjà rempli. Si une date à venir est écrite dans le texte, le bouton apparaît sous l’information.',
       'Interne : de la MDA ou du Département. Externe : d’ailleurs, avec sa source, comme la CNSA ou un éditeur ; les deux se filtrent.',
-      'Pour lire plus gros, ouvrez l’information : « A+ » en haut de la fiche, ou Ctrl + molette, agrandit le texte jusqu’à 200 %. Le choix est gardé, pour vous seul.',
+      'Pour lire plus gros, ouvrez l’information : « A+ » en haut de la fiche, ou Ctrl + molette, agrandit son texte jusqu’à 200 %. Le choix est gardé pour les autres fiches, pour vous seul ; le fil garde sa taille.',
       'En écrivant, la taille d’un passage se choisit dans la barre au-dessus du texte ; « Plus de mise en forme » montre les autres réglages.',
       'Le brouillon reste sur ce poste jusqu’à « Publier ».',
       'Le contenu d’un fichier ou d’un e-mail peut être repris dans le texte ; les destinataires se choisissent par unité.'

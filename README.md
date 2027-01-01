@@ -100,7 +100,7 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 - Versions d'un document : **Déposer une nouvelle version** depuis sa fiche, avec un commentaire ; les 10 dernières restent consultables, se rétablissent ou s'effacent définitivement. Un contenu modifié dans NEXUS crée aussi une version, une seule par heure et par personne.
 - Information du fil ou note inscrite au calendrier en deux clics, à la date lue dans son texte.
 - Fil d'info qui distingue les informations internes de celles qui viennent de l'extérieur, avec leur source.
-- Texte d'une information agrandi jusqu'à 200 % par qui la lit ; le choix est gardé sur son poste.
+- Texte d'une information agrandi jusqu'à 200 % dans sa fiche, par qui la lit, sans changer le fil ; le choix est gardé sur son poste.
 - Aperçu des PDF, des fichiers Word `.docx` et des présentations PowerPoint `.pptx` dans leur fiche ; le rendu Office peut différer de l'original. Les anciens formats `.doc` et `.ppt` restent téléchargeables sans aperçu.
 - Aperçu des fichiers `.eml` avec en-têtes, corps du message et pièces jointes téléchargeables.
 - PDF et Word se lisent dans le même cadre : navigation par page, zoom qui garde la page lue, recherche à partir de la page affichée (`Ctrl + F`) et plein écran.
@@ -146,6 +146,7 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 Fournie comme extension : elle se coupe dans `Réglages › Extensions`.
 
 - Structures d'accompagnement par département : guichets publics, établissements FINESS, insertion et médiation numérique.
+- Lien vers la fiche ViaTrajectoire : établissements pour personnes handicapées, EHPAD et unités de soins de longue durée.
 - Recherche d'adresses, structures à proximité, et trajet optimisé jusqu'à 15 destinations avec distance, durée et coût du carburant.
 - Import Excel ou CSV, export GeoJSON.
 

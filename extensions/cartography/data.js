@@ -29,8 +29,10 @@
     // Prix des carburants en temps réel, station par station (prix-carburants.gouv.fr)
     fuel: 'https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records',
     // Lien ViaTrajectoire : {finess} est remplacé par le numéro FINESS géographique.
-    // Schéma vérifié pour le handicap ; celui des personnes âgées reste à confirmer (null = pas de lien).
-    viatrajectoire: { ph: 'https://usager.viatrajectoire.fr/fiche-etablissement/personnes-situation-handicap/{finess}', pa: null }
+    viatrajectoire: {
+      ph: 'https://usager.viatrajectoire.fr/fiche-etablissement/personnes-situation-handicap/{finess}',
+      pa: 'https://usager.viatrajectoire.fr/fiche-etablissement/personnes-agees/{finess}'
+    }
   };
   /** Clé, nom, couleur, icône. */
   const THEMES = [
@@ -77,7 +79,7 @@
     '87.10C': ['esms', 'Hébergement médicalisé pour adultes handicapés et autre', 'ph'],
     '87.20A': ['esms', 'Hébergement social pour handicapés mentaux et malades mentaux', 'ph'],
     '87.20B': ['soins', 'Hébergement social pour toxicomanes', null],
-    '87.30A': ['esms', 'Hébergement social pour personnes âgées', 'pa'],
+    '87.30A': ['esms', 'Hébergement social pour personnes âgées', null],
     '87.30B': ['esms', 'Hébergement social pour handicapés physiques', 'ph'],
     '87.90A': ['esms', 'Hébergement social pour enfants en difficultés', null],
     '87.90B': ['logement', 'Hébergement social pour adultes et familles en difficultés', null],
@@ -529,8 +531,10 @@
   }
 
   const PH_CATS = new Set([437, 448, 449, 255, 395, 390, 183, 192, 186, 194, 195, 196, 182, 246, 188, 189, 445, 446, 382, 252, 253]);
-  const PA_CATS = new Set([500, 202, 207]);
-  /** Public d'une catégorie FINESS : handicap (`ph`), personnes âgées (`pa`), ou `null`. */
+  // EHPAD et soins de longue durée. Sans lien : résidences autonomie (202), accueils de jour (207) et EHPA (502), absents de ViaTrajectoire
+  // dans l'Orne (vérifié le 1er janvier 2027) ; le lien ouvrirait « Page non trouvée ».
+  const PA_CATS = new Set([500, 362]);
+  /** Fiches ViaTrajectoire d'une catégorie FINESS : handicap (`ph`), personnes âgées (`pa`), ou `null`. */
   const publicOf = (cat) => (PH_CATS.has(cat) ? 'ph' : PA_CATS.has(cat) ? 'pa' : null);
 
   function viaTrajectoireLinks(x) {
