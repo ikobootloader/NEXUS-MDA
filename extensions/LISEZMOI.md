@@ -68,6 +68,7 @@ NexusAPI.extensions.register('bloc-du-jour', (nexus) => ({
 | `api` | `1` |
 | `menu` | `documents`, `exchanges` (Échanges) ou `organisation` |
 | `icon` | Nom d'une icône [Material Symbols](https://fonts.google.com/icons) |
+| `startsOff` | `true` : fournie avec NEXUS mais coupée, jusqu'à ce que la personne l'active sur son poste. Facultatif |
 | `scripts`, `styles` | Fichiers chargés, dans cet ordre |
 
 Dans l'archive, les noms de fichiers n'ont ni espace ni accent. Sont acceptés : `.js`, `.css`, `.json`, `.md`, `.txt`, `.svg`, `.png`, `.jpg`, `.webp`, `.woff2` et `LICENSE`.

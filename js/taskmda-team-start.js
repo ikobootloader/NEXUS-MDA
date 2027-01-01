@@ -282,21 +282,11 @@ async function unlinkSharedFolder() {
 async function logout() {
   if (!await window.TaskMDAUI.askConfirm("Se déconnecter de l'application maintenant ?", { confirmLabel: 'Se déconnecter' })) return;
   try {
-    await taskSheetRuntime.close();
+    await closeOtherSheets(); // elles terminent leurs enregistrements
     await window.TaskMDAUI.settleUndo();
-    closeMobileSidebar();
-    toggleNotificationsPanel(false);
     stopBackgroundWork();
-    nexusApi.clearCache();
-    currentProjectId = null;
-    currentProjectState = null;
-    currentProjectEvents = [];
-    editingMessageId = null;
-    activeProjectView = 'overview';
-    clearHeaderSearch();
     window.TaskMDACrypto.lock();
-    window.TaskMDACrypto.showLockScreen('unlock');
-    document.getElementById('main-content').classList.add('hidden');
+    location.reload(); // rien de déchiffré ne reste dans la page ni en mémoire
   } catch (error) {
     console.error('Logout error:', error);
     showToast(`Erreur déconnexion: ${error.message}`);
@@ -340,5 +330,16 @@ window.addEventListener('storage', ({ key }) => {
   if (window.TaskMDACrypto.isSaltKey(key) && window.TaskMDACrypto.isUnlocked()) location.reload();
 });
 
+/**
+ * Pour pouvoir rouvrir un onglet, Chrome écrit en clair sur le disque le contenu de tout champ affiché, même un mot de passe montré.
+ * `autocomplete="off"` l'en empêche : il est posé sur chaque champ dès qu'il entre dans la page.
+ */
+function keepFieldsOffDisk() {
+  const protect = (root) => root.querySelectorAll('input, select, textarea').forEach((field) => { if (!field.autocomplete) field.autocomplete = 'off'; });
+  protect(document);
+  new MutationObserver((changes) => new Set(changes.map(({ target }) => target)).forEach(protect)).observe(document, { childList: true, subtree: true });
+}
+
+keepFieldsOffDisk();
 initTheme();
 bindLockScreen();

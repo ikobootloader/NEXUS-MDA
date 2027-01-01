@@ -1,0 +1,130 @@
+/* Correcteur : le texte à gauche, la proposition à droite */
+.corr {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.corr-column {
+  display: grid;
+  gap: 12px;
+}
+
+.corr-column > h2,
+[data-corr="setup"] > h2 {
+  color: var(--text-strong);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+[data-corr="setup"] > .corr-actions {
+  margin-top: 12px;
+}
+
+.corr-column > .project-notice,
+.corr-warning {
+  margin: 0;
+}
+
+.corr-column > .project-field {
+  padding-inline: 0;
+}
+
+.corr-modes,
+.corr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.corr-modes {
+  gap: 8px;
+}
+
+.corr-actions .home-link {
+  margin: 0;
+}
+
+.corr-actions .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.corr .btn-primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.corr-count {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.corr-count.is-over {
+  color: var(--project-late);
+  font-weight: 600;
+}
+
+.corr-draft {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.corr-draft .project-field {
+  padding-inline: 0 8px;
+}
+
+.corr-draft[hidden],
+.corr-column > [hidden] {
+  display: none;
+}
+
+.corr-text {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.corr-column summary {
+  color: var(--primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.corr-hint {
+  color: var(--text-secondary);
+}
+
+.corr-column progress,
+[data-corr="setup"] progress {
+  width: 100%;
+  accent-color: var(--primary);
+}
+
+.corr-proposal {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--project-hollow);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.corr-proposal ins {
+  background: color-mix(in srgb, var(--project-done) 22%, transparent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.corr-proposal del {
+  color: var(--project-late);
+}

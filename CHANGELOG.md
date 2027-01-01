@@ -1,5 +1,32 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Janvier 2027 (Correcteur coupé par défaut)
+
+- **Le Correcteur (1.0.2) n'est plus actif d'office** : il n'apparaît pas et rien n'en est chargé tant qu'on ne l'active pas dans `Réglages › Extensions`, sur chaque poste. Le vocabulaire déjà enregistré est gardé.
+- Une extension peut demander à être fournie coupée : `startsOff`, dans `extension.json`.
+
+## Mise à jour incrémentale - Janvier 2027 (rien en clair sur le poste)
+
+- **Corrigé** : pour pouvoir rouvrir un onglet, Chrome écrivait en clair sur le disque le contenu de tous les champs affichés : titre d'une tâche ou d'une note, message en cours, recherche, **et le mot de passe de NEXUS si on l'affichait avec l'œil**. Chaque champ de NEXUS et de ses extensions l'interdit désormais.
+- **Corrigé** : l'aperçu d'une page HTML jointe, ou d'un PDF illisible par NEXUS, y écrivait tout le fichier.
+- **Corrigé** : après la déconnexion, le texte déchiffré restait dans la page. Elle est maintenant rechargée, une fois les fiches ouvertes enregistrées. Chrome peut redemander l'accès au dossier partagé à la connexion suivante.
+- La base de données, elle, était bien chiffrée. Détail dans `DECISIONS_SECURITE.md`. Nouveau test : `traces.test.js`.
+
+## Mise à jour incrémentale - Janvier 2027 (Correcteur 1.0.1, revue de sécurité)
+
+- **Corrigé** : si la vérification orthographique avancée de Chrome était activée, elle pouvait envoyer le texte du Correcteur à Google. Elle y est coupée.
+- **Corrigé** : l'IA pouvait inventer un passage à la place d'une ligne vide, dans un texte long ; une réponse vide pouvait remplacer le texte ; la mémoire de l'IA n'était pas rendue après une panne.
+- Données personnelles : IBAN, téléphones écrits avec des barres et dates de naissance sans jour sont repérés ; le destinataire est contrôlé aussi.
+
+## Mise à jour incrémentale - Janvier 2027 (Correcteur)
+
+- **Nouvelle extension, `Documents › Correcteur`** : corriger l'orthographe, corriger et reformuler, ou rédiger un texte selon une demande (destinataire, ton, longueur). Elle se coupe dans `Réglages › Extensions`.
+- **L'IA est celle de Chrome et travaille sur le poste** : aucun texte n'est envoyé ni enregistré, sans compte ni clé. Chrome la télécharge une seule fois, au clic sur **Préparer l'IA** : il faut Chrome 149 et 22 Go libres sur le disque.
+- Un rappel permanent demande de ne saisir aucune donnée personnelle ou sensible. Numéros de sécurité sociale, téléphones, e-mails et dates de naissance sont repérés et se masquent d'un clic ; les noms et la santé ne peuvent pas l'être.
+- Les changements sont surlignés, et rien n'est remplacé sans accord. Un nombre ou un sigle modifié par l'IA est signalé.
+- Le vocabulaire du service (« PCH : prestation de compensation du handicap ») se complète sur chaque poste.
+- Nouveau test : `correcteur.test.js`, avec une IA fictive. La qualité des corrections est à juger avec la vraie.
+
 ## Mise à jour incrémentale - Janvier 2027 (période d'une tâche)
 
 - **Corrigé** : dans la liste des tâches, une échéance sur une période passait sous le statut. Elle s'écrit maintenant en court (« 23 → 31 déc. ») dans une colonne plus large ; les dates complètes restent au survol. De même dans un projet et dans la liste des projets.

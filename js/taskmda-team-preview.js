@@ -25,10 +25,12 @@ function hardenPreviewLinks(root) {
   });
 }
 
-function addPreviewFrame(element, src, title, isSandboxed = false) {
+/** L'adresse d'un cadre est écrite en clair sur le disque par Chrome : une adresse `data:` y mettrait tout le fichier. */
+function addPreviewFrame(element, data, title, isSandboxed = false) {
   const frame = Object.assign(document.createElement('iframe'), { title, className: 'w-full rounded-lg border border-slate-200 bg-white' });
   if (isSandboxed) frame.setAttribute('sandbox', ''); // ni script, ni formulaire, ni fenêtre : une page jointe peut être un piège
-  frame.src = src;
+  const type = data.slice('data:'.length, data.indexOf(',')).replace(/;base64$/i, ''); // avec l'encodage du texte, s'il est indiqué
+  frame.src = URL.createObjectURL(new Blob([decodeDataUrlToBytes(data)], { type }));
   element.append(frame);
 }
 

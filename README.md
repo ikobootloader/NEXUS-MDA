@@ -153,6 +153,14 @@ Fournie comme extension : elle se coupe dans `Réglages › Extensions`.
 - Recherche d'adresses, structures à proximité, et trajet optimisé jusqu'à 15 destinations avec distance, durée et coût du carburant.
 - Import Excel ou CSV, export GeoJSON.
 
+### Correcteur
+
+Fourni comme extension, **coupé par défaut** : il s'active sur chaque poste dans `Réglages › Extensions`.
+
+- Orthographe seule, orthographe et reformulation, ou rédaction selon une demande.
+- L'IA intégrée à Chrome travaille sur le poste. Chrome 149 ou plus récent la télécharge une fois, à la demande : 22 Go libres, et 16 Go de mémoire ou une carte graphique de plus de 4 Go.
+- Changements surlignés, nombres et sigles modifiés signalés, données personnelles reconnaissables repérées. **Ne pas y saisir de données personnelles ou sensibles, et relire chaque proposition.**
+
 ### RGPD
 
 - Registre des traitements partagé avec l'équipe ; chaque fiche indique ce qui lui manque et garde son historique.
@@ -161,7 +169,7 @@ Fournie comme extension : elle se coupe dans `Réglages › Extensions`.
 
 ### Extensions
 
-- Des rubriques en plus, chacune dans son dossier ; la Cartographie est la première.
+- Des rubriques en plus, chacune dans son dossier ; la Cartographie et le Correcteur sont fournis.
 - Activées ou coupées sur chaque poste ; ajoutées depuis un fichier `.zip`, mises à jour ou retirées par l'administrateur, dans `Réglages › Extensions`.
 - Écrire la sienne demande deux fichiers : voir [`extensions/LISEZMOI.md`](extensions/LISEZMOI.md).
 
@@ -184,6 +192,7 @@ Une sauvegarde est chiffrée par son propre mot de passe : sans lui, elle est ir
 | Élément | Protection |
 |---|---|
 | Données du poste | AES-256-GCM, clé dérivée du mot de passe (PBKDF2-SHA256, 600 000 itérations) et gardée en mémoire seulement |
+| Traces du navigateur sur le poste | Chrome n'écrit en clair ni les champs affichés ni les fichiers ouverts en aperçu ; la déconnexion recharge la page |
 | Projets partagés et leurs fichiers | AES-256-GCM, une clé par projet |
 | Messages, fil d'info, Workflow, État du SI, thématiques et fichiers hors projet | Chiffrés avec le mot de passe d'équipe ; **en clair dans le dossier partagé s'il n'est pas choisi** |
 | Notes, événements, documents hors projet, registre RGPD et propositions partagés | Toujours chiffrés : ils ne partent qu'avec un mot de passe d'équipe |
@@ -199,6 +208,7 @@ Une sauvegarde est chiffrée par son propre mot de passe : sans lui, elle est ir
 - N'ajouter que des **extensions** dont l'auteur est connu, et dont le fichier vient directement de lui : une extension peut lire et modifier toutes les données du poste, comme NEXUS.
 - Limiter les droits d'accès au dossier partagé aux seuls membres de l'équipe, et en garder une sauvegarde hors ligne : aucun logiciel n'empêche un rançongiciel de chiffrer un dossier où le poste peut écrire.
 - Garder Chrome ou Edge à jour, et refermer sa session en quittant le poste.
+- Laisser la vérification orthographique de Chrome sur « de base » (`chrome://settings/languages`) : la version avancée envoie à Google ce qui est tapé.
 
 ### Modèle de confiance
 
@@ -224,6 +234,7 @@ Les projets, tâches, notes, messages et le registre RGPD ne sont transmis à au
 | Cartographie : adresses et trajets | Adresses recherchées ou importées sans coordonnées, points cliqués ou position du navigateur demandée, coordonnées des étapes sans nom ni libellé | Géoplateforme (IGN), Base Adresse Nationale |
 | Cartographie : coût du carburant | Département de départ | data.economie.gouv.fr |
 | Cartographie : fond de carte | Zone affichée | IGN, ou OpenFreeMap pour le fond OpenStreetMap |
+| Correcteur : téléchargement de l'IA, une fois | Aucun texte ; le navigateur demande le fichier à son éditeur | Google, pour Chrome |
 | Vidéo insérée dans un texte | Lecture de la vidéo, dans un cadre séparé de l'application | YouTube, Vimeo, Dailymotion ou Loom |
 
 Ne pas importer dans la Cartographie d'adresses de particuliers sans latitude ni longitude : elles seraient envoyées au service de géocodage.

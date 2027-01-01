@@ -32,7 +32,7 @@
     if (!MENUS.includes(menu)) throw new Error(`Sa place dans le menu (\`menu\`) doit être ${MENUS.join(', ')}.`);
     if (!/^[a-z0-9_]{1,40}$/.test(icon)) throw new Error('Son icône (`icon`) n’est pas valable.');
     if (!isFileList(scripts, '.js') || !scripts.length || !isFileList(styles, '.css')) throw new Error('Ses fichiers (`scripts`, `styles`) sont mal décrits.');
-    return { id, name: text('name', 40), version: text('version', 20), author: text('author', 80), description: text('description', 300), api, icon, menu, scripts, styles };
+    return { id, name: text('name', 40), version: text('version', 20), author: text('author', 80), description: text('description', 300), api, icon, menu, scripts, styles, ...(source.startsOff === true && { startsOff: true }) };
   }
 
   function declare(sources, isAdded = false) {
@@ -47,6 +47,7 @@
     });
   }
 
+  /** Choix de ce poste : `id` pour une extension coupée, `on:id` pour une extension activée alors qu'elle est coupée au départ (`startsOff`). */
   const readOff = () => {
     try { return new Set(JSON.parse(localStorage.getItem(OFF_KEY)) || []); } catch { return new Set(); }
   };
@@ -64,7 +65,7 @@
     let addedRead = null;
 
     const pathOf = ({ id, version }, file) => `extensions/${id}/${file}?v=${encodeURIComponent(version)}`;
-    const isOn = (id) => !readOff().has(id);
+    const isOn = ({ id, startsOff }) => (startsOff ? readOff().has(`on:${id}`) : !readOff().has(id));
 
     /** Scripts de l'extension, l'un après l'autre, une seule fois chacun. */
     async function loadFiles(manifest, files) {
@@ -108,7 +109,7 @@
       // Absent tant que rien n'a été ajouté.
       addedRead ||= global.loadScript(`extensions/${ADDED_FILE}`).catch(() => null);
       await addedRead;
-      for (const entry of known.values()) if (isOn(entry.manifest.id)) await start(entry);
+      for (const entry of known.values()) if (isOn(entry.manifest)) await start(entry);
     }
 
     function stop(id) {
@@ -118,7 +119,8 @@
     /** Vaut pour ce poste ; les données de l'extension sont gardées. */
     async function setOn(id, wanted) {
       const off = readOff();
-      off[wanted ? 'delete' : 'add'](id);
+      const { startsOff } = known.get(id).manifest;
+      off[wanted === !!startsOff ? 'add' : 'delete'](startsOff ? `on:${id}` : id);
       localStorage.setItem(OFF_KEY, JSON.stringify([...off]));
       if (wanted) await start(known.get(id));
       else stop(id);
@@ -242,7 +244,7 @@
       /** Appelé par le code d'une extension : `setup(nexus)` renvoie `{ section | draw, help }`. */
       register: (id, setup) => { setups.set(id, setup); },
       startAll, setOn, install, remove, loadFiles,
-      list: () => [...known.values()].map(({ manifest, isAdded, problem }) => ({ ...manifest, isAdded, problem, isOn: isOn(manifest.id) })),
+      list: () => [...known.values()].map(({ manifest, isAdded, problem }) => ({ ...manifest, isAdded, problem, isOn: isOn(manifest) })),
       listConnected: () => [...connected]
     };
   }

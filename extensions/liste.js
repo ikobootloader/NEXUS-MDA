@@ -17,4 +17,21 @@ TaskMDAExtensions.declare([{
     "vendor/maplibre-gl.css",
     "cartography.css"
   ]
+}, {
+  "id": "corrector",
+  "name": "Correcteur",
+  "version": "1.0.2",
+  "author": "Frédérick Murat",
+  "description": "Orthographe, reformulation et rédaction, avec l’IA intégrée au navigateur : les textes ne quittent pas le poste.",
+  "api": 1,
+  "icon": "spellcheck",
+  "menu": "documents",
+  "startsOff": true,
+  "scripts": [
+    "texts.js",
+    "corrector.js"
+  ],
+  "styles": [
+    "corrector.css"
+  ]
 }]);

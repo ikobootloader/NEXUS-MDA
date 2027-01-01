@@ -119,6 +119,7 @@ Le modèle de confiance est décrit dans le [README](README.md#modèle-de-confia
 ### Contenu piégé
 
 - `index.html` porte une politique de sécurité (CSP) : aucun code en ligne (`onclick`, `<script>`), ni `eval`, ni script distant ; connexions limitées aux services de la carte. Un nouveau service en ligne s'ajoute dans `connect-src` ou `img-src`.
+- Un champ n'a rien à faire pour rester hors du disque (`keepFieldsOffDisk`). Un fichier montré dans un cadre passe par une adresse `blob:`, jamais `data:`.
 - Un bouton écrit dans du HTML s'écrit avec `callAttrs('action', …)` ; l'action figure dans `PAGE_ACTIONS` (`taskmda-team-start.js`).
 - Toute valeur insérée dans du HTML passe par `escapeHtml` ; un texte mis en forme, par `sanitizeProjectDescriptionHtml`.
 - Une page HTML jointe s'affiche dans un cadre `sandbox`, sans script. Les fichiers à risque sont décrits par `describeFileRisk` (`taskmda-core-utils.js`).
@@ -186,7 +187,7 @@ Le guide d'écriture est dans [`extensions/LISEZMOI.md`](extensions/LISEZMOI.md)
 3. `setup(nexus)` reçoit ce que NEXUS met à disposition (`createExtensionHost`) et renvoie sa rubrique. `connectExtension` crée l'onglet, la zone `global-<id>-section`, l'aide et la ligne de « Menu et rubriques ».
 
 - Les données d'une extension sont des lignes `extension:<id>:<clé>` de `appSettings`, chiffrées comme les autres.
-- Extensions coupées : `taskmda_extensions_off` de `localStorage`. Le choix du menu fait pour toute l'équipe est gardé pour une extension absente du poste.
+- Extensions coupées : `taskmda_extensions_off` de `localStorage`, où `on:<id>` note une extension activée alors qu'elle est coupée au départ (`startsOff`). Le choix du menu fait pour toute l'équipe est gardé pour une extension absente du poste.
 - Le numéro de version de l'extension sert de `?v=` à ses fichiers : l'augmenter à chaque modification, dans `extension.json` et dans `liste.js`.
 - `api` : version du contrat décrit dans le guide. Un changement qui casserait une extension existante demande d'augmenter `API_VERSION`.
 
