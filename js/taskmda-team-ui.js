@@ -90,6 +90,15 @@ async function runWithoutGlobalLoading(action) {
   }
 }
 
+/** Arrête tout ce qui tourne en arrière-plan, avant de quitter la session ou d'effacer le poste. */
+function stopBackgroundWork() {
+  stopPolling();
+  stopDueReminders();
+  stopBackupReminders();
+  stopTaskAutoArchiveScheduler();
+  window.TaskMdaFileWatcher.stopAll();
+}
+
 let inlineSaveTimer = 0;
 
 /** Champ du projet modifié sur place : `saving`, `saved` ou `error`, à côté du titre. */
@@ -107,7 +116,7 @@ function setInlineSaveIndicator(state) {
 
 function showMainContent() {
   document.getElementById('main-content').classList.remove('hidden');
-  shellUiRuntime?.initSidebarCollapsedState?.();
+  applySidebarCollapsedState();
   setActiveSidebarNav('dashboard');
   void sharedOutbox.flush();
   startDueReminders();
@@ -117,24 +126,6 @@ function showMainContent() {
   ensureBrowserNotificationPermission();
 }
 
-function getStoredThemeChoice() {
-  return window.TaskMDATheme.getStoredThemeChoice();
-}
-
-function applyTheme(choice, persist = true) {
-  window.TaskMDATheme.applyTheme(choice, persist);
-}
-
-function toggleTheme() {
-  window.TaskMDATheme.toggleTheme();
-}
-
-function initTheme() {
-  window.TaskMDATheme.initTheme();
-}
-
-let shellUiRuntime = null;
-let headerSearchRuntime = null;
 let settingsRuntime = null;
 let projectScreenRuntime = null;
 let listsRuntime = null;
@@ -148,26 +139,6 @@ let rgpdRuntime = null;
 let proposalsRuntime = null;
 let siRuntime = null;
 let feedDigestPdfRuntime = null;
-let attachmentsUiRuntime = null;
-let docPreviewModalUiRuntime = null;
-
-// Compatibility facades kept intentionally thin for legacy bind contracts.
-
-function closeMobileSidebar() {
-  shellUiRuntime?.closeMobileSidebar?.();
-}
-
-function applySidebarCollapsedState(collapsed, persist = true) {
-  shellUiRuntime?.applySidebarCollapsedState?.(collapsed, persist);
-}
-
-function initSidebarCollapsedState() {
-  shellUiRuntime?.initSidebarCollapsedState?.();
-}
-
-function toggleSidebarCollapsed() {
-  shellUiRuntime?.toggleSidebarCollapsed?.();
-}
 
 /**
  * Met a jour le statut de synchronisation principal affiche dans l'interface.
@@ -289,10 +260,6 @@ function downloadBlobFile(content, filename, mimeType = 'application/octet-strea
   URL.revokeObjectURL(url);
 }
 
-function formatExportDateTag() {
-  return coreFormatExportDateTag(new Date());
-}
-
 function showToast(message, duration = 3000) {
   window.TaskMDAUI.showToast(message, duration);
 }
@@ -332,23 +299,6 @@ function refreshAfterOtherTabChange() {
 
 function resetWorkspaceScrollTop() {
   document.querySelector('.content').scrollTop = 0;
-}
-
-function updateTopbarHeightVar() {
-  const topbar = document.querySelector('.topbar');
-  const root = document.documentElement;
-  if (!topbar || !root) return;
-  const measured = Math.max(56, Math.round(topbar.getBoundingClientRect().height || 0));
-  root.style.setProperty('--topbar-height', `${measured}px`);
-  root.style.setProperty('--project-sticky-top', `${Math.max(60, measured + 8)}px`);
-}
-
-function normalizeSharingMode(mode, fallback = 'private') {
-  return coreNormalizeSharingMode(mode, fallback);
-}
-
-function normalizeProjectReadAccess(value, fallback = 'private') {
-  return coreNormalizeProjectReadAccess(value, fallback);
 }
 
 function taskDueDateKey(task) {

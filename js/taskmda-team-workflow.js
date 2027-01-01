@@ -303,7 +303,7 @@ async function openWorkflowSidebarGroup(rawGroup, options = {}) {
   await showGlobalWorkspace('workflow');
   if (rawGroup) workflowRuntime.screen.showPart(rawGroup);
   if (options.closeSidebar !== false) {
-    shellUiRuntime?.closeMobileSidebar?.();
+    closeMobileSidebar();
   }
 }
 
@@ -324,33 +324,14 @@ async function showGlobalWorkspace(view) {
   applyWorkspaceWidthMode();
   setActiveSidebarNav(view);
   await HUB_VIEWS[view]();
-  shellUiRuntime?.closeMobileSidebar?.();
+  closeMobileSidebar();
 }
 
-function getTaskStatusMeta(status) {
-  const normalized = status || 'todo';
-  if (normalized === 'termine') {
-    return { key: normalized, label: 'Terminé', chipClass: 'task-status-chip task-status-termine' };
-  }
-  if (normalized === 'suspendu') {
-    return { key: normalized, label: 'Suspendu', chipClass: 'task-status-chip task-status-suspendu' };
-  }
-  if (normalized === 'en-cours') {
-    return { key: normalized, label: 'En cours', chipClass: 'task-status-chip task-status-en-cours' };
-  }
-  return { key: 'todo', label: 'À faire', chipClass: 'task-status-chip task-status-todo' };
-}
-
-function getTaskUrgencyMeta(urgency) {
-  const normalized = urgency || 'medium';
-  if (normalized === 'high') {
-    return { key: normalized, label: 'Urgente', chipClass: 'task-urgency-chip task-urgency-high', accentClass: 'task-accent-high' };
-  }
-  if (normalized === 'low') {
-    return { key: normalized, label: 'Basse', chipClass: 'task-urgency-chip task-urgency-low', accentClass: 'task-accent-low' };
-  }
-  return { key: 'medium', label: 'Normale', chipClass: 'task-urgency-chip task-urgency-medium', accentClass: 'task-accent-medium' };
-}
+const TASK_STATUS_LABELS = { todo: 'À faire', 'en-cours': 'En cours', suspendu: 'Suspendu', termine: 'Terminé' };
+const TASK_URGENCY_LABELS = { low: 'Basse', medium: 'Normale', high: 'Urgente' };
+const describeChoice = (labels, value, fallback) => (Object.hasOwn(labels, value) ? { key: value, label: labels[value] } : { key: fallback, label: labels[fallback] });
+const getTaskStatusMeta = (status) => describeChoice(TASK_STATUS_LABELS, status, 'todo');
+const getTaskUrgencyMeta = (urgency) => describeChoice(TASK_URGENCY_LABELS, urgency, 'medium');
 
 const CARDS_HIDDEN_TASK_STATUSES = new Set(['suspendu', 'termine']);
 

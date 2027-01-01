@@ -136,7 +136,8 @@ Le modèle de confiance est décrit dans le [README](README.md#modèle-de-confia
 - Une clé AES-256 par projet partagé, au format `v1-e2e-encrypted`. Elle n'est jamais écrite en clair dans le dossier, et rien n'est partagé si elle est indisponible.
 - Un événement en clair est refusé dans un projet chiffré. Il reste accepté pour les anciens projets sans clé ; un ancien événement en clair déjà accepté par un poste est rechiffré.
 - Un ancien fichier `shared-key.json` est signalé sans être importé ; la notification permet de le marquer comme traité.
-- Un projet peut aussi se rejoindre sans invitation, par une phrase secrète facultative (PBKDF2, 100 000 itérations).
+- Un projet peut aussi se rejoindre sans invitation, par une phrase secrète facultative (PBKDF2, 600 000 itérations).
+- Avant janvier 2027, la phrase passait par 100 000 itérations. Elle ouvre encore ces projets, jusqu'à ce qu'un responsable, mot de passe d'équipe saisi, ouvre NEXUS : `retireFormerPassphraseKeys` remplace la clé par une clé tirée au hasard, puis `resealProjects` rechiffre en arrière-plan l'historique et les fichiers. Exceptions : un projet lisible par toute l'équipe, un fichier cité par deux projets, et l'annonce du départ d'un membre.
 
 ### Équipe et invitations
 
@@ -198,7 +199,6 @@ Tous les fichiers sont dans `js/`, avec le préfixe `taskmda-`.
 | Module | Rôle |
 |---|---|
 | `taskmda-team.js` | Assemblage : crée chaque module et lui donne ce dont il a besoin |
-| `taskmda-app-init.js` | Démarrage et ouverture de session |
 | `taskmda-libraries.js` | Chargement des bibliothèques lourdes au premier besoin |
 | `taskmda-extensions.js` | Extensions : description contrôlée, chargement, activation, ajout et retrait |
 | `taskmda-core-utils.js` | Fonctions utilitaires communes |
@@ -234,7 +234,7 @@ Dans l'ordre de chargement.
 | `taskmda-team-hierarchy.js` | Chantiers et lots d'un projet |
 | `taskmda-team-notes.js` | Notes de projet et notes hors projet |
 | `taskmda-team-docx.js` | Fabrication d'un fichier Word (.docx) sans bibliothèque |
-| `taskmda-team-tasks.js` | Tâches : responsables, statuts, archivage automatique, conversion en projet ou en événement, corbeille |
+| `taskmda-team-tasks.js` | Tâches : enregistrement, responsables, statuts, archivage automatique, conversion en projet ou en événement, corbeille |
 | `taskmda-team-documents.js` | Documents : ouverture, aperçu, modification et rangement |
 | `taskmda-team-messages.js` | Messagerie : conversations, lecture, réactions, réponses et brouillon |
 | `taskmda-team-digest.js` | Reprise du contenu d'un PDF, d'un e-mail ou d'un document Word dans un texte |
@@ -244,7 +244,7 @@ Dans l'ordre de chargement.
 | `taskmda-team-import.js` | Import de tâches (.json) |
 | `taskmda-team-attachments.js` | Fichiers joints aux tâches et images dans les textes |
 | `taskmda-team-extensions.js` | Ce que NEXUS donne aux extensions, et leur place dans la page |
-| `taskmda-team-start.js` | Dernier script : relie les boutons et les raccourcis, puis démarre l'application |
+| `taskmda-team-start.js` | Dernier script : relie les boutons et les raccourcis, démarre l'application, ouvre et ferme la session |
 
 ### Partage
 
@@ -266,9 +266,8 @@ Dans l'ordre de chargement.
 
 | Module | Rôle |
 |---|---|
-| `taskmda-shell.js` | Menu et navigation |
+| `taskmda-team-shell.js` | Menu, navigation et thème clair ou sombre |
 | `taskmda-ui.js` | Messages, bandeau « Annuler », fenêtres de question, enregistrement des champs |
-| `taskmda-theme.js` | Thème clair ou sombre |
 | `taskmda-lists.js` | Barre d'outils et listes communes aux rubriques |
 | `taskmda-side-sheet.js` | Fiche de droite commune (Propositions, RGPD, État du SI, Cartographie, dossiers surveillés, aide) |
 | `taskmda-command-palette.js` | Recherche et commandes, `Ctrl + K` |
@@ -281,10 +280,10 @@ Dans l'ordre de chargement.
 | Module | Rôle |
 |---|---|
 | `taskmda-home.js`, `taskmda-my-day.js`, `taskmda-news.js` | Accueil, « Mes tâches » et « Actualités majeures » |
-| `taskmda-project-screen.js`, `taskmda-project-sheet.js`, `taskmda-project.js` | Écran, fiche et domaine d'un projet |
+| `taskmda-project-screen.js`, `taskmda-project-sheet.js` | Écran et fiche d'un projet |
 | `taskmda-project-members-domain.js` | Membres et rôles d'un projet |
 | `taskmda-hierarchy.js` | Chantiers et lots |
-| `taskmda-task-sheet.js`, `taskmda-task-lifecycle-domain.js` | Fiche et cycle de vie d'une tâche |
+| `taskmda-task-sheet.js` | Fiche d'une tâche |
 | `taskmda-recurrence.js` | Tâches répétées |
 | `taskmda-task-export.js`, `taskmda-tasks.js` | Exports des tâches, et export annuel Excel |
 | `taskmda-agenda.js` | Calendrier |
@@ -292,7 +291,7 @@ Dans l'ordre de chargement.
 | `taskmda-document-versions.js` | Liste des versions d'un document : ajout, limite, suivi du fichier |
 | `taskmda-items.js`, `taskmda-item-sheet.js` | Lien avec NexusAPI, et fiche d'un événement, d'un document ou d'une note |
 | `taskmda-note-export.js` | Exports des notes |
-| `taskmda-doc.js`, `taskmda-doc-editor.js`, `taskmda-document-trash.js` | Versement et aperçu, modification du contenu, corbeille |
+| `taskmda-team-preview.js`, `taskmda-doc-editor.js`, `taskmda-document-trash.js` | Aperçu, modification du contenu, corbeille |
 | `taskmda-reader.js` | Cadre de lecture commun : numéro de page, zoom, recherche, plein écran. Son zoom sert aussi au texte d'une information |
 | `taskmda-pdf-reader.js`, `taskmda-word-reader.js` | Pages d'un PDF (dessinées à l'approche, texte à copier) et d'un document Word, dans ce cadre |
 | `taskmda-messenger.js` | Messagerie |

@@ -77,17 +77,21 @@ async function detectLegacySharedKeyFile(projectId) {
   }
 }
 
+const RESEALED_PREFIX = 'resealed:'; // clé avec laquelle tout un projet a été rechiffré
+
 async function refreshLocalSharedKeyProjectIds() {
   try {
     const rows = await getAllDecrypted('sharedKeys', 'projectId');
     localSharedKeyProjectIds.clear();
-    projectKeysToRenew.clear();
+    [projectKeysToRenew, projectKeysToCheck, projectsToReseal].forEach((projects) => projects.clear());
     for (const row of rows || []) {
       const projectId = String(row?.projectId || '').trim();
       const sharedKey = String(row?.sharedKey || '').trim();
       if (projectId && sharedKey) {
         localSharedKeyProjectIds.add(projectId);
+        projectKeysToCheck.add(projectId);
         if (row.renew) projectKeysToRenew.add(projectId);
+        if (row.previousKeys?.length && (await getDecrypted('appSettings', RESEALED_PREFIX + projectId, 'key'))?.sharedKey !== sharedKey) projectsToReseal.add(projectId);
       }
     }
   } catch (error) {
@@ -124,11 +128,14 @@ function importProjectKeys({ sharedKey, previousKeys = [] }) {
   return Promise.all([sharedKey, ...previousKeys].map((key) => window.TaskMDACrypto.importSharedKey(key)));
 }
 
-async function decryptWithProjectKeys(encrypted, keys, decrypt = window.TaskMDACrypto.decryptWithSharedKey) {
+/** `onFormerKey` : appelé si ce n'est pas la première clé, la clé actuelle, qui a ouvert ce contenu. */
+async function decryptWithProjectKeys(encrypted, keys, { decrypt = window.TaskMDACrypto.decryptWithSharedKey, onFormerKey } = {}) {
   let refused = null;
   for (const key of keys) {
     try {
-      return await decrypt(encrypted, key);
+      const content = await decrypt(encrypted, key);
+      if (refused) onFormerKey?.(content);
+      return content;
     } catch (error) {
       if (error?.name !== 'OperationError' && error?.name !== 'DataError') throw error;
       refused = error;
@@ -199,10 +206,10 @@ window.TaskMDADocumentStorage.useProtection({
     if (file.size > MAX_ENCRYPTED_FILE_SIZE) throw refuseFile(`« ${file.name} » est trop volumineux pour être chiffré (300 Mo maximum)`);
     return window.TaskMDACrypto.encryptBytesWithSharedKey(await file.arrayBuffer(), key);
   },
-  async decrypt(owner, bytes) {
+  async decrypt(owner, bytes, onFormerKey) {
     const keys = await getFileDecryptionKeys(owner);
     if (!keys.length) throw new Error('Clé du projet absente de ce poste');
-    return decryptWithProjectKeys(bytes, keys, window.TaskMDACrypto.decryptBytesWithSharedKey);
+    return decryptWithProjectKeys(bytes, keys, { decrypt: window.TaskMDACrypto.decryptBytesWithSharedKey, onFormerKey });
   }
 });
 
@@ -343,13 +350,38 @@ async function validateSharedKeyAgainstProjectEvents(projectId, keys) {
 
 const SHARED_KEY_REJECTED = 'La clé n’ouvre pas ce projet partagé';
 
+const readPassphraseKey = async (passphrase, projectId, isFormer) => window.TaskMDACrypto.exportSharedKey(
+  await window.TaskMDACrypto.deriveSharedKeyFromPassphrase(passphrase, projectId, isFormer)
+);
+
 async function attachSharedProjectKeyFromPassphrase(projectId, passphrase) {
-  const sharedKey = await window.TaskMDACrypto.deriveSharedKeyFromPassphrase(passphrase, projectId);
-  return attachSharedProjectKey(projectId, await window.TaskMDACrypto.exportSharedKey(sharedKey), { passphrase });
+  const formerKey = await readPassphraseKey(passphrase, projectId, true);
+  try {
+    return await attachSharedProjectKey(projectId, await readPassphraseKey(passphrase, projectId), { passphrase, formerKey });
+  } catch (error) {
+    if (error.message !== SHARED_KEY_REJECTED) throw error;
+    return attachSharedProjectKey(projectId, formerKey, { passphrase });
+  }
+}
+
+/**
+ * Projet rejoint par sa phrase secrète sans avoir pu l'essayer : laquelle des deux clés qu'elle donne est la sienne ?
+ * La question se pose jusqu'à ce que le dossier contienne un changement à ouvrir.
+ */
+async function chooseProjectKey(row) {
+  if (!row?.formerKey) return row;
+  const { formerKey, ...known } = row;
+  for (const sharedKey of [row.sharedKey, formerKey]) {
+    const { tested, validated } = await validateSharedKeyAgainstProjectEvents(row.projectId, await importProjectKeys({ sharedKey }));
+    if (!tested || !validated) continue;
+    await putEncrypted('sharedKeys', { ...known, sharedKey }, 'projectId');
+    return { ...known, sharedKey };
+  }
+  return row;
 }
 
 /** Conserve la clé d'un projet partagé après l'avoir essayée sur ses données, puis charge le projet. Renvoie le nombre d'événements lus. */
-async function attachSharedProjectKey(projectId, sharedKey, { passphrase = null, previousKeys = [], creatorId = null } = {}) {
+async function attachSharedProjectKey(projectId, sharedKey, { passphrase = null, formerKey = null, previousKeys = [], creatorId = null } = {}) {
   if (sharedFolderHandle) {
     await registerProject(projectId);
     const keyValidation = await validateSharedKeyAgainstProjectEvents(projectId, await importProjectKeys({ sharedKey, previousKeys }));
@@ -361,6 +393,7 @@ async function attachSharedProjectKey(projectId, sharedKey, { passphrase = null,
     previousKeys,
     creatorId,
     passphrase,
+    ...(formerKey && { formerKey }),
     createdAt: Date.now()
   }, 'projectId');
   localSharedKeyProjectIds.add(projectId);
@@ -390,6 +423,7 @@ async function adoptProjectKey(projectId, { sharedKey, previousKeys = [] }) {
   await putEncrypted('sharedKeys', {
     ...held, sharedKey: current, previousKeys: [...known], passphrase: replaces ? null : held.passphrase
   }, 'projectId');
+  if (known.size > heldPrevious.length) projectsToReseal.add(projectId);
   unreadableEventFiles.delete(projectId);
 }
 
@@ -404,7 +438,7 @@ async function listMembersMissingUpdate(projectId, removedUserId) {
   const state = await getProjectState(projectId);
   if (teamExchange.getState() !== 'ready' || !await hasReplaceableKey(state)) return [];
   return state.members
-    .filter(({ userId }) => userId !== removedUserId && !getCurrentUserIdAliases().has(userId) && !invitations.isUpToDate(userId))
+    .filter(({ userId }) => userId !== removedUserId && !isMyUserId(userId) && !invitations.isUpToDate(userId))
     .map(({ userId, displayName }) => resolveKnownUserIdentity(userId, displayName).name);
 }
 
@@ -424,6 +458,109 @@ async function requestProjectKeyRenewal(projectId) {
   }[teamExchange.getState()] || '';
 }
 
+// Projets qui attendent le poste d'un membre, et leur ancienne clé : elle n'est pas recalculée à chaque passage.
+const waitingFormerKeys = new Map();
+
+/**
+ * Avant janvier 2027, la clé tirée d'une phrase secrète se devinait six fois plus vite. Un responsable la remplace par une clé
+ * tirée au hasard, que les membres reçoivent sans rien faire ; la phrase, peut-être devinée dans une copie du dossier, ne sert plus.
+ */
+async function retireFormerPassphraseKeys() {
+  if (teamExchange.getState() !== 'ready') return;
+  for (const projectId of projectKeysToCheck) {
+    const state = await getProjectState(projectId);
+    const row = await getDecrypted('sharedKeys', projectId, 'projectId');
+    const passphrase = row?.passphrase || state?.project?.joinPassphrase;
+    if (!passphrase || !isProjectManagerOrOwner(state) || !isProjectMember(state, currentUser.userId) || state.project.deletedAt || !await hasReplaceableKey(state)
+      || (waitingFormerKeys.get(projectId) || await readPassphraseKey(passphrase, projectId, true)) !== row.sharedKey) {
+      projectKeysToCheck.delete(projectId);
+      continue;
+    }
+    if (unreadableEventFiles.has(projectId)) continue; // un autre responsable vient de la remplacer : la nouvelle arrive
+    const { name } = state.project;
+    const details = { actorName: 'Système', allowSelf: true, targetView: 'list', dedupeKey: `former-passphrase:${projectId}` };
+    const late = await listMembersMissingUpdate(projectId);
+    if (late.length) {
+      if (!waitingFormerKeys.has(projectId)) {
+        addNotification('Clé à renforcer', `« ${name} » aura une clé plus sûre quand tous ses membres auront ouvert la dernière version de NEXUS. Il manque : ${late.join(', ')}. Retirez du projet les personnes qui ne sont plus concernées.`, projectId, details);
+      }
+      waitingFormerKeys.set(projectId, row.sharedKey);
+      continue;
+    }
+    projectKeysToCheck.delete(projectId);
+    await requestProjectKeyRenewal(projectId);
+    addNotification('Clé renforcée', `« ${name} » a une clé plus sûre, et ses membres la reçoivent sans rien faire. Sa phrase secrète ne sert plus : pour faire entrer une personne, ajoutez-la aux membres du projet.`, projectId, details);
+  }
+}
+
+/** Une des anciennes clés de ce projet vient-elle d'une phrase secrète d'avant janvier 2027 ? La phrase retirée reste citée dans l'historique. */
+async function hadFormerPassphraseKey(projectId, { previousKeys = [] }) {
+  const phrases = new Set((await getProjectEvents(projectId)).map(({ payload }) => payload?.joinPassphrase || payload?.changes?.joinPassphrase).filter(Boolean));
+  for (const phrase of phrases) if (previousKeys.includes(await readPassphraseKey(phrase, projectId, true))) return true;
+  return false;
+}
+
+/**
+ * Rechiffre un changement écrit avec une ancienne clé du projet ; son contenu et sa signature restent les mêmes. Un départ garde
+ * l'ancienne clé : la personne retirée doit pouvoir l'apprendre.
+ */
+async function resealEventFile(entry, content, keys) {
+  const wrapper = JSON.parse(content);
+  if (!wrapper.encrypted) return;
+  let isCurrent = true;
+  const event = await decryptWithProjectKeys(wrapper.encrypted, keys, { onFormerKey: () => { isCurrent = false; } });
+  if (isCurrent || event.type === EventTypes.REMOVE_MEMBER) return;
+  const encrypted = await window.TaskMDACrypto.encryptWithSharedKey(event, keys[0]);
+  await window.TaskMDADocumentStorage.writeContent(entry, JSON.stringify({ ...wrapper, encrypted }));
+}
+
+/** Rechiffre avec la clé actuelle l'historique et les fichiers d'un projet ; renvoie le nombre de ceux qui n'ont pas pu l'être. */
+async function resealProject(projectId, { eventsDir }, row) {
+  const keys = await importProjectKeys(row);
+  const entries = [];
+  for await (const entry of eventsDir.values()) if (entry.kind === 'file' && entry.name.endsWith('.json')) entries.push(entry);
+  let failed = 0;
+  for await (const [entry, content, failure] of readInBatches(entries)) {
+    try {
+      if (failure) throw failure;
+      await resealEventFile(entry, content, keys);
+    } catch (error) {
+      if (error?.name === 'OperationError' || error?.name === 'DataError') continue; // aucune clé de ce poste ne l'ouvre
+      console.warn('Project change not re-encrypted:', projectId, entry.name, error);
+      failed += 1;
+    }
+  }
+  return failed + await prepareFilesForMembers(projectId);
+}
+
+/**
+ * En arrière-plan, chez les responsables : sans cela, l'ancienne phrase secrète ouvrirait encore tout le passé du projet. Interrompu
+ * ou incomplet, le travail reprend à la prochaine liaison du dossier ; ce qui est déjà fait n'est pas réécrit.
+ */
+let isResealing = false;
+async function resealProjects() {
+  if (isResealing || teamExchange.getState() !== 'ready') return;
+  isResealing = true;
+  const root = sharedFolderHandle;
+  try {
+    for (const projectId of projectsToReseal) {
+      const row = await getDecrypted('sharedKeys', projectId, 'projectId');
+      const state = await getProjectState(projectId);
+      const folders = projectFolders.get(projectId);
+      if (!folders || projectKeysToRenew.has(projectId)) continue; // au prochain passage
+      projectsToReseal.delete(projectId);
+      if (!isProjectManagerOrOwner(state) || !await hasReplaceableKey(state) || (await listMembersMissingUpdate(projectId)).length) continue;
+      const failed = await hadFormerPassphraseKey(projectId, row) ? await resealProject(projectId, folders, row) : 0;
+      if (root !== sharedFolderHandle) return;
+      if (!failed) await putEncrypted('appSettings', { key: RESEALED_PREFIX + projectId, sharedKey: row.sharedKey }, 'key');
+    }
+  } catch (error) {
+    console.warn('Project re-encryption interrupted:', error);
+  } finally {
+    isResealing = false;
+  }
+}
+
 async function renewProjectKeys() {
   if (!projectKeysToRenew.size || teamExchange.getState() !== 'ready') return;
   // Ce qui précède part d'abord avec l'ancienne clé : la personne retirée doit apprendre son départ.
@@ -434,6 +571,7 @@ async function renewProjectKeys() {
     const { renew, ...row } = await getDecrypted('sharedKeys', projectId, 'projectId');
     const sharedKey = await window.TaskMDACrypto.exportSharedKey(await window.TaskMDACrypto.generateSharedKey());
     await putEncrypted('sharedKeys', { ...row, sharedKey, previousKeys: [row.sharedKey, ...(row.previousKeys || [])], passphrase: null }, 'projectId');
+    projectsToReseal.add(projectId);
     await invitations.shareKeys(projectId);
     const state = await getProjectState(projectId);
     if (state?.project.joinPassphrase) await nexusApi.projects.update(projectId, { joinPassphrase: null }, { silent: true });
@@ -756,7 +894,7 @@ async function offerFolderReopening() {
 }
 
 async function reopenSharedFolder() {
-  if (!await getSavedSharedFolderHandle()) return appInitRuntime.handleSelectFolder();
+  if (!await getSavedSharedFolderHandle()) return linkSharedFolder();
   await runWithLoading(tryConnectSavedFolder);
 }
 
@@ -780,9 +918,7 @@ async function tryConnectSavedFolder() {
     // En reconnexion automatique, ne pas reconstruire le local par défaut.
     // La reconstruction complète reste possible via liaison manuelle.
     await connectSharedFolderHandle(savedHandle, false, { rebuildLocal: false });
-    notifications = notifications.filter((item) => item.dedupeKey !== 'shared-folder-missing');
-    saveNotifications();
-    renderNotifications();
+    updateNotifications(notifications.filter(({ dedupeKey }) => dedupeKey !== 'shared-folder-missing'));
     return true;
   } catch (error) {
     console.warn('Saved folder re-connection failed:', error);

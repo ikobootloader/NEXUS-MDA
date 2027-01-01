@@ -4,55 +4,16 @@
  * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
-// ============================================================================
-// TASKMDA TEAM - STANDALONE VERSION
-// Toutes les fonctionnalités event-sourcing dans un seul fichier HTML
-// ============================================================================
+if (!window.idb || !window.marked) alert('❌ NEXUS est incomplet : il manque un fichier du dossier `vendor/`. Recopiez le dossier de l’application.');
 
-// Vérifier que les dépendances sont chargées
-function checkDependencies() {
-  if (!window.idb || !window.marked || !window.TaskMDACoreUtils) {
-    console.error('❌ Dépendances manquantes:', {
-      idb: !!window.idb,
-      marked: !!window.marked,
-      TaskMDACoreUtils: !!window.TaskMDACoreUtils
-    });
-    alert('❌ Erreur: dépendances applicatives non chargées.\n\nVérifiez le dossier local `vendor/` et les scripts `js/`.');
-    return false;
-  }
-  return true;
-}
-
-checkDependencies();
-
-// Charger les dépendances
 const uuidv4 = () => crypto.randomUUID();
 const { openDB } = window.idb;
 const coreUtils = window.TaskMDACoreUtils;
 const {
-  toCsv,
-  formatExportDateTag: coreFormatExportDateTag,
-  normalizeSearch,
-  normalizeCatalogKey,
-  normalizeTaskAutoArchiveMonths: coreNormalizeTaskAutoArchiveMonths,
-  normalizeProjectPriority,
-  getProjectPriorityLabel: coreGetProjectPriorityLabel,
-  escapeHtml,
-  callAttrs,
-  normalizeCalendarYmd,
-  parseYmdLocalToDate,
-  normalizeSharingMode: coreNormalizeSharingMode,
-  normalizeProjectReadAccess: coreNormalizeProjectReadAccess,
-  sharingModeLabel,
-  toYmd,
-  formatFileSize,
-  formatDate,
-  matchesQuery,
-  sanitizeFilenameSegment,
-  normalizeTaskStatusValue,
-  addDays,
-  getInitials,
-  stringToColor,
+  normalizeSearch, normalizeCatalogKey, normalizeTaskStatusValue, normalizeTaskAutoArchiveMonths, normalizeSharingMode, normalizeProjectReadAccess,
+  sharingModeLabel, normalizeProjectPriority, getProjectPriorityLabel,
+  toYmd, formatExportDateTag, formatDate, normalizeCalendarYmd, parseYmdLocalToDate, addDays,
+  escapeHtml, callAttrs, matchesQuery, formatFileSize, sanitizeFilenameSegment, toCsv, getInitials, stringToColor
 } = coreUtils;
 const APP_DEBUG = localStorage.getItem('taskmda_debug') === '1';
 
@@ -65,126 +26,53 @@ const DB_NAME = 'taskmda-team-standalone';
 const DB_VERSION = 24; // + proposals et proposalAnswers (propositions et avis)
 const USER_ID_HISTORY_KEY = 'taskmda_user_id_history';
 const LAST_ACCESSED_PROJECT_STORAGE_KEY = 'taskmda_last_accessed_project_id';
+/** Magasins de la base, et le champ qui identifie leurs lignes : `id`, sauf pour les premiers. */
 const DATA_EXPORT_STORES = {
-  events: 'eventId',
-  processedEvents: 'eventId',
-  snapshots: 'snapshotId',
-  localState: 'projectId',
-  users: 'userId',
-  sharedKeys: 'projectId',
-  globalTasks: 'id',
-  globalDocs: 'id',
-  globalCalendarItems: 'id',
-  globalMessages: 'messageId',
-  globalPosts: 'postId',
-  globalNotes: 'noteId',
-  globalThemes: 'themeKey',
-  globalGroups: 'groupKey',
-  softwareVersions: 'softwareId',
-  directoryUsers: 'userId',
-  appSettings: 'key',
-  workflowCommunities: 'id',
-  workflowServices: 'id',
-  workflowGroups: 'id',
-  workflowAgents: 'id',
-  workflowTasks: 'id',
-  workflowProcedures: 'id',
-  workflowSoftware: 'id',
-  workflowJobTitles: 'id',
-  workflowRoles: 'id',
-  workflowProcesses: 'id',
-  workflowProcessSteps: 'id',
-  workflowFlows: 'id',
-  workflowProcessTemplates: 'id',
-  workflowMetrics: 'id',
-  workflowLayout: 'id',
-  workflowAudit: 'id',
-  workflowHistory: 'id',
-  workflowPermissionProfiles: 'id',
-  workflowPermissionAssignments: 'id',
-  workflowPermissionRequests: 'id',
-  workflowPermissionReviews: 'id',
-  workflowPermissionAudit: 'id',
-  workflowContingencyPlans: 'id',
-  workflowContingencyActions: 'id',
-  workflowContingencyActivations: 'id',
-  workflowContingencyExercises: 'id',
-  workflowContingencyReviews: 'id',
-  workflowContingencyAudit: 'id',
-  workflowEvolutions: 'id',
-  rgpdActivities: 'id',
-  rgpdAssessments: 'id',
-  rgpdTemplates: 'id',
-  rgpdLinks: 'id',
-  rgpdAudit: 'id',
-  rgpdExports: 'id',
-  proposals: 'id',
-  proposalAnswers: 'id',
-  sharedOutbox: 'key'
+  events: 'eventId', processedEvents: 'eventId', snapshots: 'snapshotId', localState: 'projectId', users: 'userId',
+  sharedKeys: 'projectId', globalMessages: 'messageId', globalPosts: 'postId', globalNotes: 'noteId', globalThemes: 'themeKey',
+  globalGroups: 'groupKey', softwareVersions: 'softwareId', directoryUsers: 'userId', appSettings: 'key', sharedOutbox: 'key',
+  ...Object.fromEntries(`
+    globalTasks globalDocs globalCalendarItems proposals proposalAnswers
+    workflowCommunities workflowServices workflowGroups workflowAgents workflowTasks workflowProcedures workflowSoftware
+    workflowJobTitles workflowRoles workflowProcesses workflowProcessSteps workflowFlows workflowProcessTemplates workflowMetrics
+    workflowLayout workflowAudit workflowHistory workflowPermissionProfiles workflowPermissionAssignments workflowPermissionRequests
+    workflowPermissionReviews workflowPermissionAudit workflowContingencyPlans workflowContingencyActions
+    workflowContingencyActivations workflowContingencyExercises workflowContingencyReviews workflowContingencyAudit workflowEvolutions
+    rgpdActivities rgpdAssessments rgpdTemplates rgpdLinks rgpdAudit rgpdExports
+  `.trim().split(/\s+/).map((name) => [name, 'id']))
 };
 let dbInstance = null;
 let nexusApi = null; // accès unifié aux données (js/taskmda-api.js)
 let currentUserIdAliases = new Set();
 
-function normalizeUserIdList(values) {
-  return Array.from(new Set((Array.isArray(values) ? values : [])
-    .map((value) => String(value || '').trim())
-    .filter(Boolean)));
-}
+const normalizeUserIdList = (ids) => [...new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || '').trim()).filter(Boolean))];
 
 function loadUserIdHistory() {
-  try {
-    return normalizeUserIdList(JSON.parse(localStorage.getItem(USER_ID_HISTORY_KEY) || '[]'));
-  } catch (_) {
-    return [];
-  }
+  try { return normalizeUserIdList(JSON.parse(localStorage.getItem(USER_ID_HISTORY_KEY))); } catch { return []; }
 }
 
-function saveUserIdHistory(values) {
-  const normalized = normalizeUserIdList(values);
-  localStorage.setItem(USER_ID_HISTORY_KEY, JSON.stringify(normalized));
-  return normalized;
+function saveUserIdHistory(ids) {
+  const history = normalizeUserIdList(ids);
+  localStorage.setItem(USER_ID_HISTORY_KEY, JSON.stringify(history));
+  return history;
 }
 
 function rememberUserId(userId) {
-  const id = String(userId || '').trim();
-  if (!id) return [];
-  const merged = saveUserIdHistory([...loadUserIdHistory(), id]);
-  currentUserIdAliases = new Set([...currentUserIdAliases, ...merged, id]);
-  return merged;
+  const history = saveUserIdHistory([...loadUserIdHistory(), userId]);
+  currentUserIdAliases = new Set([...currentUserIdAliases, ...history]);
+  return history;
 }
 
-function getLastAccessedProjectId() {
-  try {
-    return String(localStorage.getItem(LAST_ACCESSED_PROJECT_STORAGE_KEY) || '').trim();
-  } catch (_) {
-    return '';
-  }
-}
+const getLastAccessedProjectId = () => localStorage.getItem(LAST_ACCESSED_PROJECT_STORAGE_KEY) || '';
+const rememberLastAccessedProjectId = (projectId) => localStorage.setItem(LAST_ACCESSED_PROJECT_STORAGE_KEY, projectId);
 
-function rememberLastAccessedProjectId(projectId) {
-  const normalized = String(projectId || '').trim();
-  if (!normalized) return;
-  try {
-    localStorage.setItem(LAST_ACCESSED_PROJECT_STORAGE_KEY, normalized);
-  } catch (_) {}
-}
-
-function getCurrentUserIdAliases(userId = getCurrentUserId()) {
-  const primary = String(userId || '').trim();
-  const aliases = new Set(loadUserIdHistory());
-  for (const candidate of currentUserIdAliases) {
-    const normalized = String(candidate || '').trim();
-    if (normalized) aliases.add(normalized);
-  }
-  if (primary) aliases.add(primary);
-  return aliases;
-}
+/** Identifiants d'une même personne : le sien, et ceux qu'elle a eus sur ce poste. */
+const getCurrentUserIdAliases = (userId = getCurrentUserId()) => new Set(normalizeUserIdList([...loadUserIdHistory(), ...currentUserIdAliases, userId]));
+const isMyUserId = (userId) => getCurrentUserIdAliases().has(userId);
 
 /** Mes seules identités successives : le magasin `users` contient aussi les collègues ajoutés aux projets. */
 function refreshCurrentUserIdAliases() {
-  currentUserIdAliases = new Set(saveUserIdHistory(Array.from(getCurrentUserIdAliases())));
-  return currentUserIdAliases;
+  currentUserIdAliases = new Set(saveUserIdHistory([...getCurrentUserIdAliases()]));
 }
 
 /** Réglages : les autres identités tenues pour miennes, avec de quoi les reconnaître. */
@@ -247,37 +135,16 @@ async function initDatabase() {
   return dbInstance;
 }
 
-/**
- * Retourne l'instance DB initialisée.
- * Lève une erreur explicite si `initDatabase()` n'a pas encore été appelé.
- */
 function getDatabase() {
-  if (!dbInstance) {
-    throw new Error('Database not initialized. Call initDatabase() first.');
-  }
+  if (!dbInstance) throw new Error('Database not initialized. Call initDatabase() first.');
   return dbInstance;
 }
 
-// ============================================================================
-// DATABASE CRYPTO WRAPPERS
-// ============================================================================
+// --- Lecture et écriture, chiffrées ----------------------------------------------------------------------------------------
 
-/**
- * Valide une clé IndexedDB avant accès store.
- * Évite les appels `db.get/delete` avec identifiants invalides.
- */
-function isValidIdbKey(key) {
-  if (key === null || key === undefined) return false;
-  if (typeof key === 'number') return Number.isFinite(key);
-  if (key instanceof Date) return Number.isFinite(key.getTime());
-  if (Array.isArray(key)) return key.length > 0 && key.every(isValidIdbKey);
-  return true;
-}
+const isValidIdbKey = (key) => key !== null && key !== undefined && !Number.isNaN(key);
 
-/**
- * Écrit une ligne en base avec chiffrement conditionnel.
- * Conserve certains index en clair quand requis (ex: `events.projectId`).
- */
+/** Écrit une ligne. */
 async function putEncrypted(storeName, obj, idField) {
   const db = getDatabase();
   const key = await runWithLoading(() => withCurrentKey(async () => db.put(storeName, await encryptRowForStore(storeName, obj, idField))));
@@ -372,10 +239,7 @@ async function encryptPlainRows() {
  */
 async function encryptRowForStore(storeName, obj, idField, encryptRow = window.TaskMDACrypto.encryptForDB) {
   const encrypted = await encryptRow(obj, idField);
-  if (storeName === 'events') {
-    encrypted.projectId = obj.projectId;
-  }
-  return encrypted;
+  return storeName === 'events' ? { ...encrypted, projectId: obj.projectId } : encrypted;
 }
 
 /**
@@ -401,54 +265,25 @@ async function replaceStoresAtomically(rowsByStore) {
   storeNames.forEach((storeName) => nexusApi?.storeChanged(storeName));
 }
 
-/**
- * Lecture déchiffrée depuis IndexedDB
- */
 async function deleteFromStore(storeName, key) {
   const db = getDatabase();
   await runWithLoading(() => withCurrentKey(() => db.delete(storeName, key)));
   nexusApi?.storeChanged(storeName);
 }
 
-const corruptEncryptedRowsReported = new Set();
-const cryptoCleanupSummary = {
-  detectedByStore: new Map(),
-  timer: null
-};
+const unreadableRows = new Set();
+let unreadableRowsTimer = 0;
 
 /**
- * Agrège puis journalise les entrées illisibles détectées
- * pour limiter le bruit console lors de lots d'entrées illisibles.
- */
-function scheduleCryptoCleanupSummaryLog() {
-  if (cryptoCleanupSummary.timer) return;
-  cryptoCleanupSummary.timer = setTimeout(() => {
-    cryptoCleanupSummary.timer = null;
-    const detectedEntries = Array.from(cryptoCleanupSummary.detectedByStore.entries());
-    if (detectedEntries.length > 0) {
-      const total = detectedEntries.reduce((sum, [, count]) => sum + Number(count || 0), 0);
-      const detail = detectedEntries.map(([store, count]) => `${store}: ${count}`).join(', ');
-      console.warn(`[Crypto] ${total} entrée(s) illisible(s) ignorée(s), conservée(s) en base (${detail})`);
-    }
-    cryptoCleanupSummary.detectedByStore.clear();
-  }, 1200);
-}
-
-/**
- * Signale une ligne chiffrée illisible (une fois par session).
- * Aucune suppression : un échec de déchiffrement peut venir d'une clé transitoirement
- * différente (rechiffrement en cours), pas forcément d'une donnée corrompue.
+ * Signale les lignes illisibles, ensemble et une fois par session. Aucune suppression : un échec de déchiffrement peut venir
+ * d'une clé en cours de changement, pas forcément d'une donnée abîmée.
  */
 function reportUnreadableEncryptedRow(storeName, key) {
-  const safeStore = String(storeName || '').trim();
-  const safeKey = String(key || '').trim();
-  if (!safeStore || !safeKey) return;
-  const marker = `${safeStore}::${safeKey}`;
-  if (corruptEncryptedRowsReported.has(marker)) return;
-  corruptEncryptedRowsReported.add(marker);
-  const detected = Number(cryptoCleanupSummary.detectedByStore.get(safeStore) || 0) + 1;
-  cryptoCleanupSummary.detectedByStore.set(safeStore, detected);
-  scheduleCryptoCleanupSummaryLog();
+  const row = `${storeName}::${key}`;
+  if (unreadableRows.has(row)) return;
+  unreadableRows.add(row);
+  clearTimeout(unreadableRowsTimer);
+  unreadableRowsTimer = setTimeout(() => console.warn(`[Crypto] ${unreadableRows.size} ligne(s) illisible(s), ignorée(s) et gardée(s) en base :`, [...unreadableRows]), 1200);
 }
 
 /** Ligne déchiffrée ; `null` si elle est illisible (signalée, jamais effacée) ou si la session est verrouillée. */
@@ -471,10 +306,7 @@ async function getDecrypted(storeName, id, idField) {
   return isValidIdbKey(id) ? decryptRow(storeName, await getDatabase().get(storeName, id), idField) : null;
 }
 
-/**
- * Lit toutes les lignes d'un store et déchiffre à la volée.
- * Les lignes corrompues sont exclues du résultat.
- */
+/** Toutes les lignes lisibles d'un magasin. */
 async function getAllDecrypted(storeName, idField) {
   let rows = [];
   try {
@@ -486,7 +318,4 @@ async function getAllDecrypted(storeName, idField) {
   return decryptRows(storeName, rows, idField);
 }
 
-/**
- * Lecture indexée + déchiffrement à la volée.
- * Variante optimisée pour les requêtes par index IndexedDB.
- */
+/** Lignes trouvées par un index. */

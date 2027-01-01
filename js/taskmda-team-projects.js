@@ -106,10 +106,6 @@ async function sendCollaborativeAttachEmail() {
   showToast(`Email préparé (${recipients.length} destinataire(s) en BCC)`);
 }
 
-// Boutons des cartes de l'équipe d'un projet.
-['sendInvitationEmail', 'updateInviteStatus', 'selectProjectGroup', 'deleteProjectGroup', 'removeProjectTheme', 'removeProjectMember', 'inviteProjectMember', 'setProjectMemberRole']
-  .forEach((name) => { window[name] = (...values) => projectMembersDomainRuntime[name](...values); });
-
 /** Thématiques sans vide ni doublon (casse et accents ignorés), par ordre alphabétique. */
 function uniqueThemeNames(themes) {
   const names = new Map();

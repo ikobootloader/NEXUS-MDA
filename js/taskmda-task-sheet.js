@@ -682,7 +682,7 @@
 
     /** Ce qui manque pour répéter la tâche, ou rien. */
     function explainRepeat(config) {
-      if (opts.recurrence.validateRecurrenceConfig(config).valid) return '';
+      if (opts.recurrence.isValid(config)) return '';
       if (config.frequency === 'weekly' && !config.weekdays.length) return 'Choisissez au moins un jour.';
       if (config.frequency === 'monthly' && !config.monthDays.some((day) => day >= 1 && day <= 31)) return 'Indiquez au moins un jour, entre 1 et 31.';
       if (config.frequency === 'yearly' && !config.yearDates.length) return 'Indiquez au moins une date, par exemple 15/01.';

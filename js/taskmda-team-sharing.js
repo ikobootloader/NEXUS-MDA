@@ -14,6 +14,9 @@ const unreadableEventFiles = new Map();
 // Projet -> fichiers mis de côté : signature absente, inconnue ou fausse.
 const heldEventFiles = new Map();
 const projectKeysToRenew = new Set();
+// Projets dont la clé reste à contrôler (phrase secrète d'avant janvier 2027), et projets dont des fichiers gardent une ancienne clé.
+const projectKeysToCheck = new Set();
+const projectsToReseal = new Set();
 const loggedLegacySharedKeyProjectIds = new Set();
 const loggedInaccessibleSharedProjectIds = new Set();
 const localSharedKeyProjectIds = new Set();
@@ -92,7 +95,7 @@ const teamExchange = window.TaskMDATeamExchange.createModule({
       type: 'taskmda_global_message',
       idOf: (message) => message.messageId,
       resend: async ({ messageId, fromUserId }) => {
-        const mine = getCurrentUserIdAliases().has(fromUserId) && await getDecrypted('globalMessages', messageId, 'messageId');
+        const mine = isMyUserId(fromUserId) && await getDecrypted('globalMessages', messageId, 'messageId');
         if (mine) await shareGlobalMessage(mine);
         return !!mine;
       }
@@ -101,7 +104,7 @@ const teamExchange = window.TaskMDATeamExchange.createModule({
       type: 'taskmda_global_post',
       idOf: (post) => post.postId,
       resend: async ({ postId, authorUserId }) => {
-        const mine = getCurrentUserIdAliases().has(authorUserId) && await getDecrypted('globalPosts', postId, 'postId');
+        const mine = isMyUserId(authorUserId) && await getDecrypted('globalPosts', postId, 'postId');
         if (mine) await shareGlobalFeedPost(mine);
         return !!mine;
       }
@@ -112,7 +115,7 @@ const teamExchange = window.TaskMDATeamExchange.createModule({
       immutable: true,
       resend: async (change) => {
         const storeName = resolveSharedWorkflowStore(String(change.entityType || ''), change.entityId);
-        if (!storeName || !getCurrentUserIdAliases().has(change.byUserId)) return false;
+        if (!storeName || !isMyUserId(change.byUserId)) return false;
         const entity = await getDecrypted(storeName, change.entityId, WORKFLOW_SHARED_ID_FIELDS[storeName] || 'id');
         // Une suppression n'est renvoyée que si l'élément est bien absent de ce poste.
         if ((change.action === 'delete') === !!entity) return false;
@@ -179,7 +182,7 @@ function reportHeldChange({ userId, reason, key = '', by }) {
   if (reportedHolds.has(dedupeKey) || notifications.some((item) => item.dedupeKey === dedupeKey)) return;
   reportedHolds.add(dedupeKey);
   const { name } = resolveKnownUserIdentity(userId);
-  const isMe = getCurrentUserIdAliases().has(userId);
+  const isMe = isMyUserId(userId);
   const changes = `Des changements ${isMe ? 'en votre nom' : `au nom de ${name}`}`;
   const advice = isMe ? 'acceptez-les seulement s’ils viennent de vous.' : 'vérifiez auprès de cette personne avant d’accepter.';
   const body = {
@@ -284,7 +287,7 @@ function getItemAuthor() {
 
 /** Événement ou document hors projet : son auteur et l'administrateur. Sans auteur, il date d'avant le partage : il est à ce poste. */
 function canManageStandaloneItem(record) {
-  return !record.createdBy || getCurrentUserIdAliases().has(record.createdBy) || isAppAdmin();
+  return !record.createdBy || isMyUserId(record.createdBy) || isAppAdmin();
 }
 
 async function syncTeamExchanges() {
@@ -324,7 +327,7 @@ const invitations = window.TaskMDAInvitations.createModule({
   readRecord: () => getDecrypted('appSettings', INVITATION_RECORD_KEY, 'key'),
   saveRecord: (record) => putEncrypted('appSettings', { ...record, key: INVITATION_RECORD_KEY }, 'key'),
   getUser: () => currentUser,
-  isMe: (userId) => getCurrentUserIdAliases().has(userId),
+  isMe: isMyUserId,
   normalizeName: normalizeSearch,
   readProjectKeys: async (projectId) => {
     const row = await getDecrypted('sharedKeys', projectId, 'projectId');
@@ -456,7 +459,9 @@ async function readTeamSigners() {
 async function syncInvitations() {
   try {
     await invitations.sync();
+    await retireFormerPassphraseKeys();
     await renewProjectKeys();
+    void resealProjects();
   } catch (error) {
     console.warn('Invitations sync failed:', error);
   }
@@ -504,9 +509,7 @@ function showTeamPasswordState() {
     none: isAppAdmin() && localStorage.getItem(TEAM_PASSWORD_SUGGESTED_KEY) !== getSharedFolderName() && ['Échanges non chiffrés', 'Les messages, le fil d’info et Workflow sont lisibles par toute personne ayant accès au dossier partagé. Vous pouvez les protéger par un mot de passe d’équipe dans Réglages › Dossier partagé.']
   };
   if (state === 'ready') {
-    notifications = notifications.filter((item) => !String(item.dedupeKey || '').startsWith('team-password:'));
-    saveNotifications();
-    renderNotifications();
+    updateNotifications(notifications.filter(({ dedupeKey }) => !dedupeKey?.startsWith('team-password:')));
   }
   if (!alerts[state]) return;
   if (state === 'none') localStorage.setItem(TEAM_PASSWORD_SUGGESTED_KEY, getSharedFolderName());

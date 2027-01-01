@@ -160,7 +160,7 @@ nexusApi = window.TaskMDANexusApi.createModule({
   canEditWorkflow: (agents) => isAppAdmin() || window.TaskMDAWorkflow.isWorkflowManagerForIdentity(agents, currentUser?.userId, currentUser?.name),
   canAgentEditWorkflow: window.TaskMDAWorkflow.canAgentEditWorkflow,
   canManageProposal: canManageStandaloneItem,
-  isMe: (userId) => getCurrentUserIdAliases().has(userId),
+  isMe: isMyUserId,
   loadMyVoterKeys,
   writeProposal: (proposal) => sharedItems.save('proposal', proposal),
   deleteProposal: (id) => sharedItems.remove('proposal', id),
@@ -211,41 +211,6 @@ nexusApi.subscribe(({ origin, kind, projectId }) => {
   else if (kind === 'proposal') void (isGlobalViewActive('proposals') && listsRuntime.render('proposals'));
   else if (isGlobalViewActive('tasks')) void renderGlobalTasks();
   else if (isProjectDisplayed(projectId) && currentProjectState?.project) projectScreenRuntime.render();
-});
-
-shellUiRuntime = window.TaskMDAShellUI.createModule({
-  updateTopbarHeightVar,
-  create: creations,
-  showDashboard,
-  showGlobalWorkspace,
-  showProjectsWorkspace,
-  openWorkflowSidebarGroup,
-  hubViews: Object.keys(VIEW_SECTION_META.globalHub.tabs),
-  applyWorkspaceWidthMode
-});
-
-headerSearchRuntime = window.TaskMDAHeaderSearch.createModule({
-  setGlobalSearchQuery: setGlobalSearchQueryState,
-  onSearchContextChanged: async () => {
-    if (workspaceMode === 'global') {
-      if (globalWorkspaceView === 'workflow') workflowRuntime?.screen.draw();
-      else if (globalWorkspaceView !== 'settings') await HUB_VIEWS[globalWorkspaceView]();
-      return;
-    }
-    await rerenderCurrentContext();
-  },
-  buildResults: buildHeaderSearchResults,
-  renderResults: renderHeaderSearchResults,
-  hideResults: hideHeaderSearchResults,
-  executeResult: executeHeaderSearchResult,
-  getResults: () => headerSearchResults,
-  setResults: (value) => {
-    headerSearchResults = Array.isArray(value) ? value : [];
-  },
-  getActiveIndex: () => headerSearchActiveIndex,
-  setActiveIndex: (value) => {
-    headerSearchActiveIndex = Number.isFinite(value) ? Number(value) : -1;
-  }
 });
 
 const getProjectDeadlineSummary = (project) => {
@@ -311,7 +276,7 @@ projectScreenRuntime = window.TaskMDAProjectScreen.createModule({
   convertTask: (taskId) => askTaskConversion(buildGlobalTaskRef({ sourceType: 'project', sourceProjectId: currentProjectId, taskId })),
   onTasksRendered: flushTaskCompletionFxQueue,
   listNotes: getProjectNotesForState,
-  matchesNoteMode: (note, mode) => window.TaskMDAProjectNotes.matchByMode(note, mode, currentUser?.userId),
+  matchesNoteMode,
   createNote: openNewProjectNote,
   openNote: (noteId) => itemsRuntime.openNote(currentProjectNoteTarget(noteId)),
   openNoteCalendar: (noteId) => itemsRuntime.openNoteCalendar(currentProjectNoteTarget(noteId)),
@@ -473,7 +438,7 @@ itemsRuntime = window.TaskMDAItems.createModule({
   formatFileSize,
   extractThemes: extractThemeTokens,
   loadThemes: loadProjectSheetChoices,
-  isMe: (userId) => getCurrentUserIdAliases().has(userId),
+  isMe: isMyUserId,
   getUserName: (userId, fallbackName) => resolveKnownUserIdentity(userId, fallbackName).name,
   canManage: canManageStandaloneItem,
   offerUndo,
@@ -526,18 +491,18 @@ itemsRuntime = window.TaskMDAItems.createModule({
   addFilesToProject,
   createStandaloneDocuments,
   eraseStandaloneDocuments: cleanupGlobalDocsByIds,
-  storeFiles: (files, place) => runWithLoading(() => docStorageBindingRuntime.storeDocumentFiles(files, place)),
+  storeFiles: (files, place) => runWithLoading(() => storeDocumentFiles(files, place)),
   pickLinkedFiles: pickLinkedDocuments,
-  resolveDocument: (doc) => docStorageBindingRuntime.resolveDocument(docPreviewModalUiRuntime.parseDocumentPreviewRef(encodeDocumentPreviewRef(doc))),
+  resolveDocument: (doc) => resolveDocument(parseDocumentPreviewRef(encodeDocumentPreviewRef(doc))),
   renderPreview(element, doc) {
-    if (!doc?.problem) return docPreviewModalUiRuntime.renderPreviewContent(element, { data: doc?.data, type: doc?.type, name: doc?.name });
+    if (!doc?.problem) return renderFilePreview(element, doc || {});
     element.innerHTML = `<p class="task-sheet-empty" role="status">${escapeHtml(doc.problem)}</p>`;
     return undefined;
   },
   downloadDocument: (doc) => downloadDocumentByRef(encodeDocumentPreviewRef(doc)),
   readBytes: decodeDataUrlToBytes,
   downloadZip: (files, name) => downloadBlobFile(new Blob([buildZipStoreArchive(files)], { type: 'application/zip' }), `${name}_${formatExportDateTag()}.zip`, 'application/zip'),
-  describeStorage: formatDocumentStoragePathForDisplay,
+  describeStorage: ({ storagePath, storageMode }) => storagePath || (storageMode === 'fs' ? 'Stockage disque (chemin non disponible)' : 'Stockage local (IndexedDB)'),
   copyText: copyTextToClipboard,
 
   getNotePostId: (target) => (target.projectId ? getProjectNotePostId(target.projectId, target.noteId) : getGlobalNotePostId(target)),
@@ -620,7 +585,7 @@ feedRuntime = window.TaskMDAFeed.createModule({
   getUserName: (userId, fallbackName) => resolveKnownUserIdentity(userId, fallbackName).name,
   getMyName: () => currentUser.name,
   getUserId: () => currentUser.userId,
-  isMe: (userId) => getCurrentUserIdAliases().has(userId),
+  isMe: isMyUserId,
   canManage: canManageGlobalPost,
   renderPeople: renderParticipantsStack,
   openReference: openGlobalFeedReference,
@@ -646,7 +611,7 @@ feedRuntime = window.TaskMDAFeed.createModule({
   getSharingIssue,
   readDraft: async () => (await getDecrypted('appSettings', `feed-draft:${currentUser.userId}`, 'key'))?.draft || null,
   saveDraft: (draft) => putEncrypted('appSettings', { key: `feed-draft:${currentUser.userId}`, draft }, 'key'),
-  storeFiles: (files) => runWithLoading(() => docStorageBindingRuntime.storeDocumentFiles(files, { scope: 'global', projectId: 'global', rubric: 'global-feed-attachment', theme: 'Fil-info' })),
+  storeFiles: (files) => runWithLoading(() => storeDocumentFiles(files, { scope: 'global', projectId: 'global', rubric: 'global-feed-attachment', theme: 'Fil-info' })),
   pickLinkedFiles: pickLinkedDocuments,
   async createDocuments(files) {
     const ids = await createStandaloneDocuments(files, { theme: 'Fil-info', sharingMode: 'private' });
@@ -664,7 +629,7 @@ feedRuntime = window.TaskMDAFeed.createModule({
   summarize: (content) => computeGlobalFeedPostAutoSummary({ content }),
   async loadPeople() {
     const { users } = await buildGlobalMentionCatalog();
-    return users.filter(({ userId }) => !getCurrentUserIdAliases().has(userId)).map(({ choice }) => choice).sort((a, b) => a.localeCompare(b, 'fr'));
+    return users.filter(({ userId }) => !isMyUserId(userId)).map(({ choice }) => choice).sort((a, b) => a.localeCompare(b, 'fr'));
   },
   async loadLinkChoices() {
     const [projects, tasks, events] = await Promise.all([getAllProjects(), getGlobalTasksList(), nexusApi.calendar.list()]);
@@ -852,7 +817,7 @@ proposalsRuntime = window.TaskMDAProposals.createModule({
   notify: showToast,
   offerUndo,
   isShown: () => isGlobalViewActive('proposals'),
-  isMe: (userId) => getCurrentUserIdAliases().has(userId),
+  isMe: isMyUserId,
   canManage: canManageStandaloneItem,
   getUserName: (userId, fallbackName) => resolveKnownUserIdentity(userId, fallbackName).name,
   loadVoters,
@@ -903,7 +868,7 @@ taskSheetRuntime = window.TaskMDATaskSheet.createModule({
   loadChoices: loadTaskChoices,
   listGroupMembers: listTaskGroupMembers,
   joinGroup: joinTaskGroup,
-  create: (task, projectId) => taskLifecycleDomainRuntime.createTask(task, projectId),
+  create: createTaskFromDraft,
   moveTask: (ref, projectId) => nexusApi.tasks.move(ref, projectId),
   refreshViews: async (result) => {
     await refreshTaskViews(result);
@@ -961,7 +926,7 @@ taskSheetRuntime = window.TaskMDATaskSheet.createModule({
   linkDocument: linkTaskDocument,
   openFile: (file, { index, ...place }) => openTaskFile(file, { ...place, sourceType: 'task-attachment', attachmentIndex: index }),
   openDocument: (doc, place) => openTaskFile(doc, { ...doc, ...place, sourceType: 'project-doc' }),
-  adviseEmail: (task) => resolveTaskEmailTemplate(task, 'auto'),
+  adviseEmail: adviseTaskEmail,
   sendEmail: sendTaskEmailByRef,
   convertToEvent: askTaskToEvent,
   convert: askTaskConversion,
@@ -1094,70 +1059,14 @@ const projectMembersDomainRuntime = window.TaskMDAProjectMembersDomain.createMod
     if (isProjectDisplayed(projectId)) await refreshProjectTasks(projectId);
   }
 });
-
-const docStorageBindingRuntime = window.TaskMDADocStorageBinding.createModule({
-  state: {
-    getSharedFolderHandle: () => sharedFolderHandle,
-    getCurrentProjectId: () => currentProjectId
-  },
-  getProjectState,
-  documentsApi: nexusApi.documents,
-  normalizeSearch,
-  readLinkedFile,
-  showToast,
-  uuidv4
-});
-
-docPreviewModalUiRuntime = window.TaskMDADocPreviewModalUI.createModule({
-  sanitizeUrlForDom,
-  renderPdfPreviewInModal,
-  decodeBytes: decodeDataUrlToBytes,
-  encodeBytes: encodeBytesToDataUrl,
-  sanitizeHtml: sanitizeRichTextHtmlPreserve,
-  downloadAttachment: ({ content, filename, mimeType }) => downloadFile(new File([content], filename || 'piece-jointe', { type: mimeType })),
-  readText: (dataUrl) => window.TaskMDADocEditor.decode(decodeDataUrlToBytes(dataUrl))
-});
-
-const taskLifecycleDomainRuntime = window.TaskMDATaskLifecycleDomain.createModule({
-  state: {
-    getCurrentProjectId: () => currentProjectId,
-    getCurrentUser: () => currentUser
-  },
-  linkWorkflowTask,
-  joinTaskGroup,
-  storeTaskFiles,
-  linkTaskDocument,
-  getProjectState,
-  canEditTaskInProject,
-  canCreateTaskInProject,
-  tasksApi: nexusApi.tasks,
-  runWithLoading,
-  showProjectDetail,
-  refreshTaskViews,
-  offerTaskUndo,
-  showToast,
-  formatDate,
-  fallbackDirectoryName,
-  getWorkspaceMode: () => workspaceMode,
-  getGlobalWorkspaceView: () => globalWorkspaceView,
-  renderGlobalFeed,
-  postsApi: nexusApi.posts,
-  isLinkedToSharedFolder: () => getSharedFolderName() !== null
-});
+// Boutons des cartes de l'équipe d'un projet.
+const {
+  sendInvitationEmail, updateInviteStatus, selectProjectGroup, deleteProjectGroup, removeProjectTheme, removeProjectMember, inviteProjectMember, setProjectMemberRole
+} = projectMembersDomainRuntime;
 
 feedDigestPdfRuntime = window.TaskMDAFeedDigestPdf.createModule({
   escapeHtml,
   normalizeDigestText
-});
-
-attachmentsUiRuntime = window.TaskMDAAttachmentsUI.createModule({
-  fileToDataUrl,
-  resizeImageDataUrl,
-  estimateDataUrlBytes,
-  showToast,
-  escapeHtml,
-  insertHtmlAtCursor,
-  getSharedFolderHandle: () => sharedFolderHandle
 });
 
 const autoBackupRuntime = window.TaskMDABackup.createModule({
@@ -1174,80 +1083,6 @@ const autoBackupRuntime = window.TaskMDABackup.createModule({
   addNotification: (...args) => addNotification(...args),
   showToast,
   onChange: () => { void renderGlobalSettings(); }
-});
-
-const appInitRuntime = window.TaskMDAAppInit.createModule({
-  restoreBackupFile,
-  checkDependencies,
-  initTheme,
-  debugLog,
-  runWithLoading,
-  initDatabase,
-  encryptPlainRows,
-  refreshGlobalTaxonomyCache,
-  initializeCurrentUser,
-  recoverLocalProjectsFromEvents,
-  refreshCurrentUserIdAliases,
-  refreshLocalSharedKeyProjectIds,
-  refreshGlobalMessageHiddenGroupsForCurrentUser,
-  refreshDirectoryFromKnownSources,
-  loadAppBrandingConfig,
-  startExtensions: extensionsRuntime.startAll,
-  loadViewOptions,
-  updateUserInfo,
-  loadNotifications,
-  loadNotifiedEventIds,
-  loadReminderMemory,
-  renderNotifications,
-  warnAboutRecoveryKey,
-  saveEncryptedConfig,
-  showMainContent,
-  startIconButtonTitleObserver,
-  showDashboard,
-  updateSyncStatus,
-  tryConnectSavedFolder,
-  isFileSystemSupported,
-  showToast,
-  selectSharedFolder,
-  askCollaborativeReload,
-  connectSharedFolderHandle,
-  askFolderAccessOnLogin,
-  disconnectSharedFolder,
-  closeMobileSidebar,
-  closeTaskSheet: () => taskSheetRuntime.close(),
-  toggleNotificationsPanel,
-  stopPolling,
-  stopDueReminders,
-  stopBackupReminders,
-  stopTaskAutoArchiveScheduler,
-  loadUserIdHistory,
-  saveUserIdHistory,
-  showRecoveryKeyInstructions,
-  state: {
-    setCurrentUser: (value) => {
-      currentUser = value;
-    },
-    setNotifiedCollaboratorEventIds: (value) => {
-      notifiedCollaboratorEventIds = value;
-    },
-    setDueReminderMemory: (value) => {
-      dueReminderMemory = value;
-    },
-    resetSessionState: () => {
-      nexusApi.clearCache();
-      currentProjectId = null;
-      currentProjectState = null;
-      currentProjectEvents = [];
-      editingMessageId = null;
-      activeProjectView = 'overview';
-      setGlobalSearchQueryState('');
-      headerSearchResults = [];
-      headerSearchActiveIndex = -1;
-      const searchInput = document.getElementById('search-input');
-      if (searchInput) searchInput.value = '';
-      hideHeaderSearchResults();
-    }
-  }
 });
 
 const globalEmailRuntime = window.TaskMDAEmailGenerator.createModule({
@@ -1326,7 +1161,7 @@ async function readSettings() {
     identities: await listOtherIdentities(),
     display: {
       theme: getStoredThemeChoice(),
-      isDark: document.documentElement.classList.contains('dark'),
+      isDark: isDarkTheme(),
       wide: viewOptions.ui.wide,
       summary: isFeedSummaryAutoEnabled(),
       words: getProfanityFilterMode()
@@ -1373,8 +1208,8 @@ settingsRuntime = window.TaskMDASettings.createModule({
     isAdmin: () => isAppAdmin(),
     saveProfile: saveUserProfile,
     forgetIdentity: forgetUserIdentity,
-    readImage: fileToDataUrl,
-    saveTheme: (choice) => applyTheme(choice),
+    readImage: coreUtils.readAsDataUrl,
+    saveTheme: applyTheme,
     saveDisplay,
     saveWords: setProfanityFilterMode,
     enableBackup: autoBackupRuntime.enable,
@@ -1397,9 +1232,9 @@ settingsRuntime = window.TaskMDASettings.createModule({
     writeTo: async (userId) => {
       await messengerRuntime.open(userId);
     },
-    folder: appInitRuntime.handleSelectFolder,
+    folder: () => linkSharedFolder(),
     reopen: reopenSharedFolder,
-    unlink: appInitRuntime.handleContinueWithoutFolder,
+    unlink: () => unlinkSharedFolder(),
     teamPassword: openTeamPassword,
     encrypt: encryptOlderFiles,
     countOlderFiles: async () => (await listReadableFiles()).length,

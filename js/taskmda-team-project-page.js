@@ -164,7 +164,7 @@ async function showProjectDetail(projectId, options = {}) {
   }
   let state = await getProjectState(projectId);
   if (currentProjectId !== projectId) return; // un autre écran a été demandé entre-temps
-  shellUiRuntime?.closeMobileSidebar?.();
+  closeMobileSidebar();
 
   if (!state || !state.project) {
     showToast('Accès refusé ou projet introuvable');
@@ -338,7 +338,7 @@ async function setProjectSharing(projectId, sharingMode, passphrase = '') {
 /** Ajoute des documents à un projet : fichiers à ranger dans le dossier partagé, ou fichiers liés de ce poste. */
 async function addFilesToProject(projectId, files, step = 'edit') {
   const { project } = await getProjectState(projectId, { ignoreAccessCheck: true });
-  const stored = await docStorageBindingRuntime.storeDocumentFiles(files, {
+  const stored = await storeDocumentFiles(files, {
     projectId, scope: 'project', rubric: `project-${step}-upload`, theme: project.name || 'General'
   });
   const added = [];
@@ -481,52 +481,34 @@ async function toggleProjectDone(projectId) {
   await setProjectStatus(projectId, project?.status === 'termine' ? 'en-cours' : 'termine');
 }
 
+/** E-mail préparé à partir de lignes ; `facts` : `[nom, valeur]`. */
+const buildMail = ({ intro, title, facts, more = [], thanks }) => [
+  'Bonjour,', '', intro, '', ...(title ? [title] : []), ...facts.map(([name, value]) => `- ${name}: ${value}`), '', ...more, thanks, currentUser.name || 'Équipe projet'
+].join('\n');
+
 async function sendProjectStatusEmail(doneOnly = false) {
-  if (!currentProjectId) return;
   const state = await getProjectState(currentProjectId);
   if (!state?.project) return;
-  const tasks = state.tasks || [];
-  const done = tasks.filter(t => t.status === 'termine').length;
-  const inProgress = tasks.filter(t => t.status === 'en-cours').length;
-  const todo = tasks.filter(t => (t.status || 'todo') === 'todo').length;
-  const recipients = await collectProjectRecipientEmails(state, { includeProjectAssignees: true });
-  const subject = doneOnly
-    ? `[NEXUS MDA] Projet achevé: ${state.project.name}`
-    : `[NEXUS MDA] Point statut projet: ${state.project.name}`;
-  const body = doneOnly
-    ? [
-        `Bonjour,`,
-        '',
-        `Le projet "${state.project.name}" est déclaré achevé.`,
-        '',
-        `Synthèse finale:`,
-        `- Tâches totales: ${tasks.length}`,
-        `- Terminées: ${done}`,
-        '',
-        `Date de clôture: ${new Date().toLocaleDateString('fr-FR')}`,
-        `Responsable: ${currentUser?.name || 'N/A'}`
-      ].join('\n')
-    : [
-        `Bonjour,`,
-        '',
-        `Point de situation pour le projet "${state.project.name}":`,
-        '',
-        `- Tâches à faire: ${todo}`,
-        `- Tâches en cours: ${inProgress}`,
-        `- Tâches terminées: ${done}`,
-        '',
-        `Statut projet: ${state.project.status || 'en-cours'}`,
-        `Date du point: ${new Date().toLocaleDateString('fr-FR')}`,
-        '',
-        `Cordialement,`,
-        `${currentUser?.name || 'Équipe projet'}`
-      ].join('\n');
-  openMailto({ to: recipients, subject, body });
+  const { project, tasks = [] } = state;
+  const count = (...statuses) => tasks.filter(({ status }) => statuses.includes(status || 'todo')).length;
+  const today = new Date().toLocaleDateString('fr-FR');
+  const to = await collectProjectRecipientEmails(state, { includeProjectAssignees: true });
+  openMailto(doneOnly ? {
+    to, subject: `[NEXUS MDA] Projet achevé: ${project.name}`,
+    body: buildMail({
+      intro: `Le projet "${project.name}" est déclaré achevé.`, title: 'Synthèse finale:',
+      facts: [['Tâches totales', tasks.length], ['Terminées', count('termine')], ['Date de clôture', today]], thanks: 'Cordialement,'
+    })
+  } : {
+    to, subject: `[NEXUS MDA] Point statut projet: ${project.name}`,
+    body: buildMail({
+      intro: `Point de situation pour le projet "${project.name}":`,
+      facts: [['Tâches à faire', count('todo')], ['Tâches en cours', count('en-cours')], ['Tâches terminées', count('termine')], ['Statut projet', project.status || 'en-cours'], ['Date du point', today]], thanks: 'Cordialement,'
+    })
+  });
 }
 
-// ====================================================================
-// FONCTIONS D'ARCHIVAGE DE PROJETS
-// ====================================================================
+// --- Archivage -----------------------------------------------------------------------------------------------------------
 
 /** Date d'archivage d'un projet, pour tous ses membres ou sur ce seul poste ; `null` s'il est actif. */
 function getProjectArchiveDate(project) {
@@ -550,34 +532,27 @@ function getProjectArchiveLabel(project) {
  */
 async function archiveProject(projectId, scope = '') {
   const state = await getProjectState(projectId);
-  let choice = { scope: 'me' };
-  if (scope === 'all') {
-    choice = await window.TaskMDAUI.ask({
-      title: `Archiver « ${state.project.name} » pour tous`,
-      text: 'Les membres du projet sont prévenus. Il reste consultable dans les archives et un responsable peut le restaurer.',
-      fields: [{ name: 'reason', label: 'Raison (facultative)' }],
-      confirmLabel: 'Archiver pour tous'
-    });
-    if (!choice) return;
-    choice.scope = 'all';
-  } else if (!scope && state?.project.sharingMode === 'shared' && canEditProjectMeta(state)) {
-    choice = await window.TaskMDAUI.ask({
-      title: `Archiver « ${state.project.name} »`,
-      fields: [
-        {
-          name: 'scope', label: 'Pour qui ?', type: 'radio', value: 'me',
-          options: [
-            { value: 'me', label: 'Archiver pour moi', hint: 'Le projet est rangé sur ce poste. Vos collègues continuent de le voir actif.' },
-            { value: 'all', label: 'Archiver pour tous', hint: 'Les membres du projet sont prévenus. Il reste consultable dans les archives et un responsable peut le restaurer.' }
-          ]
-        },
-        { name: 'reason', label: 'Raison, si vous archivez pour tous (facultative)' }
-      ],
-      confirmLabel: 'Archiver'
-    });
-    if (!choice) return;
-  }
-  const forAll = choice.scope === 'all';
+  const canChoose = !scope && state?.project.sharingMode === 'shared' && canEditProjectMeta(state);
+  const allHint = 'Les membres du projet sont prévenus. Il reste consultable dans les archives et un responsable peut le restaurer.';
+  const choice = scope === 'all' ? await window.TaskMDAUI.ask({
+    title: `Archiver « ${state.project.name} » pour tous`, text: allHint,
+    fields: [{ name: 'reason', label: 'Raison (facultative)' }], confirmLabel: 'Archiver pour tous'
+  }) : canChoose ? await window.TaskMDAUI.ask({
+    title: `Archiver « ${state.project.name} »`,
+    fields: [
+      {
+        name: 'scope', label: 'Pour qui ?', type: 'radio', value: 'me',
+        options: [
+          { value: 'me', label: 'Archiver pour moi', hint: 'Le projet est rangé sur ce poste. Vos collègues continuent de le voir actif.' },
+          { value: 'all', label: 'Archiver pour tous', hint: allHint }
+        ]
+      },
+      { name: 'reason', label: 'Raison, si vous archivez pour tous (facultative)' }
+    ],
+    confirmLabel: 'Archiver'
+  }) : {};
+  if (!choice) return;
+  const forAll = (choice.scope || scope) === 'all';
   const archived = forAll ? await nexusApi.projects.archiveForAll(projectId, choice.reason) : await nexusApi.projects.archive(projectId);
   if (!archived.ok) return;
   offerUndo(forAll ? 'Projet archivé pour tous' : 'Projet archivé pour vous', archived, refreshProjectViews);
@@ -585,9 +560,7 @@ async function archiveProject(projectId, scope = '') {
   await refreshProjectViews(archived);
 }
 
-/**
- * Restaure un projet archivé, pour tous si c'est ainsi qu'il l'a été
- */
+/** Restaure un projet archivé, pour tous si c'est ainsi qu'il l'a été. */
 async function restoreProject(projectId) {
   const project = await nexusApi.projects.get(projectId);
   if (project?.archivedForAllAt && !(await nexusApi.projects.restoreForAll(projectId)).ok) return;
@@ -597,159 +570,50 @@ async function restoreProject(projectId) {
   await refreshProjectViews(restored);
 }
 
-/**
- * Initialise les event listeners pour l'archivage
- */
-function initProjectArchives() {
-  // Boutons d'archivage/restauration dans la vue détail
-  const btnArchive = document.getElementById('btn-archive-project');
-  const btnRestore = document.getElementById('btn-restore-project');
+// --- E-mails d'une tâche ---------------------------------------------------------------------------------------------------
 
-  if (btnArchive) {
-    btnArchive.addEventListener('click', () => archiveProject(currentProjectId, 'me'));
-  }
-  document.getElementById('btn-archive-project-all').addEventListener('click', () => archiveProject(currentProjectId, 'all'));
-
-  if (btnRestore) {
-    btnRestore.addEventListener('click', async () => {
-      if (currentProjectId) {
-        await restoreProject(currentProjectId);
-      }
-    });
-  }
+/** Modèle conseillé : conclusion d'une tâche terminée, relance si elle est en retard ou commencée, demande sinon. */
+function adviseTaskEmail(task) {
+  const status = normalizeTaskStatusValue(task.status);
+  if (status === 'termine') return 'conclusion';
+  return getTaskDueStatus(task).isOverdue || status !== 'todo' ? 'relance' : 'demande';
 }
 
-function normalizeTaskEmailTemplate(value) {
-  const key = String(value || '').trim().toLowerCase();
-  if (key === 'demande' || key === 'relance' || key === 'conclusion') return key;
-  return 'auto';
-}
-
-function resolveTaskEmailTemplate(task, requestedTemplate = 'auto') {
-  const requested = normalizeTaskEmailTemplate(requestedTemplate);
-  if (requested !== 'auto') return requested;
-
-  const status = String(task?.status || 'todo').trim().toLowerCase();
-  const closedStatuses = new Set(['termine', 'done', 'approved']);
-  if (closedStatuses.has(status)) return 'conclusion';
-
-  const dueInfo = getTaskDueStatus(task || {});
-  const relanceStatuses = new Set(['en-cours', 'in_progress', 'suspendu', 'blocked', 'ready_for_review']);
-  if (dueInfo.isOverdue || relanceStatuses.has(status)) return 'relance';
-
-  return 'demande';
-}
-
-function buildTaskEmailPayload(task, template, options = {}) {
-  const selectedTemplate = normalizeTaskEmailTemplate(template) === 'auto'
-    ? resolveTaskEmailTemplate(task, 'auto')
-    : normalizeTaskEmailTemplate(template);
-  const sourceProjectName = String(options.sourceProjectName || 'Hors projet');
-  const statusLabel = getTaskStatusMeta(task?.status || 'todo')?.label || 'À faire';
-  const urgencyLabel = getTaskUrgencyMeta(task?.urgency || 'medium')?.label || 'Normale';
-  const assigneeLabel = String(options.assigneeLabel || 'Aucun responsable');
-  const groupLabel = String(options.groupLabel || 'Aucun groupe');
-  const taskTitle = String(task?.title || 'Tâche');
-  const theme = String(task?.theme || 'Non renseignée');
-  const dueDate = formatTaskDeadline(task || {});
-  const dateNow = new Date().toLocaleDateString('fr-FR');
-  const taskDescription = String(task?.description || 'Aucune description');
-
-  if (selectedTemplate === 'conclusion') {
-    return {
-      subject: `[NEXUS MDA] Conclusion - Tâche: ${taskTitle}`,
-      body: [
-        'Bonjour,',
-        '',
-        `La tâche "${taskTitle}" est considérée comme conclue.`,
-        '',
-        'Synthèse:',
-        `- Projet: ${sourceProjectName}`,
-        `- Statut final: ${statusLabel}`,
-        `- Urgence: ${urgencyLabel}`,
-        `- Thématique: ${theme}`,
-        `- Groupe: ${groupLabel}`,
-        `- Responsable: ${assigneeLabel}`,
-        `- Date de conclusion: ${dateNow}`,
-        '',
-        `Description de référence: ${taskDescription}`,
-        '',
-        'Merci pour votre contribution.',
-        `${currentUser?.name || 'Équipe projet'}`
-      ].join('\n')
-    };
+const TASK_EMAILS = {
+  conclusion: {
+    subject: 'Conclusion', intro: (title) => `La tâche "${title}" est considérée comme conclue.`, title: 'Synthèse:',
+    facts: ['Projet', 'Statut final', 'Urgence', 'Thématique', 'Groupe', 'Responsable', 'Date de conclusion'], thanks: 'Merci pour votre contribution.'
+  },
+  relance: {
+    subject: 'Relance', intro: (title) => `Relance concernant la tâche "${title}".`, title: 'Rappel de contexte:',
+    facts: ['Projet', 'Statut actuel', 'Urgence', 'Date limite', 'Responsable'],
+    more: ['Merci de partager un retour sur:', '- avancement actuel,', '- points bloquants,', '- date cible de finalisation.', ''], thanks: "Merci d'avance,"
+  },
+  demande: {
+    subject: "Demande d'informations complémentaires", intro: (title) => `Dans le cadre de la tâche "${title}", merci de partager les informations complémentaires nécessaires.`, title: 'Contexte:',
+    facts: ['Projet', 'Statut', 'Urgence', 'Thématique', 'Groupe', 'Responsable', 'Date limite'], more: ['Éléments attendus:', '- [À préciser]', ''], thanks: 'Merci par avance,'
   }
+};
 
-  if (selectedTemplate === 'relance') {
-    return {
-      subject: `[NEXUS MDA] Relance - Tâche: ${taskTitle}`,
-      body: [
-        'Bonjour,',
-        '',
-        `Relance concernant la tâche "${taskTitle}".`,
-        '',
-        'Rappel de contexte:',
-        `- Projet: ${sourceProjectName}`,
-        `- Statut actuel: ${statusLabel}`,
-        `- Urgence: ${urgencyLabel}`,
-        `- Date limite: ${dueDate}`,
-        `- Responsable: ${assigneeLabel}`,
-        '',
-        'Merci de partager un retour sur:',
-        '- avancement actuel,',
-        '- points bloquants,',
-        '- date cible de finalisation.',
-        '',
-        `Description de référence: ${taskDescription}`,
-        '',
-        'Merci d\'avance,',
-        `${currentUser?.name || 'Équipe projet'}`
-      ].join('\n')
-    };
-  }
-
-  return {
-    subject: `[NEXUS MDA] Demande d'informations complémentaires - Tâche: ${taskTitle}`,
-    body: [
-      'Bonjour,',
-      '',
-      `Dans le cadre de la tâche "${taskTitle}", merci de partager les informations complémentaires nécessaires.`,
-      '',
-      'Contexte:',
-      `- Projet: ${sourceProjectName}`,
-      `- Statut: ${statusLabel}`,
-      `- Urgence: ${urgencyLabel}`,
-      `- Thématique: ${theme}`,
-      `- Groupe: ${groupLabel}`,
-      `- Responsable: ${assigneeLabel}`,
-      `- Date limite: ${dueDate}`,
-      '',
-      'Éléments attendus:',
-      '- [À préciser]',
-      '',
-      `Description de référence: ${taskDescription}`,
-      '',
-      'Merci par avance,',
-      `${currentUser?.name || 'Équipe projet'}`
-    ].join('\n')
-  };
-}
-
-async function sendTaskEmailByRef(taskRef, template = 'auto') {
-  const resolved = await resolveGlobalTaskFromRef(taskRef);
-  if (!resolved?.task) {
+async function sendTaskEmailByRef(taskRef, template = '') {
+  const { task, state, sourceType } = await resolveGlobalTaskFromRef(taskRef) || {};
+  if (!task) {
     showToast('Tâche introuvable');
     return;
   }
-  const task = resolved.task;
-  const state = resolved.sourceType === 'project' ? resolved.state : null;
-  const recipients = await collectProjectRecipientEmails(state, { task });
-  const payload = buildTaskEmailPayload(task, template, {
-    sourceProjectName: state?.project?.name || 'Hors projet',
-    assigneeLabel: getTaskAssigneeName(task, state) || 'Aucun responsable',
-    groupLabel: getTaskGroupName(task, state) || task.groupName || 'Aucun groupe'
+  const inProject = sourceType === 'project' ? state : null;
+  const status = getTaskStatusMeta(task.status).label;
+  const values = {
+    Projet: inProject?.project.name || 'Hors projet', Statut: status, 'Statut actuel': status, 'Statut final': status, Urgence: getTaskUrgencyMeta(task.urgency).label,
+    Thématique: task.theme || 'Non renseignée', Groupe: getTaskGroupName(task, inProject) || task.groupName || 'Aucun groupe', Responsable: getTaskAssigneeName(task, inProject) || 'Aucun responsable',
+    'Date limite': formatTaskDeadline(task), 'Date de conclusion': new Date().toLocaleDateString('fr-FR')
+  };
+  const { subject, intro, title, facts, more = [], thanks } = TASK_EMAILS[template] || TASK_EMAILS[adviseTaskEmail(task)];
+  const name = task.title || 'Tâche';
+  openMailto({
+    to: await collectProjectRecipientEmails(inProject, { task }), subject: `[NEXUS MDA] ${subject} - Tâche: ${name}`,
+    body: buildMail({ intro: intro(name), title, facts: facts.map((fact) => [fact, values[fact]]), more: [...more, `Description de référence: ${task.description || 'Aucune description'}`, ''], thanks })
   });
-  openMailto({ to: recipients, subject: payload.subject, body: payload.body });
 }
 
 let replacedSheet = null; // { element, isClosed } : fiche fermée, montrée jusqu'à ce que la suivante prenne sa place
@@ -766,18 +630,18 @@ async function closeOtherSheets(kept = null) {
     replacedSheet = null;
     if (replaced?.isClosed) {
       replaced.element.classList.add('hidden');
-      initSidebarCollapsedState();
+      applySidebarCollapsedState();
     }
   }
 }
 
 /** Réduit le menu quand une fiche s'ouvre, le rend quand elle se ferme. */
 function compactMenu(compact) {
-  if (compact) applySidebarCollapsedState(true, false);
+  if (compact) applySidebarCollapsedState(true);
   else if (replacedSheet?.element.classList.contains('hidden')) {
     replacedSheet.isClosed = true;
     replacedSheet.element.classList.remove('hidden');
-  } else initSidebarCollapsedState();
+  } else applySidebarCollapsedState();
 }
 
 /** Affiche l'accueil, la liste des projets, un projet ou une rubrique ; un choix multiple ne survit pas au changement. */
@@ -789,36 +653,29 @@ function showMainPanel(panelId) {
   listsRuntime.endChoices();
 }
 
-function showDashboard() {
+/** Quitte le projet affiché pour l'accueil ou la liste des projets. */
+function leaveProject(panelId, navKey) {
   resetWorkspaceScrollTop();
-  shellUiRuntime?.closeMobileSidebar?.();
+  closeMobileSidebar();
   projectScreenRuntime?.setFocus(false);
   workspaceMode = 'dashboard';
   applyWorkspaceWidthMode();
-  showMainPanel('home');
+  showMainPanel(panelId);
   currentProjectId = null;
   currentProjectState = null;
   editingMessageId = null;
   editingMessageDraft = '';
-  setActiveSidebarNav('dashboard');
-  refreshHome();
-  applyLiveSearchFilter();
+  setActiveSidebarNav(navKey);
+}
+
+function showDashboard() {
+  leaveProject('home', 'dashboard');
+  void refreshHome();
 }
 
 async function showProjectsWorkspace() {
-  resetWorkspaceScrollTop();
-  shellUiRuntime?.closeMobileSidebar?.();
-  projectScreenRuntime?.setFocus(false);
-  workspaceMode = 'dashboard';
-  applyWorkspaceWidthMode();
-  showMainPanel('projects-list');
-  currentProjectId = null;
-  currentProjectState = null;
-  editingMessageId = null;
-  editingMessageDraft = '';
-  setActiveSidebarNav('projects');
+  leaveProject('projects-list', 'projects');
   await renderProjects();
-  applyLiveSearchFilter();
 }
 
 function filterVisibleProjectStates(states) {
@@ -841,45 +698,21 @@ async function getGlobalTasksList() {
 }
 
 /**
- * Construit la liste transverse des documents:
- * - pièces jointes de tâches projet,
- * - documents projet dédiés,
- * - documents hors projet.
- * Retour trié du plus récent au plus ancien.
+ * Tous les documents, du plus récent au plus ancien : pièces jointes des tâches, documents des projets, documents hors projet.
+ * `withUnlisted` : avec les pièces jointes que leur tâche ne montre pas dans Documents.
  */
-/** `withUnlisted` : pièces jointes que leur tâche ne montre pas dans Documents. */
 async function getGlobalDocumentsList({ withUnlisted = false } = {}) {
   const { documents, stateByProjectId } = await nexusApi.documents.list();
   const docs = [];
-  stateByProjectId.forEach(state => {
-    nexusApi.applyPending(state.project.projectId, state.tasks || []).forEach(task => {
-      (task.attachments || []).forEach((file, attachmentIndex) => {
-        if (withUnlisted || file.shareToDocs !== false) {
-          docs.push({
-            id: `${state.project.projectId}:${task.taskId}:${attachmentIndex}`,
-            name: file.name,
-            type: file.type,
-            size: file.size,
-            data: file.data,
-            storageMode: file.storageMode || '',
-            storageProvider: file.storageProvider || '',
-            storagePath: file.storagePath || '',
-            storedAt: Number(file.storedAt || 0) || null,
-            linked: file.linked,
-            theme: task.theme || state.project.name || 'Projet',
-            sourceProjectName: state.project.name,
-            sourceProjectId: state.project.projectId,
-            taskId: task.taskId,
-            attachmentIndex,
-            sourceType: 'project',
-            sharingMode: state.project.sharingMode || 'shared',
-            createdAt: task.updatedAt || task.createdAt || state.project.createdAt || 0
-          });
-        }
-      });
+  stateByProjectId.forEach(({ project, tasks }) => nexusApi.applyPending(project.projectId, tasks || []).forEach((task) => (task.attachments || []).forEach((file, attachmentIndex) => {
+    if (!withUnlisted && file.shareToDocs === false) return;
+    const { name, type, size, data, storageMode = '', storageProvider = '', storagePath = '', storedAt = null, linked } = file;
+    docs.push({
+      id: `${project.projectId}:${task.taskId}:${attachmentIndex}`, name, type, size, data, storageMode, storageProvider, storagePath, storedAt, linked,
+      theme: task.theme || project.name || 'Projet', sourceProjectName: project.name, sourceProjectId: project.projectId, taskId: task.taskId, attachmentIndex,
+      sourceType: 'project', sharingMode: project.sharingMode || 'shared', createdAt: task.updatedAt || task.createdAt || project.createdAt || 0
     });
-  });
-
+  })));
   documents.forEach((doc) => {
     const project = stateByProjectId.get(doc.sourceProjectId)?.project;
     docs.push(project ? {

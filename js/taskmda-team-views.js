@@ -210,7 +210,7 @@ function applyViewOptionsToUI() {
       btn?.classList.toggle('hidden', !isTabEnabled(sectionKey, tabKey) || !isTabPinned(sectionKey, tabKey));
     });
   });
-  shellUiRuntime?.refreshNavGroups();
+  refreshNavGroups();
   document.querySelectorAll('#create-menu [data-hub-tab]').forEach((item) => {
     item.classList.toggle('hidden', !isTabEnabled('globalHub', item.dataset.hubTab));
   });

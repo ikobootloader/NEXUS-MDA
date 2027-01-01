@@ -140,16 +140,6 @@ async function loadMyNewsLinks() {
   ]);
 }
 
-const PROJECT_PRIORITY_LABELS = {
-  critique: 'Critique',
-  haute: 'Haute',
-  normale: 'Normale',
-  basse: 'Basse'
-};
-function getProjectPriorityLabel(value) {
-  return coreGetProjectPriorityLabel(value, PROJECT_PRIORITY_LABELS);
-}
-
 function getProjectDeadlineSortTimestamp(project = {}) {
   const normalized = normalizeTaskOrProjectDeadline(project, project?.deadlineAt || '');
   const dueKey = normalizeCalendarYmd(normalized.dueDate || normalized.date || '');

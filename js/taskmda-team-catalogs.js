@@ -196,7 +196,7 @@ async function listSoftwareTasks() {
 /** Fichiers joints à une version : enregistrés dans Documents, partagés si un dossier l'est. */
 async function addSheetFiles(files, { rubric, theme }) {
   try {
-    const stored = await docStorageBindingRuntime.storeDocumentFiles(files, { projectId: 'global', scope: 'global', rubric, theme });
+    const stored = await storeDocumentFiles(files, { projectId: 'global', scope: 'global', rubric, theme });
     if (!stored.length) return null;
     const ids = await createStandaloneDocuments(stored, { theme, sharingMode: sharedFolderHandle ? 'shared' : 'private' });
     return { ids, discard: () => cleanupGlobalDocsByIds(ids) };
@@ -401,8 +401,6 @@ async function syncProjectTaxonomyToGlobal(state) {
   for (const theme of state.themes || []) await upsertGlobalTheme(theme);
   await refreshGlobalTaxonomyCache();
 }
-
-const setActiveSidebarNav = (navKey) => shellUiRuntime?.setActiveSidebarNav(navKey);
 
 /** Groupe Workflow affiché, retrouvé à la prochaine ouverture. */
 function setActiveWorkflowSidebarGroup(group) {

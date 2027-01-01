@@ -79,15 +79,8 @@ async function resetAllLocalTestData() {
   });
   if (!accepted) return;
   try {
-    stopPolling();
-    stopDueReminders();
-    stopBackupReminders();
-    window.TaskMdaFileWatcher.stopAll();
-    stopTaskAutoArchiveScheduler();
-    if (window.TaskMDACrypto && typeof window.TaskMDACrypto.lock === 'function') {
-      window.TaskMDACrypto.lock();
-    }
-
+    stopBackgroundWork();
+    window.TaskMDACrypto.lock();
     await deleteIndexedDbByName('taskmda-team-standalone');
     await deleteIndexedDbByName('taskmda-handles');
     localStorage.clear();
@@ -99,91 +92,41 @@ async function resetAllLocalTestData() {
   }
 }
 
-function buildUniqueWorkflowAgentHandle(baseLabel, existingAgents = []) {
-  const raw = normalizeMentionHandle(baseLabel || 'agent');
-  const taken = new Set(
-    (Array.isArray(existingAgents) ? existingAgents : [])
-      .map((row) => String(row?.handle || '').trim())
-      .filter(Boolean)
-  );
-  let next = raw || 'agent';
-  let suffix = 2;
-  while (taken.has(next)) {
-    next = `${raw}.${suffix++}`;
-  }
-  return next;
+/** Identifiant de mention pas encore pris : « lea.martin », puis « lea.martin.2 ». */
+function buildUniqueWorkflowAgentHandle(name, agents) {
+  const base = normalizeMentionHandle(name) || 'agent';
+  const taken = new Set(agents.map(({ handle }) => handle));
+  let handle = base;
+  for (let suffix = 2; taken.has(handle); suffix += 1) handle = `${base}.${suffix}`;
+  return handle;
 }
 
-/** Poste actif du référentiel Workflow dont le nom correspond au libellé (casse et accents ignorés). */
-function findReferentialJobTitle(jobTitles, label) {
-  const key = normalizeSearch(label || '').trim();
-  if (!key) return null;
-  return (jobTitles || []).find((row) => row?.active !== false && normalizeSearch(row?.name || '').trim() === key) || null;
-}
-
+/** Met à jour l'agent Workflow de la personne d'après son profil, ou le crée si elle a indiqué sa fonction. */
 async function upsertWorkflowAgentFromCurrentUserProfile() {
-  const userId = String(currentUser?.userId || '').trim();
-  if (!userId) return;
-  const displayName = String(currentUser?.name || fallbackDirectoryName(userId)).trim() || fallbackDirectoryName(userId);
-  const desiredRole = String(currentUser?.workflowAgentRole || '').trim();
-  const desiredEmail = String(currentUser?.email || '').trim().toLowerCase();
-  const existingAgents = await getAllDecrypted('workflowAgents', 'id');
-  // Rôle reconnu dans le référentiel des postes → rattachement (sinon, saisie libre seule ; rattachement existant conservé).
-  const referentialJobTitle = findReferentialJobTitle(await getAllDecrypted('workflowJobTitles', 'id'), desiredRole);
-  const linkedAgents = (existingAgents || []).filter((row) => String(row?.metadata?.userId || '').trim() === userId);
-
-  if (!linkedAgents.length && !desiredRole) return;
-
-  if (linkedAgents.length) {
-    const changedAgents = [];
-    for (const linked of linkedAgents) {
-      const next = { ...linked };
-      let changed = false;
-      if (String(next.displayName || '').trim() !== displayName) {
-        next.displayName = displayName;
-        changed = true;
-      }
-      if (desiredRole && String(next.title || '').trim() !== desiredRole) {
-        // Intitulé choisi par la personne elle-même : il ne doit pas changer ses droits.
-        next.canEditWorkflow = window.TaskMDAWorkflow.canAgentEditWorkflow(linked);
-        next.title = desiredRole;
-        changed = true;
-      }
-      if (referentialJobTitle && String(next.titleRefId || '') !== String(referentialJobTitle.id)) {
-        next.titleRefId = referentialJobTitle.id;
-        changed = true;
-      }
-      if (String(next.email || '').trim().toLowerCase() !== desiredEmail) {
-        next.email = desiredEmail;
-        changed = true;
-      }
-      if (changed) changedAgents.push(next);
-    }
-    if (changedAgents.length) await changeSharedRows(['workflowAgents'], (tx) => changedAgents.forEach((agent) => tx.put('workflowAgents', agent)));
-    return;
+  const { userId } = currentUser;
+  const clean = (value) => String(value || '').trim();
+  const displayName = clean(currentUser.name) || fallbackDirectoryName(userId);
+  const title = clean(currentUser.workflowAgentRole);
+  const email = normalizeIdentityEmail(currentUser.email);
+  const agents = await getAllDecrypted('workflowAgents', 'id');
+  const mine = agents.filter(({ metadata }) => metadata?.userId === userId);
+  if (!mine.length && !title) return;
+  // Une fonction connue du référentiel y rattache l'agent ; sinon, elle reste une saisie libre et le rattachement ne change pas.
+  const job = title && (await getAllDecrypted('workflowJobTitles', 'id')).find((row) => row.active !== false && normalizeSearch(row.name).trim() === normalizeSearch(title));
+  if (!mine.length) {
+    const now = Date.now();
+    mine.push({
+      id: `wf-agent-${uuidv4()}`, displayName, handle: buildUniqueWorkflowAgentHandle(displayName, agents), title, titleRefId: job?.id || null, email,
+      serviceId: null, groupIds: [], managerAgentId: null, mission: '', responsibilities: [], skills: [], tools: [], canEditWorkflow: false,
+      metadata: { userId, source: 'profile_auto_link' }, createdAt: now, updatedAt: now
+    });
   }
-
-  const nowTs = Date.now();
-  const created = {
-    id: `wf-agent-${uuidv4()}`,
-    displayName,
-    handle: buildUniqueWorkflowAgentHandle(displayName, existingAgents || []),
-    title: desiredRole || 'Agent',
-    titleRefId: referentialJobTitle?.id || null,
-    email: desiredEmail,
-    serviceId: null,
-    groupIds: [],
-    managerAgentId: null,
-    mission: '',
-    responsibilities: [],
-    skills: [],
-    tools: [],
-    canEditWorkflow: false,
-    metadata: { userId, source: 'profile_auto_link' },
-    createdAt: nowTs,
-    updatedAt: nowTs
-  };
-  await changeSharedRows(['workflowAgents'], (tx) => tx.put('workflowAgents', created));
+  const changed = mine.map((agent) => {
+    const next = { ...correctRow(agent, { displayName, titleRefId: job?.id }), ...((agent.email || '') !== email && { email }) };
+    // Intitulé choisi par la personne elle-même : il ne doit pas changer ses droits.
+    return title && title !== clean(agent.title) ? { ...next, title, canEditWorkflow: window.TaskMDAWorkflow.canAgentEditWorkflow(agent) } : next;
+  }).filter((agent) => !agents.includes(agent) && JSON.stringify(agent) !== JSON.stringify(agents.find(({ id }) => id === agent.id)));
+  if (changed.length) await changeSharedRows(['workflowAgents'], (tx) => changed.forEach((agent) => tx.put('workflowAgents', agent)));
 }
 
 function normalizeIdentityEmail(value) {
@@ -246,15 +189,8 @@ async function getHardSyncGlobalAuditEntries() {
   return (await getDecrypted('appSettings', HARD_SYNC_GLOBAL_AUDIT_SETTINGS_KEY, 'key'))?.entries || [];
 }
 
-function formatHardSyncGlobalAuditStats(stats) {
-  return [
-    `${Number(stats?.usersResolved || 0)} utilisateur(s)`,
-    `${Number(stats?.updatedLocalMembers || 0)} membre(s)`,
-    `${Number(stats?.updatedLocalTasks || 0)} tâche(s) projet`,
-    `${Number(stats?.updatedGlobalTasks || 0)} tâche(s) globale(s)`,
-    `${Number(stats?.updatedWorkflowAgents || 0)} agent(s) workflow`
-  ].join(' • ');
-}
+const HARD_SYNC_COUNTS = { usersResolved: 'utilisateur(s)', updatedLocalMembers: 'membre(s)', updatedLocalTasks: 'tâche(s) projet', updatedGlobalTasks: 'tâche(s) globale(s)', updatedWorkflowAgents: 'agent(s) workflow' };
+const formatHardSyncGlobalAuditStats = (stats) => Object.entries(HARD_SYNC_COUNTS).map(([name, label]) => `${stats?.[name] || 0} ${label}`).join(' • ');
 
 async function appendHardSyncGlobalAuditEntry(result) {
   const entry = { id: `hard-sync-global-audit-${uuidv4()}`, createdAt: Date.now(), adminUserId: currentUser.userId, adminName: currentUser.name, ...result };
@@ -361,9 +297,7 @@ function warnAboutRecoveryKey() {
 }
 
 function dismissRecoveryKeyWarning() {
-  notifications = notifications.filter((item) => item.dedupeKey !== RECOVERY_KEY_WARNING);
-  saveNotifications();
-  renderNotifications();
+  updateNotifications(notifications.filter(({ dedupeKey }) => dedupeKey !== RECOVERY_KEY_WARNING));
 }
 
 async function importBackupFromSettings(file) {

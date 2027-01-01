@@ -201,7 +201,7 @@ async function readEventsFromSharedFolder(projectId, onlyNew = true, { knownIds 
   }
 
   // Récupérer la clé partagée du projet
-  const sharedKeyData = await getDecrypted('sharedKeys', projectId, 'projectId');
+  const sharedKeyData = await chooseProjectKey(await getDecrypted('sharedKeys', projectId, 'projectId'));
   const projectKeys = sharedKeyData?.sharedKey ? await importProjectKeys(sharedKeyData) : null;
 
   try {
@@ -231,7 +231,7 @@ async function readEventsFromSharedFolder(projectId, onlyNew = true, { knownIds 
             holdEventFile(normalizedProjectId, entry.name);
             continue;
           }
-          event = await decryptWithProjectKeys(wrapper.encrypted, projectKeys);
+          event = await decryptWithProjectKeys(wrapper.encrypted, projectKeys, { onFormerKey: ({ type }) => { if (type !== EventTypes.REMOVE_MEMBER) projectsToReseal.add(normalizedProjectId); } });
         } else if (wrapper.eventId && wrapper.type) {
           // Ancien format : JSON clair. Accepté seulement pour un projet sans clé partagée : sinon, tout membre
           // ayant accès au dossier pourrait injecter un événement en clair dans un projet chiffré.

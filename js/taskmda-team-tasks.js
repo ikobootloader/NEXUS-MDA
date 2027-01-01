@@ -4,14 +4,6 @@
  * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
-function normalizeTaskAutoArchiveMonths(value) {
-  return coreNormalizeTaskAutoArchiveMonths(value, {
-    min: TASK_AUTO_ARCHIVE_MIN_MONTHS,
-    max: TASK_AUTO_ARCHIVE_MAX_MONTHS,
-    fallback: TASK_AUTO_ARCHIVE_DEFAULT_MONTHS
-  });
-}
-
 async function getTaskAutoArchiveMonths() {
   return normalizeTaskAutoArchiveMonths(await readTeamSetting('team:archive'));
 }
@@ -571,3 +563,95 @@ async function updateGlobalTask(taskRef, changes, message) {
 }
 
 const markGlobalTaskDone = (taskRef) => setGlobalTaskStatus(taskRef, 'termine');
+
+// --- Actions d'une tâche ---------------------------------------------------------------------------------------------------
+
+/** Crée la tâche préparée dans la fiche ; renvoie le résultat de NexusAPI, ou `null` si la création est refusée. */
+async function createTaskFromDraft(draft, projectId) {
+  const { linkedDocIds, groupChoice, workflowTaskId, attachments, sharingMode, ...fields } = draft;
+  const state = projectId ? await getProjectState(projectId) : null;
+  if (projectId && !canCreateTaskInProject(state)) {
+    showToast('Action non autorisée');
+    return null;
+  }
+  fields.theme = normalizeTaskThemeValue(fields.theme);
+  const saved = await runWithLoading(async () => {
+    if (groupChoice) {
+      const joined = await joinTaskGroup(projectId, groupChoice);
+      if (!joined) return null;
+      Object.assign(fields, joined);
+    }
+    try {
+      fields.attachments = await storeTaskFiles(attachments, { projectId, theme: fields.theme });
+    } catch (error) {
+      showToast(`Fichier non joint : ${error.message}`);
+      return null;
+    }
+    return projectId ? nexusApi.tasks.create(fields, { projectId }) : nexusApi.tasks.create({ ...fields, sharingMode, archivedAt: null });
+  });
+  if (!saved?.ok) return null;
+  const { task } = saved;
+  if (projectId) {
+    for (const docId of linkedDocIds) {
+      const { linkedTaskIds = [] } = state.documents.find((doc) => doc.docId === docId) || {};
+      await linkTaskDocument(projectId, docId, [...linkedTaskIds, task.taskId]);
+    }
+    return saved;
+  }
+  if (workflowTaskId) await linkWorkflowTask(task, workflowTaskId);
+  await announceStandaloneTask(saved);
+  if (sharingMode === 'shared' && getSharedFolderName() === null) showToast('L’équipe la verra dès qu’un dossier partagé sera relié');
+  return saved;
+}
+
+/** Annonce la tâche dans le Fil d'info ; une tâche privée n'est annoncée que sur ce poste. */
+async function announceStandaloneTask({ task, ref }) {
+  const share = getSharedFolderName() !== null && task.sharingMode === 'shared';
+  await nexusApi.posts.saveRecord({
+    postId: `auto-standalone-task-${task.id}`,
+    authorUserId: currentUser.userId,
+    authorName: currentUser.name || fallbackDirectoryName(currentUser.userId),
+    content: `Nouvelle tâche créée: ${task.title}\nProjet: Hors projet`,
+    mentions: [],
+    refs: [{ type: 'task', id: ref, label: `${task.title} • Hors projet` }],
+    createdAt: task.createdAt,
+    source: share ? 'shared' : 'local',
+    isAuto: true,
+    autoKind: 'task-created',
+    sourceEventId: `standalone:${task.id}`
+  }, { share });
+  if (isGlobalViewActive('feed')) await renderGlobalFeed();
+}
+
+/** Propose d'annuler une action réussie sur une tâche du projet affiché, puis met les vues à jour. Renvoie `false` si elle est refusée. */
+async function finishTaskAction(result, message) {
+  if (!result.ok || result.unchanged) return result.ok;
+  offerTaskUndo(message, result);
+  await refreshTaskViews(result);
+  return true;
+}
+
+async function setProjectTaskStatus(taskId, status) {
+  const updated = await nexusApi.tasks.setStatus({ projectId: currentProjectId, taskId }, status);
+  const { recurringRolloverApplied, nextDueDate } = updated.transition || {};
+  if (recurringRolloverApplied && nextDueDate) return finishTaskAction(updated, `🔁 Tâche récurrente replanifiée au ${formatDate(nextDueDate)}`);
+  return finishTaskAction(updated, status === 'termine' ? '✅ Tâche marquée comme réalisée' : '✅ Statut mis à jour');
+}
+
+const deleteTask = async (taskId) => finishTaskAction(await nexusApi.tasks.removeLater({ projectId: currentProjectId, taskId }), '✅ Tâche supprimée');
+const archiveTask = async (taskId) => finishTaskAction(await nexusApi.tasks.archive({ projectId: currentProjectId, taskId }), '✅ Tâche archivée');
+
+async function removeAttachment(taskId, attachmentIndex) {
+  const projectId = currentProjectId;
+  const state = await getProjectState(projectId);
+  const task = state?.tasks?.find((item) => item.taskId === taskId);
+  if (!task?.attachments?.[attachmentIndex]) return;
+  if (!canEditTaskInProject(task, state)) {
+    showToast('Action non autorisée');
+    return;
+  }
+  const saved = await nexusApi.tasks.update({ projectId, taskId }, { attachments: task.attachments.filter((file, index) => index !== attachmentIndex) });
+  if (!saved.ok) return;
+  showToast('Document supprimé');
+  await showProjectDetail(projectId);
+}

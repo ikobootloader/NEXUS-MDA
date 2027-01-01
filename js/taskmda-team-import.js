@@ -4,39 +4,39 @@
  * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
-function buildTaskImportFingerprint(task) {
-  const title = normalizeCatalogKey(task?.title || '');
-  const dueDate = String(task?.dueDate || '').trim();
-  const assignee = normalizeCatalogKey(task?.assignee || '');
-  const theme = normalizeCatalogKey(task?.theme || '');
-  return [title, dueDate, assignee, theme].filter(Boolean).join('|');
+const importKey = (value) => normalizeCatalogKey(value);
+const buildTaskImportFingerprint = ({ title, dueDate, assignee, theme }) => [importKey(title), dueDate, importKey(assignee), importKey(theme)].filter(Boolean).join('|');
+
+/** Façons de reconnaître une tâche déjà importée, de la plus sûre à la moins sûre. */
+const IMPORT_KEYS = {
+  id: ({ id }) => id,
+  customRef: ({ metadata }) => importKey(metadata?.customRef),
+  sourceTaskId: ({ metadata }) => metadata?.sourceTaskId,
+  fingerprint: buildTaskImportFingerprint
+};
+
+/** Tâches déjà présentes, à retrouver par l'une de ces clés. */
+function createImportIndex(tasks) {
+  const index = new Map();
+  const keysOf = (task) => Object.entries(IMPORT_KEYS).map(([name, read]) => [name, read(task)]).filter(([, value]) => value).map(([name, value]) => `${name}:${value}`);
+  const add = (task) => keysOf(task).forEach((key) => {
+    // Deux tâches semblables : la première trouvée reste celle que l'import met à jour.
+    if (!key.startsWith('fingerprint:') || !index.has(key) || index.get(key).id === task.id) index.set(key, task);
+  });
+  tasks.forEach(add);
+  return { add, find: (task) => keysOf(task).map((key) => index.get(key)).find(Boolean) };
 }
 
+/** Tâche existante complétée par le fichier, ou `null` s'il n'y change rien. */
 function mergeImportedTask(existing, incoming) {
   const merged = {
-    ...existing,
-    ...incoming,
-    id: existing.id,
-    createdAt: existing.createdAt || Date.now(),
-    updatedAt: Date.now(),
-    sharingMode: existing.sharingMode || 'private',
-    metadata: { ...existing.metadata, ...incoming.metadata }
+    ...existing, ...incoming, id: existing.id, createdAt: existing.createdAt || Date.now(), updatedAt: Date.now(),
+    sharingMode: existing.sharingMode || 'private', metadata: { ...existing.metadata, ...incoming.metadata }
   };
   // Une tâche déjà terminée garde sa date d'archivage.
-  const isDone = merged.status === 'termine';
-  if ('status' in incoming && !incoming.archivedAt) merged.archivedAt = isDone ? existing.archivedAt || Date.now() : null;
-  const existingComparable = JSON.stringify({
-    ...existing,
-    updatedAt: 0
-  });
-  const mergedComparable = JSON.stringify({
-    ...merged,
-    updatedAt: 0
-  });
-  return {
-    task: merged,
-    changed: existingComparable !== mergedComparable
-  };
+  if ('status' in incoming && !incoming.archivedAt) merged.archivedAt = merged.status === 'termine' ? existing.archivedAt || Date.now() : null;
+  const comparable = (task) => JSON.stringify({ ...task, updatedAt: 0 });
+  return comparable(existing) === comparable(merged) ? null : merged;
 }
 
 // Champs d'une tâche tirés de chaque champ du format « variante ».
@@ -53,256 +53,88 @@ function pickImportedFields(task, source, isVariant) {
   return Object.fromEntries(Object.entries(task).filter(([field]) => present.includes(field)));
 }
 
-function resolveExistingGlobalTaskForImport(incomingTask, indexes) {
-  const id = String(incomingTask?.id || '').trim();
-  if (id && indexes.byId.has(id)) return indexes.byId.get(id);
-  const metadata = incomingTask?.metadata && typeof incomingTask.metadata === 'object' ? incomingTask.metadata : {};
-  const customRef = normalizeCatalogKey(metadata.customRef || '');
-  if (customRef && indexes.byCustomRef.has(customRef)) return indexes.byCustomRef.get(customRef);
-  const sourceTaskId = String(metadata.sourceTaskId || '').trim();
-  if (sourceTaskId && indexes.bySourceTaskId.has(sourceTaskId)) return indexes.bySourceTaskId.get(sourceTaskId);
-  const fingerprint = buildTaskImportFingerprint(incomingTask);
-  if (fingerprint && indexes.byFingerprint.has(fingerprint)) return indexes.byFingerprint.get(fingerprint);
-  return null;
+/** Détail de l'import : tâches mises à jour, puis nouvelles ; les douze premières de chaque. */
+function showTaskImportDetails(updated, imported) {
+  const list = (title, tasks, describe) => (tasks.length ? [title, ...tasks.slice(0, 12).map((task, index) => `${index + 1}. ${task.title} [${describe(task)}]`), ...(tasks.length > 12 ? [`... +${tasks.length - 12} autre(s)`] : []), ''] : []);
+  const lines = [
+    ...list('Mises à jour:', updated, ({ statusBefore, status }) => `${statusBefore || '-'} -> ${status || '-'}`),
+    ...list('Nouvelles tâches:', imported, ({ status }) => status || '-')
+  ];
+  if (lines.length) void window.TaskMDAUI.tell('Import de tâches', lines.join('\n').trim());
 }
 
-function upsertGlobalTaskImportIndexes(task, indexes) {
-  if (!task || typeof task !== 'object') return;
-  const id = String(task.id || '').trim();
-  if (id) indexes.byId.set(id, task);
-  const metadata = task.metadata && typeof task.metadata === 'object' ? task.metadata : {};
-  const customRef = normalizeCatalogKey(metadata.customRef || '');
-  if (customRef) indexes.byCustomRef.set(customRef, task);
-  const sourceTaskId = String(metadata.sourceTaskId || '').trim();
-  if (sourceTaskId) indexes.bySourceTaskId.set(sourceTaskId, task);
-  const fingerprint = buildTaskImportFingerprint(task);
-  // Deux tâches semblables : la première trouvée reste celle que l'import met à jour.
-  if (fingerprint && [undefined, task.id].includes(indexes.byFingerprint.get(fingerprint)?.id)) indexes.byFingerprint.set(fingerprint, task);
-}
-
-function showTaskImportDetailedLog(entries = {}) {
-  const updated = Array.isArray(entries.updated) ? entries.updated : [];
-  const imported = Array.isArray(entries.imported) ? entries.imported : [];
-  if (updated.length === 0 && imported.length === 0) return;
-
-  const maxLines = 12;
-  const lines = [];
-  if (updated.length > 0) {
-    lines.push('Mises à jour:');
-    updated.slice(0, maxLines).forEach((item, index) => {
-      const before = String(item?.statusBefore || '').trim() || '-';
-      const after = String(item?.statusAfter || '').trim() || '-';
-      const title = String(item?.title || 'Tâche sans titre').trim();
-      lines.push(`${index + 1}. ${title} [${before} -> ${after}]`);
-    });
-    if (updated.length > maxLines) {
-      lines.push(`... +${updated.length - maxLines} autre(s) mise(s) à jour`);
-    }
-  }
-  if (imported.length > 0) {
-    lines.push('');
-    lines.push('Nouvelles tâches:');
-    imported.slice(0, maxLines).forEach((item, index) => {
-      const status = String(item?.status || '').trim() || '-';
-      const title = String(item?.title || 'Tâche sans titre').trim();
-      lines.push(`${index + 1}. ${title} [${status}]`);
-    });
-    if (imported.length > maxLines) {
-      lines.push(`... +${imported.length - maxLines} autre(s) importée(s)`);
-    }
-  }
-
-  console.group('Import tâches - détail');
-  if (updated.length > 0) console.table(updated);
-  if (imported.length > 0) console.table(imported);
-  console.groupEnd();
-
-  void window.TaskMDAUI.tell('Import de tâches', lines.join('\n'));
-}
+/** 'en-cours' existe dans les deux formats : seul, il ne suffit pas à reconnaître une variante. */
+const isVariantTask = (task) => ['requester', 'type', 'customRef', 'deadline', 'comment', 'recurrence'].some((field) => task[field]) || ['en-attente', 'realise'].includes(task.status);
 
 async function importTasksFromJSON(data) {
-  if (!data) {
-    throw new Error('Fichier JSON vide ou invalide');
-  }
-
-  const tasks = Array.isArray(data) ? data : (data.tasks || []);
-  if (tasks.length === 0) {
+  if (!data) throw new Error('Fichier JSON vide ou invalide');
+  const tasks = Array.isArray(data) ? data : data.tasks || [];
+  if (!tasks.length) {
     showToast('⚠️ Aucune tâche à importer');
     return;
   }
-
-  const existingTasks = await getAllDecrypted('globalTasks', 'id');
-  const indexes = { byId: new Map(), byCustomRef: new Map(), bySourceTaskId: new Map(), byFingerprint: new Map() };
-  existingTasks.forEach((task) => upsertGlobalTaskImportIndexes(task, indexes));
-
-  let imported = 0;
-  let updated = 0;
+  const index = createImportIndex(await getAllDecrypted('globalTasks', 'id'));
+  const updated = [];
+  const imported = [];
   let skipped = 0;
-  const updatedEntries = [];
-  const importedEntries = [];
-
-  for (const taskData of tasks) {
+  for (const source of tasks) {
     try {
-      // 'en-cours' existe dans les deux formats : seul, il ne suffit pas à reconnaître une variante.
-      const isVariantFormat = taskData.requester || taskData.type || taskData.customRef
-        || taskData.deadline || taskData.comment || taskData.recurrence
-        || ['en-attente', 'realise'].includes(taskData.status);
-
-      const incomingTask = isVariantFormat
-        ? convertVariantTaskToNexus(taskData)
-        : normalizeNexusTask(taskData);
-
-      const existing = resolveExistingGlobalTaskForImport(incomingTask, indexes);
-      if (existing) {
-        const merged = mergeImportedTask(existing, pickImportedFields(incomingTask, taskData, isVariantFormat));
-        if (!merged.changed) {
-          skipped++;
-          continue;
-        }
-        await nexusApi.tasks.saveStandaloneRecord(merged.task);
-        upsertGlobalTaskImportIndexes(merged.task, indexes);
-        updated++;
-        updatedEntries.push({
-          title: merged.task.title || 'Tâche sans titre',
-          statusBefore: existing.status || '',
-          statusAfter: merged.task.status || '',
-          dueDateBefore: existing.dueDate || '',
-          dueDateAfter: merged.task.dueDate || ''
-        });
-      } else {
-        await nexusApi.tasks.saveStandaloneRecord(incomingTask);
-        upsertGlobalTaskImportIndexes(incomingTask, indexes);
-        imported++;
-        importedEntries.push({
-          title: incomingTask.title || 'Tâche sans titre',
-          status: incomingTask.status || '',
-          dueDate: incomingTask.dueDate || ''
-        });
+      const isVariant = isVariantTask(source);
+      const incoming = isVariant ? convertVariantTaskToNexus(source) : normalizeNexusTask(source);
+      const existing = index.find(incoming);
+      const task = existing ? mergeImportedTask(existing, pickImportedFields(incoming, source, isVariant)) : incoming;
+      if (!task) {
+        skipped += 1;
+        continue;
       }
+      await nexusApi.tasks.saveStandaloneRecord(task);
+      index.add(task);
+      (existing ? updated : imported).push({ title: task.title || 'Tâche sans titre', statusBefore: existing?.status, status: task.status });
     } catch (error) {
-      console.error('Error importing task:', error, taskData);
-      skipped++;
+      console.error('Error importing task:', error, source);
+      skipped += 1;
     }
   }
-
-  if (imported > 0 || updated > 0) {
+  if (imported.length || updated.length) {
     await renderGlobalTasks();
     await refreshHome();
   }
+  showToast(`✅ Import terminé: ${imported.length} importée(s), ${updated.length} mise(s) à jour${skipped ? `, ${skipped} ignorée(s)` : ''}`);
+  showTaskImportDetails(updated, imported);
+}
 
-  const parts = [`${imported} importée(s)`, `${updated} mise(s) à jour`];
-  if (skipped > 0) parts.push(`${skipped} ignorée(s)`);
-  showToast(`✅ Import terminé: ${parts.join(', ')}`);
-  showTaskImportDetailedLog({
-    updated: updatedEntries,
-    imported: importedEntries
+/** Tâche au format « project_manager_variant ». */
+function convertVariantTaskToNexus({ id, title, status: rawStatus, requester, comment, recurrence, customRef: rawRef, deadline, urgency, attachments, type, archivedAt }) {
+  const status = normalizeTaskStatusValue(rawStatus);
+  const sourceTaskId = String(id || '').trim();
+  const customRef = String(rawRef || '').trim();
+  return normalizeNexusTask({
+    id: customRef ? `variant-ref:${importKey(customRef)}` : sourceTaskId && `variant-id:${sourceTaskId}`,
+    title, status, urgency: ['low', 'high'].includes(urgency) ? urgency : 'medium', attachments, theme: type || 'Importé',
+    assignee: requester, assignees: requester ? [{ userId: null, name: requester, email: '' }] : [],
+    description: comment ? coreUtils.parseHtmlInert(comment).textContent : '', descriptionHtml: comment,
+    dueDate: deadline, deadlineMode: 'date', deadlineDate: normalizeCalendarYmd(deadline),
+    recurring: recurrence && {
+      type: recurrence.type, interval: recurrence.interval || 1, days: recurrence.days || [], endType: recurrence.endDate ? 'date' : 'never', endDate: recurrence.endDate || null
+    },
+    createdAt: Number(id) > 0 && Number(id), archivedAt: archivedAt || (status === 'termine' && Date.now()),
+    metadata: { importSource: 'project_manager_variant', customRef, sourceTaskId }
   });
 }
 
-function convertVariantTaskToNexus(variantTask) {
-  // Map project_manager_variant format to Nexus MDA format
-  const status = normalizeTaskStatusValue(variantTask.status);
-
-  // Extract plain text from HTML comment
-  let description = '';
-  if (variantTask.comment) {
-    const tempDiv = coreUtils.parseHtmlInert(variantTask.comment);
-    description = tempDiv.textContent || tempDiv.innerText || '';
-  }
-
-  // Convert recurrence format if present
-  let recurring = null;
-  if (variantTask.recurrence) {
-    recurring = {
-      type: variantTask.recurrence.type, // weekly, monthly, yearly
-      interval: variantTask.recurrence.interval || 1,
-      days: variantTask.recurrence.days || [],
-      endType: variantTask.recurrence.endDate ? 'date' : 'never',
-      endDate: variantTask.recurrence.endDate || null
-    };
-  }
-
-  const sourceTaskId = String(variantTask.id || '').trim();
-  const customRef = String(variantTask.customRef || '').trim();
-  const stableId = customRef
-    ? `variant-ref:${normalizeCatalogKey(customRef)}`
-    : (sourceTaskId ? `variant-id:${sourceTaskId}` : uuidv4());
-
-  const nexusTask = {
-    id: stableId,
-    title: variantTask.title || 'Tâche importée',
-    assignee: variantTask.requester || '',
-    assigneeUserId: null,
-    assignees: variantTask.requester ? [{ userId: null, name: variantTask.requester, email: '' }] : [],
-    description: description,
-    descriptionHtml: variantTask.comment || '',
-    requestDate: null,
-    dueDate: variantTask.deadline || null,
-    deadlineMode: 'date',
-    deadlineDate: normalizeCalendarYmd(variantTask.deadline || '') || null,
-    deadlineMonth: null,
-    deadlineYear: null,
-    deadlineStart: null,
-    deadlineEnd: null,
-    status,
-    urgency: ['low', 'high'].includes(variantTask.urgency) ? variantTask.urgency : 'medium',
-    subtasks: [],
-    attachments: variantTask.attachments || [],
-    theme: variantTask.type || 'Importé',
-    groupId: null,
-    groupName: null,
-    featureId: null,
-    sharingMode: 'private',
-    recurring: recurring,
-    createdAt: Number(variantTask.id) > 0 ? Number(variantTask.id) : Date.now(),
-    updatedAt: Date.now(),
-    archivedAt: variantTask.archivedAt || (status === 'termine' ? Date.now() : null)
-  };
-
-  nexusTask.metadata = {
-    importSource: 'project_manager_variant',
-    customRef: customRef || '',
-    sourceTaskId
-  };
-
-  return nexusTask;
-}
-
-function normalizeNexusTask(taskData) {
-  const normalizedDeadline = normalizeTaskOrProjectDeadline(taskData, taskData?.dueDate || '');
-  // Ensure required fields are present
+/** Tâche au format de NEXUS, avec tous ses champs. */
+function normalizeNexusTask(source) {
+  const deadline = normalizeTaskOrProjectDeadline(source, source.dueDate || '');
+  const text = (value) => String(value || '').trim() || null;
+  const orNull = (...fields) => Object.fromEntries(fields.map((field) => [field, source[field] || null]));
   return {
-    id: taskData.id || uuidv4(),
-    title: taskData.title || 'Tâche importée',
-    assignee: taskData.assignee || '',
-    assigneeUserId: taskData.assigneeUserId || null,
-    assignees: taskData.assignees || [],
-    description: taskData.description || '',
-    descriptionHtml: taskData.descriptionHtml || '',
-    requestDate: taskData.requestDate || null,
-    dueDate: normalizedDeadline.dueDate || null,
-    deadlineMode: normalizedDeadline.mode,
-    deadlineDate: normalizedDeadline.date || null,
-    deadlineMonth: normalizedDeadline.month || null,
-    deadlineYear: normalizedDeadline.year || null,
-    deadlineStart: normalizedDeadline.start || null,
-    deadlineEnd: normalizedDeadline.end || null,
-    status: normalizeTaskStatusValue(taskData.status),
-    urgency: taskData.urgency || 'medium',
-    thirdParty: taskData.thirdParty === true,
-    thirdPartyName: taskData.thirdParty === true ? (String(taskData.thirdPartyName || '').trim() || null) : null,
-    softwareName: String(taskData.softwareName || '').trim() || null,
-    subtasks: taskData.subtasks || [],
-    attachments: taskData.attachments || [],
-    theme: taskData.theme || 'Général',
-    groupId: taskData.groupId || null,
-    groupName: taskData.groupName || null,
-    featureId: taskData.featureId || null,
-    sharingMode: taskData.sharingMode || 'private',
-    recurring: taskData.recurring || null,
-    createdAt: taskData.createdAt || Date.now(),
-    updatedAt: taskData.updatedAt || Date.now(),
-    archivedAt: taskData.archivedAt || null,
-    metadata: taskData.metadata && typeof taskData.metadata === 'object' ? taskData.metadata : {}
+    id: source.id || uuidv4(), title: source.title || 'Tâche importée', assignee: source.assignee || '', assignees: source.assignees || [],
+    description: source.description || '', descriptionHtml: source.descriptionHtml || '', status: normalizeTaskStatusValue(source.status), urgency: source.urgency || 'medium',
+    ...orNull('assigneeUserId', 'requestDate', 'groupId', 'groupName', 'featureId', 'recurring', 'archivedAt'),
+    dueDate: deadline.dueDate || null, deadlineMode: deadline.mode, deadlineDate: deadline.date || null, deadlineMonth: deadline.month || null,
+    deadlineYear: deadline.year || null, deadlineStart: deadline.start || null, deadlineEnd: deadline.end || null,
+    thirdParty: source.thirdParty === true, thirdPartyName: source.thirdParty === true ? text(source.thirdPartyName) : null, softwareName: text(source.softwareName),
+    subtasks: source.subtasks || [], attachments: source.attachments || [], theme: source.theme || 'Général', sharingMode: source.sharingMode || 'private',
+    createdAt: source.createdAt || Date.now(), updatedAt: source.updatedAt || Date.now(), metadata: source.metadata && typeof source.metadata === 'object' ? source.metadata : {}
   };
 }

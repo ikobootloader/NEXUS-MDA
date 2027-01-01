@@ -236,3 +236,12 @@ async function migrateLegacyInlineGlobalNoteAttachmentsOnce() {
 }
 
 const renderGlobalNotes = () => listsRuntime.render('notes');
+
+const NOTE_MODES = {
+  pinned: (note) => note.pinnedAt > 0,
+  mine: (note) => note.createdBy === currentUser?.userId,
+  linked: (note) => note.linkedTaskIds?.length > 0,
+  published: (note) => Boolean(note.shareToGlobalFeed)
+};
+/** Filtre des notes d'un projet ; les notes archivées ne se voient qu'avec le leur. */
+const matchesNoteMode = (note, mode) => (note.archivedAt > 0 ? mode === 'archived' : mode !== 'archived' && (NOTE_MODES[mode]?.(note) ?? true));

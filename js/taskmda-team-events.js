@@ -4,45 +4,13 @@
  * Script classique : ses fonctions sont globales. L'ordre de chargement est celui de `index.html`.
  */
 
-const EventTypes = {
-  CREATE_PROJECT: 'CREATE_PROJECT',
-  UPDATE_PROJECT: 'UPDATE_PROJECT',
-  DELETE_PROJECT: 'DELETE_PROJECT',
-  CREATE_TASK: 'CREATE_TASK',
-  UPDATE_TASK: 'UPDATE_TASK',
-  DELETE_TASK: 'DELETE_TASK',
-  SEND_MESSAGE: 'SEND_MESSAGE',
-  UPDATE_MESSAGE: 'UPDATE_MESSAGE',
-  DELETE_MESSAGE: 'DELETE_MESSAGE',
-  ADD_MEMBER: 'ADD_MEMBER',
-  REMOVE_MEMBER: 'REMOVE_MEMBER',
-  CREATE_INVITE: 'CREATE_INVITE',
-  UPDATE_INVITE: 'UPDATE_INVITE',
-  CREATE_GROUP: 'CREATE_GROUP',
-  UPDATE_GROUP: 'UPDATE_GROUP',
-  DELETE_GROUP: 'DELETE_GROUP',
-  CREATE_USER_GROUP: 'CREATE_USER_GROUP',
-  UPDATE_USER_GROUP: 'UPDATE_USER_GROUP',
-  DELETE_USER_GROUP: 'DELETE_USER_GROUP',
-  ADD_THEME: 'ADD_THEME',
-  REMOVE_THEME: 'REMOVE_THEME',
-  CREATE_DOCUMENT: 'CREATE_DOCUMENT',
-  UPDATE_DOCUMENT: 'UPDATE_DOCUMENT',
-  DELETE_DOCUMENT: 'DELETE_DOCUMENT',
-  CREATE_NOTE: 'CREATE_NOTE',
-  UPDATE_NOTE: 'UPDATE_NOTE',
-  DELETE_NOTE: 'DELETE_NOTE',
-  CREATE_EPIC: 'CREATE_EPIC',
-  UPDATE_EPIC: 'UPDATE_EPIC',
-  DELETE_EPIC: 'DELETE_EPIC',
-  CREATE_FEATURE: 'CREATE_FEATURE',
-  UPDATE_FEATURE: 'UPDATE_FEATURE',
-  DELETE_FEATURE: 'DELETE_FEATURE',
-  MOVE_FEATURE_TO_EPIC: 'MOVE_FEATURE_TO_EPIC',
-  MOVE_TASK_TO_FEATURE: 'MOVE_TASK_TO_FEATURE',
-  LOCK_RESOURCE: 'LOCK_RESOURCE',
-  UNLOCK_RESOURCE: 'UNLOCK_RESOURCE'
-};
+/** Sortes de changements d'un projet, chacune désignée par son propre nom. */
+const EventTypes = Object.fromEntries(`
+  CREATE_PROJECT UPDATE_PROJECT DELETE_PROJECT CREATE_TASK UPDATE_TASK DELETE_TASK SEND_MESSAGE UPDATE_MESSAGE DELETE_MESSAGE ADD_MEMBER
+  REMOVE_MEMBER CREATE_INVITE UPDATE_INVITE CREATE_GROUP UPDATE_GROUP DELETE_GROUP CREATE_USER_GROUP UPDATE_USER_GROUP DELETE_USER_GROUP
+  ADD_THEME REMOVE_THEME CREATE_DOCUMENT UPDATE_DOCUMENT DELETE_DOCUMENT CREATE_NOTE UPDATE_NOTE DELETE_NOTE CREATE_EPIC UPDATE_EPIC
+  DELETE_EPIC CREATE_FEATURE UPDATE_FEATURE DELETE_FEATURE MOVE_FEATURE_TO_EPIC MOVE_TASK_TO_FEATURE LOCK_RESOURCE UNLOCK_RESOURCE
+`.trim().split(/\s+/).map((name) => [name, name]));
 
 const DEFAULT_LOCK_TTL_MS = 10 * 60 * 1000;
 
@@ -310,14 +278,9 @@ async function foldEvent(state, receivedEvent, isNew = true) {
   window.TaskMDAHierarchy.ensureStateShape(state);
   const themesToUpsert = [];
   const registerTheme = (rawTheme) => {
-    extractThemeTokens(rawTheme).forEach((theme) => {
-      if (!state.themes.find(t => normalizeSearch(t) === normalizeSearch(theme))) {
-        state.themes.push(theme);
-      }
-      if (!themesToUpsert.some(t => normalizeSearch(t) === normalizeSearch(theme))) {
-        themesToUpsert.push(theme);
-      }
-    });
+    extractThemeTokens(rawTheme).forEach((theme) => [state.themes, themesToUpsert].forEach((list) => {
+      if (!list.some((known) => normalizeSearch(known) === normalizeSearch(theme))) list.push(theme);
+    }));
   };
 
   const reason = await rights.check(state, receivedEvent);
@@ -691,7 +654,7 @@ async function foldEvent(state, receivedEvent, isNew = true) {
  * (membres, mode privé/public, accès via clé partagée locale).
  */
 function isProjectMember(state, userId) {
-  const ids = getCurrentUserIdAliases().has(userId) ? getCurrentUserIdAliases() : new Set([userId]);
+  const ids = isMyUserId(userId) ? getCurrentUserIdAliases() : new Set([userId]);
   return (state?.members || []).some((member) => ids.has(member.userId));
 }
 

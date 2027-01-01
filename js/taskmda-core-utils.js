@@ -1,174 +1,94 @@
-﻿(function initTaskMdaCoreUtilsModule(global) {
+/** Fonctions communes, sans dépendance : textes, dates, fichiers, HTML. */
+(function (global) {
   'use strict';
 
-  const TASK_STATUS_ALIAS_MAP = Object.freeze({
-    'todo': 'todo',
-    'a-faire': 'todo',
-    'afaire': 'todo',
-    'a faire': 'todo',
-    'en-cours': 'en-cours',
-    'en cours': 'en-cours',
-    'encours': 'en-cours',
-    'in-progress': 'en-cours',
-    'in progress': 'en-cours',
-    'en-attente': 'suspendu',
-    'en attente': 'suspendu',
-    'suspendu': 'suspendu',
-    'suspendue': 'suspendu',
-    'paused': 'suspendu',
-    'termine': 'termine',
-    'done': 'termine',
-    'completed': 'termine',
-    'terminee': 'termine',
-    'realise': 'termine',
-    'realisee': 'termine'
-  });
+  /** Écritures admises d'un statut de tâche ; toute autre vaut « à faire ». */
+  const TASK_STATUSES = new Map(Object.entries({
+    todo: 'todo|a-faire|afaire|a faire',
+    'en-cours': 'en-cours|en cours|encours|in-progress|in progress',
+    suspendu: 'en-attente|en attente|suspendu|suspendue|paused',
+    termine: 'termine|done|completed|terminee|realise|realisee'
+  }).flatMap(([status, names]) => names.split('|').map((name) => [name, status])));
+  const PROJECT_PRIORITIES = { critique: 'Critique', haute: 'Haute', normale: 'Normale', basse: 'Basse' };
+  const ARCHIVE_MONTHS = { min: 1, max: 36, fallback: 1 };
   // Lancés d'un double-clic, sans autre question : jamais joints, jamais téléchargés.
   const PROGRAM_FILES = new Set('exe msi msix appx bat cmd com scr pif ps1 psm1 vbs vbe js mjs jse wsf wsh hta cpl msc reg lnk url scf jar chm iso img vhd vhdx dll sys xll application appref-ms gadget inf library-ms settingcontent-ms website'.split(' '));
   // Documents qui peuvent contenir du code : une question avant de les télécharger.
   const SCRIPTED_FILES = new Set('docm dotm xlsm xltm xlam xlsb pptm potm ppam ppsm one html htm xhtml mht mhtml svg'.split(' '));
-  /** Sans les caractères qui cachent la vraie extension : sens de lecture inversé, caractères invisibles, point ou espace final. */
-  const cleanFileName = (name) => String(name || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\s.]+$/, '') || 'fichier';
-  /** `program` : exécutable ; `script` : peut contenir du code ; vide sinon. */
-  function describeFileRisk(name) {
-    const extension = cleanFileName(name).toLowerCase().split('.').at(-1);
-    return PROGRAM_FILES.has(extension) ? 'program' : SCRIPTED_FILES.has(extension) ? 'script' : '';
-  }
   const IMPORTANCE_LEVELS = Object.freeze([['normal', 'Normale'], ['important', 'Importante'], ['urgent', 'Urgente']]);
-  const normalizeImportance = (value) => IMPORTANCE_LEVELS.some(([key]) => key === value) ? value : 'normal';
-  const IMPORTANCE_TAGS = Object.freeze({ important: '<span class="flow-tag is-warning">Importante</span>', urgent: '<span class="flow-tag is-bad">Urgente</span>' });
-  const importanceBadge = (value) => IMPORTANCE_TAGS[value] || '';
+  const IMPORTANCE_TAGS = { important: '<span class="flow-tag is-warning">Importante</span>', urgent: '<span class="flow-tag is-bad">Urgente</span>' };
+  const AVATAR_COLORS = ['#006c4a', '#4f46e5', '#be185d', '#b45309', '#047857', '#7c3aed', '#b91c1c', '#2563eb'];
+  const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
-  function normalizeTaskStatusValue(rawStatus) {
-    const value = normalizeSearch(rawStatus).trim();
-    if (!value) return 'todo';
-    return TASK_STATUS_ALIAS_MAP[value] || 'todo';
+  const oneOf = (list, ...values) => values.find((value) => list.includes(value));
+  const removeAccents = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const pad = (number) => String(number).padStart(2, '0');
+
+  // --- Valeurs enregistrées ----------------------------------------------------------------------------------------------
+
+  const normalizeSearch = (value) => removeAccents(value).toLowerCase();
+  const normalizeCatalogKey = (value) => normalizeSearch(value).trim().replace(/\s+/g, '-');
+  const normalizeTaskStatusValue = (status) => TASK_STATUSES.get(normalizeSearch(status).trim()) || 'todo';
+  const normalizeSharingMode = (mode, fallback) => oneOf(['shared', 'private'], mode, fallback) || 'private';
+  const normalizeProjectReadAccess = (access, fallback) => oneOf(['public', 'members', 'private'], access, fallback) || 'private';
+  const sharingModeLabel = (mode) => (mode === 'shared' ? 'Visibilité collaborative' : 'Visibilité privée');
+  const normalizeProjectPriority = (value) => oneOf(Object.keys(PROJECT_PRIORITIES), String(value || '').trim().toLowerCase()) || 'normale';
+  const getProjectPriorityLabel = (value) => PROJECT_PRIORITIES[normalizeProjectPriority(value)];
+  const normalizeImportance = (value) => oneOf(IMPORTANCE_LEVELS.map(([key]) => key), value) || 'normal';
+  const importanceBadge = (value) => IMPORTANCE_TAGS[normalizeImportance(value)] || '';
+
+  function normalizeTaskAutoArchiveMonths(value) {
+    const months = Number.parseInt(value, 10);
+    return Number.isFinite(months) ? Math.min(ARCHIVE_MONTHS.max, Math.max(ARCHIVE_MONTHS.min, months)) : ARCHIVE_MONTHS.fallback;
   }
 
-  function normalizeSearch(value) {
-    return String(value || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase();
+  // --- Dates -------------------------------------------------------------------------------------------------------------
+
+  const toYmd = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  function formatExportDateTag() {
+    const now = new Date();
+    return `${toYmd(now).replaceAll('-', '')}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+  }
+  const isInvalid = (date) => Number.isNaN(date.getTime());
+
+  function formatDate(value) {
+    const date = new Date(value || NaN);
+    return isInvalid(date) ? 'Non définie' : date.toLocaleDateString('fr-FR');
   }
 
-  function normalizeCatalogKey(value) {
-    return normalizeSearch(value).trim().replace(/\s+/g, '-');
-  }
-
-  function toYmd(date) {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  }
-
-  function normalizeTaskAutoArchiveMonths(value, defaults) {
-    const parsed = Number.parseInt(String(value ?? ''), 10);
-    const min = Number(defaults?.min ?? 1);
-    const max = Number(defaults?.max ?? 36);
-    const fallback = Number(defaults?.fallback ?? 6);
-    if (!Number.isFinite(parsed)) return fallback;
-    return Math.min(max, Math.max(min, parsed));
-  }
-
-  function normalizeSharingMode(mode, fallback) {
-    const safeFallback = fallback === 'shared' || fallback === 'private' ? fallback : 'private';
-    return mode === 'shared' || mode === 'private' ? mode : safeFallback;
-  }
-
-  function normalizeProjectReadAccess(value, fallback) {
-    const safeFallback = fallback === 'public' || fallback === 'members' || fallback === 'private'
-      ? fallback
-      : 'private';
-    return value === 'public' || value === 'members' || value === 'private' ? value : safeFallback;
-  }
-
-  function sharingModeLabel(mode) {
-    return normalizeSharingMode(mode, 'private') === 'shared'
-      ? 'Visibilité collaborative'
-      : 'Visibilité privée';
-  }
-
-  function normalizeProjectPriority(value) {
-    const normalized = String(value || '').trim().toLowerCase();
-    if (
-      normalized === 'critique' ||
-      normalized === 'haute' ||
-      normalized === 'normale' ||
-      normalized === 'basse'
-    ) {
-      return normalized;
-    }
-    return 'normale';
-  }
-
-  function getProjectPriorityLabel(value, labelsMap) {
-    const labels = labelsMap && typeof labelsMap === 'object'
-      ? labelsMap
-      : { critique: 'Critique', haute: 'Haute', normale: 'Normale', basse: 'Basse' };
-    const key = normalizeProjectPriority(value);
-    return labels[key] || labels.normale || 'Normale';
-  }
-
-  function formatFileSize(size) {
-    if (!size) return '0 o';
-    if (size < 1024) return `${size} o`;
-    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} Ko`;
-    return `${(size / (1024 * 1024)).toFixed(1)} Mo`;
-  }
-
-  function formatDate(dateValue) {
-    if (!dateValue) return 'Non définie';
-    const date = new Date(dateValue);
-    if (Number.isNaN(date.getTime())) return 'Non définie';
-    return date.toLocaleDateString('fr-FR');
-  }
-
-  function formatDateTime(dateValue, emptyLabel = '-') {
-    if (!dateValue) return String(emptyLabel || '-');
-    const date = new Date(dateValue);
-    if (Number.isNaN(date.getTime())) return String(emptyLabel || '-');
-    return date.toLocaleString('fr-FR');
+  function formatDateTime(value) {
+    const date = new Date(value || NaN);
+    return isInvalid(date) ? '-' : date.toLocaleString('fr-FR');
   }
 
   /** Date d'un message, en toutes lettres ; telle quelle si elle est illisible. */
   function formatMailDate(value) {
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? String(value || '') : date.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+    return isInvalid(date) ? String(value || '') : date.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
   }
 
-  function normalizeCalendarYmd(rawValue) {
-    const raw = String(rawValue || '').trim();
+  function normalizeCalendarYmd(value) {
+    const raw = String(value || '').trim();
     return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : '';
   }
 
-  function parseYmdLocalToDate(dateKey) {
-    const raw = String(dateKey || '').trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
-    const [y, m, d] = raw.split('-').map((v) => Number.parseInt(v, 10));
-    const date = new Date(y, m - 1, d);
-    if (Number.isNaN(date.getTime())) return null;
-    if (date.getFullYear() !== y || date.getMonth() !== (m - 1) || date.getDate() !== d) return null;
-    date.setHours(0, 0, 0, 0);
-    return date;
+  /** Jour à minuit, heure de ce poste ; `null` s'il n'existe pas (31 février). */
+  function parseYmdLocalToDate(value) {
+    const ymd = normalizeCalendarYmd(value);
+    const [year, month, day] = ymd.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    return ymd && toYmd(date) === ymd ? date : null;
   }
 
   function addDays(date, delta) {
-    const d = new Date(date);
-    d.setDate(d.getDate() + delta);
-    return d;
+    const next = new Date(date);
+    next.setDate(next.getDate() + delta);
+    return next;
   }
 
-  function escapeHtml(value) {
-    if (value === null || value === undefined) return '';
-    return String(value)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
+  // --- HTML --------------------------------------------------------------------------------------------------------------
+
+  const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => HTML_ENTITIES[char]);
 
   /**
    * Attributs d'un bouton qui lance une action de `PAGE_ACTIONS` (`taskmda-team-start.js`). La politique de sécurité de la
@@ -206,34 +126,6 @@
     return text.replace(/\u00a0/g, ' ').replace(/ +\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
-  function escapeCsvValue(value) {
-    const text = String(value ?? '');
-    // Un texte commençant par = + - @ serait exécuté comme une formule par le tableur.
-    const raw = /^[=+\-@\t\r]/.test(text) && !/^[+-]?[\d\s.,]+$/.test(text) ? `'${text}` : text;
-    if (/[;"\n\r]/.test(raw)) {
-      return `"${raw.replace(/"/g, '""')}"`;
-    }
-    return raw;
-  }
-
-  function toCsv(rows, headers) {
-    const safeRows = Array.isArray(rows) ? rows : [];
-    const safeHeaders = Array.isArray(headers) ? headers : [];
-    const head = safeHeaders.map(escapeCsvValue).join(';');
-    const lines = safeRows.map((row) => safeHeaders.map((h) => escapeCsvValue(row?.[h])).join(';'));
-    return '\uFEFF' + [head, ...lines].join('\n');
-  }
-
-  function formatExportDateTag(dateValue) {
-    const d = dateValue instanceof Date ? dateValue : new Date();
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mi = String(d.getMinutes()).padStart(2, '0');
-    return `${yyyy}${mm}${dd}_${hh}${mi}`;
-  }
-
   /** Chaque mot cherché se trouve dans l'un des textes. */
   function matchesQuery(fields, query) {
     if (!query) return true;
@@ -241,84 +133,77 @@
     return normalizeSearch(query).split(/\s+/).every((word) => text.includes(word));
   }
 
-  function sanitizeFilenameSegment(value) {
-    return String(value || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9._-]+/g, '-')
-      .replace(/-+/g, '-')
-      .replace(/^-|-$/g, '')
-      .toLowerCase()
-      .slice(0, 80) || 'note';
+  // --- Fichiers ----------------------------------------------------------------------------------------------------------
+
+  /** Sans les caractères qui cachent la vraie extension : sens de lecture inversé, caractères invisibles, point ou espace final. */
+  const cleanFileName = (name) => String(name || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\s.]+$/, '') || 'fichier';
+
+  /** `program` : exécutable ; `script` : peut contenir du code ; vide sinon. */
+  function describeFileRisk(name) {
+    const extension = cleanFileName(name).toLowerCase().split('.').at(-1);
+    return PROGRAM_FILES.has(extension) ? 'program' : SCRIPTED_FILES.has(extension) ? 'script' : '';
   }
+
+  const sanitizeFilenameSegment = (value) => removeAccents(value).replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 80) || 'note';
+
+  function formatFileSize(size) {
+    if (!size) return '0 o';
+    if (size < 1024) return `${size} o`;
+    return size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} Ko` : `${(size / (1024 * 1024)).toFixed(1)} Mo`;
+  }
+
+  const readAsDataUrl = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error(`Impossible de lire le fichier « ${file.name || 'sans nom'} »`));
+    reader.readAsDataURL(file);
+  });
+
+  /** `{ type, bytes }` d'une adresse `data:` ; `null` si elle est illisible. */
+  function parseDataUrl(dataUrl) {
+    const [, type, options, content] = /^data:([^;,]*)([^,]*),([^]*)$/i.exec(String(dataUrl || '').trim()) || [];
+    if (content === undefined) return null;
+    try {
+      if (!options.toLowerCase().includes(';base64')) return { type: type.toLowerCase(), bytes: new TextEncoder().encode(decodeURIComponent(content)) };
+      const binary = atob(content);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      return { type: type.toLowerCase(), bytes };
+    } catch {
+      return null;
+    }
+  }
+
+  function escapeCsvValue(value) {
+    const text = String(value ?? '');
+    // Un texte commençant par = + - @ serait exécuté comme une formule par le tableur.
+    const raw = /^[=+\-@\t\r]/.test(text) && !/^[+-]?[\d\s.,]+$/.test(text) ? `'${text}` : text;
+    return /[;"\n\r]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw;
+  }
+
+  const toCsv = (rows, headers) => `\uFEFF${[headers, ...rows.map((row) => headers.map((name) => row[name]))].map((cells) => cells.map(escapeCsvValue).join(';')).join('\n')}`;
+
+  // --- Personnes ---------------------------------------------------------------------------------------------------------
 
   function getInitials(name) {
-    if (!name) return '?';
-    const parts = String(name).trim().split(' ').filter(Boolean);
-    if (parts.length === 0) return '?';
-    if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
-    return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+    const parts = String(name || '').trim().split(' ').filter(Boolean);
+    const ends = parts.length > 1 ? [parts[0], parts.at(-1)] : parts;
+    return ends.map((part) => part.charAt(0)).join('').toUpperCase() || '?';
   }
 
-  function stringToColor(str) {
-    const source = String(str || '');
-    const colors = ['#006c4a', '#4f46e5', '#be185d', '#b45309', '#047857', '#7c3aed', '#b91c1c', '#2563eb'];
+  function stringToColor(text) {
     let hash = 0;
-    for (let i = 0; i < source.length; i++) {
-      hash = source.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    return colors[Math.abs(hash) % colors.length];
-  }
-
-  // Fabrique d'accesseurs d'etat partages pour les modules domaine.
-  function createStateAccessors(state) {
-    const safeState = state && typeof state === 'object' ? state : {};
-    const callAccessorOrNull = (name) => (
-      typeof safeState[name] === 'function' ? safeState[name]() : null
-    );
-    return {
-      getCurrentUser: () => callAccessorOrNull('getCurrentUser'),
-      getCurrentProjectId: () => callAccessorOrNull('getCurrentProjectId'),
-      getCurrentProjectState: () => callAccessorOrNull('getCurrentProjectState')
-    };
+    for (const char of String(text || '').split('')) hash = char.charCodeAt(0) + ((hash << 5) - hash);
+    return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
   }
 
   global.TaskMDACoreUtils = {
-    createStateAccessors,
-    normalizeTaskStatusValue,
-    IMPORTANCE_LEVELS,
-    normalizeImportance,
-    importanceBadge,
-    normalizeSearch,
-    normalizeCatalogKey,
-    toYmd,
-    normalizeTaskAutoArchiveMonths,
-    normalizeSharingMode,
-    normalizeProjectReadAccess,
-    sharingModeLabel,
-    normalizeProjectPriority,
-    getProjectPriorityLabel,
-    formatFileSize,
-    formatDate,
-    formatDateTime,
-    formatMailDate,
-    normalizeCalendarYmd,
-    parseYmdLocalToDate,
-    addDays,
-    escapeHtml,
-    callAttrs,
-    describeFileRisk,
-    cleanFileName,
-    parseHtmlInert,
-    htmlToText,
-    escapeCsvValue,
-    toCsv,
-    formatExportDateTag,
-    matchesQuery,
-    sanitizeFilenameSegment,
-    getInitials,
-    stringToColor,
+    IMPORTANCE_LEVELS, normalizeImportance, importanceBadge,
+    normalizeSearch, normalizeCatalogKey, normalizeTaskStatusValue, normalizeTaskAutoArchiveMonths, normalizeSharingMode, normalizeProjectReadAccess,
+    sharingModeLabel, normalizeProjectPriority, getProjectPriorityLabel,
+    toYmd, formatExportDateTag, formatDate, formatDateTime, formatMailDate, normalizeCalendarYmd, parseYmdLocalToDate, addDays,
+    escapeHtml, callAttrs, parseHtmlInert, htmlToText, matchesQuery,
+    cleanFileName, describeFileRisk, sanitizeFilenameSegment, formatFileSize, readAsDataUrl, parseDataUrl, escapeCsvValue, toCsv,
+    getInitials, stringToColor
   };
 }(window));
-
-

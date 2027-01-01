@@ -31,110 +31,146 @@ function applyLiveSearchFilter() {
   document.getElementById('messages-container').appendChild(hint);
 }
 
+const headerSearchPanel = () => document.getElementById('header-search-results');
+let headerSearchResults = [];
+let headerSearchActiveIndex = -1;
+let headerSearchTimer = 0;
+let headerSearchRequest = 0;
+let headerSearchLoading = Promise.resolve();
+
 function hideHeaderSearchResults() {
-  const panel = document.getElementById('header-search-results');
-  if (!panel) return;
-  panel.classList.add('hidden');
+  headerSearchPanel().classList.add('hidden');
   headerSearchActiveIndex = -1;
 }
 
 function renderHeaderSearchResults() {
-  const panel = document.getElementById('header-search-results');
-  if (!panel) return;
-  if (!headerSearchResults.length) {
-    panel.innerHTML = '<p class="header-search-empty">Aucun résultat global.</p>';
-    panel.classList.remove('hidden');
-    return;
-  }
-  panel.innerHTML = headerSearchResults.map((item, idx) => `
-        <button type="button" class="header-search-item ${idx === headerSearchActiveIndex ? 'is-active' : ''}" data-search-result-index="${idx}" role="option" aria-selected="${idx === headerSearchActiveIndex ? 'true' : 'false'}">
+  headerSearchPanel().innerHTML = headerSearchResults.map((item, index) => `
+        <button type="button" class="header-search-item ${index === headerSearchActiveIndex ? 'is-active' : ''}" data-search-result-index="${index}" role="option" aria-selected="${index === headerSearchActiveIndex}">
           <span class="material-symbols-outlined header-search-item-icon">${escapeHtml(item.icon || 'search')}</span>
           <span class="min-w-0">
-            <span class="header-search-item-title block truncate">${escapeHtml(item.title || '')}</span>
-            <span class="header-search-item-meta block truncate">${escapeHtml(item.meta || '')}</span>
+            <span class="header-search-item-title block truncate">${escapeHtml(item.title)}</span>
+            <span class="header-search-item-meta block truncate">${escapeHtml(item.meta)}</span>
           </span>
           ${item.badge ? `<span class="header-search-item-badge">${escapeHtml(item.badge)}</span>` : ''}
-        </button>
-      `).join('');
-  panel.classList.remove('hidden');
+        </button>`).join('') || '<p class="header-search-empty">Aucun résultat global.</p>';
+  headerSearchPanel().classList.remove('hidden');
+}
+
+/** Résultats du texte affiché ; une recherche dépassée par une plus récente est abandonnée. */
+async function loadHeaderSearchResults() {
+  clearTimeout(headerSearchTimer);
+  headerSearchTimer = 0;
+  const request = ++headerSearchRequest;
+  const results = await buildHeaderSearchResults(document.getElementById('search-input').value.trim());
+  if (request !== headerSearchRequest) return;
+  headerSearchResults = results;
+  headerSearchActiveIndex = results.length ? 0 : -1;
+  renderHeaderSearchResults();
+}
+
+/** La recherche filtre aussi la rubrique ou le projet affiché. */
+async function redrawSearchedView() {
+  if (workspaceMode !== 'global') await rerenderCurrentContext();
+  else if (globalWorkspaceView === 'workflow') workflowRuntime?.screen.draw();
+  else if (globalWorkspaceView !== 'settings') await HUB_VIEWS[globalWorkspaceView]();
+}
+
+function bindHeaderSearch() {
+  const input = document.getElementById('search-input');
+  input.addEventListener('input', () => {
+    const query = input.value.trim();
+    clearTimeout(headerSearchTimer);
+    headerSearchTimer = 0;
+    headerSearchRequest += 1;
+    headerSearchResults = []; // ceux du texte précédent ne s'ouvrent plus
+    setGlobalSearchQueryState(query);
+    void redrawSearchedView();
+    if (query.length < 2) hideHeaderSearchResults();
+    else headerSearchTimer = setTimeout(() => { headerSearchLoading = loadHeaderSearchResults(); }, 170);
+  });
+  input.addEventListener('focus', () => { if (input.value.trim().length >= 2 && headerSearchResults.length) renderHeaderSearchResults(); });
+  input.addEventListener('keydown', async (event) => {
+    if (event.key === 'Escape') hideHeaderSearchResults();
+    else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (headerSearchTimer) headerSearchLoading = loadHeaderSearchResults(); // Entrée avant la fin de l'attente
+      await headerSearchLoading;
+      await executeHeaderSearchResult(headerSearchResults[Math.max(0, headerSearchActiveIndex)]);
+    } else if (headerSearchResults.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+      event.preventDefault();
+      const next = headerSearchActiveIndex + (event.key === 'ArrowDown' ? 1 : -1);
+      headerSearchActiveIndex = Math.max(0, Math.min(headerSearchResults.length - 1, next));
+      renderHeaderSearchResults();
+    }
+  });
+  headerSearchPanel().addEventListener('click', ({ target }) => {
+    const { searchResultIndex } = target.closest('[data-search-result-index]')?.dataset || {};
+    void executeHeaderSearchResult(headerSearchResults[searchResultIndex]);
+  });
+  document.addEventListener('click', ({ target }) => { if (!document.getElementById('header-search-wrap').contains(target)) hideHeaderSearchResults(); });
+}
+
+/** Ce que chaque sorte de résultat ouvre. */
+const SEARCH_ACTIONS = {
+  navigate: ({ workflowPart, link }) => (workflowPart ? openWorkflowSidebarGroup(workflowPart) : link.click()),
+  settings: ({ page, setting }) => openSettingsPage(page, setting),
+  async workspace({ view, workflowTab }) {
+    await showGlobalWorkspace(view);
+    if (workflowTab) workflowRuntime.screen.show(workflowTab);
+  },
+  'open-project': ({ projectId, projectTab }) => openProjectView(projectId, projectTab),
+  async 'open-project-task'({ projectId, taskId }) {
+    await openProjectView(projectId, 'tasks');
+    await openProjectTaskDetails(taskId);
+  },
+  async 'open-project-message'({ projectId, hint = '' }) {
+    await openProjectView(projectId, 'chat');
+    document.getElementById('chat-search-input').value = hint;
+    messageFilters.query = hint;
+    renderMessages(currentProjectState?.messages || []);
+  },
+  async 'open-project-document'({ projectId, hint = '' }) {
+    await showProjectDetail(projectId, { resetScroll: true });
+    document.getElementById('docs-search-input').value = hint;
+    setProjectView('docs');
+  },
+  async 'open-global-task'({ taskRef }) {
+    await showGlobalWorkspace('tasks');
+    await openGlobalTaskDetails(taskRef);
+  },
+  async 'open-global-calendar-item'({ itemId }) {
+    await showGlobalWorkspace('calendar');
+    await itemsRuntime.openEvent(itemId);
+  },
+  async 'open-global-document'({ docId }) {
+    await showGlobalWorkspace('docs');
+    await itemsRuntime.openDocument(docId);
+  },
+  async 'open-global-note'({ noteId }) {
+    await showGlobalWorkspace('notes');
+    await itemsRuntime.openNote(noteId);
+  },
+  'open-global-message': ({ hint, messageId }) => messengerRuntime.open(hint, messageId),
+  'open-global-post': ({ postId }) => openGlobalFeedPost(postId)
+};
+
+async function openProjectView(projectId, view) {
+  await showProjectDetail(projectId, { resetScroll: true });
+  if (view) setProjectView(view);
+}
+
+function clearHeaderSearch() {
+  headerSearchResults = [];
+  hideHeaderSearchResults();
+  document.getElementById('search-input').value = '';
+  setGlobalSearchQueryState('');
 }
 
 async function executeHeaderSearchResult(item) {
   if (!item) return;
-  hideHeaderSearchResults();
-  const searchInput = document.getElementById('search-input');
-  if (searchInput) searchInput.value = '';
-  setGlobalSearchQueryState('');
-  shellUiRuntime?.closeMobileSidebar?.();
-  if (item.action === 'navigate') {
-    if (item.workflowPart) await openWorkflowSidebarGroup(item.workflowPart);
-    else item.link.click();
-    return;
-  }
-  if (item.action === 'settings') {
-    await openSettingsPage(item.page, item.setting);
-    return;
-  }
-  if (item.action === 'workspace') {
-    await showGlobalWorkspace(item.view);
-    if (item.workflowTab) workflowRuntime.screen.show(item.workflowTab);
-    return;
-  }
-  if (item.action === 'open-project') {
-    await showProjectDetail(item.projectId, { resetScroll: true });
-    if (item.projectTab) setProjectView(item.projectTab);
-    return;
-  }
-  if (item.action === 'open-project-task') {
-    await showProjectDetail(item.projectId, { resetScroll: true });
-    setProjectView('tasks');
-    await openProjectTaskDetails(item.taskId);
-    return;
-  }
-  if (item.action === 'open-project-message') {
-    await showProjectDetail(item.projectId, { resetScroll: true });
-    setProjectView('chat');
-    const chatSearch = document.getElementById('chat-search-input');
-    if (chatSearch) {
-      chatSearch.value = item.hint || '';
-      messageFilters.query = item.hint || '';
-      renderMessages(currentProjectState?.messages || []);
-    }
-    return;
-  }
-  if (item.action === 'open-project-document') {
-    await showProjectDetail(item.projectId, { resetScroll: true });
-    document.getElementById('docs-search-input').value = item.hint || '';
-    setProjectView('docs');
-    return;
-  }
-  if (item.action === 'open-global-task') {
-    await showGlobalWorkspace('tasks');
-    await openGlobalTaskDetails(item.taskRef);
-    return;
-  }
-  if (item.action === 'open-global-calendar-item') {
-    await showGlobalWorkspace('calendar');
-    await itemsRuntime.openEvent(item.itemId);
-    return;
-  }
-  if (item.action === 'open-global-document') {
-    await showGlobalWorkspace('docs');
-    await itemsRuntime.openDocument(item.docId);
-    return;
-  }
-  if (item.action === 'open-global-note') {
-    await showGlobalWorkspace('notes');
-    await itemsRuntime.openNote(item.noteId);
-    return;
-  }
-  if (item.action === 'open-global-message') {
-    await messengerRuntime.open(item.hint, item.messageId);
-    return;
-  }
-  if (item.action === 'open-global-post') {
-    await openGlobalFeedPost(item.postId);
-  }
+  clearHeaderSearch();
+  closeMobileSidebar();
+  await SEARCH_ACTIONS[item.action](item);
 }
 
 async function buildHeaderSearchResults(query, read = getAllDecrypted) {

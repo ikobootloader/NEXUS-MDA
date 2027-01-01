@@ -12,18 +12,15 @@ let notificationsSaving = Promise.resolve();
 async function loadNotifications() {
   const former = localStorage.getItem(FORMER_NOTIFICATIONS_KEY);
   const row = await getDecrypted('appSettings', NOTIFICATIONS_ROW, 'key');
-  notifications = row?.items || readFormerNotifications(former);
+  notifications = row?.items || readLocalJson(former, []);
   if (!former) return;
   await saveNotifications();
   localStorage.removeItem(FORMER_NOTIFICATIONS_KEY);
 }
 
-function readFormerNotifications(text) {
-  try {
-    return JSON.parse(text) || [];
-  } catch {
-    return [];
-  }
+/** Valeur JSON gardée sur ce poste ; `fallback` si elle est absente ou abîmée. */
+function readLocalJson(text, fallback) {
+  try { return JSON.parse(text) || fallback; } catch { return fallback; }
 }
 
 let isSaveWaiting = false;
@@ -41,36 +38,24 @@ function saveNotifications() {
   return notificationsSaving;
 }
 
-function addNotification(title, body, projectId = null, meta = {}) {
-  const payload = meta && typeof meta === 'object' ? meta : {};
-  const actorUserId = String(payload.actorUserId || (currentUser?.userId || '')).trim();
-  const inferredSelfAction = !payload.actorUserId && !payload.actorName;
-  const suppressSelf = payload.allowSelf === true ? false : (
-    (actorUserId && actorUserId === String(currentUser?.userId || '')) || inferredSelfAction
-  );
-  if (suppressSelf) return;
-  const nextNotification = {
-    id: uuidv4(),
-    title: String(title || 'Notification'),
-    body: String(body || ''),
-    projectId: projectId || null,
-    actorUserId: actorUserId || null,
-    actorName: String(payload.actorName || currentUser?.name || 'Système'),
-    targetType: payload.targetType || null,
-    targetId: payload.targetId || null,
-    targetView: payload.targetView || null,
-    linkLabel: payload.linkLabel || null,
-    actorIcon: payload.actorIcon || null,
-    actionType: payload.actionType || null,
-    actionLabel: payload.actionLabel || null,
-    actionPayload: payload.actionPayload || null,
-    dedupeKey: payload.dedupeKey || null,
-    timestamp: Date.now(),
-    read: false
+/** Ce qu'une notification garde de `details` : où elle mène, ce qu'elle propose, et ce qui la distingue d'une autre. */
+const NOTIFICATION_DETAILS = ['targetType', 'targetId', 'targetView', 'hint', 'linkLabel', 'actorIcon', 'actionType', 'actionLabel', 'actionPayload', 'dedupeKey'];
+
+/** Une action de la personne elle-même n'est pas annoncée, sauf avec `allowSelf`. */
+function addNotification(title, body, projectId = null, details = {}) {
+  const { actorUserId, actorName, allowSelf } = details;
+  if (!allowSelf && (!actorUserId || actorUserId === currentUser?.userId)) return;
+  const notification = {
+    id: uuidv4(), title, body, projectId, actorUserId: actorUserId || currentUser?.userId || null, actorName: actorName || currentUser?.name || 'Système', timestamp: Date.now(), read: false,
+    ...Object.fromEntries(NOTIFICATION_DETAILS.map((name) => [name, details[name] || null]))
   };
   // La même alerte n'apparaît qu'une fois, avec sa date la plus récente.
-  if (nextNotification.dedupeKey) notifications = notifications.filter((item) => item.dedupeKey !== nextNotification.dedupeKey);
-  notifications = [nextNotification, ...notifications].slice(0, NOTIFICATIONS_MAX);
+  const others = notifications.filter(({ dedupeKey }) => !dedupeKey || dedupeKey !== notification.dedupeKey);
+  updateNotifications([notification, ...others].slice(0, NOTIFICATIONS_MAX));
+}
+
+function updateNotifications(list) {
+  notifications = list;
   saveNotifications();
   renderNotifications();
 }
@@ -80,352 +65,209 @@ function announceOnce(title, body, details) {
   if (!notifications.some(({ dedupeKey }) => dedupeKey === details.dedupeKey)) addNotification(title, body, null, details);
 }
 
-function isCurrentUserAssignedToTask(task, state) {
-  const me = String(currentUser?.userId || '').trim();
-  if (!me || !task) return false;
-  const entries = getTaskAssigneeEntries(task, state);
-  return entries.some(entry => String(entry?.userId || '').trim() === me);
-}
+const isCurrentUserAssignedToTask = (task, state) => Boolean(currentUser) && getTaskAssigneeEntries(task, state).some(({ userId }) => userId === currentUser.userId);
 
-function buildCollaboratorNotificationFromEvent(event, state) {
-  if (!event || !state?.project) return null;
-  const me = String(currentUser?.userId || '').trim();
-  if (!me) return null;
-  if (String(event.author || '') === me) return null;
-  const actor = resolveKnownUserIdentity(event.author, event.payload?.authorName || 'Collaborateur');
-  const actorName = actor.name || 'Collaborateur';
-  const projectName = state.project.name || 'Projet';
-  if (event.type === EventTypes.REMOVE_MEMBER && String(event.payload?.userId || '') === me) {
-    return {
-      title: 'Retrait du projet',
-      body: `${actorName} vous a retiré du projet "${projectName}".`,
-      projectId: null,
-      meta: { actorUserId: event.author, actorName },
-      browserTag: `member:${event.projectId}:${event.eventId}`
-    };
-  }
+/** Annonce du changement d'un collègue : `[titre, texte, details]`, ou `null` s'il ne concerne pas la personne. */
+function describeCollaboratorEvent({ type, author, payload = {}, eventId }, state) {
+  const me = currentUser?.userId;
+  if (!me || !state?.project || author === me) return null;
+  const actorName = resolveKnownUserIdentity(author, payload.authorName || 'Collaborateur').name || 'Collaborateur';
+  const project = `"${state.project.name || 'Projet'}"`;
+  const openProject = { targetView: 'list', linkLabel: 'Ouvrir le projet' };
+  const isMe = payload.userId === me;
+  if (type === EventTypes.REMOVE_MEMBER && isMe) return ['Retrait du projet', `${actorName} vous a retiré du projet ${project}.`, { actorName, isOutside: true }];
   if (!hasProjectAccess(state, me)) return null;
-
-  if (event.type === EventTypes.ADD_MEMBER && String(event.payload?.userId || '') === me) {
-    return {
-      title: event.payload.roleChanged ? 'Rôle modifié' : 'Ajout au projet',
-      body: event.payload.roleChanged
-        ? `${actorName} vous a donné le rôle ${event.payload.roleLabel || getProjectRoleLabel(event.payload.role)} dans "${projectName}".`
-        : `${actorName} vous a ajouté au projet "${projectName}".`,
-      projectId: event.projectId,
-      meta: { actorUserId: event.author, actorName, targetView: 'list', linkLabel: 'Ouvrir le projet' },
-      browserTag: `member:${event.projectId}:${event.eventId}`
-    };
-  }
-
-  if (event.type === EventTypes.SEND_MESSAGE) {
-    return {
-      title: 'Nouveau message',
-      body: `${actorName} a envoyé un message dans "${projectName}".`,
-      projectId: event.projectId,
-      meta: { actorUserId: event.author, actorName, targetType: 'message', targetId: event.eventId, targetView: 'chat', linkLabel: 'Ouvrir la discussion' },
-      browserTag: `msg:${event.projectId}:${event.eventId}`
-    };
-  }
-
-  if (event.type === EventTypes.REMOVE_MEMBER && event.payload?.handover?.userId === me) {
-    const { count } = event.payload.handover;
-    return {
-      title: count > 1 ? 'Tâches confiées' : 'Tâche confiée',
-      body: `${actorName} vous a confié ${count} tâche${count > 1 ? 's' : ''} dans "${projectName}".`,
-      projectId: event.projectId,
-      meta: { actorUserId: event.author, actorName, targetView: 'list', linkLabel: 'Ouvrir le projet' },
-      browserTag: `handover:${event.projectId}:${event.eventId}`
-    };
-  }
-
-  if (event.type === EventTypes.CREATE_TASK || event.type === EventTypes.UPDATE_TASK) {
-    if (event.payload?.handover) return null; // annoncées ensemble par le retrait du membre
-    const taskId = String(event.payload?.taskId || '').trim();
-    const task = (state.tasks || []).find(t => String(t.taskId || '') === taskId);
+  const changes = payload.changes || {};
+  const describe = {
+    [EventTypes.ADD_MEMBER]: () => isMe && (payload.roleChanged
+      ? ['Rôle modifié', `${actorName} vous a donné le rôle ${payload.roleLabel || getProjectRoleLabel(payload.role)} dans ${project}.`, openProject]
+      : ['Ajout au projet', `${actorName} vous a ajouté au projet ${project}.`, openProject]),
+    [EventTypes.REMOVE_MEMBER]() {
+      const { userId, count } = payload.handover || {};
+      const plural = count > 1 ? 's' : '';
+      return userId === me && [`Tâche${plural} confiée${plural}`, `${actorName} vous a confié ${count} tâche${plural} dans ${project}.`, openProject];
+    },
+    [EventTypes.SEND_MESSAGE]: () => ['Nouveau message', `${actorName} a envoyé un message dans ${project}.`, { targetType: 'message', targetId: eventId, targetView: 'chat', linkLabel: 'Ouvrir la discussion' }],
+    [EventTypes.UPDATE_PROJECT]() {
+      if (!('archivedForAllAt' in changes)) return null;
+      const verb = changes.archivedForAllAt ? 'archivé' : 'restauré';
+      return [`Projet ${verb}`, `${actorName} a ${verb} ${project} pour tous${changes.archiveReason ? ` : ${changes.archiveReason}` : ''}`, openProject];
+    },
+    [EventTypes.UPDATE_DOCUMENT]() {
+      const { removedAt, removalReason } = changes;
+      const doc = 'removedAt' in changes && (removedAt ? state.removedDocuments : state.documents).find(({ docId }) => docId === payload.docId);
+      const verb = removedAt ? 'retiré' : 'restauré';
+      return doc && [`Document ${verb}`, `"${doc.name}" ${verb} par ${actorName} dans ${project}${removedAt && removalReason ? ` : ${removalReason}` : ''}`,
+        { targetType: 'document', targetId: payload.docId, targetView: 'docs', linkLabel: 'Ouvrir les documents' }];
+    }
+  };
+  describe[EventTypes.CREATE_TASK] = describe[EventTypes.UPDATE_TASK] = () => {
+    const task = !payload.handover && (state.tasks || []).find(({ taskId }) => taskId === payload.taskId); // les tâches confiées sont annoncées ensemble, par le retrait du membre
     if (!task || !isCurrentUserAssignedToTask(task, state)) return null;
-    const statusLabel = getTaskStatusMeta(task.status).label;
-    const isCreated = event.type === EventTypes.CREATE_TASK;
-    return {
-      title: isCreated ? 'Tâche assignée' : 'Tâche mise à jour',
-      body: isCreated
-        ? `${actorName} vous a assigné la tâche "${task.title || 'Tâche'}".`
-        : `${actorName} a mis à jour "${task.title || 'Tâche'}" (${statusLabel}).`,
-      projectId: event.projectId,
-      meta: { actorUserId: event.author, actorName, targetType: 'task', targetId: task.taskId, targetView: 'list', linkLabel: 'Ouvrir la tâche' },
-      browserTag: `task:${event.projectId}:${task.taskId}:${event.eventId}`
-    };
-  }
-
-  const changes = event.payload?.changes || {};
-  if (event.type === EventTypes.UPDATE_PROJECT && 'archivedForAllAt' in changes) {
-    const isArchived = !!changes.archivedForAllAt;
-    return {
-      title: isArchived ? 'Projet archivé' : 'Projet restauré',
-      body: `${actorName} a ${isArchived ? 'archivé' : 'restauré'} "${projectName}" pour tous${changes.archiveReason ? ` : ${changes.archiveReason}` : ''}`,
-      projectId: event.projectId,
-      meta: { actorUserId: event.author, actorName, targetView: 'list', linkLabel: 'Ouvrir le projet' },
-      browserTag: `project-archive:${event.projectId}:${event.eventId}`
-    };
-  }
-  if (event.type === EventTypes.UPDATE_DOCUMENT && 'removedAt' in changes) {
-    const isRemoved = !!changes.removedAt;
-    const docId = String(event.payload.docId || '');
-    const doc = (isRemoved ? state.removedDocuments : state.documents).find((item) => String(item.docId) === docId);
-    if (!doc) return null;
-    const reason = isRemoved && changes.removalReason ? ` : ${changes.removalReason}` : '';
-    return {
-      title: isRemoved ? 'Document retiré' : 'Document restauré',
-      body: `"${doc.name}" ${isRemoved ? 'retiré' : 'restauré'} par ${actorName} dans "${projectName}"${reason}`,
-      projectId: event.projectId,
-      meta: { actorUserId: event.author, actorName, targetType: 'document', targetId: docId, targetView: 'docs', linkLabel: 'Ouvrir les documents' },
-      browserTag: `document:${event.projectId}:${event.eventId}`
-    };
-  }
-  return null;
+    const title = `"${task.title || 'Tâche'}"`;
+    return [
+      ...(type === EventTypes.CREATE_TASK ? ['Tâche assignée', `${actorName} vous a assigné la tâche ${title}.`] : ['Tâche mise à jour', `${actorName} a mis à jour ${title} (${getTaskStatusMeta(task.status).label}).`]),
+      { targetType: 'task', targetId: task.taskId, targetView: 'list', linkLabel: 'Ouvrir la tâche' }
+    ];
+  };
+  const [title, body, details] = (Object.hasOwn(describe, type) && describe[type]()) || [];
+  return title ? [title, body, { ...details, actorName }] : null;
 }
 
 /** Annonce un changement d'un collègue, une seule fois par changement. */
 function maybeNotifyCollaboratorEvent(event, state) {
   if (notifiedCollaboratorEventIds.has(event.eventId)) return;
-  const info = buildCollaboratorNotificationFromEvent(event, state);
-  if (!info) return;
-  addNotification(info.title, info.body, info.projectId, { ...info.meta, dedupeKey: info.meta?.dedupeKey || `event:${event.eventId}` });
-  emitBrowserNotification(info.title, info.body, info.browserTag);
+  const [title, body, { isOutside, ...details } = {}] = describeCollaboratorEvent(event, state) || [];
+  if (!title) return;
+  addNotification(title, body, isOutside ? null : event.projectId, { ...details, actorUserId: event.author, dedupeKey: `event:${event.eventId}` });
+  emitBrowserNotification(title, body, event.eventId);
   notifiedCollaboratorEventIds = new Set([...notifiedCollaboratorEventIds, event.eventId].slice(-NOTIFIED_EVENT_IDS_MAX));
-  saveNotifiedEventIds(notifiedCollaboratorEventIds);
+  keepLocalJson(NOTIFIED_EVENT_IDS_STORAGE_KEY, [...notifiedCollaboratorEventIds]);
 }
 
 const MY_TASKS_LINK = 'Voir mes tâches';
 
-async function openNotification(notificationId) {
-  const notif = notifications.find(n => n.id === notificationId);
-  if (!notif) return;
-  notif.read = true;
-  saveNotifications();
-  renderNotifications();
-  if (notif.projectId) {
-    await showProjectDetail(notif.projectId);
-    if (notif.targetView) {
-      setProjectView(notif.targetView === 'list' ? 'tasks' : notif.targetView);
-    }
-  } else if (notif.targetView === 'my-tasks' || notif.linkLabel === MY_TASKS_LINK) { // les anciens rappels visaient l'accueil
+/** Hors d'un projet, ce qu'ouvre chaque destination. */
+const NOTIFICATION_VIEWS = {
+  'my-tasks'() {
     listsRuntime.setOnlyFilter('tasks', 'mine');
-    await showGlobalWorkspace('tasks');
-  } else if (notif.targetView === 'dashboard') {
-    showDashboard();
-  } else if (notif.targetView === 'profile') {
-    await openSettingsPage('protection', 'Sauvegarder automatiquement');
-  } else if (notif.targetView === 'settings') {
-    await openSettingsPage('partage');
-  } else if (notif.targetView === 'global-tasks') {
-    await showGlobalWorkspace('tasks');
-  } else if (notif.targetView === 'global-calendar') {
-    await showGlobalWorkspace('calendar');
-  } else if (notif.targetView === 'global-docs') {
-    await showGlobalWorkspace('docs');
-  } else if (notif.targetView === 'feed') {
-    await showGlobalWorkspace('feed');
-  } else if (notif.targetView === 'messages') {
-    await messengerRuntime.open(notif.hint || notif.actorUserId, notif.targetId);
-  }
-  if (notif.targetType === 'task' && notif.targetId) {
-    await openGlobalTaskDetails(buildGlobalTaskRef(notif.projectId
-      ? { sourceType: 'project', sourceProjectId: notif.projectId, taskId: notif.targetId }
-      : { sourceType: 'standalone', id: notif.targetId }));
-  }
-  if (notif.targetType === 'proposal') await openProposal(notif.targetId);
-  if (notif.targetType === 'file-watcher') await openSettingsPage('dossiers');
-  if (notif.targetType === 'message' && notif.targetId) {
-    const target = document.getElementById(`message-item-${notif.targetId}`);
-    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-  if (notif.targetType === 'global-post' && notif.targetId) {
-    await openGlobalFeedPost(notif.targetId);
-  }
+    return showGlobalWorkspace('tasks');
+  },
+  dashboard: () => showDashboard(),
+  profile: () => openSettingsPage('protection', 'Sauvegarder automatiquement'),
+  settings: () => openSettingsPage('partage'),
+  'global-tasks': () => showGlobalWorkspace('tasks'),
+  'global-calendar': () => showGlobalWorkspace('calendar'),
+  'global-docs': () => showGlobalWorkspace('docs'),
+  feed: () => showGlobalWorkspace('feed'),
+  messages: ({ hint, actorUserId, targetId }) => messengerRuntime.open(hint || actorUserId, targetId)
+};
+/** L'élément annoncé, ouvert ensuite. */
+const NOTIFICATION_TARGETS = {
+  task: ({ projectId, targetId }) => openGlobalTaskDetails(buildGlobalTaskRef(projectId
+    ? { sourceType: 'project', sourceProjectId: projectId, taskId: targetId }
+    : { sourceType: 'standalone', id: targetId })),
+  proposal: ({ targetId }) => openProposal(targetId),
+  'file-watcher': () => openSettingsPage('dossiers'),
+  message: ({ targetId }) => document.getElementById(`message-item-${targetId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+  'global-post': ({ targetId }) => openGlobalFeedPost(targetId)
+};
+
+async function openNotification(id) {
+  const notification = notifications.find((item) => item.id === id);
+  if (!notification) return;
+  const { projectId, targetType, linkLabel } = notification;
+  updateNotifications(notifications.map((item) => (item === notification ? { ...item, read: true } : item)));
+  const view = linkLabel === MY_TASKS_LINK ? 'my-tasks' : notification.targetView; // les anciens rappels visaient l'accueil
+  if (projectId) {
+    await showProjectDetail(projectId);
+    if (view) setProjectView(view === 'list' ? 'tasks' : view);
+  } else await NOTIFICATION_VIEWS[view]?.(notification);
+  await NOTIFICATION_TARGETS[targetType]?.(notification);
   toggleNotificationsPanel(false);
 }
 
-function markAllNotificationsRead() {
-  notifications.forEach((item) => { item.read = true; });
-  saveNotifications();
-  renderNotifications();
-}
-
-function clearNotifications() {
-  notifications = [];
-  saveNotifications();
-  renderNotifications();
-}
+const markAllNotificationsRead = () => updateNotifications(notifications.map((item) => ({ ...item, read: true })));
+const clearNotifications = () => updateNotifications([]);
 
 const NOTIFIED_EVENT_IDS_STORAGE_KEY = 'taskmda_notified_event_ids_v1';
 const NOTIFIED_EVENT_IDS_MAX = 3000;
-
 function loadNotifiedEventIds() {
-  try {
-    const raw = localStorage.getItem(NOTIFIED_EVENT_IDS_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(parsed.filter(Boolean).map((id) => String(id)));
-  } catch {
-    return new Set();
-  }
+  const ids = readLocalJson(localStorage.getItem(NOTIFIED_EVENT_IDS_STORAGE_KEY), []);
+  return new Set(Array.isArray(ids) ? ids : []);
 }
 
-function saveNotifiedEventIds(idsSet) {
-  try {
-    const arr = Array.from(idsSet || []).slice(-NOTIFIED_EVENT_IDS_MAX);
-    localStorage.setItem(NOTIFIED_EVENT_IDS_STORAGE_KEY, JSON.stringify(arr));
-  } catch {
-    // ignore quota/storage errors
-  }
+/** Repère de confort : sans place pour l'écrire, l'application continue. */
+function keepLocalJson(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) { console.warn('Not kept:', key, error); }
 }
 
 function renderNotifications() {
-  const list = document.getElementById('notifications-list');
   const badge = document.getElementById('notif-badge');
-  if (!list || !badge) return;
-
   const unread = notifications.filter((item) => !item.read).length;
   badge.textContent = unread > 99 ? '99+' : String(unread);
   badge.classList.toggle('hidden', unread === 0);
   if (!notificationsOpen) return; // dessinée à l'ouverture
-
-  if (notifications.length === 0) {
-    list.innerHTML = '<p class="text-sm text-slate-500 text-center py-6">Aucune notification</p>';
-    return;
-  }
-
-  list.innerHTML = notifications.map(item => `
-        <div class="w-full text-left rounded-xl border px-3 py-2 ${
-      item.read ? 'border-slate-100 bg-white' : 'border-blue-200 bg-blue-50 shadow-sm'
-    } hover:bg-slate-50">
-          <button type="button" ${callAttrs('openNotification', item.id)} class="w-full text-left">
+  document.getElementById('notifications-list').innerHTML = notifications.map(({ id, read, title, body, timestamp, actorIcon, actorName, linkLabel, actionType, actionLabel }) => `
+        <div class="w-full text-left rounded-xl border px-3 py-2 ${read ? 'border-slate-100 bg-white' : 'border-blue-200 bg-blue-50 shadow-sm'} hover:bg-slate-50">
+          <button type="button" ${callAttrs('openNotification', id)} class="w-full text-left">
           <div class="flex items-start justify-between gap-2">
-            <p class="text-sm ${item.read ? 'font-medium text-slate-700' : 'font-bold text-slate-900'}">${escapeHtml(item.title || 'Information')}</p>
-            <span class="text-[10px] text-slate-500">${window.TaskMDAFeed.describeMoment(item.timestamp)}</span>
+            <p class="text-sm ${read ? 'font-medium text-slate-700' : 'font-bold text-slate-900'}">${escapeHtml(title || 'Information')}</p>
+            <span class="text-[10px] text-slate-500">${window.TaskMDAFeed.describeMoment(timestamp)}</span>
           </div>
-          <p class="text-xs ${item.read ? 'text-slate-600' : 'text-slate-700'} mt-1">${escapeHtml(item.body || '')}</p>
+          <p class="text-xs ${read ? 'text-slate-600' : 'text-slate-700'} mt-1">${escapeHtml(body)}</p>
           <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
-            ${item.read ? '' : '<span class="inline-block w-2 h-2 rounded-full bg-blue-500" aria-hidden="true"></span>'}
+            ${read ? '' : '<span class="inline-block w-2 h-2 rounded-full bg-blue-500" aria-hidden="true"></span>'}
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-              <span class="material-symbols-outlined text-[13px]">${item.actorIcon || 'person'}</span>
-              <span>${escapeHtml(item.actorName || 'Système')}</span>
+              <span class="material-symbols-outlined text-[13px]">${escapeHtml(actorIcon || 'person')}</span>
+              <span>${escapeHtml(actorName || 'Système')}</span>
             </span>
-            ${item.linkLabel ? `
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
+            ${linkLabel ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
                 <span class="material-symbols-outlined text-[13px]">link</span>
-                <span>${escapeHtml(item.linkLabel)}</span>
-              </span>
-              ` : ''}
+                <span>${escapeHtml(linkLabel)}</span>
+              </span>` : ''}
           </div>
           </button>
-          ${(item.actionType && item.actionLabel) ? `
-            <div class="mt-2">
-              <button
-                type="button"
-                ${callAttrs('handleNotificationAction', item.id)}
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
-              >
+          ${actionType && actionLabel ? `<div class="mt-2">
+              <button type="button" ${callAttrs('handleNotificationAction', id)} class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">
                 <span class="material-symbols-outlined text-[14px]">task_alt</span>
-                <span>${escapeHtml(item.actionLabel)}</span>
+                <span>${escapeHtml(actionLabel)}</span>
               </button>
-            </div>
-          ` : ''}
-        </div>
-      `).join('');
+            </div>` : ''}
+        </div>`).join('') || '<p class="text-sm text-slate-500 text-center py-6">Aucune notification</p>';
 }
 
-function handleNotificationAction(notificationId) {
-  const notif = notifications.find((n) => String(n?.id || '') === String(notificationId || ''));
-  if (!notif) return;
-  if (notif.actionType === 'mark-legacy-shared-key-treated') {
-    const ids = Array.isArray(notif?.actionPayload?.projectIds) ? notif.actionPayload.projectIds : [];
-    const added = markLegacySharedKeyProjectsAsAudited(ids);
-    notifications = notifications.filter((n) => String(n?.id || '') !== String(notificationId || ''));
-    saveNotifications();
-    renderNotifications();
-    showToast(added > 0
-      ? `${added} projet(s) legacy marqué(s) comme traité(s)`
-      : 'Aucun nouveau projet legacy a marquer');
-  }
-  const accept = { 'accept-admin': acceptAdmin, 'accept-signer': acceptSigner }[notif.actionType];
-  if (accept) {
-    void accept(notif.actionPayload).then((isAccepted) => {
-      if (isAccepted === null) return;
-      notifications = notifications.filter((n) => n.id !== notif.id);
-      saveNotifications();
-      renderNotifications();
-      showToast(isAccepted ? `Ce poste reconnaît maintenant ${notif.actionPayload.name}` : 'Le fichier a changé depuis : reconnectez le dossier partagé');
-    }).catch((error) => {
-      console.error('Signature not accepted:', error);
-      showToast('Le dossier partagé ne répond pas');
-    });
+/** Bouton d'une notification : chaque action renvoie le message de fin, ou rien si la personne renonce. */
+const NOTIFICATION_ACTIONS = {
+  'mark-legacy-shared-key-treated'({ projectIds = [] }) {
+    const added = markLegacySharedKeyProjectsAsAudited(projectIds);
+    return added > 0 ? `${added} projet(s) legacy marqué(s) comme traité(s)` : 'Aucun nouveau projet legacy a marquer';
+  },
+  'accept-admin': async (signer) => describeAcceptance(await acceptAdmin(signer), signer),
+  'accept-signer': async (signer) => describeAcceptance(await acceptSigner(signer), signer)
+};
+const describeAcceptance = (isAccepted, { name }) => isAccepted !== null && (isAccepted ? `Ce poste reconnaît maintenant ${name}` : 'Le fichier a changé depuis : reconnectez le dossier partagé');
+
+async function handleNotificationAction(id) {
+  const { actionType, actionPayload } = notifications.find((item) => item.id === id) || {};
+  try {
+    const message = await NOTIFICATION_ACTIONS[actionType]?.(actionPayload || {});
+    if (!message) return;
+    updateNotifications(notifications.filter((item) => item.id !== id));
+    showToast(message);
+  } catch (error) {
+    console.error('Notification action failed:', error);
+    showToast('Le dossier partagé ne répond pas');
   }
 }
 
-// Bridge pour les modules externes (ex: file watcher) vers le panneau Notifications
-window.addEventListener('taskmda:inject-notification', (e) => {
-  const d = e.detail || {};
-  addNotification(d.title || '', d.body || '', d.projectId || null, {
-    ...(d.meta || {}),
-    actorIcon: d.actorIcon || d.meta?.actorIcon || null
-  });
+// Annonces des modules sans accès direct aux notifications (dossiers surveillés).
+window.addEventListener('taskmda:inject-notification', ({ detail: { title, body, projectId, meta = {}, actorIcon } }) => {
+  addNotification(title, body, projectId, { ...meta, actorIcon: actorIcon || meta.actorIcon });
 });
 
-function toggleNotificationsPanel(forceOpen = null) {
-  const panel = document.getElementById('notifications-panel');
-  if (!panel) return;
-  notificationsOpen = typeof forceOpen === 'boolean' ? forceOpen : !notificationsOpen;
-  panel.classList.toggle('hidden', !notificationsOpen);
+function toggleNotificationsPanel(isOpen = !notificationsOpen) {
+  notificationsOpen = isOpen;
+  document.getElementById('notifications-panel').classList.toggle('hidden', !isOpen);
   renderNotifications();
 }
 
-function loadReminderMemory() {
-  try {
-    const raw = localStorage.getItem('taskmda_due_reminders');
-    const parsed = raw ? JSON.parse(raw) : {};
-    if (!parsed || typeof parsed !== 'object') return {};
-    return parsed;
-  } catch {
-    return {};
-  }
-}
+const DUE_REMINDERS_KEY = 'taskmda_due_reminders';
+const loadReminderMemory = () => readLocalJson(localStorage.getItem(DUE_REMINDERS_KEY), {});
 
-function saveReminderMemory() {
-  try {
-    localStorage.setItem('taskmda_due_reminders', JSON.stringify(dueReminderMemory));
-  } catch {
-    // ignore quota/storage errors
-  }
-}
-
+/** L'accord du navigateur n'est demandé qu'une fois. */
 async function ensureBrowserNotificationPermission() {
-  if (browserNotifPermissionChecked) return;
-  browserNotifPermissionChecked = true;
-  if (!('Notification' in window)) return;
-  if (Notification.permission !== 'default') return;
-  const notifPromptKey = 'taskmda_notif_prompted_v1';
-  if (localStorage.getItem(notifPromptKey) === '1') return;
-  try {
-    await Notification.requestPermission();
-  } catch (error) {
-    console.warn('Browser notification permission failed:', error);
-  } finally {
-    localStorage.setItem(notifPromptKey, '1');
-  }
+  const key = 'taskmda_notif_prompted_v1';
+  if (!('Notification' in window) || Notification.permission !== 'default' || localStorage.getItem(key)) return;
+  localStorage.setItem(key, '1');
+  await Notification.requestPermission().catch((error) => console.warn('Browser notification permission failed:', error));
 }
 
 function emitBrowserNotification(title, body, tag) {
-  if (!('Notification' in window)) return;
-  if (Notification.permission !== 'granted') return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {
-    const n = new Notification(title, {
-      body,
-      tag: tag || undefined,
-      renotify: false
-    });
-    setTimeout(() => n.close(), 9000);
+    const shown = new Notification(title, { body, tag });
+    setTimeout(() => shown.close(), 9000);
   } catch (error) {
     console.warn('Browser notification failed:', error);
   }
@@ -451,7 +293,7 @@ async function runDueReminderCheck() {
     // Les repères des jours passés, et ceux de l'ancien rappel par tâche, ne servent plus.
     dueReminderMemory = Object.fromEntries(Object.entries(dueReminderMemory).filter(([, sentOn]) => sentOn === day));
     dueReminderMemory[userId] = day;
-    saveReminderMemory();
+    keepLocalJson(DUE_REMINDERS_KEY, dueReminderMemory);
   } catch (error) {
     console.warn('Due reminder check failed:', error);
   } finally {
@@ -459,83 +301,52 @@ async function runDueReminderCheck() {
   }
 }
 
+const MINUTE = 60000;
+
 function startDueReminders() {
   if (dueReminderInterval) return;
-  runDueReminderCheck();
-  dueReminderInterval = setInterval(() => {
-    runDueReminderCheck();
-  }, 60000);
+  void runDueReminderCheck();
+  dueReminderInterval = setInterval(runDueReminderCheck, MINUTE);
 }
 
 function stopDueReminders() {
-  if (!dueReminderInterval) return;
   clearInterval(dueReminderInterval);
   dueReminderInterval = null;
 }
 
-function loadBackupReminderLastTs() {
-  const raw = localStorage.getItem('taskmda_backup_reminder_last_ts');
-  const ts = Number(raw || 0);
-  return Number.isFinite(ts) ? ts : 0;
-}
-
-function markBackupReminderShown() {
-  localStorage.setItem('taskmda_backup_reminder_last_ts', String(Date.now()));
-}
-
-function shouldShowBackupReminder(cooldownMs = 36 * 60 * 60 * 1000) {
-  const lastTs = loadBackupReminderLastTs();
-  if (!lastTs) return true;
-  return (Date.now() - lastTs) >= cooldownMs;
-}
+const BACKUP_REMINDER_KEY = 'taskmda_backup_reminder_last_ts';
+const BACKUP_REMINDER_DELAY = 36 * 60 * MINUTE;
 
 async function hasBackupWorthyData() {
-  const [projects, globalTasks, globalDocs, globalCalendarItems] = await Promise.all([
-    getAllProjects(),
-    getAllDecrypted('globalTasks', 'id'),
-    getAllDecrypted('globalDocs', 'id'),
-    getAllDecrypted('globalCalendarItems', 'id')
-  ]);
-  return (projects?.length || 0) > 0
-    || (globalTasks?.length || 0) > 0
-    || (globalDocs?.length || 0) > 0
-    || (globalCalendarItems?.length || 0) > 0;
+  if ((await getAllProjects()).length) return true;
+  for (const store of ['globalTasks', 'globalDocs', 'globalCalendarItems']) if ((await getAllDecrypted(store, 'id')).length) return true;
+  return false;
 }
 
+/** Conseille de temps en temps une sauvegarde à qui n'en a pas d'automatique. */
 async function runBackupReminderCheck() {
   try {
-    if (autoBackupRuntime?.isEnabled()) return;
-    if (!shouldShowBackupReminder()) return;
-    if (Math.random() > 0.33) return;
-    if (!(await hasBackupWorthyData())) return;
-    const body = 'Activez la sauvegarde automatique dans les Réglages, ou exportez une copie complète, pour limiter le risque de perte en cas de suppression des données de site (IndexedDB incluse).';
+    const isRecent = Date.now() - Number(localStorage.getItem(BACKUP_REMINDER_KEY) || 0) < BACKUP_REMINDER_DELAY;
+    if (autoBackupRuntime.isEnabled() || isRecent || Math.random() > 0.33 || !await hasBackupWorthyData()) return;
     showToast('Sauvegarde conseillée : voir Réglages › Mot de passe et sauvegarde');
-    addNotification('Sauvegarde conseillée', body, null, {
-      actorName: 'Système',
-      allowSelf: true,
-      targetView: 'profile',
-      linkLabel: 'Ouvrir la sauvegarde'
+    addNotification('Sauvegarde conseillée', 'Activez la sauvegarde automatique dans les Réglages, ou exportez une copie complète, pour limiter le risque de perte en cas de suppression des données de site (IndexedDB incluse).', null, {
+      actorName: 'Système', allowSelf: true, targetView: 'profile', linkLabel: 'Ouvrir la sauvegarde'
     });
-    markBackupReminderShown();
+    localStorage.setItem(BACKUP_REMINDER_KEY, String(Date.now()));
   } catch (error) {
     console.warn('Backup reminder check failed:', error);
   }
 }
 
 function startBackupReminders() {
-  autoBackupRuntime?.start();
+  autoBackupRuntime.start();
   if (backupReminderInterval) return;
-  setTimeout(() => {
-    runBackupReminderCheck();
-  }, 45000);
-  backupReminderInterval = setInterval(() => {
-    runBackupReminderCheck();
-  }, 20 * 60 * 1000);
+  setTimeout(runBackupReminderCheck, 45000);
+  backupReminderInterval = setInterval(runBackupReminderCheck, 20 * MINUTE);
 }
 
 function stopBackupReminders() {
-  autoBackupRuntime?.stop();
-  if (!backupReminderInterval) return;
+  autoBackupRuntime.stop();
   clearInterval(backupReminderInterval);
   backupReminderInterval = null;
 }

@@ -1,112 +1,51 @@
-(function attachTaskMDADocumentStorage(globalScope) {
-  const ROOT_DIR = 'documents';
+/** Fichiers rangés dans `documents/`, sous le dossier partagé : écriture, lecture, chiffrement et effacement. */
+(function (global) {
+  'use strict';
 
-  function safeString(value) {
-    return String(value == null ? '' : value).trim();
-  }
-
-  function slugifySegment(value, fallback = 'general') {
-    const raw = safeString(value)
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase();
-    const cleaned = raw
-      .replace(/[^a-z0-9._-]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 80);
-    return cleaned || fallback;
-  }
-
-  function sanitizeFileName(fileName = '') {
-    const trimmed = safeString(fileName);
-    if (!trimmed) return `document-${Date.now()}.bin`;
-    const noControl = trimmed.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-');
-    return noControl.slice(0, 180) || `document-${Date.now()}.bin`;
-  }
-
-  function pad2(value) {
-    return String(value).padStart(2, '0');
-  }
-
-  function splitRelativePath(relativePath = '') {
-    return safeString(relativePath)
-      .replace(/\\/g, '/')
-      .split('/')
-      .map((part) => safeString(part))
-      .filter(Boolean);
-  }
-
-  /** Dossiers puis nom d'un fichier joint ; `null` hors de `documents/`. Un chemin reçu ne doit mener ni aux échanges de l'équipe, ni à ses réglages. */
-  function readDocumentPath(relativePath) {
-    const parts = splitRelativePath(relativePath);
-    return parts.length > 1 && parts[0] === ROOT_DIR && parts.every((part) => part !== '.' && part !== '..' && !part.includes(':')) ? parts : null;
-  }
-
-  async function ensureDirectory(rootHandle, relativeDirPath = '', create = true) {
-    const segments = splitRelativePath(relativeDirPath);
-    let current = rootHandle;
-    for (const segment of segments) {
-      current = await current.getDirectoryHandle(segment, { create });
-    }
-    return current;
-  }
-
-  async function resolveFileHandle(rootHandle, relativePath, { create = false } = {}) {
-    const parts = readDocumentPath(relativePath);
-    if (!rootHandle || !parts) return null;
-    const fileName = parts.pop();
-    const dir = await ensureDirectory(rootHandle, parts.join('/'), create);
-    return dir.getFileHandle(fileName, { create });
-  }
-
-  function splitFileName(fileName = '') {
-    const safe = sanitizeFileName(fileName);
-    const idx = safe.lastIndexOf('.');
-    if (idx <= 0 || idx === safe.length - 1) return { base: safe, ext: '' };
-    return { base: safe.slice(0, idx), ext: safe.slice(idx) };
-  }
-
-  async function ensureUniqueFileName(rootHandle, relativeDirPath, fileName) {
-    const dir = await ensureDirectory(rootHandle, relativeDirPath);
-    const { base, ext } = splitFileName(fileName);
-    let candidate = `${base}${ext}`;
-    let attempt = 1;
-    while (attempt < 5000) {
-      try {
-        await dir.getFileHandle(candidate, { create: false });
-        attempt += 1;
-        candidate = `${base} (${attempt})${ext}`;
-      } catch (_) {
-        return candidate;
-      }
-    }
-    return `${base}-${Date.now()}${ext}`;
-  }
-
-  function buildStoragePath(meta = {}) {
-    const now = new Date(Number(meta.timestamp || Date.now()) || Date.now());
-    const year = String(now.getFullYear());
-    const month = pad2(now.getMonth() + 1);
-    const day = pad2(now.getDate());
-    const rubric = slugifySegment(meta.rubric || 'misc', 'misc');
-    const scope = slugifySegment(meta.scope || 'global', 'global');
-    const project = slugifySegment(meta.projectId || 'none', 'none');
-    const theme = slugifySegment(meta.theme || 'general', 'general');
-    const fileName = sanitizeFileName(meta.fileName || 'document.bin');
-    return `${ROOT_DIR}/${rubric}/${scope}/${project}/${theme}/${year}/${month}/${day}/${fileName}`;
-  }
-
+  const ROOT = 'documents';
   // Première ligne d'un fichier chiffré : elle dit de quel projet il est, ou `global` hors projet.
   const SEAL_MARK = 'NEXUS-MDA-CHIFFRE-1 ';
-  let protection = null;
+  const { describeFileRisk, normalizeSearch, parseDataUrl, readAsDataUrl, toYmd } = global.TaskMDACoreUtils;
 
   /**
    * `encrypt(owner, fichier)` renvoie le contenu chiffré, ou `null` si rien ne le protège ;
-   * `decrypt(owner, octets)` renvoie le contenu d'origine.
+   * `decrypt(owner, octets, onFormerKey)` renvoie le contenu d'origine, et appelle `onFormerKey` si une ancienne clé l'a ouvert.
    */
-  function useProtection(nextProtection) {
-    protection = nextProtection;
+  let protection = null;
+
+  const toFolderName = (value, fallback) => normalizeSearch(value).trim().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || fallback;
+  const toFileName = (name) => String(name || '').trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').slice(0, 180) || `document-${Date.now()}.bin`;
+  const splitPath = (path) => String(path || '').split(/[\\/]/).map((part) => part.trim()).filter(Boolean);
+
+  /** Dossiers puis nom d'un fichier joint ; `null` hors de `documents/`. Un chemin reçu ne doit mener ni aux échanges de l'équipe, ni à ses réglages. */
+  function readDocumentPath(path) {
+    const parts = splitPath(path);
+    return parts.length > 1 && parts[0] === ROOT && parts.every((part) => part !== '.' && part !== '..' && !part.includes(':')) ? parts : null;
   }
+
+  async function openFolder(root, names, create = false) {
+    let folder = root;
+    for (const name of names) folder = await folder.getDirectoryHandle(name, { create });
+    return folder;
+  }
+
+  /** Fichier désigné par son chemin ; `null` sans dossier partagé ou hors de `documents/`. */
+  async function findFile(root, path) {
+    const parts = root && readDocumentPath(path);
+    return parts ? (await openFolder(root, parts.slice(0, -1))).getFileHandle(parts.at(-1)) : null;
+  }
+
+  /** Nom encore libre dans ce dossier : « note.pdf », puis « note (2).pdf ». */
+  async function findFreeName(folder, name) {
+    const [, base, extension = ''] = /^(.+?)(\.[^.]+)?$/.exec(name);
+    for (let number = 1; number < 5000; number += 1) {
+      const candidate = number === 1 ? name : `${base} (${number})${extension}`;
+      if (await folder.getFileHandle(candidate).then(() => false, () => true)) return candidate;
+    }
+    return `${base}-${Date.now()}${extension}`;
+  }
+
+  // --- Chiffrement -------------------------------------------------------------------------------------------------------
 
   async function seal(file, owner) {
     const content = await protection?.encrypt(owner, file);
@@ -119,16 +58,36 @@
   }
 
   /** Contenu d'origine d'un fichier, chiffré ou non. */
-  async function openSealed(file) {
+  async function openSealed(file, onFormerKey) {
     const owner = await readSealedOwner(file);
     if (!owner) return file;
     const start = new Blob([`${SEAL_MARK}${owner}\n`]).size;
-    return new Blob([await protection.decrypt(owner, await file.slice(start).arrayBuffer())]);
+    return new Blob([await protection.decrypt(owner, await file.slice(start).arrayBuffer(), onFormerKey)]);
   }
 
+  async function isFileSealed(root, path) {
+    const handle = await findFile(root, path);
+    return !handle || Boolean(await readSealedOwner(await handle.getFile())); // hors de `documents/`, rien à chiffrer
+  }
+
+  /** Chiffre sur place un fichier déjà présent avec la clé actuelle, s'il ne l'est pas déjà. Il est relu avec succès avant d'être remplacé. */
+  async function sealStoredFile(root, path, owner) {
+    const handle = await findFile(root, path);
+    if (!handle) return;
+    const file = await handle.getFile();
+    let isCurrent = await readSealedOwner(file) === owner;
+    const content = await openSealed(file, () => { isCurrent = false; });
+    const sealed = !isCurrent && await seal(content, owner);
+    if (!sealed) return;
+    await openSealed(sealed);
+    await writeContent(handle, sealed);
+  }
+
+  // --- Lecture, écriture, effacement ---------------------------------------------------------------------------------------
+
   /** Écrit un contenu entier ; en cas d'échec, le fichier précédent reste intact. */
-  async function writeContent(fileHandle, content) {
-    const writable = await fileHandle.createWritable();
+  async function writeContent(handle, content) {
+    const writable = await handle.createWritable();
     try {
       await writable.write(content);
     } catch (error) {
@@ -138,117 +97,48 @@
     await writable.close();
   }
 
-  async function readFile(rootHandle, storagePath) {
-    const fileHandle = await resolveFileHandle(rootHandle, storagePath);
-    return fileHandle ? openSealed(await fileHandle.getFile()) : null;
-  }
-
-  async function isFileSealed(rootHandle, storagePath) {
-    const fileHandle = await resolveFileHandle(rootHandle, storagePath);
-    return !fileHandle || !!await readSealedOwner(await fileHandle.getFile()); // hors de `documents/`, rien à chiffrer
-  }
-
-  /** Chiffre sur place un fichier déjà présent avec la clé actuelle. Il est relu avec succès avant d'être remplacé. */
-  async function sealStoredFile(rootHandle, storagePath, owner) {
-    const fileHandle = await resolveFileHandle(rootHandle, storagePath);
-    if (!fileHandle) return;
-    const sealed = await seal(await openSealed(await fileHandle.getFile()), owner);
-    if (!sealed) return;
-    await openSealed(sealed);
-    await writeContent(fileHandle, sealed);
-  }
-
-  /** Chiffré, un fichier ne laisse voir ni son contenu, ni son nom, ni sa thématique. */
-  async function writeFile(rootHandle, file, meta = {}) {
-    if (!rootHandle || !file) throw new Error('invalid-storage-input');
+  /** Range un fichier selon `{ rubric, scope, projectId, theme }`. Chiffré, il ne laisse voir ni son contenu, ni son nom, ni sa thématique. */
+  async function writeFile(root, file, { rubric, scope, projectId, theme } = {}) {
     // Chiffré, il échapperait à l'antivirus du serveur.
-    if (globalScope.TaskMDACoreUtils.describeFileRisk(file.name) === 'program') {
+    if (describeFileRisk(file.name) === 'program') {
       throw Object.assign(new Error(`« ${file.name} » est un programme : NEXUS n’en garde pas dans le dossier partagé.`), { name: 'FileRefusedError' });
     }
-    const sealed = await seal(file, meta.projectId || 'global');
-    const desiredPath = buildStoragePath({
-      rubric: meta.rubric,
-      scope: meta.scope,
-      projectId: meta.projectId,
-      theme: sealed ? 'chiffre' : meta.theme,
-      fileName: sealed ? `${crypto.randomUUID()}.nexus` : file.name,
-      timestamp: meta.timestamp
-    });
-    const parts = splitRelativePath(desiredPath);
-    const desiredFileName = parts.pop();
-    const relativeDirPath = parts.join('/');
-    const uniqueFileName = await ensureUniqueFileName(rootHandle, relativeDirPath, desiredFileName);
-    const storagePath = `${relativeDirPath}/${uniqueFileName}`;
-    const fileHandle = await resolveFileHandle(rootHandle, storagePath, { create: true });
-    if (!fileHandle) throw new Error('invalid-storage-path');
-    await writeContent(fileHandle, sealed || file);
-    return {
-      storageMode: 'fs',
-      storageProvider: 'shared-folder',
-      storagePath,
-      storedAt: Date.now()
-    };
+    const sealed = await seal(file, projectId || 'global');
+    const folders = [
+      ROOT, toFolderName(rubric, 'misc'), toFolderName(scope, 'global'), toFolderName(projectId, 'none'), sealed ? 'chiffre' : toFolderName(theme, 'general'),
+      ...toYmd(new Date()).split('-')
+    ];
+    const folder = await openFolder(root, folders, true);
+    const name = await findFreeName(folder, sealed ? `${crypto.randomUUID()}.nexus` : toFileName(file.name));
+    await writeContent(await folder.getFileHandle(name, { create: true }), sealed || file);
+    return { storageMode: 'fs', storageProvider: 'shared-folder', storagePath: [...folders, name].join('/'), storedAt: Date.now() };
   }
 
-  function dataUrlToBlob(dataUrl = '') {
-    const value = safeString(dataUrl);
-    const commaIdx = value.indexOf(',');
-    if (commaIdx < 0) return null;
-    const meta = value.slice(0, commaIdx).toLowerCase();
-    const payload = value.slice(commaIdx + 1);
-    try {
-      if (meta.includes(';base64')) {
-        const mime = (meta.match(/^data:([^;]+)/i)?.[1] || 'application/octet-stream').trim();
-        const binary = atob(payload);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-        return new Blob([bytes], { type: mime || 'application/octet-stream' });
-      }
-      const decoded = decodeURIComponent(payload);
-      const mime = (meta.match(/^data:([^;]+)/i)?.[1] || 'text/plain;charset=utf-8').trim();
-      return new Blob([decoded], { type: mime || 'text/plain;charset=utf-8' });
-    } catch {
-      return null;
-    }
+  async function writeDataUrl(root, dataUrl, { fileName, ...place } = {}) {
+    const content = parseDataUrl(dataUrl);
+    if (!content) throw new Error('invalid-data-url');
+    return writeFile(root, new File([content.bytes], toFileName(fileName), { type: content.type }), place);
   }
 
-  async function writeDataUrl(rootHandle, dataUrl = '', meta = {}) {
-    const blob = dataUrlToBlob(dataUrl);
-    if (!blob) throw new Error('invalid-data-url');
-    const fileName = sanitizeFileName(meta.fileName || `document-${Date.now()}.bin`);
-    const fileLike = new File([blob], fileName, { type: blob.type || 'application/octet-stream' });
-    return writeFile(rootHandle, fileLike, meta);
+  async function readFile(root, path) {
+    const handle = await findFile(root, path);
+    return handle ? openSealed(await handle.getFile()) : null;
   }
 
-  async function readDataUrl(rootHandle, storagePath, mimeType = 'application/octet-stream') {
-    const file = await readFile(rootHandle, storagePath);
-    if (!file) return '';
-    const detectedType = safeString(file.type || mimeType) || 'application/octet-stream';
-    if (!file.size) return '';
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = reject;
-      reader.readAsDataURL(new Blob([file], { type: detectedType }));
-    });
+  async function readDataUrl(root, path, type) {
+    const file = await readFile(root, path);
+    return file?.size ? readAsDataUrl(new Blob([file], { type: file.type || type || 'application/octet-stream' })) : '';
   }
 
-  async function removeFile(rootHandle, storagePath) {
-    const parts = readDocumentPath(storagePath);
-    if (!rootHandle || !parts) return false;
-    const fileName = parts.pop();
-    await (await ensureDirectory(rootHandle, parts.join('/'), false)).removeEntry(fileName);
+  async function removeFile(root, path) {
+    const parts = root && readDocumentPath(path);
+    if (!parts) return false;
+    await (await openFolder(root, parts.slice(0, -1))).removeEntry(parts.at(-1));
     return true;
   }
 
-  globalScope.TaskMDADocumentStorage = {
-    useProtection,
-    readFile,
-    isFileSealed,
-    sealStoredFile,
-    writeFile,
-    writeDataUrl,
-    readDataUrl,
-    removeFile
+  global.TaskMDADocumentStorage = {
+    useProtection(next) { protection = next; },
+    readFile, writeContent, isFileSealed, sealStoredFile, writeFile, writeDataUrl, readDataUrl, removeFile
   };
-})(window);
+}(window));

@@ -16,10 +16,6 @@ function renderSafeMarkdown(text) {
   return html;
 }
 
-function looksLikeHtml(value) {
-  return /<\/?[a-z][\s\S]*>/i.test(String(value || ''));
-}
-
 function plainTextToRichHtml(text) {
   const normalized = String(text || '').replace(/\r\n/g, '\n').trim();
   if (!normalized) return '';
@@ -33,287 +29,163 @@ function sanitizeRichTextHtmlPreserve(htmlInput) {
   return sanitizeProjectDescriptionHtml(htmlInput, { allowRichTextInlineStyles: true });
 }
 
-function sanitizeProjectDescriptionHtml(htmlInput, options = {}) {
-  const parser = new DOMParser();
-  const allowRichTextInlineStyles = options?.allowRichTextInlineStyles === true;
-  const html = String(htmlInput || '').trim();
-  const normalized = html
-    ? (looksLikeHtml(html) ? html : plainTextToRichHtml(html))
-    : '';
-  const doc = parser.parseFromString(`<div>${normalized}</div>`, 'text/html');
-  const root = doc.body.firstElementChild;
-  if (!root) return '';
+const RICH_TAGS = new Set('p br strong em u s ul ol li h1 h2 h3 h4 h5 h6 blockquote code pre a img figure figcaption span div iframe details summary section article hr table thead tbody tr th td'.split(' '));
+const STYLED_TAGS = new Set('p div span strong em u s a li h1 h2 h3 h4 h5 h6 blockquote'.split(' '));
+const DIGEST_TAGS = new Set(['details', 'summary', 'section', 'article', 'div', 'span', 'p']);
+const RICH_CLASS = /^ql-(align-(center|right|justify)|direction-rtl|indent-[1-9]|size-(small|large|huge)|font-[a-z0-9_-]{1,32})$/i;
+/** Styles gardés dans une note ou une information : pour chacun, les valeurs admises. */
+const RICH_STYLES = {
+  'text-align': /^(left|center|right|justify)$/i,
+  'font-weight': /^(normal|bold|[1-9]00)$/i,
+  'font-style': /^(normal|italic)$/i,
+  'text-decoration': /^(none|underline|line-through|underline line-through|line-through underline)$/i,
+  'font-size': /^\d{1,3}(\.\d{1,2})?(px|em|rem|%)$/i
+};
+const SAFE_COLOR = /^(#[0-9a-f]{3,8}|rgba?\(\s*(\d{1,3}\s*,\s*){2,3}[\d.\s]+\)|hsla?\(\s*[\d.\s]+,\s*[\d.\s%]+,\s*[\d.\s%]+(?:,\s*[\d.\s]+)?\)|[a-z]{3,24})$/i;
+const SAFE_LINK = /^(https?:\/\/|mailto:|#$|#[a-z0-9][a-z0-9:_-]{0,120}$)/i;
+/** Lecteurs de vidéo admis dans un texte ; la politique de sécurité de la page (`frame-src`) a la même liste. */
+const VIDEO_PATHS = { 'youtube.com': '/embed/', 'm.youtube.com': '/embed/', 'youtube-nocookie.com': '/embed/', 'player.vimeo.com': '/video/', 'dailymotion.com': '/embed/video/', 'loom.com': '/embed/' };
 
-  root.querySelectorAll('.project-editor-image-overlay').forEach((el) => el.remove());
-  root.querySelectorAll('.project-editor-image-overlay-panel').forEach((el) => el.remove());
-  root.querySelectorAll('.project-editor-image-overlay-btn').forEach((el) => el.remove());
-  root.querySelectorAll('.project-editor-image-resize-handle').forEach((el) => el.remove());
-  root.querySelectorAll('.material-symbols-outlined').forEach((el) => {
-    const text = String(el.textContent || '').trim().toLowerCase();
-    if (text === 'photo_size_select_large' || text === 'open_with') {
-      el.remove();
-    }
-  });
-  root.querySelectorAll('p,div,span').forEach((el) => {
-    const text = String(el.textContent || '').trim().toLowerCase();
-    if (text !== 'photo_size_select_large') return;
-    const parent = el.parentElement;
-    const next = el.nextElementSibling;
-    el.remove();
-    if (next && /^\s*\d{1,3}%\s*$/.test(String(next.textContent || '').trim())) {
-      next.remove();
-    }
-    if (parent && ['p', 'div', 'span'].includes(parent.tagName.toLowerCase()) && !String(parent.textContent || '').trim()) {
-      parent.remove();
-    }
-  });
+const readAttribute = (node, name) => (node.getAttribute(name) || '').trim();
+const keepClasses = (node, test) => readAttribute(node, 'class').split(/\s+/).filter(test).join(' ');
 
-  const allowedTags = new Set(['p', 'br', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'code', 'pre', 'a', 'img', 'figure', 'figcaption', 'span', 'div', 'iframe', 'details', 'summary', 'section', 'article', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td']);
-  const allowedImageClasses = new Set(['desc-img-align-left', 'desc-img-align-center', 'desc-img-align-right']);
-  function sanitizeDigestClassList(value) {
-    return String(value || '')
-      .split(/\s+/)
-      .map((token) => token.trim())
-      .filter(Boolean)
-      .filter((token) => token.startsWith('feed-digest-'))
-      .filter((token) => /^[a-z0-9_-]{1,80}$/i.test(token))
-      .join(' ');
-  }
+function sanitizeVideoSrc(raw) {
+  const url = URL.canParse(raw) && new URL(raw);
+  const path = url && /^https?:$/.test(url.protocol) && VIDEO_PATHS[url.hostname.replace(/^www\./, '')];
+  return path && url.pathname.startsWith(path) ? raw : '';
+}
 
-  function copyDigestSafeAttributes(sourceEl, targetEl) {
-    if (!(sourceEl instanceof Element) || !(targetEl instanceof Element)) return;
-    const cls = sanitizeDigestClassList(sourceEl.getAttribute('class'));
-    if (cls) targetEl.setAttribute('class', cls);
-    const id = String(sourceEl.getAttribute('id') || '').trim();
-    if (/^feed-digest-[a-z0-9:_-]{1,120}$/i.test(id)) {
-      targetEl.setAttribute('id', id);
-    }
-    const feedDigestView = String(sourceEl.getAttribute('data-feed-digest-view') || '').trim().toLowerCase();
-    if (feedDigestView === 'compact' || feedDigestView === 'full') {
-      targetEl.setAttribute('data-feed-digest-view', feedDigestView);
-    }
-    const kind = String(sourceEl.getAttribute('data-feed-digest-kind') || '').trim().toLowerCase();
-    if (kind && /^[a-z0-9_-]{1,40}$/.test(kind)) {
-      targetEl.setAttribute('data-feed-digest-kind', kind);
-    }
-  }
+/** Surlignage choisi, et non fond de page : ni transparent, ni blanc ou presque, qui rendrait le texte illisible en mode sombre. */
+function readHighlight(node) {
+  const color = node.style.backgroundColor;
+  if (!color || /^(white|transparent|inherit|initial|unset|revert)$/.test(color)) return '';
+  const [red, green, blue, alpha = 1] = (color.match(/[\d.]+/g) || []).map(Number);
+  const isBlank = alpha === 0 || (Math.min(red, green, blue) >= 200 && Math.max(red, green, blue) - Math.min(red, green, blue) < 24);
+  return isBlank || !SAFE_COLOR.test(color) ? '' : `background-color:${color}`;
+}
 
-  function sanitizeRichTextClassList(value) {
-    return String(value || '')
-      .split(/\s+/)
-      .map((token) => token.trim())
-      .filter(Boolean)
-      .filter((token) => /^ql-(align-(center|right|justify)|direction-rtl|indent-[1-9]|size-(small|large|huge)|font-[a-z0-9_-]{1,32})$/i.test(token))
-      .join(' ');
-  }
+function sanitizeInlineStyle(style) {
+  return style.split(';').map((rule) => {
+    const [property, ...rest] = rule.split(':');
+    const [name, value] = [property.trim().toLowerCase(), rest.join(':').trim()];
+    if (name === 'color' || name === 'background-color') return SAFE_COLOR.test(value) ? `${name}:${value}` : '';
+    return Object.hasOwn(RICH_STYLES, name) && RICH_STYLES[name].test(value) ? `${name}:${value.toLowerCase()}` : '';
+  }).filter(Boolean).join(';');
+}
 
-  function isSafeColor(value) {
-    const raw = String(value || '').trim();
-    if (!raw) return false;
-    if (/^#([0-9a-f]{3,8})$/i.test(raw)) return true;
-    if (/^rgba?\(\s*(\d{1,3}\s*,\s*){2,3}[\d.\s]+\)$/i.test(raw)) return true;
-    if (/^hsla?\(\s*[\d.\s]+,\s*[\d.\s%]+,\s*[\d.\s%]+(?:,\s*[\d.\s]+)?\)$/i.test(raw)) return true;
-    return /^[a-z]{3,24}$/i.test(raw);
-  }
+function copyDigestAttributes(node, out) {
+  const classes = keepClasses(node, (name) => /^feed-digest-[a-z0-9_-]{0,68}$/i.test(name));
+  if (classes) out.className = classes;
+  const id = readAttribute(node, 'id');
+  if (/^feed-digest-[a-z0-9:_-]{1,120}$/i.test(id)) out.id = id;
+  const view = readAttribute(node, 'data-feed-digest-view').toLowerCase();
+  if (view === 'compact' || view === 'full') out.dataset.feedDigestView = view;
+  const kind = readAttribute(node, 'data-feed-digest-kind').toLowerCase();
+  if (/^[a-z0-9_-]{1,40}$/.test(kind)) out.dataset.feedDigestKind = kind;
+}
 
-  /** Surlignage choisi, et non fond de page : ni transparent, ni blanc ou presque, qui rendrait le texte illisible en mode sombre. */
-  function readHighlight(node) {
-    const color = node.style.backgroundColor;
-    if (!color || /^(white|transparent|inherit|initial|unset|revert)$/.test(color)) return '';
-    const [red, green, blue, alpha = 1] = (color.match(/[\d.]+/g) || []).map(Number);
-    const isBlank = alpha === 0 || (Math.min(red, green, blue) >= 200 && Math.max(red, green, blue) - Math.min(red, green, blue) < 24);
-    return isBlank || !isSafeColor(color) ? '' : `background-color:${color}`;
-  }
-
-  function sanitizeRichTextInlineStyle(value) {
-    const allowedEntries = [];
-    String(value || '')
-      .split(';')
-      .map((row) => row.trim())
-      .filter(Boolean)
-      .forEach((row) => {
-        const idx = row.indexOf(':');
-        if (idx <= 0) return;
-        const prop = row.slice(0, idx).trim().toLowerCase();
-        const val = row.slice(idx + 1).trim();
-        if (!val) return;
-        if (prop === 'text-align' && /^(left|center|right|justify)$/i.test(val)) {
-          allowedEntries.push(`text-align:${val.toLowerCase()}`);
-          return;
-        }
-        if (prop === 'font-weight' && /^(normal|bold|[1-9]00)$/i.test(val)) {
-          allowedEntries.push(`font-weight:${val.toLowerCase()}`);
-          return;
-        }
-        if (prop === 'font-style' && /^(normal|italic)$/i.test(val)) {
-          allowedEntries.push(`font-style:${val.toLowerCase()}`);
-          return;
-        }
-        if (prop === 'text-decoration' && /^(none|underline|line-through|underline line-through|line-through underline)$/i.test(val.toLowerCase())) {
-          allowedEntries.push(`text-decoration:${val.toLowerCase()}`);
-          return;
-        }
-        if ((prop === 'color' || prop === 'background-color') && isSafeColor(val)) {
-          allowedEntries.push(`${prop}:${val}`);
-          return;
-        }
-        if (prop === 'font-size' && /^([0-9]{1,3}(\.[0-9]{1,2})?)(px|em|rem|%)$/i.test(val)) {
-          allowedEntries.push(`font-size:${val.toLowerCase()}`);
-        }
-      });
-    return allowedEntries.join(';');
-  }
-
-  function safeHref(value) {
-    const raw = String(value || '').trim();
-    if (!raw) return '';
-    const lower = raw.toLowerCase();
-    if (raw === '#') return raw;
-    if (/^#[a-z0-9][a-z0-9:_-]{0,120}$/i.test(raw)) return raw;
-    if (lower.startsWith('http://') || lower.startsWith('https://') || lower.startsWith('mailto:')) return raw;
-    return '';
-  }
-
-  function safeImageSrc(value) {
-    const raw = String(value || '').trim();
-    return raw.toLowerCase().startsWith('data:image/') ? raw : '';
-  }
-
-  /** Charger une image distante dirait à son serveur qui ouvre ce texte, et quand : un lien la remplace, sauf pour un mouchard. */
-  function replaceRemoteImage(node) {
-    const src = String(node.getAttribute('src') || '').trim();
-    const isTiny = ['width', 'height'].some((name) => node.hasAttribute(name) && parseInt(node.getAttribute(name), 10) <= 3);
-    if (!/^https?:\/\//i.test(src) || isTiny) return null;
-    const link = doc.createElement('a');
-    link.setAttribute('href', src);
-    link.setAttribute('target', '_blank');
-    link.setAttribute('rel', 'noopener noreferrer');
-    link.textContent = `Image distante : ${String(node.getAttribute('alt') || '').trim().slice(0, 180) || src.split('/')[2]}`;
-    return link;
-  }
-
-  function safeVideoEmbedSrc(value) {
-    const raw = String(value || '').trim();
-    if (!raw) return '';
-    let url;
-    try {
-      url = new URL(raw);
-    } catch {
-      return '';
-    }
-    const protocol = String(url.protocol || '').toLowerCase();
-    if (protocol !== 'https:' && protocol !== 'http:') return '';
-    const hostname = String(url.hostname || '').toLowerCase().replace(/^www\./, '');
-    const pathname = String(url.pathname || '');
-    if (hostname === 'youtube.com' || hostname === 'm.youtube.com') {
-      if (pathname.startsWith('/embed/')) return raw;
-      return '';
-    }
-    if (hostname === 'youtube-nocookie.com' && pathname.startsWith('/embed/')) return raw;
-    if (hostname === 'player.vimeo.com' && pathname.startsWith('/video/')) return raw;
-    if (hostname === 'dailymotion.com' && pathname.startsWith('/embed/video/')) return raw;
-    if (hostname === 'loom.com' && pathname.startsWith('/embed/')) return raw;
-    return '';
-  }
-
-  function safeImageWidthPercent(node) {
-    if (!(node instanceof Element)) return 100;
-    const dataWidth = node.getAttribute('data-desc-image-width');
-    if (dataWidth) return normalizeProjectImageWidthPercent(dataWidth, 100);
-    const styleWidth = parseImageWidthPercentFromStyle(node.getAttribute('style'));
-    if (styleWidth) return styleWidth;
-    const widthAttr = node.getAttribute('width');
-    if (widthAttr) return normalizeProjectImageWidthPercent(widthAttr, 100);
-    return 100;
-  }
-
-  function sanitizeNode(node) {
-    if (node.nodeType === Node.TEXT_NODE) {
-      return doc.createTextNode(node.textContent || '');
-    }
-    if (node.nodeType !== Node.ELEMENT_NODE) {
-      return null;
-    }
-    // Le gras et l'italique du navigateur, écrits dans une cellule de tableau.
-    const tag = { b: 'strong', i: 'em' }[node.tagName.toLowerCase()] || node.tagName.toLowerCase();
-    if (!allowedTags.has(tag)) {
-      const fragment = doc.createDocumentFragment();
-      Array.from(node.childNodes || []).forEach((child) => {
-        const sanitizedChild = sanitizeNode(child);
-        if (sanitizedChild) fragment.appendChild(sanitizedChild);
-      });
-      return fragment;
-    }
-
-    const out = doc.createElement(tag);
-    if (tag === 'a') {
-      const href = safeHref(node.getAttribute('href'));
-      if (href) {
-        out.setAttribute('href', href);
-        if (!href.startsWith('#')) {
-          out.setAttribute('target', '_blank');
-          out.setAttribute('rel', 'noopener noreferrer');
-        }
+/** Éléments recopiés avec les seuls attributs utiles ; une fonction renvoie `null` pour retirer l'élément. */
+const RICH_ELEMENTS = {
+  a(node, out) {
+    const href = readAttribute(node, 'href');
+    if (SAFE_LINK.test(href)) {
+      out.setAttribute('href', href);
+      if (!href.startsWith('#')) {
+        out.target = '_blank';
+        out.rel = 'noopener noreferrer';
       }
-      const openDocRef = String(node.getAttribute('data-open-doc-ref') || '').trim();
-      if (openDocRef) out.setAttribute('data-open-doc-ref', openDocRef);
-      const downloadDocRef = String(node.getAttribute('data-download-doc-ref') || '').trim();
-      if (downloadDocRef) out.setAttribute('data-download-doc-ref', downloadDocRef);
-      const docId = String(node.getAttribute('data-doc-id') || '').trim();
-      if (docId) out.setAttribute('data-doc-id', docId);
-    } else if (tag === 'img') {
-      const src = safeImageSrc(node.getAttribute('src'));
-      if (!src) return replaceRemoteImage(node);
-      out.setAttribute('src', src);
-      out.setAttribute('alt', String(node.getAttribute('alt') || '').slice(0, 180));
-      const currentId = String(node.getAttribute('data-desc-image-id') || '').trim();
-      out.setAttribute('data-desc-image-id', currentId || uuidv4());
-      const widthPercent = safeImageWidthPercent(node);
-      out.setAttribute('data-desc-image-width', String(widthPercent));
-      out.setAttribute('style', `width:${widthPercent}%;max-width:100%;height:auto`);
-      const cls = String(node.getAttribute('class') || '').split(/\s+/).find(c => allowedImageClasses.has(c));
-      out.setAttribute('class', cls || 'desc-img-align-center');
-      return out;
-    } else if (tag === 'iframe') {
-      const src = safeVideoEmbedSrc(node.getAttribute('src'));
-      if (!src) return null;
-      out.setAttribute('src', src);
-      out.setAttribute('class', 'desc-video-embed');
-      out.setAttribute('frameborder', '0');
-      out.setAttribute('allowfullscreen', 'true');
-      out.setAttribute('loading', 'lazy');
-      out.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-      out.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
-      return out;
-    } else if (tag === 'td' || tag === 'th') {
-      if (node.colSpan > 1) out.colSpan = node.colSpan;
-      if (node.rowSpan > 1) out.rowSpan = node.rowSpan;
-    } else if (tag === 'details') {
-      copyDigestSafeAttributes(node, out);
-      if (node.hasAttribute('open')) out.setAttribute('open', '');
-    } else if (tag === 'summary' || tag === 'section' || tag === 'article' || tag === 'div' || tag === 'span' || tag === 'p') {
-      copyDigestSafeAttributes(node, out);
     }
-    if (['p', 'div', 'span', 'strong', 'em', 'u', 's', 'a', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote'].includes(tag)) {
-      const safeClassList = sanitizeRichTextClassList(node.getAttribute('class'));
-      if (safeClassList) out.setAttribute('class', safeClassList);
-      const safeStyle = allowRichTextInlineStyles ? sanitizeRichTextInlineStyle(node.getAttribute('style')) : readHighlight(node);
-      if (safeStyle) out.setAttribute('style', safeStyle);
-    }
-
-    Array.from(node.childNodes || []).forEach((child) => {
-      const sanitizedChild = sanitizeNode(child);
-      if (sanitizedChild) out.appendChild(sanitizedChild);
+    ['data-open-doc-ref', 'data-download-doc-ref', 'data-doc-id'].forEach((name) => {
+      const value = readAttribute(node, name);
+      if (value) out.setAttribute(name, value);
     });
     return out;
+  },
+  img(node, out) {
+    const src = readAttribute(node, 'src');
+    const alt = node.getAttribute('alt') || '';
+    if (!/^data:image\//i.test(src)) {
+      // Charger une image distante dirait à son serveur qui ouvre ce texte, et quand : un lien la remplace, sauf pour un mouchard.
+      const isTiny = ['width', 'height'].some((name) => node.hasAttribute(name) && parseInt(node.getAttribute(name), 10) <= 3);
+      if (!/^https?:\/\//i.test(src) || isTiny) return null;
+      const link = out.ownerDocument.createElement('a');
+      link.setAttribute('href', src);
+      return Object.assign(link, { target: '_blank', rel: 'noopener noreferrer', textContent: `Image distante : ${alt.trim().slice(0, 180) || src.split('/')[2]}` });
+    }
+    const width = node.getAttribute('data-desc-image-width') || parseImageWidthPercentFromStyle(node.getAttribute('style')) || node.getAttribute('width');
+    const percent = normalizeProjectImageWidthPercent(width);
+    Object.entries({
+      src, alt: alt.slice(0, 180), 'data-desc-image-id': readAttribute(node, 'data-desc-image-id') || uuidv4(), 'data-desc-image-width': percent,
+      style: `width:${percent}%;max-width:100%;height:auto`, class: keepClasses(node, (name) => /^desc-img-align-(left|center|right)$/.test(name)).split(' ')[0] || 'desc-img-align-center'
+    }).forEach(([name, value]) => out.setAttribute(name, value));
+    return out;
+  },
+  iframe(node, out) {
+    const src = sanitizeVideoSrc(readAttribute(node, 'src'));
+    if (!src) return null;
+    Object.entries({
+      src, class: 'desc-video-embed', frameborder: '0', allowfullscreen: 'true', loading: 'lazy', referrerpolicy: 'strict-origin-when-cross-origin',
+      allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
+    }).forEach(([name, value]) => out.setAttribute(name, value));
+    return out;
   }
+};
 
-  const sanitized = doc.createElement('div');
-  Array.from(root.childNodes || []).forEach((child) => {
-    const clean = sanitizeNode(child);
-    if (clean) sanitized.appendChild(clean);
+/** Restes d'un ancien outil d'image, enregistrés avec le texte. */
+function removeFormerImageTools(root) {
+  root.querySelectorAll('.project-editor-image-overlay, .project-editor-image-overlay-panel, .project-editor-image-overlay-btn, .project-editor-image-resize-handle').forEach((node) => node.remove());
+  const textOf = (node) => node.textContent.trim().toLowerCase();
+  root.querySelectorAll('.material-symbols-outlined').forEach((node) => { if (['photo_size_select_large', 'open_with'].includes(textOf(node))) node.remove(); });
+  root.querySelectorAll('p, div, span').forEach((node) => {
+    if (textOf(node) !== 'photo_size_select_large') return;
+    const { parentElement: parent, nextElementSibling: next } = node;
+    node.remove();
+    if (next && /^\d{1,3}%$/.test(textOf(next))) next.remove();
+    if (parent?.matches('p, div, span') && !textOf(parent)) parent.remove();
   });
-  return applyProfanityFilterToHtml(sanitized.innerHTML.trim());
+}
+
+/**
+ * Texte mis en forme, reconstruit élément par élément : n'y restent que les balises, attributs, styles et adresses admis ci-dessus.
+ * `allowRichTextInlineStyles` : garde les styles de `RICH_STYLES`, et non le seul surlignage.
+ */
+function sanitizeProjectDescriptionHtml(htmlInput, { allowRichTextInlineStyles = false } = {}) {
+  const html = String(htmlInput || '').trim();
+  const doc = new DOMParser().parseFromString(`<div>${/<\/?[a-z][\s\S]*>/i.test(html) ? html : plainTextToRichHtml(html)}</div>`, 'text/html');
+  const root = doc.body.firstElementChild;
+  if (!root) return '';
+  removeFormerImageTools(root);
+
+  const copyChildren = (node, out) => {
+    node.childNodes.forEach((child) => {
+      const clean = copyNode(child);
+      if (clean) out.append(clean);
+    });
+    return out;
+  };
+  function copyNode(node) {
+    if (node.nodeType === Node.TEXT_NODE) return doc.createTextNode(node.data);
+    if (node.nodeType !== Node.ELEMENT_NODE) return null;
+    // Le gras et l'italique du navigateur, écrits dans une cellule de tableau.
+    const name = node.tagName.toLowerCase();
+    const tag = { b: 'strong', i: 'em' }[name] || name;
+    if (!RICH_TAGS.has(tag)) return copyChildren(node, doc.createDocumentFragment());
+    const out = doc.createElement(tag);
+    if (tag === 'img' || tag === 'iframe') return RICH_ELEMENTS[tag](node, out);
+    if (tag === 'a') RICH_ELEMENTS.a(node, out);
+    if (node.colSpan > 1) out.colSpan = node.colSpan;
+    if (node.rowSpan > 1) out.rowSpan = node.rowSpan;
+    if (DIGEST_TAGS.has(tag)) copyDigestAttributes(node, out);
+    if (tag === 'details' && node.hasAttribute('open')) out.setAttribute('open', '');
+    if (STYLED_TAGS.has(tag)) {
+      const classes = keepClasses(node, (token) => RICH_CLASS.test(token));
+      if (classes) out.className = classes;
+      const style = allowRichTextInlineStyles ? sanitizeInlineStyle(node.getAttribute('style') || '') : readHighlight(node);
+      if (style) out.setAttribute('style', style);
+    }
+    return copyChildren(node, out);
+  }
+  return applyProfanityFilterToHtml(copyChildren(root, doc.createElement('div')).innerHTML.trim());
 }
 
 function getProjectDescriptionHtmlForStorage(editorId) {

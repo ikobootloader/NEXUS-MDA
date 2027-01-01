@@ -1,5 +1,24 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Janvier 2027 (phrase secrète des projets)
+
+- **Nouveaux projets** : la phrase secrète est six fois plus longue à deviner (600 000 calculs au lieu de 100 000, comme le mot de passe du poste).
+- **Projets déjà partagés avec une phrase** : ils reçoivent une clé tirée au hasard, et leur historique comme leurs fichiers sont rechiffrés en arrière-plan. Les membres n'ont rien à faire. **L'ancienne phrase ne sert plus** : ajoutez la personne aux membres du projet pour l'inviter.
+- Cela se fait quand un responsable du projet ouvre NEXUS, si l'équipe a un mot de passe et si tous les membres ont ouvert une version récente. Sinon, une notification nomme les personnes attendues.
+- Un projet lisible par toute l'équipe garde sa clé. Un poste pas encore à jour ne peut pas rejoindre un **nouveau** projet par sa phrase ; une invitation fonctionne.
+- **Corrigé** : une personne qui a deux ordinateurs reçoit sur les deux la nouvelle clé d'un projet.
+- Nouveaux tests dans `cle-projet.test.js`. Détail dans `DECISIONS_SECURITE.md`.
+
+## Mise à jour incrémentale - Janvier 2027 (revue du code)
+
+- **Corrigé** : la notification d'un message du canal général ou d'un groupe ouvrait la conversation privée de son auteur. Elle ouvre la bonne.
+- **Sécurité** : un fichier contenu dans un message n'est plus un lien ; le clic droit et le clic du milieu ne contournent plus le refus des programmes. Détail des autres points dans `DECISIONS_SECURITE.md`.
+- **Code** : 3 250 lignes de moins (JavaScript et styles), sans fonction retirée. Formats des données et du chiffrement inchangés : un poste à jour et un poste qui ne l'est pas se lisent.
+- **Styles** : thème clair et thème sombre sont réunis par `light-dark()` quand c'est possible. Il faut Chrome ou Edge 123 ou plus récent ; les menus de NEXUS en demandaient déjà la version 125.
+- Nouveaux fichiers : `js/taskmda-team-shell.js` et `js/taskmda-team-preview.js`.
+- Fichiers à supprimer sur un poste déjà installé : `js/taskmda-app-init.js`, `taskmda-doc.js`, `taskmda-project.js`, `taskmda-shell.js`, `taskmda-task-lifecycle-domain.js` et `taskmda-theme.js`. Ils ne sont plus chargés.
+- Nouveaux tests dans `messagerie-fil.test.js`. `messages-prives.test.js` appelait une mauvaise fonction pour former un groupe : corrigé.
+
 ## Mise à jour incrémentale - Janvier 2027 (section « Documents » des fiches)
 
 - **Même section partout** : tâche, note, projet, information, version de logiciel et proposition ont les mêmes boutons et la même liste. Sous chaque bouton, une phrase dit ce qu'il fait ; de même dans les menus **Ajouter un document**.

@@ -8,25 +8,24 @@
 // EVENT LISTENERS
 // ============================================================================
 
-document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
+document.getElementById('btn-theme-toggle').addEventListener('click', () => {
   toggleTheme();
   void renderGlobalSettings();
 });
 document.getElementById('btn-open-app-help').addEventListener('click', helpRuntime.open);
-document.getElementById('btn-sidebar-collapse')?.addEventListener('click', toggleSidebarCollapsed);
 
 // UI Global Dashboard & Tasks
 document.getElementById('btn-reopen-folder').addEventListener('click', reopenSharedFolder);
-document.getElementById('btn-link-folder')?.addEventListener('click', appInitRuntime.handleSelectFolder);
-document.getElementById('btn-unlink-folder')?.addEventListener('click', appInitRuntime.handleContinueWithoutFolder);
+document.getElementById('btn-link-folder').addEventListener('click', linkSharedFolder);
+document.getElementById('btn-unlink-folder').addEventListener('click', unlinkSharedFolder);
 document.getElementById('project-invitations').addEventListener('click', answerInvitation);
-document.getElementById('btn-user-logout')?.addEventListener('click', appInitRuntime.handleLogout);
+document.getElementById('btn-user-logout').addEventListener('click', logout);
 document.getElementById('btn-back-to-dashboard').addEventListener('click', showProjectsWorkspace);
 document.getElementById('btn-edit-project').addEventListener('click', () => projectSheetRuntime.open(currentProjectId));
 document.getElementById('btn-create-project').addEventListener('click', () => projectSheetRuntime.compose());
-document.getElementById('btn-mark-project-done')?.addEventListener('click', () => toggleProjectDone(currentProjectId));
-document.getElementById('btn-pin-project')?.addEventListener('click', () => toggleHomePinnedProject(currentProjectId));
-document.getElementById('btn-delete-project')?.addEventListener('click', () => deleteCurrentProject());
+document.getElementById('btn-mark-project-done').addEventListener('click', () => toggleProjectDone(currentProjectId));
+document.getElementById('btn-pin-project').addEventListener('click', () => toggleHomePinnedProject(currentProjectId));
+document.getElementById('btn-delete-project').addEventListener('click', () => deleteCurrentProject());
 document.addEventListener('click', (event) => {
   const link = event.target instanceof Element ? event.target.closest('a[href^="#task-attachment:"]') : null;
   const attachmentId = parseTaskInlineAttachmentId(link?.getAttribute('href'));
@@ -39,7 +38,7 @@ projectScreenRuntime.bindDom();
 taskSheetRuntime.bindDom();
 projectSheetRuntime.bindDom();
 itemsRuntime.sheet.bindDom();
-shellUiRuntime?.bindShellNavigation?.();
+bindShellNavigation();
 feedRuntime.sheet.bindDom();
 sideSheet.bindDom();
 watchedFoldersRuntime.bindDom();
@@ -50,14 +49,14 @@ document.getElementById('btn-notif-clear').addEventListener('click', clearNotifi
 document.addEventListener('click', ({ target }) => {
   if (notificationsOpen && !target.closest('#notifications-panel, #btn-notifications')) toggleNotificationsPanel(false);
 });
-headerSearchRuntime?.bindDom?.();
+bindHeaderSearch();
 settingsRuntime.bindDom();
-projectMembersDomainRuntime?.bindDom?.();
-document.getElementById('btn-email-shared-attach')?.addEventListener('click', () => {
+projectMembersDomainRuntime.bindDom();
+document.getElementById('btn-email-shared-attach').addEventListener('click', () => {
   void sendCollaborativeAttachEmail();
 });
-document.getElementById('btn-email-project-status')?.addEventListener('click', () => sendProjectStatusEmail(false));
-document.getElementById('btn-email-project-complete')?.addEventListener('click', () => sendProjectStatusEmail(true));
+document.getElementById('btn-email-project-status').addEventListener('click', () => sendProjectStatusEmail(false));
+document.getElementById('btn-email-project-complete').addEventListener('click', () => sendProjectStatusEmail(true));
 bindProjectDiscussion();
 bindHierarchyDragAndDrop();
 // Documents cités dans un texte.
@@ -81,26 +80,22 @@ document.getElementById('btn-add-task').addEventListener('click', () => composeT
 
 document.getElementById('btn-project-docs-trash').addEventListener('click', () => documentTrash.open(currentProjectId));
 
-document.getElementById('global-import-tasks-file')?.addEventListener('change', async (e) => {
-  const file = e.target?.files?.[0];
+document.getElementById('global-import-tasks-file').addEventListener('change', async (e) => {
+  const [file] = e.target.files;
   if (!file) return;
-
   try {
-    const content = await file.text();
-    const data = JSON.parse(content);
-    await importTasksFromJSON(data);
-    e.target.value = ''; // Reset input
+    await importTasksFromJSON(JSON.parse(await file.text()));
   } catch (error) {
     showToast(`❌ Erreur d'import: ${error.message}`);
-    e.target.value = '';
   }
+  e.target.value = '';
 });
 
 // Send message
 document.getElementById('btn-send-message').addEventListener('click', async () => {
   await sendMessage();
 });
-document.getElementById('btn-delete-project-conversation')?.addEventListener('click', async () => {
+document.getElementById('btn-delete-project-conversation').addEventListener('click', async () => {
   await deleteProjectConversation();
 });
 document.getElementById('task-sheet-title').addEventListener('contextmenu', (event) => {
@@ -113,27 +108,13 @@ document.getElementById('task-sheet-title').addEventListener('contextmenu', (eve
   const menu = ensureTaskTitleContextMenu();
   menu.setAttribute('data-selected-text', selectedText);
   menu.classList.remove('hidden');
-  const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
-  const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
-  const desiredLeft = Number(event.clientX || 0) + 8;
-  const desiredTop = Number(event.clientY || 0) + 8;
-  const menuRect = menu.getBoundingClientRect();
-  const left = Math.max(8, Math.min(desiredLeft, Math.max(8, viewportWidth - menuRect.width - 8)));
-  const top = Math.max(8, Math.min(desiredTop, Math.max(8, viewportHeight - menuRect.height - 8)));
-  menu.style.left = `${left}px`;
-  menu.style.top = `${top}px`;
+  const { width, height } = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(event.clientX + 8, window.innerWidth - width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(event.clientY + 8, window.innerHeight - height - 8))}px`;
 });
-document.addEventListener('click', (event) => {
-  const target = event.target instanceof Element ? event.target : null;
-  if (target && target.closest('#task-title-context-menu')) return;
-  hideTaskTitleContextMenu();
-});
+document.addEventListener('click', ({ target }) => { if (!target.closest?.('#task-title-context-menu')) hideTaskTitleContextMenu(); });
 document.addEventListener('scroll', hideTaskTitleContextMenu, true);
-document.addEventListener('keydown', (event) => {
-  if (String(event.key || '').toLowerCase() === 'escape') {
-    hideTaskTitleContextMenu();
-  }
-});
+document.addEventListener('keydown', ({ key }) => { if (key === 'Escape') hideTaskTitleContextMenu(); });
 
 /** Le contenu défile dans sa zone : sans élément choisi, ou depuis le menu et l'en-tête, le clavier la fait défiler comme il ferait défiler la page. */
 document.addEventListener('keydown', (event) => {
@@ -179,7 +160,7 @@ document.addEventListener('keydown', async (e) => {
     }
     toggleNotificationsPanel(false);
     toggleComposerPanel('emoji-picker', false);
-    shellUiRuntime?.closeMobileSidebar?.();
+    closeMobileSidebar();
   }
 });
 
@@ -189,7 +170,7 @@ document.addEventListener('click', ({ target }) => {
   projectReactionPickerMessageId = '';
   if (currentProjectState) renderMessages(currentProjectState.messages || []);
 });
-globalEmailRuntime?.bindDom();
+globalEmailRuntime.bindDom();
 
 // Actions des boutons écrits avec `callAttrs`. Rien d'autre ne peut être lancé depuis le HTML.
 const PAGE_ACTIONS = {
@@ -210,33 +191,138 @@ document.addEventListener('input', ({ target }) => {
   if (target.matches?.('[data-message-draft]')) editingMessageDraft = target.value;
 });
 
-// Image jointe à un message, enregistrée dans le message même.
-document.addEventListener('click', (event) => {
-  const link = event.target.closest?.('a.message-attachment-chip');
-  if (!link) return;
-  event.preventDefault();
-  void downloadDataUrl(link.href, link.download, 'image/');
-});
-
-document.addEventListener('click', (event) => {
-  const btn = event?.target instanceof Element
-    ? event.target.closest('[data-storage-attachment-open="1"]')
-    : null;
-  if (!btn) return;
-  event.preventDefault();
-  const storagePath = String(btn.getAttribute('data-storage-path') || '').trim();
-  const fileName = String(btn.getAttribute('data-storage-name') || '').trim() || 'fichier';
-  const mimeType = String(btn.getAttribute('data-storage-type') || 'application/octet-stream').trim() || 'application/octet-stream';
-  void openStoredAttachmentFromPath(storagePath, fileName, mimeType);
+// Fichier joint à un message : dans le dossier partagé, ou dans le message même. Jamais un lien, qui échapperait au contrôle des programmes.
+document.addEventListener('click', ({ target }) => {
+  const { attachmentPath, attachmentData, attachmentName, attachmentType } = target.closest?.('.message-attachment-chip')?.dataset || {};
+  if (attachmentPath) void openStoredAttachmentFromPath(attachmentPath, attachmentName, attachmentType);
+  else if (attachmentData) void downloadDataUrl(attachmentData, attachmentName, attachmentType);
 });
 
 updateProjectReplyComposerUi();
 initProjectDescriptionEditors();
-initProjectArchives();
+document.getElementById('btn-archive-project').addEventListener('click', () => archiveProject(currentProjectId, 'me'));
+document.getElementById('btn-archive-project-all').addEventListener('click', () => archiveProject(currentProjectId, 'all'));
+document.getElementById('btn-restore-project').addEventListener('click', () => restoreProject(currentProjectId));
 
 // ============================================================================
 // STARTUP
 // ============================================================================
+
+/** Ouvre la session déverrouillée : données et réglages, puis accueil. */
+async function openApp() {
+  try {
+    await runWithLoading(prepareSession);
+    showMainContent();
+    startIconButtonTitleObserver();
+    showDashboard();
+    updateSyncStatus('disconnected');
+    await tryConnectSavedFolder();
+    if (!isFileSystemSupported()) showToast('Ce navigateur ne sait pas relier un dossier partagé : vos données restent sur ce poste');
+  } catch (error) {
+    console.error('Init error:', error);
+    await window.TaskMDAUI.tell('NEXUS ne peut pas s’ouvrir', `${error.message}\n\nVos données ne sont pas touchées. Libérez de la place sur le disque si besoin ; la page va se recharger.`);
+    location.reload();
+  }
+}
+
+/** Données et réglages lus avant le premier affichage. */
+async function prepareSession() {
+  const { config = {} } = await window.TaskMDACrypto.loadEncryptedData() || {};
+  ['userId', 'clientId'].forEach((key) => { if (config[key]) localStorage.setItem(key, config[key]); });
+  await initDatabase();
+  await encryptPlainRows();
+  await refreshGlobalTaxonomyCache();
+  currentUser = await initializeCurrentUser();
+  // Avant tout affichage : un projet peut n'être accessible que par sa clé partagée.
+  await refreshLocalSharedKeyProjectIds();
+  const rebuilt = await recoverLocalProjectsFromEvents();
+  if (rebuilt) showToast(`${rebuilt} projet(s) restauré(s) localement`);
+  await refreshCurrentUserIdAliases();
+  refreshGlobalMessageHiddenGroupsForCurrentUser();
+  await refreshDirectoryFromKnownSources();
+  if (config.userName) currentUser.name = config.userName;
+  if (config.userIdHistory?.length) saveUserIdHistory([...loadUserIdHistory(), ...config.userIdHistory]);
+  await refreshCurrentUserIdAliases();
+  await loadAppBrandingConfig();
+  await extensionsRuntime.startAll();
+  await loadViewOptions();
+  updateUserInfo();
+  await loadNotifications();
+  notifiedCollaboratorEventIds = loadNotifiedEventIds() || new Set();
+  dueReminderMemory = loadReminderMemory() || {};
+  renderNotifications();
+  warnAboutRecoveryKey();
+  await saveEncryptedConfig();
+}
+
+async function linkSharedFolder() {
+  try {
+    const handle = await selectSharedFolder();
+    const rebuildLocal = await askCollaborativeReload('liaison manuelle');
+    await runWithLoading(() => connectSharedFolderHandle(handle, true, { rebuildLocal }));
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      showToast('Sélection du dossier annulée');
+      return;
+    }
+    console.error('Shared folder not linked:', error);
+    showToast(error.name === 'NotFoundError' ? 'Le dossier partagé ne répond pas, ou n’existe plus' : `Erreur dossier partagé: ${error.message}`);
+  }
+}
+
+async function unlinkSharedFolder() {
+  try {
+    await disconnectSharedFolder();
+  } catch (error) {
+    console.error('Shared folder not unlinked:', error);
+    showToast(`Erreur déconnexion dossier: ${error.message}`);
+  }
+}
+
+async function logout() {
+  if (!await window.TaskMDAUI.askConfirm("Se déconnecter de l'application maintenant ?", { confirmLabel: 'Se déconnecter' })) return;
+  try {
+    await taskSheetRuntime.close();
+    await window.TaskMDAUI.settleUndo();
+    closeMobileSidebar();
+    toggleNotificationsPanel(false);
+    stopBackgroundWork();
+    nexusApi.clearCache();
+    currentProjectId = null;
+    currentProjectState = null;
+    currentProjectEvents = [];
+    editingMessageId = null;
+    activeProjectView = 'overview';
+    clearHeaderSearch();
+    window.TaskMDACrypto.lock();
+    window.TaskMDACrypto.showLockScreen('unlock');
+    document.getElementById('main-content').classList.add('hidden');
+  } catch (error) {
+    console.error('Logout error:', error);
+    showToast(`Erreur déconnexion: ${error.message}`);
+  }
+}
+
+function bindLockScreen() {
+  // Premier lancement : sauvegarde à restaurer, importée une fois le mot de passe de ce poste créé.
+  const restoreInput = document.getElementById('lock-restore-input');
+  document.getElementById('lock-restore-btn').addEventListener('click', () => restoreInput.click());
+  restoreInput.addEventListener('change', () => {
+    const info = document.getElementById('lock-restore-info');
+    const [file] = restoreInput.files;
+    info.textContent = file ? `${file.name} sera restaurée. Créez d'abord ci-dessus le mot de passe de ce poste ; celui de la sauvegarde sera demandé ensuite.` : '';
+    info.classList.toggle('hidden', !file);
+  });
+  document.getElementById('lockBtn').onclick = () => window.TaskMDACrypto.submitPassword(async ({ isNewUser, recoveryCode }) => {
+    askFolderAccessOnLogin();
+    if (isNewUser) showRecoveryKeyInstructions(recoveryCode, 'Clé de récupération initiale');
+    await openApp();
+    if (isNewUser && restoreInput.files[0]) await restoreBackupFile(restoreInput.files[0]);
+  });
+  window.addEventListener('taskmda-crypto-recovered', openApp);
+  window.TaskMDACrypto.initCryptoUI();
+  window.TaskMDACrypto.showLockScreen(window.TaskMDACrypto.hasSalt() ? 'unlock' : 'create');
+}
 
 // La base est lue avant le déverrouillage : elle porte la configuration de la clé qui l'a chiffrée.
 const withDatabase = (action) => async (...args) => {
@@ -254,6 +340,5 @@ window.addEventListener('storage', ({ key }) => {
   if (window.TaskMDACrypto.isSaltKey(key) && window.TaskMDACrypto.isUnlocked()) location.reload();
 });
 
-appInitRuntime.startApp();
-
-debugLog('NEXUS MDA loaded');
+initTheme();
+bindLockScreen();

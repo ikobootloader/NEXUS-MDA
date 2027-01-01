@@ -217,7 +217,7 @@ async function readWorkflowMembers() {
 /** Validateurs possibles d'une proposition, agents, unités puis comptes ; `count` : comptes qui peuvent répondre, sans le mien. */
 async function loadVoters() {
   const [{ agents, agentsByAccount, unitGroups }, people] = await Promise.all([readWorkflowMembers(), listPeopleToChoose()]);
-  const isMe = (userId) => getCurrentUserIdAliases().has(userId);
+  const isMe = isMyUserId;
   const accountsByAgent = new Map(agents.map((agent) => [agent, []]));
   // Ma seconde identité et les fiches provisoires d'un collègue, absentes de la liste, ne comptent pas comme d'autres comptes.
   people.forEach(({ userId }) => agentsByAccount.get(userId)?.forEach((agent) => accountsByAgent.get(agent).push(userId)));
@@ -359,7 +359,7 @@ const isNotePost = (post) => /^(global|project)-note:/.test(post.sourceEventId |
 
 /** Une activité automatique, ou une note montrée dans le fil, ne se modifie pas ici. */
 function canManageGlobalPost(post) {
-  return !post.isAuto && !isNotePost(post) && (getCurrentUserIdAliases().has(post.authorUserId) || isSuperAdmin());
+  return !post.isAuto && !isNotePost(post) && (isMyUserId(post.authorUserId) || isSuperAdmin());
 }
 
 function normalizeFeedAudienceUnits(raw) {

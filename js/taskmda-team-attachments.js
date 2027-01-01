@@ -13,9 +13,9 @@ async function storeTaskFiles(records, { projectId, theme }) {
       stored.push({
         ...record,
         data: '',
-        ...await attachmentsUiRuntime.storeAttachmentFile(file, { rubric: 'task-attachment', scope: 'project', projectId: projectId || 'global', theme })
+        ...await window.TaskMDADocumentStorage.writeFile(sharedFolderHandle, file, { rubric: 'task-attachment', scope: 'project', projectId: projectId || 'global', theme })
       });
-    } else stored.push({ ...record, docId: uuidv4(), data: await fileToDataUrl(file), uploadedAt: Date.now() });
+    } else stored.push({ ...record, docId: uuidv4(), data: await coreUtils.readAsDataUrl(file), uploadedAt: Date.now() });
   }
   return stored;
 }
@@ -49,66 +49,72 @@ async function downloadStoredFile(file) {
   else downloadDataUrl(data, file.name, file.type);
 }
 
+/** Image d'un fichier ou d'une adresse `data:`, prête à être dessinée ; une image illisible est une erreur. */
+async function loadImage(source) {
+  const url = source instanceof Blob ? URL.createObjectURL(source) : source;
+  const image = new Image();
+  image.src = url;
+  try {
+    await image.decode();
+    return image;
+  } finally {
+    if (url !== source) URL.revokeObjectURL(url);
+  }
+}
+
+const INLINE_IMAGE_SIZE = 1280;
+const isImageFile = ({ type }) => /^image\//i.test(type || '');
+const describeFile = ({ name, size, type }) => ({ name: name || 'piece-jointe', size: size || 0, type: type || 'application/octet-stream' });
+
+/** Fichier gardé dans le message même ; une image y est réduite, en JPEG. */
+async function readInlineFile(file) {
+  const original = { ...describeFile(file), data: await coreUtils.readAsDataUrl(file) };
+  const image = isImageFile(file) && await loadImage(original.data).catch(() => null);
+  if (!image?.naturalWidth) return original;
+  const scale = Math.min(1, INLINE_IMAGE_SIZE / image.naturalWidth, INLINE_IMAGE_SIZE / image.naturalHeight);
+  const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(image.naturalWidth * scale) || 1, height: Math.round(image.naturalHeight * scale) || 1 });
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff'; // le JPEG n'a pas de transparence
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const data = canvas.toDataURL('image/jpeg', 0.82);
+  return { name: `${original.name.replace(/(?!^)\.[^.]*$/, '')}.jpg`, size: estimateDataUrlBytes(data), type: 'image/jpeg', data };
+}
+
+/** Fichiers d'un message : déposés dans le dossier partagé ; sans lui, une image part dans le message, réduite. */
 async function readMessageFiles(files, projectId) {
-  return attachmentsUiRuntime.readMessageFiles(files, projectId);
+  if (!sharedFolderHandle && !files.every(isImageFile)) throw new Error('Versement indisponible: liez un dossier partagé.');
+  const attachments = [];
+  const rejected = [];
+  for (const file of files) {
+    try {
+      attachments.push(sharedFolderHandle
+        ? { ...describeFile(file), data: '', ...await window.TaskMDADocumentStorage.writeFile(sharedFolderHandle, file, { rubric: 'message-attachment', scope: 'project', projectId: projectId || 'global', theme: 'Messages' }) }
+        : await readInlineFile(file));
+    } catch (error) {
+      rejected.push(error.name === 'FileRefusedError' ? error.message : `"${file.name}" est illisible`);
+    }
+  }
+  if (rejected.length) showToast(`⚠ Pièce jointe ignorée: ${rejected[0]}${rejected.length > 1 ? ` (+${rejected.length - 1})` : ''}`);
+  return attachments;
 }
 
-function resizeImageDataUrl(dataUrl, options = {}) {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const srcW = Number(img.naturalWidth || img.width || 0);
-        const srcH = Number(img.naturalHeight || img.height || 0);
-        if (!srcW || !srcH) {
-          resolve(dataUrl);
-          return;
-        }
-        const maxW = Math.max(1, Number(options.maxWidth || 1280));
-        const maxH = Math.max(1, Number(options.maxHeight || 1280));
-        const scale = Math.min(1, maxW / srcW, maxH / srcH);
-        const targetW = Math.max(1, Math.round(srcW * scale));
-        const targetH = Math.max(1, Math.round(srcH * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#fff'; // le JPEG n'a pas de transparence
-        ctx.fillRect(0, 0, targetW, targetH);
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, targetW, targetH);
-        const outputType = String(options.outputType || 'image/jpeg');
-        const quality = Math.max(0.5, Math.min(0.95, Number(options.quality || 0.82)));
-        resolve(canvas.toDataURL(outputType, quality));
-      } catch (error) {
-        resolve(dataUrl);
-      }
-    };
-    img.onerror = () => resolve(dataUrl);
-    img.src = dataUrl;
-  });
-}
-
+/** Images collées ou déposées dans la zone de message ; renvoie leur nombre. */
 async function insertImageFilesIntoDiscussionInput(input, files) {
-  return await attachmentsUiRuntime?.insertImageFilesIntoDiscussionInput?.(input, files) || 0;
+  let inserted = 0;
+  for (const file of [...files].filter(isImageFile)) {
+    const image = await readInlineFile(file).catch(() => null); // une image illisible n'empêche pas les autres
+    if (!image) continue;
+    insertHtmlAtCursor(input, `<p><img src="${escapeHtml(image.data)}" alt="${escapeHtml((file.name || 'image').slice(0, 120))}" class="desc-img-align-center discussion-inline-image" data-desc-image-width="58" style="width:58%;max-width:100%;height:auto"></p>`);
+    inserted += 1;
+  }
+  return inserted;
 }
 
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error(`Impossible de lire le fichier "${file.name}"`));
-    reader.readAsDataURL(file);
-  });
-}
 async function getHandlesDb() {
   return openDB('taskmda-handles', 1, {
-    upgrade(db) {
-      if (!db.objectStoreNames.contains('handles')) {
-        db.createObjectStore('handles', { keyPath: 'key' });
-      }
-    }
+    upgrade(db) { if (!db.objectStoreNames.contains('handles')) db.createObjectStore('handles', { keyPath: 'key' }); }
   });
 }
 
@@ -141,7 +147,7 @@ async function pickLinkedDocuments() {
 async function readLinkedFile({ name, linked }) {
   const row = linked?.handleKey && await (await getHandlesDb()).get('handles', linked.handleKey);
   if (!row) {
-    return { problem: getCurrentUserIdAliases().has(linked?.ownerId)
+    return { problem: isMyUserId(linked?.ownerId)
       ? `« ${name} » a été lié depuis un autre de vos postes. Pour l’ouvrir ici, joignez-le.`
       : `« ${name} » est sur le poste de ${linked?.ownerName || 'la personne qui l’a ajouté'} : NEXUS n’en a que le lien. Demandez-lui de le joindre.` };
   }
@@ -151,7 +157,7 @@ async function readLinkedFile({ name, linked }) {
     // Chrome oublie cet accord à sa fermeture, et ne le redemande que dans les secondes qui suivent un clic.
     const isAllowed = await handle.queryPermission(access) === 'granted' || await handle.requestPermission(access).catch(() => 'denied') === 'granted';
     if (!isAllowed) return { problem: `Le navigateur demande votre accord pour lire « ${name} ». Ouvrez-le de nouveau, puis acceptez.` };
-    return { data: await fileToDataUrl(await handle.getFile()) };
+    return { data: await coreUtils.readAsDataUrl(await handle.getFile()) };
   } catch (error) {
     console.warn('Fichier lié illisible:', error);
     return { problem: error.name === 'NotFoundError' ? `« ${name} » a été déplacé, renommé ou supprimé. Liez-le de nouveau.` : `« ${name} » est illisible. Est-il ouvert dans un autre logiciel ?` };
@@ -172,13 +178,12 @@ function parseTaskInlineAttachmentId(href) {
   return /^[a-z0-9-]{1,80}$/i.test(id) ? id : '';
 }
 
+/** Position dans le texte d'un point de l'écran ; `null` hors du texte. */
 function getQuillIndexFromPoint(quill, x, y) {
-  const range = document.caretRangeFromPoint?.(x, y);
-  const node = range?.startContainer;
-  if (!node || node.nodeType !== Node.TEXT_NODE || !quill.root.contains(node)) return null;
-  const blot = window.Quill?.find?.(node, true);
-  if (!blot || typeof blot.offset !== 'function') return null;
-  return blot.offset(quill.scroll) + range.startOffset;
+  const { startContainer: node, startOffset } = document.caretRangeFromPoint(x, y) || {};
+  if (node?.nodeType !== Node.TEXT_NODE || !quill.root.contains(node)) return null;
+  const blot = window.Quill.find(node, true);
+  return blot ? blot.offset(quill.scroll) + startOffset : null;
 }
 
 /**
@@ -189,12 +194,11 @@ async function insertFilesIntoTaskDescription(event, files) {
   const quill = getTaskQuill();
   const ids = new Map();
   if (!quill) return { ids, attachable: files };
-  let index = getQuillIndexFromPoint(quill, event.clientX, event.clientY);
-  if (!Number.isFinite(index)) index = quill.getSelection(true)?.index ?? Math.max(0, quill.getLength() - 1);
+  let index = getQuillIndexFromPoint(quill, event.clientX, event.clientY) ?? quill.getSelection(true)?.index ?? Math.max(0, quill.getLength() - 1);
   for (const file of files) {
     if (String(file.type || '').startsWith('image/')) {
       try {
-        const dataUrl = await fileToDataUrl(file);
+        const dataUrl = await coreUtils.readAsDataUrl(file);
         quill.insertEmbed(index, 'image', dataUrl, 'user');
         index += 1;
       } catch (error) {
@@ -226,55 +230,37 @@ async function confirmDownload(name) {
   return !risk || window.TaskMDAUI.askConfirm(`Télécharger « ${name} » ?\nCe type de fichier peut contenir du code. Ne l’ouvrez que si vous l’attendiez, et n’activez pas ses macros sans avoir demandé à la personne qui l’a joint.`, { confirmLabel: 'Télécharger' });
 }
 
-async function downloadDataUrl(dataUrl, rawName, mimeType) {
-  const fileName = coreUtils.cleanFileName(rawName);
-  const href = sanitizeDownloadHref(dataUrl, mimeType);
-  if (!href) {
-    showToast('Fichier illisible');
-    return;
-  }
-  if (!await confirmDownload(fileName)) return;
-  const link = document.createElement('a');
-  link.href = href;
-  link.download = fileName;
-  document.body.appendChild(link);
+/** Enregistre un fichier sur ce poste, après le contrôle de `confirmDownload`. `href` : adresse `data:` ou `blob:` déjà vérifiée. */
+async function saveOnDisk(href, rawName) {
+  const name = coreUtils.cleanFileName(rawName);
+  if (!await confirmDownload(name)) return;
+  const link = Object.assign(document.createElement('a'), { href, download: name });
+  document.body.append(link);
   link.click();
   link.remove();
 }
 
+async function downloadDataUrl(dataUrl, name, type) {
+  const href = sanitizeDownloadHref(dataUrl, type);
+  if (href) await saveOnDisk(href, name);
+  else showToast('Fichier illisible');
+}
+
 async function downloadFile(file) {
-  const fileName = coreUtils.cleanFileName(file.name);
-  if (!await confirmDownload(fileName)) return;
   const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+  await saveOnDisk(url, file.name);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function openTaskInlineAttachment(attachmentId) {
-  const pendingFile = taskSheetRuntime.findDraftFile(attachmentId);
-  if (pendingFile) {
-    downloadFile(pendingFile);
+  const pending = taskSheetRuntime.findDraftFile(attachmentId);
+  if (pending) {
+    await downloadFile(pending);
     return;
   }
-  const tasks = await getGlobalTasksList();
-  for (const task of tasks) {
-    const attachment = (task.attachments || []).find((item) => String(item?.id || '') === attachmentId);
-    if (!attachment) continue;
-    const name = String(attachment.name || 'fichier');
-    const type = String(attachment.type || 'application/octet-stream');
-    if (String(attachment.storagePath || '').trim()) {
-      await openStoredAttachmentFromPath(attachment.storagePath, name, type);
-    } else {
-      downloadDataUrl(attachment.data || '', name, type);
-    }
-    return;
-  }
-  showToast('Pièce jointe introuvable (supprimée ou non encore enregistrée)');
+  const attachment = (await getGlobalTasksList()).flatMap((task) => task.attachments || []).find(({ id }) => id === attachmentId);
+  if (attachment) await downloadStoredFile(attachment);
+  else showToast('Pièce jointe introuvable (supprimée ou non encore enregistrée)');
 }
 
 /** Écrit dans la zone de message, là où se trouve le curseur. */

@@ -197,7 +197,7 @@ const isPrivateMessage = (msg) => !isGlobalBroadcastTarget(msg.toUserId);
 const getMessageParticipantIds = (msg) => [...new Set([msg.fromUserId, ...getGlobalMessageRecipientIds(msg)])];
 
 /** Message adressé à toute l'équipe, ou dont cette personne est l'auteur ou un destinataire. */
-const isMyMessage = (msg) => !isPrivateMessage(msg) || getMessageParticipantIds(msg).some((userId) => getCurrentUserIdAliases().has(userId));
+const isMyMessage = (msg) => !isPrivateMessage(msg) || getMessageParticipantIds(msg).some(isMyUserId);
 
 function isGlobalMessageVisibleForUser(msg, userId) {
   if (!userId || !msg) return false;
@@ -301,24 +301,21 @@ function formatGlobalMessageRecipientLabel(recipientIds) {
   return names.length > 2 ? `${names[0]}, ${names[1]} +${names.length - 2}` : names.join(' et ');
 }
 
-/** Pièces jointes d'un message : à télécharger si le fichier y est contenu, à ouvrir s'il est dans le dossier partagé. */
+/** Pièces jointes d'un message : contenues dans le message, ou rangées dans le dossier partagé. */
 function renderMessageAttachments(attachments) {
   if (!attachments?.length) return '';
   const chips = attachments.map((file, index) => {
     const [name, type, path] = [String(file.name || `fichier-${index + 1}`), String(file.type || ''), String(file.storagePath || '').trim()];
-    const href = escapeHtml(sanitizeDownloadHref(file.data || '', type) || '');
+    const data = escapeHtml(sanitizeDownloadHref(file.data || '', type));
     const isImage = type.startsWith('image/');
-    const className = `message-attachment-chip ${isImage ? 'is-image' : 'is-file'}`;
-    const content = `
-      ${href && isImage ? `<span class="message-attachment-thumb"><img src="${href}" alt="${escapeHtml(name)}" loading="lazy"></span>` : '<span class="material-symbols-outlined text-base">attach_file</span>'}
+    const thumbnail = data && isImage ? `<span class="message-attachment-thumb"><img src="${data}" alt="${escapeHtml(name)}" loading="lazy"></span>` : '<span class="material-symbols-outlined text-base">attach_file</span>';
+    return `<button type="button" class="message-attachment-chip ${isImage ? 'is-image' : 'is-file'}${data || path ? '' : ' opacity-60 pointer-events-none'}"${data || path ? '' : ' disabled'}
+        ${data ? `data-attachment-data="${data}"` : `data-attachment-path="${escapeHtml(path)}"`} data-attachment-name="${escapeHtml(name)}" data-attachment-type="${escapeHtml(type || 'application/octet-stream')}">
+      ${thumbnail}
       <span class="message-attachment-meta">
         <span class="message-attachment-name">${escapeHtml(name)}</span>
         <span class="message-attachment-size">${escapeHtml(formatFileSize(Number(file.size || 0)))}</span>
-      </span>`;
-    return href
-      ? `<a href="${href}" download="${escapeHtml(name)}" class="${className}">${content}</a>`
-      : `<button type="button" class="${className}${path ? '' : ' opacity-60 pointer-events-none'}" data-storage-attachment-open="1" data-storage-path="${escapeHtml(path)}"
-          data-storage-name="${escapeHtml(name)}" data-storage-type="${escapeHtml(type || 'application/octet-stream')}"${path ? '' : ' disabled'}>${content}</button>`;
+      </span></button>`;
   });
   return `<div class="message-attachments">${chips.join('')}</div>`;
 }
@@ -481,11 +478,6 @@ function renderMessages(messages) {
 
   container.scrollTop = scrollTop ?? container.scrollHeight;
 }
-
-const setProjectTaskStatus = (taskId, status) => taskLifecycleDomainRuntime.setProjectTaskStatus(taskId, status);
-const deleteTask = (taskId) => taskLifecycleDomainRuntime.deleteTask(taskId);
-const archiveTask = (taskId) => taskLifecycleDomainRuntime.archiveTask(taskId);
-const removeAttachment = (taskId, attachmentIndex) => taskLifecycleDomainRuntime.removeAttachment(taskId, attachmentIndex);
 
 const redrawMessages = () => renderMessages(currentProjectState?.messages);
 

@@ -2,7 +2,7 @@
  * Invitations aux projets partagés, acceptées en un clic. Chaque personne diffuse à l'équipe une clé publique (canal
  * `people`) ; la clé d'un projet est envoyée chiffrée pour une seule personne (canal `invitations`, un fichier par projet
  * et par personne). Une nouvelle clé, après le départ d'un membre, suit le même chemin et s'applique sans question ; un
- * poste qui ne l'a pas reçue la demande. Ces canaux n'existent que si l'équipe a choisi un mot de passe : sans lui, toute personne ayant accès
+ * poste qui ne l'a pas reçue la demande, et l'autre ordinateur de la même personne peut la lui donner. Ces canaux n'existent que si l'équipe a choisi un mot de passe : sans lui, toute personne ayant accès
  * au dossier pourrait diffuser sa propre clé au nom d'un collègue.
  * Les mêmes clés chiffrent un message privé pour ses seuls participants (`sealFor`, `openSealed`).
  */
@@ -157,6 +157,8 @@
       if (opts.isMe(toUserId)) {
         if (status !== 'sent') {
           proposals.delete(id);
+          // Demande de mon autre ordinateur : celui-ci ouvre le projet, il lui répond.
+          if (status === 'missing' && !isUnreadable(projectId)) await shareWithMyself(projectId);
           return true;
         }
         if (!people.has(fromUserId)) return false;
@@ -167,6 +169,7 @@
         if (!content) return true;
         if (alreadyIn) {
           await opts.adoptKeys(projectId, content);
+          if (opts.isMe(fromUserId)) return true; // laissée en place, pour mes autres ordinateurs
           return answer(id, 'accepted', { alreadyIn });
         }
         const proposal = { ...content, id, fromName: people.get(fromUserId).name };
@@ -216,6 +219,7 @@
     /** La clé publique de cette personne est-elle celle déjà retenue sur ce poste ? */
     async function isKnown(userId) {
       const person = people.get(userId);
+      if (person && userId === opts.getUser().userId) return person.publicKey === (await readRecord()).publicKey;
       return !!person && !opts.hasPendingKey(userId) && (await readRecord()).trusted[userId] === person.publicKey;
     }
 
@@ -243,7 +247,7 @@
       }
       Object.assign(invitation, { status: 'sent', createdAt: Date.now() });
       const id = idOf(invitation);
-      await updateRecord((record) => { record.awaiting[id] = { projectId, projectName, name: person.name }; });
+      if (!opts.isMe(userId)) await updateRecord((record) => { record.awaiting[id] = { projectId, projectName, name: person.name }; });
       if (!await exchange.write('invitations', invitation)) {
         membersToCheck = true;
         return 'failed';
@@ -272,7 +276,16 @@
         const declined = invitations.get(idOf({ projectId, toUserId: userId }))?.status === 'declined';
         if (!declined && await isKnown(userId)) await send({ projectId, projectName: project.projectName, userId, roleLabel });
       }
+      await shareWithMyself(projectId);
     }
+
+    /** Une personne peut avoir deux ordinateurs : une clé changée sur l'un doit arriver sur l'autre. */
+    async function shareWithMyself(projectId) {
+      const { userId } = opts.getUser();
+      if (await opts.readProjectKeys(projectId) && await isKnown(userId)) await send({ projectId, projectName: '', userId, roleLabel: '' });
+    }
+
+    const isUnreadable = (projectId) => opts.listUnreadableProjects().some((project) => project.projectId === projectId);
 
     /** Fichiers chiffrés avec une clé inconnue de ce poste : elle est demandée, une seule fois tant que rien de nouveau n'arrive. */
     async function requestMissingKeys() {
