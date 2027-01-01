@@ -60,8 +60,11 @@
     day: 'numeric', month: 'short', ...(Math.abs(daysBetween(new Date(), date)) > 300 ? { year: 'numeric' } : {})
   });
 
-  /** Échéance en quelques mots ; les périodes, mois et années gardent leur libellé complet. */
+  /** Échéance en quelques mots : « Demain », « 31 déc. », « 23 → 31 déc. » ; les mois et années gardent leur libellé. */
   function describeDate(label, time) {
+    const [start, end] = (label.match(/\d{2}\/\d{2}\/\d{4}/g) || []).map((day) => new Date(`${day.split('/').reverse().join('-')}T00:00`));
+    if (end) return `${start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear() ? start.getDate() : shortDate(start)} → ${shortDate(end)}`;
+    if (start && label.length > 10) return label.replace(/[\d/]+/, shortDate(start)); // « À partir du … », « Jusqu'au … »
     if (!Number.isFinite(time)) return label === 'Non définie' ? '' : label;
     if (!/^\d{2}\/\d{2}\/\d{4}$/.test(label)) return label;
     const date = new Date(time);

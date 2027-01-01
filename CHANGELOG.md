@@ -1,5 +1,9 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Janvier 2027 (période d'une tâche)
+
+- **Corrigé** : dans la liste des tâches, une échéance sur une période passait sous le statut. Elle s'écrit maintenant en court (« 23 → 31 déc. ») dans une colonne plus large ; les dates complètes restent au survol. De même dans un projet et dans la liste des projets.
+
 ## Mise à jour incrémentale - Janvier 2027 (phrase secrète des projets)
 
 - **Nouveaux projets** : la phrase secrète est six fois plus longue à deviner (600 000 calculs au lieu de 100 000, comme le mot de passe du poste).
