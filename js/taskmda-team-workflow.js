@@ -284,7 +284,7 @@ function createWorkflowRuntime() {
   };
 }
 
-/** Dessin de chaque rubrique ; sa zone dans la page s'appelle `global-<rubrique>-section`. */
+/** Dessin de chaque rubrique, extensions comprises ; sa zone dans la page s'appelle `global-<rubrique>-section`. */
 const HUB_VIEWS = {
   tasks: () => renderGlobalTasks(),
   workflow: () => renderWorkflowWorkspace(),
@@ -296,7 +296,6 @@ const HUB_VIEWS = {
   proposals: () => listsRuntime.render('proposals'),
   rgpd: () => listsRuntime.render('rgpd'),
   si: () => listsRuntime.render('si'),
-  cartography: () => listsRuntime.render('cartography'),
   settings: () => settingsRuntime.show()
 };
 

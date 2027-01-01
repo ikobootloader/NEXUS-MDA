@@ -188,7 +188,8 @@ nexusApi = window.TaskMDANexusApi.createModule({
 });
 window.NexusAPI = Object.freeze({
   projects: nexusApi.projects, members: nexusApi.members, groups: nexusApi.groups, epics: nexusApi.epics, features: nexusApi.features, invites: nexusApi.invites, tasks: nexusApi.tasks, notes: nexusApi.notes, documents: nexusApi.documents,
-  messages: nexusApi.messages, posts: nexusApi.posts, calendar: nexusApi.calendar, rgpd: nexusApi.rgpd, proposals: nexusApi.proposals, workflow: nexusApi.workflow, subscribe: nexusApi.subscribe
+  messages: nexusApi.messages, posts: nexusApi.posts, calendar: nexusApi.calendar, rgpd: nexusApi.rgpd, proposals: nexusApi.proposals, workflow: nexusApi.workflow, subscribe: nexusApi.subscribe,
+  extensions: Object.freeze({ register: extensionsRuntime.register })
 });
 nexusApi.subscribe(({ origin, kind, projectId }) => {
   if (origin === 'tab') refreshAfterOtherTabChange();
@@ -860,21 +861,7 @@ proposalsRuntime = window.TaskMDAProposals.createModule({
   announce: announceOnce,
   openHelp: helpRuntime.open
 });
-const cartographyRuntime = window.TaskMDACartography.createModule({
-  sheet: sideSheet,
-  escapeHtml,
-  matchesQuery,
-  notify: showToast,
-  offerUndo,
-  downloadBlobFile,
-  isShown: () => isGlobalViewActive('cartography'),
-  loadImportsRow: () => getDecrypted('appSettings', CARTOGRAPHY_IMPORTS_SETTINGS_KEY, 'key'),
-  saveImports: (items) => putEncrypted('appSettings', { key: CARTOGRAPHY_IMPORTS_SETTINGS_KEY, items, updatedAt: Date.now() }, 'key'),
-  loadContactsRow: () => getDecrypted('appSettings', CARTOGRAPHY_CONTACTS_SETTINGS_KEY, 'key'),
-  saveContacts: (contacts) => putEncrypted('appSettings', { key: CARTOGRAPHY_CONTACTS_SETTINGS_KEY, contacts, updatedAt: Date.now() }, 'key'),
-  openHelp: helpRuntime.open
-});
-listsRuntime.addSections((tools) => [messengerRuntime.createSection(tools), feedRuntime.createSection(tools), proposalsRuntime.createSection(tools), rgpdRuntime.createSection(tools), siRuntime.createSection(tools), cartographyRuntime.createSection(tools)]);
+listsRuntime.addSections((tools) => [messengerRuntime.createSection(tools), feedRuntime.createSection(tools), proposalsRuntime.createSection(tools), rgpdRuntime.createSection(tools), siRuntime.createSection(tools)]);
 listsRuntime.bindDom();
 
 let watchesTaskEditor = false;
@@ -1201,6 +1188,7 @@ const appInitRuntime = window.TaskMDAAppInit.createModule({
   refreshGlobalMessageHiddenGroupsForCurrentUser,
   refreshDirectoryFromKnownSources,
   loadAppBrandingConfig,
+  startExtensions: extensionsRuntime.startAll,
   loadViewOptions,
   updateUserInfo,
   loadNotifications,
@@ -1279,7 +1267,7 @@ const viaAnnuaireUiRuntime = window.TaskMDAViaAnnuaireUI.createModule({
 // Rubriques de la page « Menu et rubriques » : la rubrique du menu, et la section de ses onglets.
 const SETTINGS_VIEWS = [
   ['', 'project'], ['tasks', 'globalTasks'], ['calendar', 'globalCalendar'], ['docs', ''], ['notes', 'globalNotes'], ['messages', ''],
-  ['feed', 'globalFeed'], ['proposals', ''], ['workflow', 'workflow'], ['rgpd', ''], ['si', ''], ['cartography', '']
+  ['feed', 'globalFeed'], ['proposals', ''], ['workflow', 'workflow'], ['rgpd', ''], ['si', '']
 ];
 
 function describeSettingsView([hub, section]) {
@@ -1371,7 +1359,8 @@ async function readSettings() {
     groups: globalGroupCatalog,
     canConvertGroups: await canEditSiVersions(),
     menu: structuredClone(viewOptions.sections),
-    views: SETTINGS_VIEWS.map(describeSettingsView)
+    views: [...SETTINGS_VIEWS, ...extensionsRuntime.listConnected().map((id) => [id, ''])].map(describeSettingsView),
+    extensions: extensionsRuntime.list()
   };
 }
 
@@ -1433,6 +1422,9 @@ settingsRuntime = window.TaskMDASettings.createModule({
     isWebAddress: (url) => !!normalizeQuickAccessUrl(url),
     saveMonths: saveTaskAutoArchiveMonths,
     removeGroup: removeGlobalGroup,
+    setExtension: extensionsRuntime.setOn,
+    installExtension: extensionsRuntime.install,
+    removeExtension: extensionsRuntime.remove,
     convertGroups: async (groupKeys) => {
       const count = await convertLocalGroupsToWorkflow(groupKeys);
       if (!count) return;

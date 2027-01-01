@@ -112,8 +112,6 @@ async function getStandaloneDocuments() {
   return (await nexusApi.documents.list({ projects: false })).documents;
 }
 const taskCompletionFxQueue = new Map();
-const CARTOGRAPHY_IMPORTS_SETTINGS_KEY = 'cartographyImports';
-const CARTOGRAPHY_CONTACTS_SETTINGS_KEY = 'cartographyContacts';
 let currentProjectInlineCanEdit = false;
 const chatEmojiPalette = [
   '\u{1F600}', '\u{1F604}', '\u{1F642}', '\u{1F609}', '\u{1F60A}', '\u{1F60D}', '\u{1F60E}', '\u{1F91D}',

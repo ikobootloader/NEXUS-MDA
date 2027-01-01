@@ -3,7 +3,7 @@
   'use strict';
 
   const { escapeHtml, normalizeSearch } = global.TaskMDACoreUtils;
-  const { DEPS, depName, publicOf } = global.TaskMDACartographyData;
+  const { DEPS, depName, publicOf } = global.TaskMDAFiness;
   const FINESS_URL = 'https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/healthref-france-finess%40public/records';
   const FINESS_FIELDS = 'nofinesset,nofinessej,rs,rslongue,address,telephone,dep_code,dep_name,com_name,libmft,libcategetab,categetab,libsph,siret';
   const FINESS_BATCH = 100;

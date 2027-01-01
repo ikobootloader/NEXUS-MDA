@@ -51,6 +51,7 @@
       if (config.userIdHistory?.length) opts.saveUserIdHistory([...opts.loadUserIdHistory(), ...config.userIdHistory]);
       await opts.refreshCurrentUserIdAliases();
       await opts.loadAppBrandingConfig();
+      await opts.startExtensions();
       await opts.loadViewOptions();
       opts.updateUserInfo();
       await opts.loadNotifications();

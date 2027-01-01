@@ -90,12 +90,6 @@
       'Modifier le texte, les documents ou les validateurs redemande tous les avis ; les motifs précédents restent lisibles jusqu’à la nouvelle réponse.',
       'Une proposition acceptée devient une tâche, un projet ou une information du Fil d’info, avec un lien. Une tâche ainsi créée reste sur ce poste, comme toute tâche hors projet.'
     ]],
-    ['cartography', 'Cartographie', [
-      'Cliquez sur un département pour le charger ou le retirer : guichets publics et établissements FINESS.',
-      'Une structure ou une adresse s’ajoute au trajet depuis sa fiche.',
-      'Vos fichiers Excel ou CSV s’importent depuis « Sources de données ».',
-      'Les adresses viennent de la Base Adresse Nationale ; les structures affichées s’exportent en GeoJSON.'
-    ]],
     ['rgpd', 'RGPD', [
       '« À compléter » réunit les fiches auxquelles il manque un élément obligatoire.',
       'La détection propose ; rien n’entre au registre sans votre accord.',
@@ -103,10 +97,11 @@
       'Une activité partagée arrive chez toute l’équipe par le dossier partagé.'
     ]],
     ['settings', 'Réglages', [
-      'Onze pages avec une recherche ; les pages de l’équipe sont modifiables par l’administrateur.',
+      'Douze pages avec une recherche ; les pages de l’équipe sont modifiables par l’administrateur.',
       'Administrateur : gardez une sauvegarde récente. Sans elle, une réinstallation oblige vos collègues à vous accepter de nouveau.',
       'Mon profil, et Mot de passe et sauvegarde : photo, mot de passe, clé de récupération, sauvegarde, export et restauration.',
-      'Dossiers surveillés : un nouveau fichier, une modification ou une suppression vous est signalé par la cloche.'
+      'Dossiers surveillés : un nouveau fichier, une modification ou une suppression vous est signalé par la cloche.',
+      'Extensions : des rubriques en plus, comme la Cartographie. Chacune s’active ou se coupe sur ce poste ; l’administrateur peut en ajouter depuis un fichier .zip.'
     ]],
     ['', 'Partout', [
       'Chaque changement est enregistré aussitôt et s’annule pendant 8 secondes.',
@@ -120,7 +115,8 @@
 
   /** `sheet` : fiche commune ; `getTopic()` : rubrique ouverte. */
   function createModule({ sheet, getTopic }) {
-    const draw = (topic, query) => TOPICS
+    const added = new Map(); // aide des extensions
+    const draw = (topic, query) => [...TOPICS.slice(0, -2), ...added.values(), ...TOPICS.slice(-2)]
       .map(([key, title, points]) => [key, title, points.filter((point) => matchesQuery([title, point], query))])
       .filter(([, , points]) => points.length)
       .sort((a, b) => (b[0] === topic) - (a[0] === topic))
@@ -138,7 +134,13 @@
       }
     });
 
-    return { open: () => sheet.open('help', getTopic()) };
+    /** Aide d'une extension : `[titre, points]`, ou `null` pour la retirer. */
+    function setTopic(id, topic) {
+      if (topic) added.set(id, [id, escapeHtml(topic[0]), topic[1].map(escapeHtml)]);
+      else added.delete(id);
+    }
+
+    return { open: () => sheet.open('help', getTopic()), setTopic };
   }
 
   global.TaskMDAHelp = { createModule };

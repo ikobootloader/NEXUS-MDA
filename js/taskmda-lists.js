@@ -983,6 +983,8 @@
     return {
       bindDom: () => sections.forEach(bindSection),
       addSections,
+      /** Rubrique d'une extension, ajoutée après `bindDom`. */
+      plugSection: (describe) => addSections((tools) => [describe(tools)]).forEach(bindSection),
       render: (key) => render(sections.find((section) => section.key === key)),
       /** Ne garde qu'un filtre rapide ; l'affichage suit au prochain `render`. */
       setOnlyFilter(key, name) {

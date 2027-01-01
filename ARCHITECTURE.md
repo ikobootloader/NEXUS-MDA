@@ -9,6 +9,7 @@ Document destiné aux personnes qui font évoluer l'application. Pour l'utiliser
 - [Base locale](#base-locale)
 - [Synchronisation](#synchronisation)
 - [Protocoles de sécurité](#protocoles-de-sécurité)
+- [Extensions](#extensions)
 - [Modules](#modules)
 
 ## Vue d'ensemble
@@ -20,10 +21,11 @@ Document destiné aux personnes qui font évoluer l'application. Pour l'utiliser
 | Partage | Fichiers dans un dossier commun, par la File System Access API |
 | Chiffrement et signatures | Web Crypto API |
 | Composants tiers | Dossier `vendor/` ; les plus lourds sont chargés au premier besoin |
+| Extensions | Dossier `extensions/`, chargées après le déverrouillage |
 
 Les modules de `js/` sont chargés par la page dans un ordre fixe. Les fichiers `taskmda-team-….js` partagent la même portée, `taskmda-team.js` relie les modules et `taskmda-team-start.js`, le dernier, démarre l'application. Chaque fichier JavaScript ou CSS porte un numéro `?v=` dans la page, à augmenter à chaque modification pour que les navigateurs prennent la nouvelle version.
 
-**Bibliothèques lourdes** : `await loadLibrary('excel')` avant de s'en servir (Excel, Word, PDF, e-mail, export PDF, tableaux, carte). La liste est dans `taskmda-libraries.js`.
+**Bibliothèques lourdes** : `await loadLibrary('excel')` avant de s'en servir (Excel, Word, PDF, e-mail, export PDF, tableaux, zip). La liste est dans `taskmda-libraries.js`.
 
 **Nouvelle classe Tailwind** : `css/taskmda-utilities.css` ne contient que les classes employées. Après en avoir ajouté une, relancer la commande ci-dessous (Node.js et accès à npm). `tests/organisation-code.test.js` signale un oubli.
 
@@ -56,6 +58,7 @@ Les projets reposent sur un journal d'événements : chaque changement est un é
 | `rgpd` | `list`, `create`, `update`, `remove`, `removeLater`, `listDismissed`, `dismiss` (propositions écartées sur ce poste) |
 | `proposals` (propositions et avis) | `list`, `create`, `update`, `answer`, `remove`, `removeLater` |
 | `workflow` (et versions de logiciels, évolutions métier) | `load`, `list`, `get`, `run`, `canEdit` |
+| `extensions` | `register` |
 
 - Écrivent encore directement, à dessein : la réception du dossier partagé, l'état des projets recalculé depuis leurs événements, les rattrapages d'anciennes données, le journal RGPD, et les réglages (`appSettings`), clés et notifications. `organisation-code.test.js` refuse toute autre écriture.
 - `workflow.load(magasins)` relit seulement ces magasins ; sans argument, tous.
@@ -173,6 +176,19 @@ Le modèle de confiance est décrit dans le [README](README.md#modèle-de-confia
 - Pour la sauvegarde automatique, la clé dérivée est conservée dans la base locale, chiffrée comme les autres données.
 - À l'import, un nombre d'itérations hors de la plage 100 000 à 1 000 000 est refusé, pour écarter un fichier modifié qui monopoliserait le processeur. Les anciens exports en clair restent importables.
 
+## Extensions
+
+Le guide d'écriture est dans [`extensions/LISEZMOI.md`](extensions/LISEZMOI.md). Fonctionnement :
+
+1. `extensions/liste.js` décrit les extensions fournies : c'est la copie de leur `extension.json`, qu'une page ouverte sans serveur ne peut pas lire. `extensions/ajouts.js`, écrit par NEXUS, décrit celles ajoutées sur le poste. Ce fichier n'est ni livré ni publié.
+2. Après le déverrouillage, et avant la lecture du menu, `startExtensions` charge les scripts des extensions actives. Chacun appelle `NexusAPI.extensions.register(id, setup)`.
+3. `setup(nexus)` reçoit ce que NEXUS met à disposition (`createExtensionHost`) et renvoie sa rubrique. `connectExtension` crée l'onglet, la zone `global-<id>-section`, l'aide et la ligne de « Menu et rubriques ».
+
+- Les données d'une extension sont des lignes `extension:<id>:<clé>` de `appSettings`, chiffrées comme les autres.
+- Extensions coupées : `taskmda_extensions_off` de `localStorage`. Le choix du menu fait pour toute l'équipe est gardé pour une extension absente du poste.
+- Le numéro de version de l'extension sert de `?v=` à ses fichiers : l'augmenter à chaque modification, dans `extension.json` et dans `liste.js`.
+- `api` : version du contrat décrit dans le guide. Un changement qui casserait une extension existante demande d'augmenter `API_VERSION`.
+
 ## Modules
 
 Tous les fichiers sont dans `js/`, avec le préfixe `taskmda-`.
@@ -184,6 +200,7 @@ Tous les fichiers sont dans `js/`, avec le préfixe `taskmda-`.
 | `taskmda-team.js` | Assemblage : crée chaque module et lui donne ce dont il a besoin |
 | `taskmda-app-init.js` | Démarrage et ouverture de session |
 | `taskmda-libraries.js` | Chargement des bibliothèques lourdes au premier besoin |
+| `taskmda-extensions.js` | Extensions : description contrôlée, chargement, activation, ajout et retrait |
 | `taskmda-core-utils.js` | Fonctions utilitaires communes |
 | `taskmda-api.js` | NexusAPI |
 | `taskmda-crypto.js` | Chiffrement, mots de passe et clés |
@@ -226,6 +243,7 @@ Dans l'ordre de chargement.
 | `taskmda-team-accounts.js` | Compte : dossier, déconnexion, profil, mot de passe, mise à jour des noms |
 | `taskmda-team-import.js` | Import de tâches (.json) |
 | `taskmda-team-attachments.js` | Fichiers joints aux tâches et images dans les textes |
+| `taskmda-team-extensions.js` | Ce que NEXUS donne aux extensions, et leur place dans la page |
 | `taskmda-team-start.js` | Dernier script : relie les boutons et les raccourcis, puis démarre l'application |
 
 ### Partage
@@ -285,7 +303,6 @@ Dans l'ordre de chargement.
 | `taskmda-workflow-exports.js`, `taskmda-workflow-sample.js` | Exports et jeu d'exemple du Workflow |
 | `taskmda-si.js` | État du SI |
 | `taskmda-evolutions.js` | Évolutions métier et nouveautés à trier : deux présentations d'État du SI |
-| `taskmda-cartography.js`, `taskmda-cartography-data.js` | Cartographie, et accès aux services publics |
 | `taskmda-rgpd.js` | Registre RGPD et détection |
 
 ### Réglages et outils
@@ -296,3 +313,4 @@ Dans l'ordre de chargement.
 | `taskmda-email-generator.js` | E-mails types |
 | `taskmda-file-watcher.js` | Dossiers surveillés |
 | `taskmda-via-annuaire.js` | Établissements et adresses |
+| `taskmda-finess.js` | Départements et catégories FINESS, communs à cette page et à la Cartographie |

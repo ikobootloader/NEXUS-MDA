@@ -1,8 +1,6 @@
 /**
- * Cartographie : structures d'accompagnement par département, recherche d'adresses et tournées. La rubrique s'ajoute à `taskmda-lists.js`,
- * les fiches Structure, Adresse et Sources à `taskmda-side-sheet.js` ; données et calculs viennent de `taskmda-cartography-data.js`.
- * Dépendances : vendor/leaflet.js, vendor/leaflet.markercluster.js, vendor/maplibre-gl.js, vendor/leaflet-maplibre-gl.js,
- * vendor/departements-france.js (window.DEP_GEO).
+ * Cartographie : structures d'accompagnement par département, recherche d'adresses et tournées. Extension de NEXUS : la rubrique, et les fiches
+ * Structure, Adresse et Sources, s'ajoutent par `NexusAPI.extensions.register` ; données et calculs viennent de `data.js`.
  */
 (function (global) {
   'use strict';
@@ -11,6 +9,7 @@
   const Data = global.TaskMDACartographyData;
   const { THEMES, DEPS, FUELS, TRIP_MAX, depPolygons, depName, depOf, depOfCode, distance } = Data;
   const TH = Object.fromEntries(THEMES.map(([key, label, color, symbol]) => [key, { label, color, symbol }]));
+  const LIBRARIES = ['leaflet.js', 'leaflet.markercluster.js', 'maplibre-gl.js', 'leaflet-maplibre-gl.js', 'departements-france.js'].map((name) => `vendor/${name}`);
   const FRANCE_VIEW = { center: [46.6, 2.4], zoom: 6 };
   const BASE_LAYER_STORAGE_KEY = 'taskmda_cartography_base_layer';
   const ROADS_STORAGE_KEY = 'taskmda_cartography_roads';
@@ -65,12 +64,16 @@
   const cityOf = ({ postcode, city }) => [postcode, city].filter(Boolean).join(' ');
   const nameOf = (point) => (point.name === point.city ? point.name : [point.name, point.city].filter(Boolean).join(', '));
 
-  /**
-   * - `loadImportsRow()`, `saveImports(items)`, `loadContactsRow()`, `saveContacts(contacts)` : fichiers importés, chiffrés sur ce poste ;
-   * - `sheet` : fiche commune ; `offerUndo(message, result, refresh)`, `notify`, `isShown()`, `downloadBlobFile`, `openHelp()`.
-   */
-  function createModule(opts) {
-    const { sheet, escapeHtml: esc } = opts;
+  const HELP = [
+    'Cliquez sur un département pour le charger ou le retirer : guichets publics et établissements FINESS.',
+    'Une structure ou une adresse s’ajoute au trajet depuis sa fiche.',
+    'Vos fichiers Excel ou CSV s’importent depuis « Sources de données ».',
+    'Les adresses viennent de la Base Adresse Nationale ; les structures affichées s’exportent en GeoJSON.'
+  ];
+
+  /** Enregistre `imports` (structures) et `contacts`, repris de fichiers et chiffrés sur ce poste. */
+  global.NexusAPI.extensions.register('cartography', (nexus) => {
+    const { sheet, escapeHtml: esc } = nexus;
 
     // --- État ----------------------------------------------------------------------------------------------------------
 
@@ -286,7 +289,7 @@
 
     /** Redessine avec ce qui est chargé, sans rien relire. */
     function update() {
-      if (!section || !opts.isShown()) return;
+      if (!section || !nexus.isShown()) return;
       section.items = listAll().filter(isInArea);
       tools.draw(section);
       if (sheet.getShown()?.type === 'sources') void sheet.refresh();
@@ -516,7 +519,7 @@
       if (!text) suggestions = null;
       else if (!Data.canSearch(text)) suggestions = { list: [], text: 'Saisissez au moins 3 caractères.' };
       else {
-        const structures = listAll().filter((x) => opts.matchesQuery([x.nom, x.commune], text) && !inTrip(String(x.id))).slice(0, 3).map(toPoint);
+        const structures = listAll().filter((x) => nexus.matchesQuery([x.nom, x.commune], text) && !inTrip(String(x.id))).slice(0, 3).map(toPoint);
         let failure = '';
         let addresses = [];
         try {
@@ -536,11 +539,11 @@
     async function locate({ lat, lng }) {
       try {
         const address = await Data.nearestAddress({ lat, lon: lng });
-        if (!address) return opts.notify('Aucune adresse à proximité');
+        if (!address) return nexus.notify('Aucune adresse à proximité');
         places.set(address.id, address);
         return sheet.open('address', address.id);
       } catch (error) {
-        return opts.notify(`Service d’adresses indisponible (${error.message})`);
+        return nexus.notify(`Service d’adresses indisponible (${error.message})`);
       }
     }
 
@@ -585,7 +588,7 @@
     function addStop(point) {
       if (inTrip(point.id)) return;
       if (tripStart && tripStops.length >= TRIP_MAX) {
-        opts.notify(`${TRIP_MAX} destinations au maximum`);
+        nexus.notify(`${TRIP_MAX} destinations au maximum`);
         return;
       }
       places.set(point.id, point);
@@ -610,7 +613,7 @@
       tripStops = [];
       if (clearsNear) clearNear();
       void computeTrip();
-      opts.offerUndo('Trajet effacé', {
+      nexus.offerUndo('Trajet effacé', {
         ok: true,
         async undo() {
           [tripStart, tripStops] = before;
@@ -694,31 +697,31 @@
     // --- Fichiers importés ---------------------------------------------------------------------------------------------------------
 
     async function readSaved() {
-      const [items, saved] = await Promise.all([opts.loadImportsRow(), opts.loadContactsRow()]);
-      imported = items?.items || [];
-      contacts = saved?.contacts || {};
+      const [items, people] = await Promise.all([nexus.read('imports'), nexus.read('contacts')]);
+      imported = items || [];
+      contacts = people || {};
       const former = !items && localStorage.getItem(LEGACY_IMPORTS_STORAGE_KEY);
       if (!former) return;
       imported = JSON.parse(former);
-      await opts.saveImports(imported);
+      await nexus.save('imports', imported);
     }
 
     /** Enregistre structures et contacts ; l'annulation remet ce qu'il y avait avant. */
     async function saveFiles(message, nextItems, nextContacts) {
       const before = [imported, contacts];
       const write = async ([items, people]) => {
-        if (items !== imported) await opts.saveImports(items);
-        if (people !== contacts) await opts.saveContacts(people);
+        if (items !== imported) await nexus.save('imports', items);
+        if (people !== contacts) await nexus.save('contacts', people);
         [imported, contacts] = [items, people];
       };
       try {
         await write([nextItems, nextContacts]);
       } catch (error) {
-        opts.notify(`Import non enregistré (${error.message})`);
+        nexus.notify(`Import non enregistré (${error.message})`);
         return;
       }
       const refresh = async () => { update(); await sheet.refresh(); };
-      opts.offerUndo(message, { ok: true, undo: () => write(before).then(() => ({ ok: true })) }, refresh);
+      nexus.offerUndo(message, { ok: true, undo: () => write(before).then(() => ({ ok: true })) }, refresh);
       await refresh();
     }
 
@@ -745,7 +748,7 @@
       try {
         content = await Data.readFile(file);
       } catch (_) {
-        opts.notify('Fichier vide ou illisible');
+        nexus.notify('Fichier vide ou illisible');
         return;
       }
       if (content.contacts) await importContacts(content.contacts, 'pour-les-personnes-agees.gouv.fr (CNSA)');
@@ -754,7 +757,7 @@
 
     function importContacts(rows, label) {
       const { contacts: merged, count, ignored } = Data.mergeContacts(contacts, rows, label);
-      if (!count) return opts.notify('Aucun contact avec un n° FINESS valide');
+      if (!count) return nexus.notify('Aucun contact avec un n° FINESS valide');
       return saveFiles(`${countOf(count, 'contact')} ajouté${count > 1 ? 's' : ''}${ignored ? `, ${countOf(ignored, 'ligne')} ignorée${ignored > 1 ? 's' : ''}` : ''}`, imported, merged);
     }
 
@@ -794,7 +797,7 @@
       const { list, located, lost } = await Data.buildStructures(rows, columns, { file: name, defaultTheme: answer.defaultTheme, onProgress: (done, total) => say(`Import en cours : ${done} sur ${total}`) });
       say('');
       if (!list.length) {
-        opts.notify('Aucune structure à placer sur la carte');
+        nexus.notify('Aucune structure à placer sur la carte');
         return;
       }
       const details = [located && `${located} placée${located > 1 ? 's' : ''} d’après l’adresse`, lost && `${countOf(lost, 'adresse')} introuvable${lost > 1 ? 's' : ''}`].filter(Boolean);
@@ -806,8 +809,8 @@
       const features = listAll().map((x) => Data.withContacts(x, contacts)).map(({ lat, lon, ...x }) => ({
         type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { ...x, thematique: TH[x.theme].label }
       }));
-      if (!features.length) return opts.notify('Aucune structure chargée');
-      return opts.downloadBlobFile(JSON.stringify({ type: 'FeatureCollection', features }), `structures-${[...selected].sort().join('-') || 'importees'}.geojson`, 'application/geo+json');
+      if (!features.length) return nexus.notify('Aucune structure chargée');
+      return nexus.downloadFile(JSON.stringify({ type: 'FeatureCollection', features }), `structures-${[...selected].sort().join('-') || 'importees'}.geojson`, 'application/geo+json');
     }
 
     // --- Fiches --------------------------------------------------------------------------------------------------------------------------
@@ -869,7 +872,7 @@
     };
     const onMap = {
       onPaint(record) {
-        if (!map || !opts.isShown()) return;
+        if (!map || !nexus.isShown()) return;
         drawPanel();
         if (pin?.shown !== record.id) pointAt(record);
         pin.shown = record.id;
@@ -1006,7 +1009,7 @@
     function createSection(sharedTools) {
       tools = sharedTools;
       section = {
-        key: 'cartography', root: 'global-cartography-section', content: 'carto-content', word: 'structure', suffix: 'e', title: 'Cartographie', create: '', search: 'Rechercher une structure',
+        content: 'carto-content', word: 'structure', suffix: 'e', create: '', search: 'Rechercher une structure',
         views: [['structures', 'domain', 'Structures'], ['trajet', 'route', 'Adresses et trajet']],
         viewId: (name) => `carto-view-${name}`,
         getView: () => view,
@@ -1025,7 +1028,7 @@
         keepsSummary: () => Boolean(near),
         summarize: () => (near ? `Autour de ${esc(nameOf(near.point))}` : [...selected].map(depName).join(', ') || 'Structures importées'),
         async load() {
-          await global.loadLibrary('map');
+          await nexus.load(...LIBRARIES);
           await readSaved();
           return listAll().filter(isInArea);
         },
@@ -1041,15 +1044,13 @@
           drawPanel();
           if (isFirst && imported.length) fit();
         },
-        pageActions: () => [['database', 'Sources de données', () => sheet.open('sources')], ['download', 'Exporter en GeoJSON', exportGeoJson], null, ['help', 'Aide', opts.openHelp]],
+        pageActions: () => [['database', 'Sources de données', () => sheet.open('sources')], ['download', 'Exporter en GeoJSON', exportGeoJson], null, ['help', 'Aide', nexus.openHelp]],
         actions: ACTIONS,
         bind
       };
       return section;
     }
 
-    return { createSection };
-  }
-
-  global.TaskMDACartography = { createModule };
+    return { section: createSection, help: HELP };
+  });
 }(window));

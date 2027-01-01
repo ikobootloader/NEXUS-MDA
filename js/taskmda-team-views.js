@@ -18,7 +18,6 @@ const VIEW_SECTION_META = {
       proposals: { label: 'Propositions', buttonId: 'nav-proposals' },
       rgpd: { label: 'RGPD', buttonId: 'nav-rgpd' },
       si: { label: 'État du SI', buttonId: 'nav-si' },
-      cartography: { label: 'Cartographie', buttonId: 'nav-cartography' },
       settings: { label: 'Réglages', buttonId: 'nav-settings' }
     }
   },
@@ -118,7 +117,8 @@ function applyWorkspaceWidthMode() {
 
 function normalizeViewSection(sectionKey, options) {
   const keys = Object.keys(VIEW_SECTION_META[sectionKey].tabs);
-  const tabs = Object.fromEntries(keys.map((key) => [key, options?.tabs?.[key] !== false]));
+  // Le choix fait pour une extension absente de ce poste est gardé : il vaut pour toute l'équipe.
+  const tabs = { ...options?.tabs, ...Object.fromEntries(keys.map((key) => [key, options?.tabs?.[key] !== false])) };
   // Les réglages restent accessibles, et une rubrique garde au moins un onglet.
   if (sectionKey === 'globalHub') tabs.settings = true;
   if (!keys.some((key) => tabs[key])) tabs[keys[0]] = true;
@@ -127,7 +127,7 @@ function normalizeViewSection(sectionKey, options) {
   const wanted = sectionKey === 'globalTasks' && options?.defaultTab === 'timeline' ? 'list' : options?.defaultTab || OPENING_TABS[sectionKey];
   const section = { defaultTab: enabled.includes(wanted) ? wanted : enabled[0], tabs };
   // Rubriques retirées du menu, que la recherche trouve encore.
-  if (sectionKey === 'globalHub') section.pinned = Object.fromEntries(keys.map((key) => [key, options?.pinned?.[key] !== false]));
+  if (sectionKey === 'globalHub') section.pinned = { ...options?.pinned, ...Object.fromEntries(keys.map((key) => [key, options?.pinned?.[key] !== false])) };
   return section;
 }
 
@@ -155,6 +155,8 @@ function getDefaultTab(sectionKey) {
 }
 
 function isTabEnabled(sectionKey, tabKey) {
+  // Rubrique d'une extension coupée ou retirée.
+  if (sectionKey === 'globalHub' && !Object.hasOwn(VIEW_SECTION_META.globalHub.tabs, tabKey)) return false;
   return viewOptions?.sections?.[sectionKey]?.tabs?.[tabKey] !== false;
 }
 

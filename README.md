@@ -142,6 +142,8 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 
 ### Cartographie
 
+Fournie comme extension : elle se coupe dans `Réglages › Extensions`.
+
 - Structures d'accompagnement par département : guichets publics, établissements FINESS, insertion et médiation numérique.
 - Recherche d'adresses, structures à proximité, et trajet optimisé jusqu'à 15 destinations avec distance, durée et coût du carburant.
 - Import Excel ou CSV, export GeoJSON.
@@ -151,6 +153,12 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 - Registre des traitements partagé avec l'équipe ; chaque fiche indique ce qui lui manque et garde son historique.
 - Six modèles, et détection de données personnelles qui propose sans rien créer.
 - Impression, exports CSV et JSON.
+
+### Extensions
+
+- Des rubriques en plus, chacune dans son dossier ; la Cartographie est la première.
+- Activées ou coupées sur chaque poste ; ajoutées depuis un fichier `.zip`, mises à jour ou retirées par l'administrateur, dans `Réglages › Extensions`.
+- Écrire la sienne demande deux fichiers : voir [`extensions/LISEZMOI.md`](extensions/LISEZMOI.md).
 
 ### Outils
 
@@ -183,6 +191,7 @@ Une sauvegarde est chiffrée par son propre mot de passe : sans lui, elle est ir
 
 - **Ne jamais ranger l'application dans le dossier partagé, ni dans un dossier modifiable par tous** : un seul poste infecté pourrait la modifier pour toute l'équipe. Une copie par poste, ou un dossier réseau en lecture seule que seul l'administrateur modifie. NEXUS prévient s'il se trouve dans le dossier relié.
 - Choisir le **mot de passe d'équipe** avant le premier échange : sans lui, messages, fil d'info et Workflow circulent en clair.
+- N'ajouter que des **extensions** dont l'auteur est connu, et dont le fichier vient directement de lui : une extension peut lire et modifier toutes les données du poste, comme NEXUS.
 - Limiter les droits d'accès au dossier partagé aux seuls membres de l'équipe, et en garder une sauvegarde hors ligne : aucun logiciel n'empêche un rançongiciel de chiffrer un dossier où le poste peut écrire.
 - Garder Chrome ou Edge à jour, et refermer sa session en quittant le poste.
 
@@ -264,12 +273,13 @@ La suite complète ouvre un seul Chrome à la fois, sans fenêtre et réseau cou
 | [`CHANGELOG.md`](CHANGELOG.md) | Historique des modifications |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Modules, accès aux données, base locale, synchronisation, protocoles de sécurité |
 | [`DECISIONS_SECURITE.md`](DECISIONS_SECURITE.md) | Décisions de sécurité et leurs raisons |
+| [`extensions/LISEZMOI.md`](extensions/LISEZMOI.md) | Installer et écrire une extension |
 | [`CONNEXIONS_RUBRIQUES.md`](CONNEXIONS_RUBRIQUES.md) | Liens entre les rubriques |
 | [`recommandations_techniques_optimisation_itineraires.md`](recommandations_techniques_optimisation_itineraires.md) | Note de conception des trajets optimisés |
 
 ## Composants et données tiers
 
-Tous les composants sont fournis dans le dossier `vendor/` ; `tests/securite.test.js` vérifie qu'aucun n'a été modifié. PDF.js, html2pdf.js et Mammoth sont assemblés avec des dépendances à jour par `outils/assembler-bibliotheques.mjs`.
+Tous les composants sont fournis dans le dossier `vendor/`, et ceux de la carte dans `extensions/cartography/vendor/` ; `tests/securite.test.js` vérifie qu'aucun n'a été modifié. PDF.js, html2pdf.js et Mammoth sont assemblés avec des dépendances à jour par `outils/assembler-bibliotheques.mjs`.
 
 - **Interface et documents** : Quill, Tabulator, SheetJS, PDF.js 6.5.438 (Apache 2.0), pdf2md 0.2.2 (MIT), docx-preview 0.4.1 (Apache 2.0), JSZip 3.10.2 (MIT), PPTXjs 2.0.0 (MIT, `@meshesha/pptxjs`), postal-mime 2.4.4 (MIT-0), Mammoth 1.13.1, Marked, html2pdf.js 0.14.0 (avec html2canvas 1.0.0, jsPDF 4.2.1 et DOMPurify 3.5.2), idb, Tailwind CSS ; polices Inter, Manrope et Material Symbols.
 - **Carte** : Leaflet 1.9.4 (BSD-2-Clause), Leaflet.markercluster 1.5.3 (MIT), MapLibre GL JS 5.24.2 (BSD-3-Clause), maplibre-gl-leaflet 0.1.4 (ISC).

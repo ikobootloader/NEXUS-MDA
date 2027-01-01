@@ -1,11 +1,12 @@
 /**
  * Cartographie, sans écran : départements, thématiques, structures en ligne (guichets publics, FINESS, data·inclusion), fichiers importés,
- * adresses et meilleur trajet. L'écran est dans `taskmda-cartography.js`. Dépendance : bibliothèque « map » de `taskmda-libraries.js` (window.DEP_GEO).
+ * adresses et meilleur trajet. L'écran est dans `cartography.js`. Dépendance : `vendor/departements-france.js` (window.DEP_GEO).
  */
 (function (global) {
   'use strict';
 
   const norm = global.TaskMDACoreUtils.normalizeSearch;
+  const { DEPS, depName, publicOf } = global.TaskMDAFiness;
 
   /* ===================== CONFIGURATION ===================== */
   const CFG = {
@@ -66,8 +67,6 @@
   };
   const CAT2TH = {};
   for (const [t, l] of Object.entries(FINESS_CAT)) l.forEach((c) => { CAT2TH[c] = t; });
-  const PH_CATS = new Set([437, 448, 449, 255, 395, 390, 183, 192, 186, 194, 195, 196, 182, 246, 188, 189, 445, 446, 382, 252, 253]);
-  const PA_CATS = new Set([500, 202, 207]);
   // Codes NAF (activité principale) des établissements renvoyés par l'API Recherche d'entreprises.
   // [thématique, libellé, public ViaTrajectoire 'ph' / 'pa' / null]. Codes absents => « Autres ».
   const NAF = {
@@ -90,9 +89,6 @@
     '86.21Z': ['soins', 'Activité des médecins généralistes (centres de santé…)', null],
     '86.90D': ['domicile', 'Activités des infirmiers et des sages-femmes (SSIAD…)', null]
   };
-
-  const DEPS = '01 Ain|02 Aisne|03 Allier|04 Alpes-de-Haute-Provence|05 Hautes-Alpes|06 Alpes-Maritimes|07 Ardèche|08 Ardennes|09 Ariège|10 Aube|11 Aude|12 Aveyron|13 Bouches-du-Rhône|14 Calvados|15 Cantal|16 Charente|17 Charente-Maritime|18 Cher|19 Corrèze|2A Corse-du-Sud|2B Haute-Corse|21 Côte-d\'Or|22 Côtes-d\'Armor|23 Creuse|24 Dordogne|25 Doubs|26 Drôme|27 Eure|28 Eure-et-Loir|29 Finistère|30 Gard|31 Haute-Garonne|32 Gers|33 Gironde|34 Hérault|35 Ille-et-Vilaine|36 Indre|37 Indre-et-Loire|38 Isère|39 Jura|40 Landes|41 Loir-et-Cher|42 Loire|43 Haute-Loire|44 Loire-Atlantique|45 Loiret|46 Lot|47 Lot-et-Garonne|48 Lozère|49 Maine-et-Loire|50 Manche|51 Marne|52 Haute-Marne|53 Mayenne|54 Meurthe-et-Moselle|55 Meuse|56 Morbihan|57 Moselle|58 Nièvre|59 Nord|60 Oise|61 Orne|62 Pas-de-Calais|63 Puy-de-Dôme|64 Pyrénées-Atlantiques|65 Hautes-Pyrénées|66 Pyrénées-Orientales|67 Bas-Rhin|68 Haut-Rhin|69 Rhône|70 Haute-Saône|71 Saône-et-Loire|72 Sarthe|73 Savoie|74 Haute-Savoie|75 Paris|76 Seine-Maritime|77 Seine-et-Marne|78 Yvelines|79 Deux-Sèvres|80 Somme|81 Tarn|82 Tarn-et-Garonne|83 Var|84 Vaucluse|85 Vendée|86 Vienne|87 Haute-Vienne|88 Vosges|89 Yonne|90 Territoire de Belfort|91 Essonne|92 Hauts-de-Seine|93 Seine-Saint-Denis|94 Val-de-Marne|95 Val-d\'Oise|971 Guadeloupe|972 Martinique|973 Guyane|974 La Réunion|976 Mayotte'
-    .split('|').map((s) => [s.split(' ')[0], s.slice(s.indexOf(' ') + 1)]);
 
   // Réseaux data·inclusion : [thématique, libellé, code pivot DILA équivalent]. Le premier de cette liste l'emporte.
   const RESEAUX = {
@@ -180,7 +176,6 @@
 
   /* ===================== DÉPARTEMENTS ===================== */
   const depPolygons = (feature) => (feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates);
-  const depName = (code) => DEPS.find(([c]) => c === code)?.[1] || code;
   /** Département d'un code INSEE ou d'un code de département. */
   const depOfCode = (code) => String(code).replace(/^(97.|..).*/, '$1');
 
@@ -532,7 +527,6 @@
   }
 
   /** Public d'une catégorie FINESS : personnes handicapées ou âgées. */
-  const publicOf = (cat) => (PH_CATS.has(cat) ? 'ph' : PA_CATS.has(cat) ? 'pa' : null);
 
   function viaTrajectoireLinks(x) {
     return finessOf(x).map((n) => {
@@ -706,7 +700,7 @@
   global.TaskMDACartographyData = {
     THEMES, DEPS, FIELDS, ADDRESS_TYPES, TRIP_MAX, FUELS, depPolygons, depName, depOf, depOfCode, depsAround, distance,
     loadGuichets: fetchDila, loadEsms, loadInclusion, mergeInclusion,
-    readFile, guessColumns, buildStructures, mergeContacts, withContacts, listHours, viaTrajectoireLinks, publicOf, webUrl,
+    readFile, guessColumns, buildStructures, mergeContacts, withContacts, listHours, viaTrajectoireLinks, webUrl,
     canSearch, searchAddresses, nearestAddress, planTrip, fuelPrice, seniorsUrl: (dep) => CFG.personnesAgees + encodeURIComponent(dep)
   };
 }(window));

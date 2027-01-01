@@ -1,5 +1,15 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Décembre 2026 (extensions)
+
+- **Extensions** : des rubriques peuvent s'ajouter à NEXUS sans toucher à son code, chacune dans son dossier, `extensions/<identifiant>/`. Elles se déclarent par `NexusAPI.extensions.register`. Guide et exemple complet dans `extensions/LISEZMOI.md`.
+- **Réglages › Extensions** : activer ou couper une extension sur ce poste, sans recharger ; l'administrateur en ajoute une depuis un fichier `.zip`, la met à jour ou la retire. NEXUS contrôle l'archive et prévient qu'une extension peut lire toutes les données.
+- **La Cartographie devient la première extension** : code, styles, aide et bibliothèques de carte sont dans `extensions/cartography/`. Rien ne change à l'usage, sauf son onglet, placé après RGPD. Les fichiers déjà importés sont repris.
+- NEXUS s'ouvre sans rien charger d'une extension coupée ; une extension en panne n'empêche pas l'ouverture, et le motif s'affiche dans les Réglages.
+- `Réglages › Établissements et adresses` ne dépend plus de la Cartographie : départements et catégories FINESS sont dans `taskmda-finess.js`.
+- **Corrigé** : en thème sombre, un interrupteur activé des Réglages ressemblait à un interrupteur coupé.
+- Tests : `extensions.test.js`, qui installe l'exemple du guide.
+
 ## Mise à jour incrémentale - Décembre 2026 (revue de code)
 
 - **Faille corrigée** : un document piégé, publié par un membre d'un projet, pouvait faire effacer ou réécrire par le poste d'un collègue un fichier du dossier partagé qui n'est pas un document (fichier de l'administrateur, par exemple). NEXUS ne touche plus qu'au contenu de `documents/`.

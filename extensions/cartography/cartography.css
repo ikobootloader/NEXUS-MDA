@@ -1,0 +1,301 @@
+/* Cartographie : les choix à gauche, la carte à droite */
+.carto {
+  display: grid;
+  grid-template-columns: 350px minmax(0, 1fr);
+  gap: 16px;
+  height: max(560px, calc(100vh - var(--topbar-height) - 210px));
+}
+
+.carto-panel {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.carto-panel > .home-block {
+  margin: 0;
+  padding: 14px 16px;
+}
+
+.carto-panel > .project-notice {
+  margin: 0;
+}
+
+.carto-panel li.is-open {
+  margin: 0 -8px;
+  padding-inline: 8px;
+  border-radius: 10px;
+  background: var(--project-soft);
+}
+
+.carto-radius {
+  display: inline-block;
+  width: auto;
+}
+
+.carto-panel .flow-rules {
+  margin-top: 0;
+}
+
+.carto-theme {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  cursor: pointer;
+}
+
+.carto-theme > span:nth-of-type(2) {
+  flex: 1;
+}
+
+.carto-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--blanc);
+}
+
+.carto-badge .material-symbols-outlined,
+.carto-marker .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.carto-kind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.carto-choice {
+  display: grid;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.carto-address-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.carto-address-row > .project-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.carto-address-row > .project-icon-btn {
+  border: 1px solid var(--project-strong);
+  background: var(--project-surface);
+}
+
+.carto-address-row > .project-icon-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.carto-suggestions {
+  display: grid;
+  padding: 4px;
+  border: 1px solid var(--project-strong);
+  border-radius: 12px;
+}
+
+.carto-suggestions button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.carto-suggestions button:hover,
+.carto-suggestions button:focus-visible {
+  background: var(--ui-action-hover-bg);
+}
+
+.carto-suggestions .task-sheet-empty {
+  padding: 7px 8px;
+}
+
+.carto-suggestions small,
+.drop-zone small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.carto-total {
+  display: flex;
+  gap: 20px;
+  color: var(--text-strong);
+  font-size: 22px;
+}
+
+.carto-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.carto-states .is-ok > .material-symbols-outlined {
+  color: var(--project-done);
+}
+
+.carto-states .is-error > .material-symbols-outlined {
+  color: var(--project-late);
+}
+
+.carto-step {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--blanc);
+  border-radius: 50%;
+  background: var(--bleu-39);
+  color: var(--blanc);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.carto-step.is-start {
+  background: var(--vert-47);
+}
+
+/* isolation : les z-index internes de Leaflet (jusqu'à 1000) restent sous le bandeau et les fenêtres modales */
+.carto-frame {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.carto-map {
+  position: absolute;
+  inset: 0;
+}
+
+.carto-map.leaflet-container {
+  font-family: inherit;
+}
+
+.carto-tools {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1000;
+  display: grid;
+  border: 1px solid var(--project-strong);
+  border-radius: 12px;
+  background: var(--project-surface);
+  overflow: hidden;
+}
+
+.carto-marker {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--blanc);
+  border-radius: 50%;
+  color: var(--blanc);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.carto-trip-legend { padding: 6px 10px; border-radius: 8px; background: var(--blanc); color: var(--ardoise-16b); font-size: 12px; font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+
+html.dark .carto-trip-legend {
+  background: var(--ui-action-bg);
+  color: var(--ui-action-text);
+}
+.carto-trip-legend span { display: flex; align-items: center; gap: 8px; }
+.carto-trip-legend span::before { content: ""; width: 26px; border-top: 6px solid var(--bleu-39); }
+.carto-trip-legend .is-back::before { border-top: 4px dashed var(--rouge-50); }
+
+.carto-map.is-plain { background: var(--ardoise-92); }
+
+html.dark .carto-map.is-plain {
+  background: var(--ui-action-bg);
+}
+.carto-map.is-address,
+.carto-map.is-address .leaflet-interactive:not(.leaflet-marker-icon) { cursor: crosshair; }
+.carto-map.is-address .leaflet-tooltip:not(.carto-trip-label) { display: none; }
+.carto-trip-label { max-width: 220px; white-space: normal; width: max-content; font-size: 12px; font-weight: 600; }
+.carto-tile-gray { filter: grayscale(1); }
+.carto-pin { filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.35)); }
+.carto-pin svg { display: block; transform-origin: 50% 100%; animation: carto-pin-drop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
+
+@keyframes carto-pin-drop {
+  from { transform: translateY(-28px) scale(0.7); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .carto-pin svg { animation: none; }
+}
+
+html.dark .carto-map .leaflet-bar a,
+html.dark .carto-map .leaflet-control-layers {
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+/* Plein écran : la carte et son panneau, la fiche par-dessus */
+html.carto-fullscreen .topbar,
+html.carto-fullscreen #sidebar {
+  display: none;
+}
+
+html.carto-fullscreen .carto {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  height: auto;
+  padding: 12px;
+  background: var(--project-hollow);
+}
+
+html.carto-fullscreen #side-sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 61;
+  width: min(480px, 100vw);
+  height: auto;
+}
+
+@container content-area (max-width: 868px) {
+  .carto {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}
+
+@container content-area (max-width: 700px) {
+  .carto {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .carto-frame {
+    order: -1;
+    height: 60vh;
+  }
+
+  html.carto-fullscreen .carto-panel {
+    display: none;
+  }
+
+  html.carto-fullscreen .carto-frame {
+    height: 100%;
+  }
+}

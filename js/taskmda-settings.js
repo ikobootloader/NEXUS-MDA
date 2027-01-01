@@ -1,4 +1,4 @@
-/** Réglages : onze pages dans un sommaire, une recherche, et chaque changement enregistré aussitôt avec « Annuler ». */
+/** Réglages : douze pages dans un sommaire, une recherche, et chaque changement enregistré aussitôt avec « Annuler ». */
 (function (global) {
   'use strict';
 
@@ -7,7 +7,7 @@
   const GROUPS = [
     ['Pour moi', ['profil', 'affichage', 'protection']],
     ['Pour l’équipe', ['marque', 'droits', 'partage', 'listes', 'menu']],
-    ['Outils', ['courriels', 'dossiers', 'lieux']]
+    ['Outils', ['courriels', 'dossiers', 'lieux', 'extensions']]
   ];
   const SCOPES = {
     me: ['person', 'Pour vous seulement'],
@@ -27,7 +27,8 @@
     menu: { scope: 'team', title: 'Menu et rubriques', icon: 'menu_open', also: 'onglet vue masquer épingler' },
     courriels: { scope: 'tool', title: 'E-mails types', icon: 'mail', also: 'mail courriel modèle variable générateur' },
     dossiers: { scope: 'tool', title: 'Dossiers surveillés', icon: 'folder_eye', also: 'surveillance fichier observateur alerte' },
-    lieux: { scope: 'tool', title: 'Établissements et adresses', icon: 'location_on', also: 'annuaire finess viatrajectoire api' }
+    lieux: { scope: 'tool', title: 'Établissements et adresses', icon: 'location_on', also: 'annuaire finess viatrajectoire api' },
+    extensions: { scope: 'tool', title: 'Extensions', icon: 'extension', also: 'module plugin rubrique ajouter installer zip' }
   };
   const PLACES = [['menu', 'Dans le menu'], ['recherche', 'Par la recherche'], ['masquee', 'Masquée']];
   const RIGHT_REASONS = {
@@ -245,6 +246,18 @@
         };
         return block('Point de départ', 'Il choisit les rubriques du menu à votre place. Vous ajustez ensuite.', segment('Point de départ', Object.entries(PRESETS).map(([key, [text, keys]]) => [`data-preset="${key}"${locked}`, `preset-${key}`, text, isPreset(keys)])))
           + block('Rubriques', 'Une rubrique masquée garde ses données. « Par la recherche » : on l’ouvre avec Ctrl + K.', rows(views.map(renderView)));
+      },
+
+      extensions() {
+        const { isAdmin, extensions } = data;
+        const renderExtension = ({ id, name, version, author, description, icon: sign, isAdded, isOn, problem }) => `<li>${icon(sign)}<div><span class="settings-name">${esc(name)}</span>
+          ${description ? `<p>${esc(description)}</p>` : ''}<p>${esc([`Version ${version}`, author, isAdded ? 'Ajoutée' : 'Fournie avec NEXUS'].filter(Boolean).join(' · '))}</p>
+          ${isOn && problem ? `<p>${badge(false, 'N’a pas démarré')} ${esc(problem)}</p>` : ''}</div>${toggle(`extension:${id}`, `Activer ${esc(name)}`, isOn)}${isAdmin && isAdded ? removeButton(`extension:${id}`, name) : ''}</li>`;
+        return block('Sur ce poste', 'Des rubriques en plus de celles de NEXUS. Une extension coupée disparaît du menu et garde ses données.',
+          extensions.length ? rows(extensions.map(renderExtension)) : '<p class="settings-empty">Aucune extension.</p>')
+          + block('', '', setting('Ajouter une extension', isAdmin
+            ? 'Un fichier .zip. Elle pourra lire et modifier toutes vos données : ne prenez que celles dont vous connaissez l’auteur.'
+            : 'Réservé à l’administrateur : une extension peut lire toutes les données de ce poste.', isAdmin ? button('extension', 'Choisir un fichier') : ''));
       }
     };
 
@@ -450,6 +463,7 @@
         if (!isOn && view.tabs.filter((tab) => tab.isOn).length === 1) return ui.showToast('Gardez au moins un onglet, ou masquez la rubrique');
         return changeMenu('Onglets enregistrés', (menu) => { menu[section].tabs[key] = isOn; });
       },
+      extension: (isOn, id) => actions.setExtension(id, isOn),
       default: (key, section) => changeMenu('Choix enregistré', (menu) => { menu[section].defaultTab = key; })
     };
 
@@ -477,6 +491,7 @@
     const without = (items, field, key) => items.filter((item) => item[field] !== key);
     const REMOVE = {
       identity: (id) => actions.forgetIdentity(id),
+      extension: (id) => actions.removeExtension(id),
       role: (key) => change('Rôle retiré', actions.saveRoles, without(data.roles, 'roleKey', key), data.roles),
       theme: async (key) => {
         const { name } = data.themes.find(({ themeKey }) => themeKey === key);
@@ -545,6 +560,7 @@
       else if (convertGroup) void run(() => convertGroups([convertGroup]));
       else if (act === 'photo') pickFile('image/png,image/jpeg', savePhoto);
       else if (act === 'restore') pickFile('application/json,.json', actions.restore);
+      else if (act === 'extension') pickFile('.zip', actions.installExtension);
       else if (LEAVE.has(act)) void (ACTS[act] || actions[act])();
       else if (act) {
         void run(async () => {
