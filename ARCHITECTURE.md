@@ -118,7 +118,7 @@ Le modèle de confiance est décrit dans le [README](README.md#modèle-de-confia
 
 ### Contenu piégé
 
-- `index.html` porte une politique de sécurité (CSP) : aucun code en ligne (`onclick`, `<script>`), ni `eval`, ni script distant ; connexions limitées aux services de l'annuaire et de la carte. Un nouveau service en ligne s'ajoute dans `connect-src` ou `img-src`.
+- `index.html` porte une politique de sécurité (CSP) : aucun code en ligne (`onclick`, `<script>`), ni `eval`, ni script distant ; connexions limitées aux services de la carte. Un nouveau service en ligne s'ajoute dans `connect-src` ou `img-src`.
 - Un bouton écrit dans du HTML s'écrit avec `callAttrs('action', …)` ; l'action figure dans `PAGE_ACTIONS` (`taskmda-team-start.js`).
 - Toute valeur insérée dans du HTML passe par `escapeHtml` ; un texte mis en forme, par `sanitizeProjectDescriptionHtml`.
 - Une page HTML jointe s'affiche dans un cadre `sandbox`, sans script. Les fichiers à risque sont décrits par `describeFileRisk` (`taskmda-core-utils.js`).
@@ -293,7 +293,7 @@ Dans l'ordre de chargement.
 | `taskmda-items.js`, `taskmda-item-sheet.js` | Lien avec NexusAPI, et fiche d'un événement, d'un document ou d'une note |
 | `taskmda-note-export.js` | Exports des notes |
 | `taskmda-doc.js`, `taskmda-doc-editor.js`, `taskmda-document-trash.js` | Versement et aperçu, modification du contenu, corbeille |
-| `taskmda-reader.js` | Cadre de lecture commun : numéro de page, zoom, recherche, plein écran |
+| `taskmda-reader.js` | Cadre de lecture commun : numéro de page, zoom, recherche, plein écran. Son zoom sert aussi au texte d'une information |
 | `taskmda-pdf-reader.js`, `taskmda-word-reader.js` | Pages d'un PDF (dessinées à l'approche, texte à copier) et d'un document Word, dans ce cadre |
 | `taskmda-messenger.js` | Messagerie |
 | `taskmda-feed.js`, `taskmda-feed-sheet.js` | Fil d'info |
@@ -312,5 +312,3 @@ Dans l'ordre de chargement.
 | `taskmda-settings.js` | Pages des Réglages |
 | `taskmda-email-generator.js` | E-mails types |
 | `taskmda-file-watcher.js` | Dossiers surveillés |
-| `taskmda-via-annuaire.js` | Établissements et adresses |
-| `taskmda-finess.js` | Départements et catégories FINESS, communs à cette page et à la Cartographie |

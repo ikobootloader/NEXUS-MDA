@@ -2,7 +2,7 @@
 TaskMDAExtensions.declare([{
   "id": "cartography",
   "name": "Cartographie",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Frédérick Murat",
   "description": "Structures d’accompagnement par département, recherche d’adresses et trajets.",
   "api": 1,

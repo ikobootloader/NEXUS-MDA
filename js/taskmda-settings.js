@@ -1,4 +1,4 @@
-/** Réglages : douze pages dans un sommaire, une recherche, et chaque changement enregistré aussitôt avec « Annuler ». */
+/** Réglages : onze pages dans un sommaire, une recherche, et chaque changement enregistré aussitôt avec « Annuler ». */
 (function (global) {
   'use strict';
 
@@ -7,7 +7,7 @@
   const GROUPS = [
     ['Pour moi', ['profil', 'affichage', 'protection']],
     ['Pour l’équipe', ['marque', 'droits', 'partage', 'listes', 'menu']],
-    ['Outils', ['courriels', 'dossiers', 'lieux', 'extensions']]
+    ['Outils', ['courriels', 'dossiers', 'extensions']]
   ];
   const SCOPES = {
     me: ['person', 'Pour vous seulement'],
@@ -27,7 +27,6 @@
     menu: { scope: 'team', title: 'Menu et rubriques', icon: 'menu_open', also: 'onglet vue masquer épingler' },
     courriels: { scope: 'tool', title: 'E-mails types', icon: 'mail', also: 'mail courriel modèle variable générateur' },
     dossiers: { scope: 'tool', title: 'Dossiers surveillés', icon: 'folder_eye', also: 'surveillance fichier observateur alerte' },
-    lieux: { scope: 'tool', title: 'Établissements et adresses', icon: 'location_on', also: 'annuaire finess viatrajectoire api' },
     extensions: { scope: 'tool', title: 'Extensions', icon: 'extension', also: 'module plugin rubrique ajouter installer zip' }
   };
   const PLACES = [['menu', 'Dans le menu'], ['recherche', 'Par la recherche'], ['masquee', 'Masquée']];

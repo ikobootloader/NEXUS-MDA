@@ -100,6 +100,8 @@ const VIEW_SECTION_META = {
 // Onglet d'ouverture, quand ce n'est pas le premier de la rubrique.
 const OPENING_TABS = { project: 'kanban' };
 
+const READING_ZOOMS = [1, 1.25, 1.5, 1.75, 2];
+
 let viewOptions = normalizeViewOptions();
 
 function isFeedSummaryAutoEnabled() {
@@ -113,6 +115,18 @@ function applyWorkspaceWidthMode() {
   workspace.classList.toggle('max-w-7xl', !shouldUseWideLayout);
   workspace.classList.toggle('mx-auto', !shouldUseWideLayout);
   workspace.setAttribute('data-workspace-width', shouldUseWideLayout ? 'wide' : 'default');
+}
+
+function applyReadingZoom() {
+  document.documentElement.style.setProperty('--reading-zoom', viewOptions.ui.readingZoom);
+}
+
+/** Réglages d'affichage propres à la personne, sur ce poste. */
+async function saveDisplay(patch) {
+  viewOptions = normalizeViewOptions({ ...viewOptions, ui: { ...viewOptions.ui, ...patch } });
+  applyWorkspaceWidthMode();
+  applyReadingZoom();
+  await putEncrypted('appSettings', { key: 'viewOptions', value: viewOptions, updatedAt: Date.now() }, 'key');
 }
 
 function normalizeViewSection(sectionKey, options) {
@@ -137,7 +151,9 @@ function normalizeViewOptions({ sections, ui } = {}) {
     ui: {
       feedSummaryAutoEnabled: ui?.feedSummaryAutoEnabled !== false,
       // Avant, une case par page : celle des projets vaut pour toutes.
-      wide: ui?.wide ?? (ui?.workspaceWideSections?.projects !== false)
+      wide: ui?.wide ?? (ui?.workspaceWideSections?.projects !== false),
+      // Taille du texte des informations : 1 à 2.
+      readingZoom: READING_ZOOMS.includes(ui?.readingZoom) ? ui.readingZoom : 1
     }
   };
 }
@@ -229,4 +245,5 @@ function applyViewOptionsToUI() {
   }
   renderGlobalSettings().catch(() => null);
   applyWorkspaceWidthMode();
+  applyReadingZoom();
 }

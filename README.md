@@ -100,6 +100,7 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 - Versions d'un document : **Déposer une nouvelle version** depuis sa fiche, avec un commentaire ; les 10 dernières restent consultables, se rétablissent ou s'effacent définitivement. Un contenu modifié dans NEXUS crée aussi une version, une seule par heure et par personne.
 - Information du fil ou note inscrite au calendrier en deux clics, à la date lue dans son texte.
 - Fil d'info qui distingue les informations internes de celles qui viennent de l'extérieur, avec leur source.
+- Texte d'une information agrandi jusqu'à 200 % par qui la lit ; le choix est gardé sur son poste.
 - Aperçu des PDF, des fichiers Word `.docx` et des présentations PowerPoint `.pptx` dans leur fiche ; le rendu Office peut différer de l'original. Les anciens formats `.doc` et `.ppt` restent téléchargeables sans aperçu.
 - Aperçu des fichiers `.eml` avec en-têtes, corps du message et pièces jointes téléchargeables.
 - PDF et Word se lisent dans le même cadre : navigation par page, zoom qui garde la page lue, recherche à partir de la page affichée (`Ctrl + F`) et plein écran.
@@ -162,7 +163,7 @@ Fournie comme extension : elle se coupe dans `Réglages › Extensions`.
 
 ### Outils
 
-E-mails types avec variables, dossiers surveillés, et recherche d'établissements médico-sociaux (ESMS), dans les Réglages.
+E-mails types avec variables et dossiers surveillés, dans les Réglages.
 
 ## Sauvegarde et récupération
 
@@ -219,7 +220,6 @@ Les projets, tâches, notes, messages et le registre RGPD ne sont transmis à au
 | Cartographie : adresses et trajets | Adresses recherchées ou importées sans coordonnées, points cliqués ou position du navigateur demandée, coordonnées des étapes sans nom ni libellé | Géoplateforme (IGN), Base Adresse Nationale |
 | Cartographie : coût du carburant | Département de départ | data.economie.gouv.fr |
 | Cartographie : fond de carte | Zone affichée | IGN, ou OpenFreeMap pour le fond OpenStreetMap |
-| Établissements et adresses (Réglages) | Critères de recherche | Opendatasoft (FINESS), Géoplateforme (IGN), et l'API de l'Agence du numérique en santé si elle est configurée |
 | Vidéo insérée dans un texte | Lecture de la vidéo, dans un cadre séparé de l'application | YouTube, Vimeo, Dailymotion ou Loom |
 
 Ne pas importer dans la Cartographie d'adresses de particuliers sans latitude ni longitude : elles seraient envoyées au service de géocodage.

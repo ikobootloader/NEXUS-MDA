@@ -153,7 +153,8 @@ const WORD_MAIN = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 
 // Mises en forme, dans l'ordre exigé par le format.
 const DOCX_MARKS = [
-  [['CODE'], '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>'], [['STRONG', 'B', 'TH'], '<w:b/>'], [['EM', 'I'], '<w:i/>'], [['S', 'STRIKE', 'DEL'], '<w:strike/>'], [['A'], '<w:color w:val="0563C1"/>'], [['U', 'A'], '<w:u w:val="single"/>']
+  [['CODE'], '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>'], [['STRONG', 'B', 'TH'], '<w:b/>'], [['EM', 'I'], '<w:i/>'], [['S', 'STRIKE', 'DEL'], '<w:strike/>'], [['A'], '<w:color w:val="0563C1"/>'],
+  [['ql-size-small'], '<w:sz w:val="19"/>'], [['ql-size-large'], '<w:sz w:val="30"/>'], [['ql-size-huge'], '<w:sz w:val="38"/>'], [['U', 'A'], '<w:u w:val="single"/>']
 ];
 const DOCX_BLOCKS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'TABLE', 'HR', 'SECTION', 'ARTICLE', 'FIGURE', 'FIGCAPTION']);
 const DOCX_IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif' };
@@ -228,7 +229,7 @@ async function convertHtmlToWordML(html) {
     }
     if (node.nodeName === 'BR') return docxRun('<w:br/>');
     if (images.has(node)) return docxRun(docxDrawing(images.get(node)));
-    const runs = Array.from(node.childNodes, (child) => toRuns(child, [...tags, node.nodeName, ...readDocxHighlight(node)])).join('');
+    const runs = Array.from(node.childNodes, (child) => toRuns(child, [...tags, node.nodeName, ...node.classList, ...readDocxHighlight(node)])).join('');
     const address = node.nodeName === 'A' && node.getAttribute('href');
     return runs && /^(https?|mailto):/i.test(address) ? `<w:hyperlink r:id="lien${links.push(address)}">${runs}</w:hyperlink>` : runs;
   }

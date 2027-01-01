@@ -10,6 +10,37 @@
 
   const button = (act, icon, label) => `<button type="button" class="project-icon-btn" data-reader="${act}" aria-label="${label}" title="${label}"><span class="material-symbols-outlined" aria-hidden="true">${icon}</span></button>`;
 
+  /**
+   * Zoom commun aux lecteurs et au texte d'une information : boutons Réduire, pourcentage et Agrandir ajoutés à `bar`, et Ctrl + molette sur `area`.
+   * `onChange(zoom)` suit un geste ; `show(zoom)` affiche une valeur venue d'ailleurs, sans l'appeler.
+   */
+  function createZoom({ bar, area, steps, labels: [less, more], icons: [lessIcon, moreIcon] = ['zoom_out', 'zoom_in'], onChange }) {
+    bar.insertAdjacentHTML('beforeend', `${button('out', lessIcon, less)}<button type="button" class="home-link" data-reader="fit" title="Revenir à 100 %"></button>${button('in', moreIcon, more)}`);
+    const act = (name) => bar.querySelector(`[data-reader="${name}"]`);
+    let zoom = 1;
+    function show(next) {
+      zoom = next;
+      act('out').disabled = zoom === steps[0];
+      act('in').disabled = zoom === steps.at(-1);
+      act('fit').textContent = `${Math.round(zoom * 100)} %`;
+    }
+    function set(next) {
+      if (!next || next === zoom) return;
+      show(next);
+      onChange(next);
+    }
+    const by = (step) => set(steps[steps.indexOf(zoom) + step]);
+    const ACTIONS = { out: () => by(-1), in: () => by(1), fit: () => set(1) };
+    bar.addEventListener('click', ({ target }) => ACTIONS[target.closest('[data-reader]')?.dataset.reader]?.());
+    area.addEventListener('wheel', (event) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault(); // Ctrl + molette agrandit le contenu, pas toute l'application
+      by(event.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+    show(1);
+    return { show };
+  }
+
   /** Pour comparer : sans accents ni majuscules, avec une seule sorte d'espace et d'apostrophe. */
   const fold = (text) => global.TaskMDACoreUtils.normalizeSearch(text).replace(/\s+/g, ' ').replace(/[’‘]/g, "'");
 
@@ -42,7 +73,7 @@
     reader.innerHTML = `<div class="reader-bar" role="toolbar" aria-label="Lecture du document">
         ${button('previous', 'keyboard_arrow_up', 'Page précédente')}${button('next', 'keyboard_arrow_down', 'Page suivante')}
         <label>Page <input class="project-input" type="number" min="1" max="${pages.length}" value="1"> sur ${pages.length}</label>
-        <span class="reader-zoom"><span class="reader-hint">Ctrl + molette</span>${button('out', 'zoom_out', 'Réduire')}<button type="button" class="home-link" data-reader="fit" title="Revenir à 100 %"></button>${button('in', 'zoom_in', 'Agrandir')}${button('find', 'search', 'Rechercher dans le document (Ctrl + F)')}${button('full', 'fullscreen', 'Plein écran')}</span>
+        <span class="reader-zoom"><span class="reader-hint">Ctrl + molette</span><span class="reader-zoom" data-part="zoom"></span>${button('find', 'search', 'Rechercher dans le document (Ctrl + F)')}${button('full', 'fullscreen', 'Plein écran')}</span>
       </div>
       <div class="reader-bar reader-find" role="search" hidden>
         <input class="project-input is-search" type="search" placeholder="Rechercher dans le document" aria-label="Rechercher dans le document">
@@ -78,9 +109,6 @@
       if (document.activeElement !== input) input.value = number;
       act('previous').disabled = number === 1 && frame.scrollTop < 9;
       act('next').disabled = number === pages.length;
-      act('out').disabled = zoom === ZOOMS[0];
-      act('in').disabled = zoom === ZOOMS.at(-1);
-      act('fit').textContent = `${Math.round(zoom * 100)} %`;
     }
     function onMove() {
       place = [(frame.scrollTop + frame.clientHeight / 2) / frame.scrollHeight, (frame.scrollLeft + frame.clientWidth / 2) / frame.scrollWidth];
@@ -94,12 +122,7 @@
       frame.scrollLeft = across * frame.scrollWidth - frame.clientWidth / 2;
       paintBar();
     }
-    function setZoom(next) {
-      if (!next || next === zoom) return;
-      zoom = next;
-      resize();
-    }
-    const zoomBy = (step) => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + step]);
+    createZoom({ bar: reader.querySelector('[data-part="zoom"]'), area: frame, steps: ZOOMS, labels: ['Réduire', 'Agrandir'], onChange(next) { zoom = next; resize(); } });
 
     // --- Recherche -------------------------------------------------------------------------------------------------------
 
@@ -203,7 +226,6 @@
 
     const ACTIONS = {
       previous: () => goTo(currentPage() - 1), next: () => goTo(currentPage() + 1),
-      out: () => zoomBy(-1), in: () => zoomBy(1), fit: () => setZoom(1),
       find: () => (find.hidden ? openFind() : closeFind()), 'find-close': closeFind,
       full: () => void (document.fullscreenElement === reader ? document.exitFullscreen() : reader.requestFullscreen()),
       'found-previous': () => choose(chosen - 1), 'found-next': () => choose(chosen + 1)
@@ -221,11 +243,6 @@
     document.addEventListener('keydown', onShortcut);
     reader.addEventListener('fullscreenchange', paintFull);
     frame.addEventListener('scroll', onMove, { passive: true });
-    frame.addEventListener('wheel', (event) => {
-      if (!event.ctrlKey) return;
-      event.preventDefault(); // Ctrl + molette agrandit la page, pas toute l'application
-      zoomBy(event.deltaY < 0 ? 1 : -1);
-    }, { passive: false });
     new ResizeObserver((_, observer) => {
       if (reader.isConnected) return resize();
       observer.disconnect();
@@ -242,5 +259,5 @@
     return { reader, frame, paintFound };
   }
 
-  global.TaskMDAReader = { create };
+  global.TaskMDAReader = { create, createZoom };
 }(window));

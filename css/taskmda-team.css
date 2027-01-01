@@ -308,6 +308,7 @@ html.dark .feed-mention {
 }
 
 .feed-item-body {
+  zoom: var(--reading-zoom, 1); /* choisie par qui lit, dans la fiche */
   font-size: 14px;
   line-height: 1.5;
   color: var(--ui-action-text);
@@ -389,6 +390,19 @@ html.dark .feed-mention {
 .markdown-content .ql-align-center { text-align: center; }
 .markdown-content .ql-align-right { text-align: right; }
 .markdown-content .ql-align-justify { text-align: justify; }
+
+/* Taille d'un passage : la même à l'écriture et à la lecture. */
+:is(.markdown-content, .ql-editor) .ql-size-small { font-size: 0.85em; }
+:is(.markdown-content, .ql-editor) .ql-size-large { font-size: 1.35em; }
+:is(.markdown-content, .ql-editor) .ql-size-huge { font-size: 1.75em; }
+
+.ql-snow .ql-picker.ql-size { width: 112px; }
+.ql-snow .ql-picker.ql-size :is(.ql-picker-label, .ql-picker-item)::before { content: 'Taille normale'; }
+.ql-snow .ql-picker.ql-size :is(.ql-picker-label, .ql-picker-item)[data-value='small']::before { content: 'Petite'; font-size: 0.85em; }
+.ql-snow .ql-picker.ql-size :is(.ql-picker-label, .ql-picker-item)[data-value='large']::before { content: 'Grande'; }
+.ql-snow .ql-picker.ql-size :is(.ql-picker-label, .ql-picker-item)[data-value='huge']::before { content: 'Très grande'; }
+.ql-snow .ql-picker.ql-size .ql-picker-item[data-value='large']::before { font-size: 1.35em; }
+.ql-snow .ql-picker.ql-size .ql-picker-item[data-value='huge']::before { font-size: 1.75em; }
 
 /* Un passage surligné garde son texte foncé : clair sur jaune, il serait illisible. */
 html.dark :is(.markdown-content, .ql-editor) [style*="background-color"] {
@@ -927,12 +941,7 @@ html.dark .bg-emerald-100 {
   background-color: rgba(16, 185, 129, 0.18);
 }
 
-html.dark .border-emerald-200 {
-  border-color: rgba(16, 185, 129, 0.4);
-}
-
-html.dark .text-emerald-700,
-html.dark .text-emerald-800 {
+html.dark .text-emerald-700 {
   color: var(--vert-85b);
 }
 
@@ -940,38 +949,26 @@ html.dark .bg-amber-100 {
   background-color: rgba(245, 158, 11, 0.18);
 }
 
-html.dark .border-amber-200 {
-  border-color: rgba(245, 158, 11, 0.4);
-}
-
 html.dark .text-amber-700,
-html.dark .text-amber-800,
-html.dark .text-amber-900 {
+html.dark .text-amber-800 {
   color: var(--orange-86b);
 }
 
 html.dark .bg-blue-50,
 html.dark .bg-blue-100,
 html.dark .bg-indigo-50,
-html.dark .bg-indigo-100,
-html.dark .bg-cyan-50,
-html.dark .bg-cyan-100 {
+html.dark .bg-indigo-100 {
   background-color: rgba(96, 145, 250, 0.18);
 }
 
 html.dark .border-blue-200,
-html.dark .border-indigo-200,
-html.dark .border-cyan-200,
-html.dark .border-cyan-300 {
+html.dark .border-indigo-200 {
   border-color: rgba(96, 145, 250, 0.4);
 }
 
 html.dark .text-blue-700,
-html.dark .text-blue-800,
 html.dark .text-indigo-700,
-html.dark .text-indigo-900,
-html.dark .text-cyan-800,
-html.dark .text-cyan-900 {
+html.dark .text-indigo-900 {
   color: var(--bleu-82);
 }
 
@@ -1806,6 +1803,11 @@ html.dark .project-editor-wrap {
 }
 
 html.dark .project-editor-wrap .ql-toolbar.ql-snow {
+  border-color: var(--ardoise-34);
+  background: var(--ardoise-16c);
+}
+
+html.dark .ql-toolbar.ql-snow .ql-picker-options {
   border-color: var(--ardoise-34);
   background: var(--ardoise-16c);
 }
@@ -6989,15 +6991,13 @@ html.dark .settings-switch:checked {
   background: var(--project-hollow);
 }
 
-.settings-tabs label,
-.settings-check {
+.settings-tabs label {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.settings-tabs input,
-.settings-check input {
+.settings-tabs input {
   width: 18px;
   height: 18px;
   accent-color: var(--primary);
@@ -7223,22 +7223,6 @@ html.dark .settings-switch:checked {
   border-radius: 10px;
   background: var(--project-hollow);
   overflow-wrap: anywhere;
-}
-
-.settings-results-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 12px 0 8px;
-  color: var(--text-secondary);
-}
-
-.settings-results-head p {
-  flex: 1;
-}
-
-.settings-check {
-  margin: 12px 0 4px;
 }
 
 @container content-area (max-width: 868px) {
@@ -8247,6 +8231,12 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
     grid-column: 3;
     grid-row: 1;
   }
+}
+
+/* Lecture d'une information : la taille du texte, avant les autres boutons. */
+.task-sheet-bar .reader-zoom {
+  flex-wrap: nowrap;
+  margin-left: 8px;
 }
 
 /* Fiche de projet : même gabarit que la fiche de tâche, sur une colonne */

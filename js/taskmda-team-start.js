@@ -12,7 +12,6 @@ document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
   toggleTheme();
   void renderGlobalSettings();
 });
-viaAnnuaireUiRuntime.bindDom();
 document.getElementById('btn-open-app-help').addEventListener('click', helpRuntime.open);
 document.getElementById('btn-sidebar-collapse')?.addEventListener('click', toggleSidebarCollapsed);
 

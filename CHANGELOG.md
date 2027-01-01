@@ -1,5 +1,20 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Janvier 2027 (« Établissements et adresses » retirée)
+
+- **La page `Réglages › Établissements et adresses` est retirée** : la Cartographie cherche désormais les structures et les adresses.
+- Partent avec elle le contrôle des fiches FINESS, les e-mails de l'Annuaire Santé et leur clé d'accès, effacée de chaque poste à l'ouverture. NEXUS n'interroge plus l'API de l'Agence du numérique en santé.
+- Départements et catégories FINESS retournent dans l'extension Cartographie (1.0.1), seule à s'en servir.
+- Fichiers à supprimer sur un poste déjà installé : `js/taskmda-via-annuaire.js` et `js/taskmda-finess.js`. Ils ne sont plus chargés.
+
+## Mise à jour incrémentale - Janvier 2027 (taille du texte)
+
+- **Lire plus gros** : en haut d'une information du Fil d'info ouverte, deux boutons agrandissent le texte jusqu'à 200 % ; `Ctrl` + molette aussi. Le choix vaut pour toutes les informations, dans la liste et sur l'accueil. Il est gardé sur le poste, et ne change rien pour les collègues.
+- Ce zoom est celui des lecteurs PDF et Word, désormais commun (`TaskMDAReader.createZoom`). Les réglages d'affichage s'enregistrent par une seule fonction (`saveDisplay`).
+- **Taille d'un passage, pour qui écrit** : Petite, Taille normale, Grande ou Très grande, dans la barre de l'éditeur. Le choix est visible d'emblée dans le Fil d'info ; il sert aussi aux notes, aux tâches, aux projets et aux procédures, qui ont le même éditeur.
+- La taille est gardée à l'affichage et dans les exports d'une note ou d'une information (page web, PDF, Word).
+- **Corrigé** : en thème sombre, les listes de la barre (titres, tailles) étaient écrites en clair sur blanc.
+
 ## Mise à jour incrémentale - Décembre 2026 (extensions)
 
 - **Extensions** : des rubriques peuvent s'ajouter à NEXUS sans toucher à son code, chacune dans son dossier, `extensions/<identifiant>/`. Elles se déclarent par `NexusAPI.extensions.register`. Guide et exemple complet dans `extensions/LISEZMOI.md`.

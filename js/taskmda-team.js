@@ -636,6 +636,9 @@ feedRuntime = window.TaskMDAFeed.createModule({
 
   onRead: (postId) => news.markSeen([postId]),
   closeOthers: () => closeOtherSheets(feedRuntime.sheet),
+  readingZooms: READING_ZOOMS,
+  getReadingZoom: () => viewOptions.ui.readingZoom,
+  saveReadingZoom: (readingZoom) => void saveDisplay({ readingZoom }),
   setMenuCompact: compactMenu,
   getSharingIssue,
   readDraft: async () => (await getDecrypted('appSettings', `feed-draft:${currentUser.userId}`, 'key'))?.draft || null,
@@ -1255,15 +1258,6 @@ const globalEmailRuntime = window.TaskMDAEmailGenerator.createModule({
   getUserName: () => currentUser.name
 });
 
-const viaAnnuaireUiRuntime = window.TaskMDAViaAnnuaireUI.createModule({
-  fetchJson: fetchJsonWithTimeout,
-  loadSettings: (key) => getDecrypted('appSettings', key, 'key'),
-  saveSettings: (row) => putEncrypted('appSettings', row, 'key'),
-  isAppAdmin,
-  runWithLoading,
-  notify: showToast
-});
-
 // Rubriques de la page « Menu et rubriques » : la rubrique du menu, et la section de ses onglets.
 const SETTINGS_VIEWS = [
   ['', 'project'], ['tasks', 'globalTasks'], ['calendar', 'globalCalendar'], ['docs', ''], ['notes', 'globalNotes'], ['messages', ''],
@@ -1372,8 +1366,7 @@ settingsRuntime = window.TaskMDASettings.createModule({
   read: readSettings,
   tools: {
     courriels: () => globalEmailRuntime.render(),
-    dossiers: watchedFoldersRuntime.renderList,
-    lieux: viaAnnuaireUiRuntime.render
+    dossiers: watchedFoldersRuntime.renderList
   },
   actions: {
     isAdmin: () => isAppAdmin(),
@@ -1381,11 +1374,7 @@ settingsRuntime = window.TaskMDASettings.createModule({
     forgetIdentity: forgetUserIdentity,
     readImage: fileToDataUrl,
     saveTheme: (choice) => applyTheme(choice),
-    saveDisplay: async (patch) => {
-      viewOptions = normalizeViewOptions({ ...viewOptions, ui: { ...viewOptions.ui, ...patch } });
-      await putEncrypted('appSettings', { key: 'viewOptions', value: viewOptions, updatedAt: Date.now() }, 'key');
-      applyWorkspaceWidthMode();
-    },
+    saveDisplay,
     saveWords: setProfanityFilterMode,
     enableBackup: autoBackupRuntime.enable,
     disableBackup: autoBackupRuntime.disable,

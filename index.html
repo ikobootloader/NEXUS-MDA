@@ -19,10 +19,10 @@
   <script src="vendor/quill.min.js"></script>
   <script src="vendor/quill-image-resize.min.js"></script>
   <link rel="stylesheet" href="css/taskmda-palette.css?v=20261227-96">
-  <link rel="stylesheet" href="css/taskmda-team.css?v=20261231-13">
+  <link rel="stylesheet" href="css/taskmda-team.css?v=20270101-02">
   <link rel="stylesheet" href="vendor/pptxjs.css">
   <link rel="stylesheet" href="css/taskmda-workflow.css?v=20261231-10">
-  <link rel="stylesheet" href="css/taskmda-utilities.css?v=20261231-12">
+  <link rel="stylesheet" href="css/taskmda-utilities.css?v=20270101-02">
   <script src="js/taskmda-crypto.js?v=20261231-01"></script>
 </head>
 <body>
@@ -270,66 +270,6 @@
                 <ul id="file-watchers-list" class="settings-rows"></ul>
                 <p id="file-watchers-empty" class="settings-empty">Aucun dossier surveillé.</p>
                 <div class="settings-foot"><button type="button" id="btn-create-file-watcher" class="home-link">Surveiller un dossier</button></div>
-              </section>
-            </div>
-
-            <div id="settings-tool-lieux" class="hidden" data-tool="lieux">
-              <section class="panel settings-block">
-                <div class="project-segment settings-segment" role="group" aria-label="Chercher">
-                  <button type="button" id="btn-annuaire-subtab-esms">Un établissement</button>
-                  <button type="button" id="btn-annuaire-subtab-addresses">Une adresse</button>
-                </div>
-                <div id="annuaire-subpanel-esms">
-                  <div class="settings-add">
-                    <input type="search" id="via-annuaire-live-keyword" class="project-input" placeholder="Nom, commune ou numéro FINESS" aria-label="Nom, commune ou numéro FINESS">
-                    <select id="via-annuaire-live-domain" class="project-input" aria-label="Public">
-                      <option value="PH">Personnes handicapées</option>
-                      <option value="PA">Personnes âgées</option>
-                    </select>
-                    <select id="via-annuaire-live-departement" class="project-input" aria-label="Département"></select>
-                    <select id="via-annuaire-live-sort" class="project-input" aria-label="Trier">
-                      <option value="name">Trier par nom</option>
-                      <option value="city">Trier par ville</option>
-                    </select>
-                  </div>
-                  <div class="settings-results-head">
-                    <p id="via-annuaire-live-meta" role="status"></p>
-                    <button type="button" id="btn-via-annuaire-live-prev" class="settings-remove" aria-label="Page précédente" disabled><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
-                    <button type="button" id="btn-via-annuaire-live-next" class="settings-remove" aria-label="Page suivante" disabled><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
-                  </div>
-                  <div id="via-annuaire-live-results"></div>
-                  <label class="settings-check"><input type="checkbox" id="via-annuaire-live-audit">Afficher le contrôle des fiches</label>
-                  <p class="settings-muted">Source : FINESS. La fiche s’ouvre dans ViaTrajectoire.</p>
-                </div>
-                <div id="annuaire-subpanel-addresses" class="hidden">
-                  <div class="settings-add">
-                    <input type="search" id="via-annuaire-ban-query" class="project-input" placeholder="Numéro, rue, lieu-dit ou commune" aria-label="Adresse">
-                    <input type="text" id="via-annuaire-ban-postcode" class="project-input" placeholder="Code postal" aria-label="Code postal">
-                    <input type="text" id="via-annuaire-ban-city" class="project-input" placeholder="Commune" aria-label="Commune">
-                    <select id="via-annuaire-ban-type" class="project-input" aria-label="Type d’adresse">
-                      <option value="">Tous les types</option>
-                      <option value="housenumber">Numéro</option>
-                      <option value="street">Voie</option>
-                      <option value="locality">Lieu-dit</option>
-                      <option value="municipality">Commune</option>
-                    </select>
-                  </div>
-                  <p id="via-annuaire-ban-meta" class="settings-muted" role="status"></p>
-                  <div id="via-annuaire-ban-results"></div>
-                  <p class="settings-muted">Source : Base Adresse Nationale.</p>
-                </div>
-              </section>
-              <section id="via-annuaire-access" class="panel settings-block hidden">
-                <h5>E-mails des établissements</h5>
-                <p class="settings-lead">Facultatif. Ils viennent de l’Annuaire Santé. <span id="via-annuaire-status"></span></p>
-                <div class="setting">
-                  <div><label class="settings-name" for="via-annuaire-ror-endpoint-input">Adresse du service</label></div>
-                  <div class="setting-control"><input type="text" id="via-annuaire-ror-endpoint-input" class="project-input" placeholder="https://"></div>
-                </div>
-                <div class="setting">
-                  <div><label class="settings-name" for="via-annuaire-ror-apikey-input">Clé d’accès</label><p>Selon votre contrat avec l’Annuaire Santé.</p></div>
-                  <div class="setting-control"><input type="password" id="via-annuaire-ror-apikey-input" class="project-input" autocomplete="off"><button type="button" id="btn-via-annuaire-ror-test" class="home-link">Tester</button></div>
-                </div>
               </section>
             </div>
           </div>
@@ -796,6 +736,7 @@
       <header class="task-sheet-head">
         <div class="task-sheet-bar">
           <h2 id="feed-sheet-kind" class="sheet-kind">Information</h2>
+          <span id="feed-sheet-zoom" class="reader-zoom" role="group" aria-label="Taille du texte"></span>
           <button id="feed-sheet-large" type="button" class="project-icon-btn" data-act="large" aria-pressed="false" aria-label="Agrandir la fiche" title="Agrandir la fiche"><span class="material-symbols-outlined" aria-hidden="true">open_in_full</span></button>
           <button id="feed-sheet-menu-button" type="button" class="project-icon-btn" data-act="menu" popovertarget="feed-sheet-menu" aria-label="Autres actions" title="Autres actions"><span class="material-symbols-outlined" aria-hidden="true">more_horiz</span></button>
           <div id="feed-sheet-menu" class="popup-menu" popover></div>
@@ -870,12 +811,12 @@
   <script src="js/taskmda-libraries.js?v=20261231-13"></script>
   <script src="js/taskmda-ui.js?v=20261231-12"></script>
   <script src="js/taskmda-extensions.js?v=20261231-13"></script>
-  <script src="extensions/liste.js?v=20261231-13"></script>
+  <script src="extensions/liste.js?v=20270101-02"></script>
   <script src="js/taskmda-theme.js?v=20261227-96"></script>
   <script src="js/taskmda-recurrence.js?v=20261227-96"></script>
   <script src="js/taskmda-tasks.js?v=20261227-96"></script>
   <script src="js/taskmda-editor-tables.js?v=20261228-110"></script>
-  <script src="js/taskmda-editor.js?v=20261231-04"></script>
+  <script src="js/taskmda-editor.js?v=20270101-01"></script>
   <script src="js/taskmda-workflow.js?v=20261231-03"></script>
   <script src="js/taskmda-workflow-sample.js?v=20261227-96"></script>
   <script src="js/taskmda-workflow-screen.js?v=20261231-03"></script>
@@ -891,10 +832,10 @@
   <script src="js/taskmda-agenda.js?v=20261227-96"></script>
   <script src="js/taskmda-library.js?v=20261231-02"></script>
   <script src="js/taskmda-item-sheet.js?v=20261231-12"></script>
-  <script src="js/taskmda-feed-sheet.js?v=20261231-02"></script>
+  <script src="js/taskmda-feed-sheet.js?v=20270101-01"></script>
   <script src="js/taskmda-feed.js?v=20261231-02"></script>
   <script src="js/taskmda-messenger.js?v=20261227-99"></script>
-  <script src="js/taskmda-note-export.js?v=20261228-111"></script>
+  <script src="js/taskmda-note-export.js?v=20270101-01"></script>
   <script src="js/taskmda-doc-editor.js?v=20261227-96"></script>
   <script src="js/taskmda-document-versions.js?v=20261231-12"></script>
   <script src="js/taskmda-items.js?v=20261231-12"></script>
@@ -905,7 +846,7 @@
   <script src="js/taskmda-si.js?v=20261229-02"></script>
   <script src="js/taskmda-project-members-domain.js?v=20261231-12"></script>
   <script src="js/taskmda-task-lifecycle-domain.js?v=20261231-12"></script>
-  <script src="js/taskmda-reader.js?v=20261231-02"></script>
+  <script src="js/taskmda-reader.js?v=20270101-01"></script>
   <script src="js/taskmda-pdf-reader.js?v=20261231-04"></script>
   <script src="js/taskmda-word-reader.js?v=20261231-05"></script>
   <script src="js/taskmda-doc.js?v=20261231-12"></script>
@@ -913,10 +854,8 @@
   <script src="js/taskmda-hierarchy.js?v=20261231-12"></script>
   <script src="js/taskmda-document-storage.js?v=20261231-12"></script>
   <script src="js/taskmda-email-generator.js?v=20261231-12"></script>
-  <script src="js/taskmda-help.js?v=20261231-13"></script>
+  <script src="js/taskmda-help.js?v=20270101-02"></script>
   <script src="js/taskmda-file-watcher.js?v=20261227-96"></script>
-  <script src="js/taskmda-finess.js?v=20261231-13"></script>
-  <script src="js/taskmda-via-annuaire.js?v=20261231-13"></script>
   <script src="js/taskmda-feed-digest-mime.js?v=20261230-09"></script>
   <script src="js/taskmda-feed-digest-pdf.js?v=20261227-96"></script>
   <script src="js/taskmda-backup.js?v=20261231-01"></script>
@@ -939,18 +878,18 @@
   <script src="js/taskmda-home.js?v=20261231-09"></script>
   <script src="js/taskmda-task-export.js?v=20261227-96"></script>
   <script src="js/taskmda-document-trash.js?v=20261227-96"></script>
-  <script src="js/taskmda-settings.js?v=20261231-13"></script>
-  <script src="js/taskmda-team-base.js?v=20261231-03"></script>
+  <script src="js/taskmda-settings.js?v=20270101-02"></script>
+  <script src="js/taskmda-team-base.js?v=20270101-02"></script>
   <script src="js/taskmda-team-state.js?v=20261231-13"></script>
   <script src="js/taskmda-team-events.js?v=20261231-12"></script>
   <script src="js/taskmda-team-identity.js?v=20261231-12"></script>
   <script src="js/taskmda-team-folder.js?v=20261231-06"></script>
   <script src="js/taskmda-team-sync.js?v=20261231-03"></script>
   <script src="js/taskmda-team-sharing.js?v=20261229-02"></script>
-  <script src="js/taskmda-team-views.js?v=20261231-13"></script>
+  <script src="js/taskmda-team-views.js?v=20270101-01"></script>
   <script src="js/taskmda-team-ui.js?v=20261231-03"></script>
   <script src="js/taskmda-team-transfer.js?v=20261231-01"></script>
-  <script src="js/taskmda-team-catalogs.js?v=20261231-12"></script>
+  <script src="js/taskmda-team-catalogs.js?v=20270101-02"></script>
   <script src="js/taskmda-team-search.js?v=20261229-02"></script>
   <script src="js/taskmda-team-home.js?v=20261231-09"></script>
   <script src="js/taskmda-team-notifications.js?v=20261231-03"></script>
@@ -961,7 +900,7 @@
   <script src="js/taskmda-team-project-page.js?v=20261227-98"></script>
   <script src="js/taskmda-team-hierarchy.js?v=20261231-03"></script>
   <script src="js/taskmda-team-notes.js?v=20261231-12"></script>
-  <script src="js/taskmda-team-docx.js?v=20261228-111"></script>
+  <script src="js/taskmda-team-docx.js?v=20270101-01"></script>
   <script src="js/taskmda-team-tasks.js?v=20261231-12"></script>
   <script src="js/taskmda-team-documents.js?v=20261231-12"></script>
   <script src="js/taskmda-team-messages.js?v=20261231-12"></script>
@@ -972,7 +911,7 @@
   <script src="js/taskmda-team-import.js?v=20261227-96"></script>
   <script src="js/taskmda-team-attachments.js?v=20261231-03"></script>
   <script src="js/taskmda-team-extensions.js?v=20261231-13"></script>
-  <script src="js/taskmda-team.js?v=20261231-13"></script>
-  <script src="js/taskmda-team-start.js?v=20261231-03"></script>
+  <script src="js/taskmda-team.js?v=20270101-02"></script>
+  <script src="js/taskmda-team-start.js?v=20270101-02"></script>
 </body>
 </html>

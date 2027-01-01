@@ -349,8 +349,12 @@ const ROWS_CHECKED_KEY = 'taskmda_rows_checked';
 // Les trois derniers étaient laissés en clair jusqu'en décembre 2026.
 const PLAIN_ROW_FIELDS = ['_encrypted', '_isEncrypted', 'projectId', 'timestamp', 'type', 'author'];
 
-/** Jusqu'en décembre 2026, une déconnexion pendant une réception pouvait laisser des lignes en clair : chiffrées une fois pour toutes. */
+/**
+ * Jusqu'en décembre 2026, une déconnexion pendant une réception pouvait laisser des lignes en clair : chiffrées une fois pour toutes.
+ * La clé d'accès à l'Annuaire Santé, dont la page n'existe plus depuis janvier 2027, est effacée.
+ */
 async function encryptPlainRows() {
+  await getDatabase().delete('appSettings', 'viaAnnuaireRorSettings');
   if (localStorage.getItem(ROWS_CHECKED_KEY)) return;
   for (const [storeName, idField] of Object.entries(DATA_EXPORT_STORES)) {
     for (const stored of await getDatabase().getAll(storeName)) {

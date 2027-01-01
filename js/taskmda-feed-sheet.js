@@ -32,6 +32,7 @@
     let isSending = false;
     let draftTimer = 0;
     let menuActions = [];
+    let readingZoom = null; // taille du texte, pour qui lit
     let typedMention = ''; // ce qui suit « @ », pendant la frappe
     const added = new Set(); // liens ajoutés, encore vides
     const drawn = new Map();
@@ -152,6 +153,8 @@
       byId('body').scrollTop = 0;
       ['text-block', 'infos', 'more', 'foot'].forEach((block) => byId(block).classList.toggle('hidden', !writes));
       byId('read').classList.toggle('hidden', writes);
+      byId('zoom').classList.toggle('hidden', writes);
+      readingZoom.show(opts.getReadingZoom());
       opts.setMenuCompact(true);
       if (writes) {
         setAllTools(false);
@@ -481,6 +484,9 @@
 
     function bindDom() {
       const root = document.getElementById('feed-sheet');
+      readingZoom = global.TaskMDAReader.createZoom({
+        bar: byId('zoom'), area: byId('read'), steps: opts.readingZooms, labels: ['Réduire le texte', 'Agrandir le texte'], icons: ['text_decrease', 'text_increase'], onChange: opts.saveReadingZoom
+      });
       root.addEventListener('click', ({ target }) => {
         const menuAction = target.closest('[data-menu-action]');
         const person = target.closest('[data-mention]');

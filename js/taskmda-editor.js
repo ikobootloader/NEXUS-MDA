@@ -36,6 +36,7 @@
 
 const EDITOR_TOOLBAR = [
   [{ header: [1, 2, 3, false] }],
+  [{ size: ['small', false, 'large', 'huge'] }],
   ['bold', 'italic', 'underline', 'blockquote'],
   [{ list: 'ordered' }, { list: 'bullet' }],
   ['code', 'code-block'],

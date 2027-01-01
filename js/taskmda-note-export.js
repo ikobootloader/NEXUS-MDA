@@ -15,7 +15,7 @@ h1{margin:0 0 8px;font-size:24px}.meta{color:#64748b;font-size:12px;margin-botto
 .chip-theme{background:#ecfdf5;border-color:#a7f3d0;color:#047857}article{margin-top:20px;line-height:1.6}article img{max-width:100%;height:auto}
 article p{margin:0 0 8px}article h1{font-size:21px}article h2{font-size:18px}article h3{font-size:16px}article ul{list-style:disc}article ol{list-style:decimal}
 article ul,article ol{margin:0 0 8px;padding-left:24px}
-article table{margin:0 0 8px;border-collapse:collapse}article :is(td,th){padding:5px 8px;border:1px solid #cbd5e1;text-align:left;vertical-align:top}article{print-color-adjust:exact}article th{background:#f1f5f9}article .ql-align-center{text-align:center}article .ql-align-right{text-align:right}article .ql-align-justify{text-align:justify}article :is(td,th) p{margin:0}@media print{body{padding:0}}`;
+article table{margin:0 0 8px;border-collapse:collapse}article :is(td,th){padding:5px 8px;border:1px solid #cbd5e1;text-align:left;vertical-align:top}article{print-color-adjust:exact}article th{background:#f1f5f9}article .ql-align-center{text-align:center}article .ql-align-right{text-align:right}article .ql-align-justify{text-align:justify}article .ql-size-small{font-size:.85em}article .ql-size-large{font-size:1.35em}article .ql-size-huge{font-size:1.75em}article :is(td,th) p{margin:0}@media print{body{padding:0}}`;
 
   /**
    * - `readHtml(note)` : contenu mis en forme et sûr ; `getAuthorName(note)` ;

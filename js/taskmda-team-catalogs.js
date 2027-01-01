@@ -408,9 +408,3 @@ const setActiveSidebarNav = (navKey) => shellUiRuntime?.setActiveSidebarNav(navK
 function setActiveWorkflowSidebarGroup(group) {
   localStorage.setItem('taskmda_sidebar_workflow_group', group);
 }
-
-async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 18000) {
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs), headers: { Accept: 'application/json', ...options.headers } });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
-}
