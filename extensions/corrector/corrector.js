@@ -7,9 +7,10 @@
   'use strict';
 
   const { icon } = global.TaskMDAProjectScreen;
-  const { findPersonalData, splitText, compare, findChangedFacts, findVocabulary } = global.TaskMDACorrectorTexts;
+  const { readPartialAnswer, findPersonalData, splitText, compare, findChangedFacts, findVocabulary } = global.TaskMDACorrectorTexts;
 
   const MAX_LENGTH = 10000;
+  const IDLE_MS = 5 * 60000;
   const LANGUAGE = { expectedInputs: [{ type: 'text', languages: ['fr'] }], expectedOutputs: [{ type: 'text', languages: ['fr'] }] };
   /** Réponse imposée : sans elle, un petit modèle ajoute volontiers « Voici le texte corrigé : ». */
   const ANSWER = { type: 'object', properties: { texte: { type: 'string' } }, required: ['texte'], additionalProperties: false };
@@ -50,6 +51,7 @@ RQTH : reconnaissance de la qualité de travailleur handicapé`;
     'L’IA est celle du navigateur : elle travaille sur votre poste, et vos textes ne sont ni envoyés ni enregistrés.',
     'Ne saisissez pourtant aucune donnée personnelle ou sensible. NEXUS repère les numéros, les e-mails et les dates de naissance, mais ni les noms ni les informations de santé.',
     'Relisez toujours : l’IA peut se tromper, ou changer le sens d’une phrase.',
+    'Seuls les passages modifiés depuis la dernière proposition sont retraités. Relancer sans rien changer refait tout.',
     'Le vocabulaire du service indique à l’IA le sens de vos sigles et de vos termes. Il est propre à ce poste.'
   ];
   /** Sans IA prête, l'écran dit pourquoi et ce qui est possible. */
@@ -93,6 +95,9 @@ RQTH : reconnaissance de la qualité de travailleur handicapé`;
     let root = null;
     let work = null; // AbortController du travail en cours : téléchargement ou proposition
     let proposal = '';
+    let ready = null; // { system, session } : la créer est long, elle sert donc d'une proposition à l'autre
+    let idleTimer = 0;
+    let answers = new Map(); // passages de la dernière proposition, en mémoire seulement : mode et texte -> réponse
 
     const part = (name) => root.querySelector(`[data-corr="${name}"]`);
     const modeOf = () => root.querySelector('[name="corr-mode"]:checked').value;
@@ -140,35 +145,39 @@ RQTH : reconnaissance de la qualité de travailleur handicapé`;
       }
     }
 
-    async function askOnce(base, message) {
+    /** L'IA occupe beaucoup de mémoire : elle est rendue après une panne, un arrêt, ou cinq minutes sans travail. */
+    function releaseSession() {
+      clearTimeout(idleTimer);
+      ready?.session.destroy();
+      ready = null;
+    }
+
+    async function getSession({ system, example }, vocabulary) {
+      const fullSystem = vocabulary.length ? `${system}\n\nVocabulaire du service, à respecter :\n${vocabulary.join('\n')}` : system;
+      if (ready?.system !== fullSystem) {
+        releaseSession();
+        const initialPrompts = [{ role: 'system', content: fullSystem }];
+        if (example) initialPrompts.push({ role: 'user', content: example[0] }, { role: 'assistant', content: JSON.stringify({ texte: example[1] }) });
+        ready = { system: fullSystem, session: await global.LanguageModel.create({ ...LANGUAGE, signal: work.signal, initialPrompts }) };
+      }
+      return ready.session;
+    }
+
+    /** Chaque passage part d'une copie de la session : aucun ne garde la trace du précédent. `onText` reçoit le texte à mesure qu'il s'écrit. */
+    async function ask(base, message, onText) {
       const { signal } = work;
       const session = await base.clone({ signal });
       try {
-        const answer = JSON.parse(await session.prompt(message, { signal, responseConstraint: ANSWER })).texte.trim();
+        let json = '';
+        for await (const chunk of session.promptStreaming(message, { signal, responseConstraint: ANSWER })) {
+          json += chunk;
+          onText(readPartialAnswer(json));
+        }
+        const answer = JSON.parse(json).texte.trim();
         if (!answer) throw new Error('Empty answer');
         return answer;
       } finally {
         session.destroy();
-      }
-    }
-
-    /** Une conversation neuve par morceau : aucun ne garde la trace du précédent. */
-    async function ask({ system, example }, vocabulary, messages, onStep) {
-      const { signal } = work;
-      const terms = vocabulary.length ? `\n\nVocabulaire du service, à respecter :\n${vocabulary.join('\n')}` : '';
-      const initialPrompts = [{ role: 'system', content: system + terms }];
-      if (example) initialPrompts.push({ role: 'user', content: example[0] }, { role: 'assistant', content: JSON.stringify({ texte: example[1] }) });
-      const base = await global.LanguageModel.create({ ...LANGUAGE, signal, initialPrompts });
-      try {
-        const answers = [];
-        for (const message of messages) {
-          onStep(answers.length + 1);
-          // Un morceau fait de blancs seulement n'a rien à corriger : l'IA inventerait un texte.
-          answers.push(message && await askOnce(base, message));
-        }
-        return answers;
-      } finally {
-        base.destroy();
       }
     }
 
@@ -215,27 +224,59 @@ RQTH : reconnaissance de la qualité de travailleur handicapé`;
       if (!source.trim()) { notify('Écrivez d’abord un texte'); part('source').focus(); return; }
       if (source.length > MAX_LENGTH) { notify('Texte trop long : traitez-le en plusieurs fois'); return; }
       const reader = part('reader').value.trim();
-      const pieces = mode === 'draft' ? [] : splitText(source);
-      const messages = mode === 'draft'
-        ? [`Destinataire : ${reader || 'non précisé'}\nTon : ${part('tone').value}\nLongueur : ${LENGTHS[part('length').value]}\n\nCe que le texte doit dire :\n${source.trim()}`]
-        : pieces.map(({ body }) => body);
+      const pieces = mode === 'draft'
+        ? [{ before: '', body: `Destinataire : ${reader || 'non précisé'}\nTon : ${part('tone').value}\nLongueur : ${LENGTHS[part('length').value]}\n\nCe que le texte doit dire :\n${source.trim()}`, after: '' }]
+        : splitText(source);
+      const keyOf = (text) => `${mode}\n${text}`;
+      // Rien n'a changé : la personne veut une autre proposition.
+      const isNewTry = pieces.every(({ body }) => !body || answers.has(keyOf(body)));
+      clearTimeout(idleTimer);
       work = new AbortController();
       const controls = [...root.querySelectorAll('.corr-column input, .corr-column select, .corr-column textarea, .corr-column button')];
       controls.forEach((control) => { control.disabled = true; });
+      part('result').ariaBusy = 'true'; // un lecteur d'écran attend la fin au lieu de lire chaque mot
       part('result').innerHTML = `<h2>Proposition</h2><p class="corr-hint" data-corr="step">L’IA lit le texte…</p><progress aria-label="Travail en cours"></progress>
+        <div class="corr-proposal" data-corr="written" lang="fr" hidden></div>
         <div class="corr-actions"><button type="button" class="home-link" data-act="stop">Arrêter</button></div>`;
       try {
-        const answers = await ask(MODES[mode], findVocabulary(part('vocabulary').value, source), messages, (step) => {
-          if (messages.length > 1) part('step').textContent = `Partie ${step} sur ${messages.length}`;
-        });
-        proposal = mode === 'draft' ? answers[0] : pieces.map(({ before, after }, index) => before + answers[index] + after).join('');
+        const done = new Map();
+        let written = '';
+        let read = 0; // caractères déjà traités
+        const total = source.trim().length;
+        const show = (text, size = 0) => {
+          part('written').textContent = written + text;
+          part('written').hidden = !part('written').textContent;
+          if (part('written').hidden) return;
+          if (pieces.length === 1) part('step').textContent = 'L’IA écrit…';
+          // Une correction a la longueur du texte ; celle d'une rédaction n'est pas connue d'avance.
+          if (mode !== 'draft') part('result').querySelector('progress').value = Math.min((read + size) / total, 1);
+        };
+        for (const [index, { before, body, after }] of pieces.entries()) {
+          if (pieces.length > 1) part('step').textContent = `Partie ${index + 1} sur ${pieces.length}`;
+          // Un passage fait de blancs seulement n'a rien à corriger : l'IA inventerait un texte.
+          let answer = body && !isNewTry ? answers.get(keyOf(body)) : '';
+          if (body && !answer) {
+            const session = await getSession(MODES[mode], findVocabulary(part('vocabulary').value, source));
+            answer = await ask(session, body, (text) => show(before + text, Math.min(text.length, body.length)));
+          }
+          // La réponse aussi est connue : le texte remplacé par la proposition n'est pas retraité en entier.
+          [body, answer].forEach((text) => [answers, done].forEach((map) => map.set(keyOf(text), answer)));
+          written += before + answer + after;
+          read += body.length;
+          show('');
+        }
+        answers = done;
+        proposal = mode === 'draft' ? written.trim() : written;
         showProposal(mode, source);
       } catch (error) {
         const isStopped = error.name === 'AbortError';
+        releaseSession();
         if (!isStopped) console.error('Corrector failed:', error.name); // le message peut citer le texte
         part('result').innerHTML = isStopped ? WAITING : '<h2>Proposition</h2><p class="corr-hint">L’IA n’a pas terminé. Recommencez, ou essayez avec un texte plus court.</p>';
       } finally {
         work = null;
+        idleTimer = setTimeout(releaseSession, IDLE_MS);
+        part('result').ariaBusy = 'false';
         controls.forEach((control) => { control.disabled = false; });
         await refreshState();
       }
@@ -258,6 +299,7 @@ RQTH : reconnaissance de la qualité de travailleur handicapé`;
         part('reader').value = '';
         setSource('');
         proposal = '';
+        answers.clear();
         part('result').innerHTML = WAITING;
       },
       copy: () => navigator.clipboard.writeText(proposal).then(() => notify('Texte copié'), () => notify('Copie impossible')),
@@ -275,7 +317,9 @@ RQTH : reconnaissance de la qualité de travailleur handicapé`;
       root.addEventListener('click', ({ target }) => ACTIONS[target.closest('[data-act]')?.dataset.act]?.());
       root.addEventListener('change', ({ target }) => {
         if (target.name === 'corr-mode') showMode();
-        if (target === part('vocabulary')) void nexus.save('vocabulary', target.value).then(() => notify('Vocabulaire enregistré'));
+        if (target !== part('vocabulary')) return;
+        answers.clear(); // le sens d'un terme a pu changer
+        void nexus.save('vocabulary', target.value).then(() => notify('Vocabulaire enregistré'));
       });
       part('source').addEventListener('input', () => {
         showPersonalData();

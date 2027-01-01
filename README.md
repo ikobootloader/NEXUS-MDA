@@ -159,6 +159,7 @@ Fourni comme extension, **coupé par défaut** : il s'active sur chaque poste da
 
 - Orthographe seule, orthographe et reformulation, ou rédaction selon une demande.
 - L'IA intégrée à Chrome travaille sur le poste. Chrome 149 ou plus récent la télécharge une fois, à la demande : 22 Go libres, et 16 Go de mémoire ou une carte graphique de plus de 4 Go.
+- Texte affiché à mesure qu'il s'écrit ; seuls les paragraphes modifiés sont retraités.
 - Changements surlignés, nombres et sigles modifiés signalés, données personnelles reconnaissables repérées. **Ne pas y saisir de données personnelles ou sensibles, et relire chaque proposition.**
 
 ### RGPD

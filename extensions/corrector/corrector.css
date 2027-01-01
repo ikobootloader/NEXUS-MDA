@@ -104,10 +104,40 @@
   color: var(--text-secondary);
 }
 
+/* NEXUS retire aux barres leur dessin d'origine : remplissage et attente sont donc dessinés ici. */
 .corr-column progress,
 [data-corr="setup"] progress {
+  display: block;
   width: 100%;
-  accent-color: var(--primary);
+  height: 8px;
+  border-radius: 4px;
+  background: var(--project-border);
+  appearance: none;
+  overflow: hidden;
+}
+
+.corr-column progress::-webkit-progress-bar,
+[data-corr="setup"] progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.corr-column progress::-webkit-progress-value,
+[data-corr="setup"] progress::-webkit-progress-value {
+  border-radius: 4px;
+  background: var(--primary);
+  transition: inline-size 0.2s;
+}
+
+/* Durée inconnue : un reflet qui passe */
+.corr-column progress:indeterminate,
+[data-corr="setup"] progress:indeterminate {
+  background: linear-gradient(90deg, var(--project-border) 30%, var(--primary) 50%, var(--project-border) 70%) 0 0 / 250% 100%;
+  animation: corr-wait 1.6s linear infinite;
+}
+
+@keyframes corr-wait {
+  from { background-position: 100% 0; }
+  to { background-position: -66% 0; }
 }
 
 .corr-proposal {

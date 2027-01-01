@@ -26,16 +26,21 @@
   }
 
   /**
-   * Morceaux de `max` caractères environ, coupés entre deux lignes, sinon entre deux phrases : un petit modèle suit mieux un texte court.
+   * Morceaux coupés entre deux paragraphes dès `min` caractères ; au-delà de `max`, entre deux lignes, sinon entre deux phrases.
+   * Un petit modèle suit mieux un texte court, et un paragraphe modifié ne change pas les autres morceaux.
    * `before` et `after` : blancs autour du morceau, remis tels quels.
    */
-  function splitText(text, max = 1500) {
+  function splitText(text, min = 400, max = 1500) {
     const units = text.split(/(?<=\n)(?=[^\n])/).flatMap((line) => (line.length > max ? line.split(/(?<=[.!?…]\s+)(?=\S)/) : [line]));
     const pieces = [];
     units.forEach((unit) => {
-      if (pieces.length && pieces.at(-1).length + unit.length <= max) pieces[pieces.length - 1] += unit;
-      else pieces.push(unit);
+      const last = pieces.at(-1);
+      const isFull = last === undefined || last.length + unit.length > max || (last.length >= min && /\n[^\S\n]*\n$/.test(last));
+      if (isFull) pieces.push(unit);
+      else pieces[pieces.length - 1] += unit;
     });
+    // Une formule de politesse seule serait prise pour un message.
+    if (pieces.length > 1 && pieces.at(-1).length < min && pieces.at(-2).length + pieces.at(-1).length <= max) pieces.push(pieces.splice(-2).join(''));
     return pieces.map((piece) => {
       const [, before, body, after] = piece.match(/^(\s*)([\s\S]*?)(\s*)$/);
       return { before, body, after };
@@ -110,5 +115,11 @@
     });
   }
 
-  global.TaskMDACorrectorTexts = { findPersonalData, splitText, compare, findChangedFacts, findVocabulary };
+  /** Texte déjà lisible dans une réponse `{"texte": "…"}` encore incomplète. */
+  function readPartialAnswer(json) {
+    const [, text = ''] = json.match(/^\s*\{\s*"texte"\s*:\s*"((?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-f]{4}))*)/i) || [];
+    return JSON.parse(`"${text}"`);
+  }
+
+  global.TaskMDACorrectorTexts = { readPartialAnswer, findPersonalData, splitText, compare, findChangedFacts, findVocabulary };
 }(window));

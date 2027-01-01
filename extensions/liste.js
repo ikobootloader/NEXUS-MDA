@@ -20,7 +20,7 @@ TaskMDAExtensions.declare([{
 }, {
   "id": "corrector",
   "name": "Correcteur",
-  "version": "1.0.2",
+  "version": "1.1.1",
   "author": "Frédérick Murat",
   "description": "Orthographe, reformulation et rédaction, avec l’IA intégrée au navigateur : les textes ne quittent pas le poste.",
   "api": 1,

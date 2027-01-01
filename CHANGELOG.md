@@ -1,5 +1,16 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Janvier 2027 (Correcteur 1.1.1, barre de progression)
+
+- **Corrigé** : la barre restait grise pendant le travail de l'IA. Elle se remplit à mesure que le texte est traité ; un reflet la parcourt quand la durée n'est pas connue (préparation de l'IA, rédaction d'un texte).
+
+## Mise à jour incrémentale - Janvier 2027 (Correcteur 1.1.0, plus rapide)
+
+- **L'IA reste prête** d'une proposition à l'autre, au lieu d'être préparée à chaque clic. Elle occupe de la mémoire : elle est rendue après cinq minutes sans travail.
+- **Seuls les paragraphes modifiés sont retraités**, y compris après « Remplacer mon texte » ou un arrêt en cours de route. Relancer sans rien changer refait tout, pour obtenir une autre proposition.
+- **Le texte s'affiche à mesure que l'IA l'écrit** ; les changements surlignés viennent à la fin.
+- Ces passages sont gardés en mémoire seulement, et effacés avec « Effacer » ou à la déconnexion.
+
 ## Mise à jour incrémentale - Janvier 2027 (Correcteur coupé par défaut)
 
 - **Le Correcteur (1.0.2) n'est plus actif d'office** : il n'apparaît pas et rien n'en est chargé tant qu'on ne l'active pas dans `Réglages › Extensions`, sur chaque poste. Le vocabulaire déjà enregistré est gardé.
