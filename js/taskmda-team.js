@@ -330,7 +330,7 @@ projectScreenRuntime = window.TaskMDAProjectScreen.createModule({
   openDocument: openDocumentByRef,
   editDocument: (id) => itemsRuntime.editDocument(id),
   addDocuments: (files) => itemsRuntime.addToProject(currentProjectId, files),
-  pickLinkedFiles: () => pickLinkedDocuments({ scope: 'project', projectId: currentProjectId, rubric: 'project-doc-upload' }),
+  pickLinkedFiles: pickLinkedDocuments,
   removeDocument: deleteProjectDocument,
   removeAttachment,
   onLibraryRendered: () => void documentTrash.updateButton('btn-project-docs-trash', currentProjectId)
@@ -529,7 +529,11 @@ itemsRuntime = window.TaskMDAItems.createModule({
   storeFiles: (files, place) => runWithLoading(() => docStorageBindingRuntime.storeDocumentFiles(files, place)),
   pickLinkedFiles: pickLinkedDocuments,
   resolveDocument: (doc) => docStorageBindingRuntime.resolveDocument(docPreviewModalUiRuntime.parseDocumentPreviewRef(encodeDocumentPreviewRef(doc))),
-  renderPreview: (element, doc) => docPreviewModalUiRuntime.renderPreviewContent(element, { data: doc?.data, type: doc?.type, name: doc?.name }),
+  renderPreview(element, doc) {
+    if (!doc?.problem) return docPreviewModalUiRuntime.renderPreviewContent(element, { data: doc?.data, type: doc?.type, name: doc?.name });
+    element.innerHTML = `<p class="task-sheet-empty" role="status">${escapeHtml(doc.problem)}</p>`;
+    return undefined;
+  },
   downloadDocument: (doc) => downloadDocumentByRef(encodeDocumentPreviewRef(doc)),
   readBytes: decodeDataUrlToBytes,
   downloadZip: (files, name) => downloadBlobFile(new Blob([buildZipStoreArchive(files)], { type: 'application/zip' }), `${name}_${formatExportDateTag()}.zip`, 'application/zip'),
@@ -620,8 +624,7 @@ feedRuntime = window.TaskMDAFeed.createModule({
   canManage: canManageGlobalPost,
   renderPeople: renderParticipantsStack,
   openReference: openGlobalFeedReference,
-  openFile: ({ doc, storagePath, name, type }) => (doc
-    ? openDocumentByRef(encodeDocumentPreviewRef(doc)) : openStoredAttachmentFromPath(storagePath, name, type)),
+  openFile: ({ doc, ...file }) => (doc ? openDocumentByRef(encodeDocumentPreviewRef(doc)) : downloadStoredFile(file)),
   async exportPost({ note, title, html, author, at }) {
     const source = note?.type === 'global-note' ? await nexusApi.notes.get(note.id) : null;
     await feedExport.open([{ title, html, author, updatedAt: at, theme: source?.theme || '', tags: source?.tags || [] }]);
@@ -644,6 +647,7 @@ feedRuntime = window.TaskMDAFeed.createModule({
   readDraft: async () => (await getDecrypted('appSettings', `feed-draft:${currentUser.userId}`, 'key'))?.draft || null,
   saveDraft: (draft) => putEncrypted('appSettings', { key: `feed-draft:${currentUser.userId}`, draft }, 'key'),
   storeFiles: (files) => runWithLoading(() => docStorageBindingRuntime.storeDocumentFiles(files, { scope: 'global', projectId: 'global', rubric: 'global-feed-attachment', theme: 'Fil-info' })),
+  pickLinkedFiles: pickLinkedDocuments,
   async createDocuments(files) {
     const ids = await createStandaloneDocuments(files, { theme: 'Fil-info', sharingMode: 'private' });
     return Promise.all(ids.map((id) => nexusApi.documents.get(id)));
@@ -772,7 +776,7 @@ messengerRuntime = window.TaskMDAMessenger.createModule({
   }
 });
 listsRuntime.addSections(itemsRuntime.createSections);
-sideSheet = window.TaskMDASideSheet.createModule({ notify: showToast, offerUndo, closeOthers: () => closeOtherSheets(sideSheet), setMenuCompact: compactMenu, formatFileSize, addFiles: addSheetFiles });
+sideSheet = window.TaskMDASideSheet.createModule({ notify: showToast, offerUndo, closeOthers: () => closeOtherSheets(sideSheet), setMenuCompact: compactMenu, pickLinkedFiles: pickLinkedDocuments, addFiles: addSheetFiles });
 const helpRuntime = window.TaskMDAHelp.createModule({
   sheet: sideSheet,
   getTopic: () => (workspaceMode === 'global' ? globalWorkspaceView : workspaceMode === 'project' || isProjectsListViewActive() ? 'projects' : 'dashboard')
@@ -810,7 +814,6 @@ siRuntime = window.TaskMDASi.createModule({
   parseYmd: parseYmdLocalToDate,
   simplify: normalizeSearch,
   uuid: uuidv4,
-  formatFileSize,
   notify: showToast,
   offerUndo,
   print: printDocument,
@@ -846,7 +849,6 @@ proposalsRuntime = window.TaskMDAProposals.createModule({
   toYmd,
   toHtml: plainTextToRichHtml,
   simplify: normalizeSearch,
-  formatFileSize,
   notify: showToast,
   offerUndo,
   isShown: () => isGlobalViewActive('proposals'),
@@ -954,9 +956,8 @@ taskSheetRuntime = window.TaskMDATaskSheet.createModule({
     insertFiles: insertFilesIntoTaskDescription
   },
   listDocuments: getProjectDocumentsForState,
-  formatSize: formatFileSize,
   storeFiles: storeTaskFiles,
-  pickLinkedFiles: (projectId) => pickLinkedDocuments({ scope: 'project', projectId: projectId || 'global', rubric: 'task-attachment' }),
+  pickLinkedFiles: pickLinkedDocuments,
   linkDocument: linkTaskDocument,
   openFile: (file, { index, ...place }) => openTaskFile(file, { ...place, sourceType: 'task-attachment', attachmentIndex: index }),
   openDocument: (doc, place) => openTaskFile(doc, { ...doc, ...place, sourceType: 'project-doc' }),
@@ -995,7 +996,7 @@ projectSheetRuntime = window.TaskMDAProjectSheet.createModule({
   share: setProjectSharing,
   setTheme: setProjectTheme,
   addFiles: addFilesToProject,
-  pickLinkedFiles: (projectId) => pickLinkedDocuments({ scope: 'project', projectId: projectId || 'pending-project', rubric: projectId ? 'project-edit-upload' : 'project-create-upload' }),
+  pickLinkedFiles: pickLinkedDocuments,
   async addPerson(projectId, name) {
     const state = await getProjectState(projectId);
     const added = await projectMembersDomainRuntime.addMemberByName(state, name);
@@ -1102,7 +1103,7 @@ const docStorageBindingRuntime = window.TaskMDADocStorageBinding.createModule({
   getProjectState,
   documentsApi: nexusApi.documents,
   normalizeSearch,
-  resolveLinkedDocumentDataForRuntime,
+  readLinkedFile,
   showToast,
   uuidv4
 });

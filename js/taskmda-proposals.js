@@ -59,7 +59,7 @@
    * - `api` : `NexusAPI.proposals` ; `tasksApi`, `postsApi` ; `sheet` : fiche commune ; `offerUndo(message, result, refresh)`, `notify` ;
    * - `loadVoters()` : `[{ key, label, count }]`, agents, comptes et unités de Workflow, `count` étant le nombre de comptes autres que le mien ;
    * - `loadMyKeys()` : mes clés parmi elles ; `isMe(userId)`, `canManage(proposal)`, `getUserName(userId, name)` ;
-   * - `listDocuments()`, `openDocument(id)`, `shareDocument(id)`, `formatFileSize` ; `composeProject(project, onCreated)`, `openReference(type, id)` ;
+   * - `listDocuments()`, `openDocument(id)`, `shareDocument(id)` ; `composeProject(project, onCreated)`, `openReference(type, id)` ;
    * - `isShareable()` : une proposition peut partir vers l'équipe ;
    * - `announce(title, body, details)` : notification, une seule fois par `details.dedupeKey`.
    */
@@ -266,11 +266,13 @@
       return ui.block('Suite donnée', `${rows ? `<ul class="side-rows">${rows}</ul>` : ''}${buttons}`);
     }
 
+    const listFiles = ({ docIds }) => docIds.map((id) => documents.get(id)).filter(Boolean);
+
     function renderReading(proposal, ui) {
-      const files = proposal.docIds.map((id) => documents.get(id)).filter(Boolean).map(({ id, name, size }) => `<li>${icon('description')}<div class="project-task-main">${ui.textButton(escapeHtml(name || 'Document'), `data-act="open-file" data-value="${escapeHtml(id)}"`)}<p class="list-details">${escapeHtml(opts.formatFileSize(size))}</p></div></li>`).join('');
+      const files = ui.fileRows(listFiles(proposal).map((file) => ({ file, symbol: 'description', open: `data-act="open-file" data-value="${escapeHtml(file.id)}"` })));
       const details = [labelOf(TYPES, proposal.type), authorOf(proposal), `le ${formatDay(proposal.textAt)}`, proposal.dueDate && isOpen(proposal) && `réponse souhaitée avant le ${formatDay(`${proposal.dueDate}T00:00`)}`].filter(Boolean).join(', ');
       const advice = proposal.isMine && ['question', 'refused'].includes(proposal.status) && !proposal.archivedAt ? '<p class="task-sheet-empty">Modifiez la proposition pour répondre : chacun redonnera son avis.</p>' : '';
-      return `${ui.block('', `<div class="project-tools">${tag(STATUSES, proposal.status)}${importanceBadge(proposal.importance)}${canRewrite(proposal) ? `<div class="project-tools-end">${ui.textButton('Modifier', 'data-act="rewrite"')}</div>` : ''}</div><p class="list-details">${escapeHtml(details)}</p>${proposal.content ? paragraph(proposal.content) : ''}${files ? `<ul class="side-rows">${files}</ul>` : ''}`)}
+      return `${ui.block('', `<div class="project-tools">${tag(STATUSES, proposal.status)}${importanceBadge(proposal.importance)}${canRewrite(proposal) ? `<div class="project-tools-end">${ui.textButton('Modifier', 'data-act="rewrite"')}</div>` : ''}</div><p class="list-details">${escapeHtml(details)}</p>${proposal.content ? paragraph(proposal.content) : ''}`)}${files && ui.block('Documents', files)}
         ${renderAnswer(proposal, ui)}
         ${ui.block('Validation', `<p class="task-sheet-empty">${labelOf(RULES, proposal.rule)}</p><ul class="side-rows">${proposal.voices.map(renderVoice).join('')}</ul>${advice}`)}
         ${renderFollowUps(proposal, ui)}`;
@@ -281,12 +283,17 @@
     function renderWriting(draft, ui) {
       const pills = draft.validators.map(({ key, label }) => `<li><span>${escapeHtml(label)}</span><button type="button" data-act="drop-validator" data-value="${escapeHtml(key)}" aria-label="Retirer ${escapeHtml(label)}">${icon('close')}</button></li>`).join('');
       const free = voters.filter(({ key }) => !draft.validators.some((item) => item.key === key)).map(({ label }) => label);
-      const kept = draft.docIds.map((id) => documents.get(id)).filter(Boolean).map(({ id, name, sharingMode, sourceProjectId }) => `<li>${icon('description')}<div class="project-task-main">${escapeHtml(name || 'Document')}${sharingMode === 'shared' || sourceProjectId ? '' : `<p class="list-details">Visible par vous seul : les validateurs ne le verront pas. ${ui.textButton('Partager avec l’équipe', `data-act="share-file" data-value="${escapeHtml(id)}"`)}</p>`}</div>${ui.iconButton('close', 'Retirer', `data-act="drop-file" data-value="${escapeHtml(id)}"`)}</li>`).join('');
+      const kept = listFiles(draft).map((file) => {
+        const value = `data-value="${escapeHtml(file.id)}"`;
+        const isShared = file.sharingMode === 'shared' || file.sourceProjectId;
+        return { file, symbol: 'description', open: `data-act="open-file" ${value}`, remove: `data-act="drop-file" ${value}`,
+          extra: isShared ? '' : `<p class="list-details">Visible par vous seul : les validateurs ne le verront pas. ${ui.textButton('Partager avec l’équipe', `data-act="share-file" ${value}`)}</p>` };
+      });
       const waiting = opts.isShareable() ? '' : '<p class="task-sheet-empty" role="status">Vos collègues la recevront quand ce poste sera relié à un dossier partagé protégé par un mot de passe d’équipe.</p>';
       return `${ui.block('', `${waiting}${draft.id ? '<p class="task-sheet-empty">Les avis déjà donnés seront redemandés si le texte, les documents ou les validateurs changent.</p>' : ''}${ui.choice('type', 'Type', TYPES)}${ui.choice('importance', 'Importance', IMPORTANCE_LEVELS)}${ui.area('content', 'Ce que vous proposez', 'Le problème, la solution, ce que cela change')}`)}
         ${ui.block('Qui valide', `${pills ? `<ul class="sheet-pills">${pills}</ul>` : ''}<input class="project-input" id="side-validators" data-input="validator" list="side-validators-list" placeholder="Un agent, une personne, un groupe, un service ou une communauté" aria-label="Ajouter un validateur" autocomplete="off">${ui.datalist('validators', free)}
           <p class="task-sheet-empty">Un agent répond en son nom ; la première personne qui répond au nom d’un groupe, d’un service ou d’une communauté engage l’unité.</p><div class="side-pair">${ui.choice('rule', 'Décision', RULES)}${ui.text('dueDate', 'Réponse souhaitée avant', { type: 'date' })}</div>`)}
-        ${ui.block('Documents', `${kept ? `<ul class="side-rows">${kept}</ul>` : ''}${ui.chosenFiles(draft.files)}${ui.fileZone}`)}`;
+        ${ui.block('Documents', `${ui.fileRows([...kept, ...ui.chosenFiles(draft.files)])}${ui.fileActions}`)}`;
     }
 
     function addValidator(draft, field) {

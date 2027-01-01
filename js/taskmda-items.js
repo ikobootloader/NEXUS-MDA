@@ -162,12 +162,6 @@
       return opts.refreshDocuments({ projectId: item.projectId });
     }
 
-    /** Fichiers d'un ordinateur (`File`), à ranger dans le dossier partagé, ou déjà liés à ce poste. */
-    async function storeFiles(files, place) {
-      const picked = files.filter((file) => file instanceof File);
-      return [...(picked.length ? await opts.storeFiles(picked, place) : []), ...files.filter((file) => !(file instanceof File))];
-    }
-
     async function addDocuments(files, { projectId, theme }) {
       if (projectId) {
         const added = await opts.addFilesToProject(projectId, files);
@@ -175,7 +169,7 @@
         if (isAdded && added.docIds.length === 1) await sheet.open('document', `${projectId}:project-doc:${added.docIds[0]}`);
         return;
       }
-      const stored = await storeFiles(files, { projectId: 'global', scope: 'global', rubric: 'global-doc-upload', theme: theme || DEFAULT_THEME });
+      const stored = await opts.storeFiles(files, { projectId: 'global', scope: 'global', rubric: 'global-doc-upload', theme: theme || DEFAULT_THEME });
       if (!stored.length) return;
       const ids = await opts.createStandaloneDocuments(stored, { theme: theme || DEFAULT_THEME, ...toSharing('document', false) });
       await run('document', ids.length > 1 ? `${ids.length} documents ajoutés` : 'Document ajouté', {
@@ -304,7 +298,7 @@
     async function addNoteFiles(target, files, { projectId, record }) {
       const theme = record.theme || DEFAULT_THEME;
       const noteId = projectId ? target.noteId : target;
-      const stored = await storeFiles(files, projectId
+      const stored = await opts.storeFiles(files, projectId
         ? { projectId, scope: 'project', rubric: 'project-note-upload', theme } : { projectId: 'global', scope: 'global', rubric: 'global-note-attachment', theme });
       if (!stored.length) return REFUSED;
       if (!projectId) {
@@ -326,10 +320,16 @@
         const note = await api.notes.get(target);
         return api.notes.update(target, { linkedDocIds: (note.linkedDocIds || []).filter((docId) => docId !== id) });
       }
-      const doc = { projectId: target.projectId, docId: id.split(':project-doc:')[1] };
-      const { linkedNoteIds } = await api.documents.get(doc);
-      const saved = await api.documents.update(doc, { linkedNoteIds: linkedNoteIds.filter((noteId) => noteId !== target.noteId) });
-      return saved.ok ? { ...saved, undo: () => api.documents.update(doc, { linkedNoteIds }) } : saved;
+      return linkNoteDocument(target, id.split(':project-doc:')[1], false);
+    }
+
+    /** Lie un document du projet à une note, ou retire ce lien. Comme pour une tâche, modifier la note suffit : le document n'est pas touché. */
+    async function linkNoteDocument({ projectId, noteId }, docId, isLinked = true) {
+      const doc = { projectId, docId };
+      const { linkedNoteIds = [] } = await api.documents.get(doc);
+      const write = (ids) => api.documents.update(doc, { linkedNoteIds: ids }, { system: true });
+      const saved = await write([...linkedNoteIds.filter((id) => id !== noteId), ...(isLinked ? [noteId] : [])]);
+      return saved.ok ? { ...saved, undo: () => write(linkedNoteIds) } : saved;
     }
 
     const library = {
@@ -360,7 +360,7 @@
       },
       copyDocumentPath,
       openTask: openDocumentTask,
-      pickLinkedFiles: () => opts.pickLinkedFiles({ scope: 'global', projectId: 'global', rubric: 'global-doc-link' }),
+      pickLinkedFiles: opts.pickLinkedFiles,
       addDocuments,
       loadNotes,
       openNote: (target) => sheet.open('note', target),
@@ -416,7 +416,7 @@
           projects: projectId && !projects.some(([key]) => key === projectId) ? [...projects, [projectId, projectName]] : projects,
           tasks: isAttachment ? item.tasks.map((task) => [task.taskId, task.title]) : state ? state.tasks.filter((task) => !task.archivedAt || (record.linkedTaskIds || []).includes(task.taskId)).map((task) => [task.taskId, task.title || 'Tâche']) : [],
           files: [],
-          summary: [global.TaskMDALibrary.KINDS[global.TaskMDALibrary.readKind(record)][0], item.size && opts.formatFileSize(item.size), item.at && `ajouté le ${new Date(item.at).toLocaleDateString('fr-FR')}`, item.author && `par ${item.author}`].filter(Boolean).join(', ')
+          summary: [global.TaskMDALibrary.KINDS[global.TaskMDALibrary.readKind(record)][0], item.size && opts.formatFileSize(item.size), item.at && `ajouté le ${new Date(item.at).toLocaleDateString('fr-FR')}`, item.author && `par ${item.author}`, global.TaskMDALibrary.describeLinkedFile(record).replace('Fichier lié', 'lié')].filter(Boolean).join(', ')
         };
       },
       async note(target, isFresh) {
@@ -425,9 +425,11 @@
         if (!record || (record.archivedAt && !projectId)) return null;
         const state = projectId ? await opts.getProjectState(projectId) : null;
         const documents = projectId ? opts.listProjectDocuments(state) : (await api.documents.list({ projects: false })).documents;
-        const files = documents.filter((doc) => (doc.linkedNoteIds || []).includes(record.noteId)).map((doc) => ({ id: projectId ? `${projectId}:project-doc:${doc.docId}` : doc.id, name: doc.name }));
+        const isLinked = (doc) => (doc.linkedNoteIds || []).includes(record.noteId);
+        const files = documents.filter(isLinked).map(({ id, docId, name, size, storageMode, linked }) => ({ id: projectId ? `${projectId}:project-doc:${docId}` : id, name, size, storageMode, linked }));
         return {
           record, projectId, ...readCalendar(target, record, readNoteText(record), await api.calendar.list()), projectName: state?.project.name || '', canEdit: !record.archivedAt && (state ? opts.canManageProjectNote(record, state) : opts.canManageNote(record)), files,
+          freeDocuments: projectId ? documents.filter((doc) => !isLinked(doc)).map(({ docId, name }) => [docId, name]) : [],
           canRestore: Boolean(record.archivedAt) && opts.canManageProjectNote(record, state),
           tasks: state ? listTaskChoices(state) : [], twin: isFresh && record.title && !projectId ? await findTwin(record) : null
         };
@@ -515,7 +517,7 @@
       showUndo: global.TaskMDAUI.showUndo,
       offerUndo: (message, result, kind) => offerUndo(kind, message, result),
       setMenuCompact: opts.setMenuCompact, closeOthers: opts.closeOtherSheets, getSharingIssue: opts.getSharingIssue, editor: opts.noteEditor,
-      readEventDates, readThemes, readNoteHtml, isPersonal, toSharing, create, update, mergeNotes, addNoteFiles, removeNoteFile, listActions,
+      readEventDates, readThemes, readNoteHtml, isPersonal, toSharing, create, update, mergeNotes, addNoteFiles, removeNoteFile, linkNoteDocument, listActions,
       blank: (kind) => (kind === 'event'
         ? { title: '', startTime: '', endTime: '', theme: '', notes: '', ...toSharing('event', false) }
         : { title: '', content: '', contentHtml: '', theme: '', tags: [], shareToGlobalFeed: false, ...toSharing('note', false) }),
@@ -527,7 +529,7 @@
         return { themes: [...new Set([...themes, ...used])].sort(byName), tags: [...new Set(notes.flatMap((note) => note.tags || []))].sort(byName) };
       },
       moveDocument: async (target, projectId) => moveDocument(await findDocument(target), projectId),
-      pickLinkedFiles: (projectId) => opts.pickLinkedFiles({ scope: projectId ? 'project' : 'global', projectId: projectId || 'global', rubric: 'note-attachment' }),
+      pickLinkedFiles: opts.pickLinkedFiles,
       openPost: opts.openPost, openNoteCalendar,
       openTask: ({ item, projectId, tasks }, taskId) => opts.openTask(opts.buildTaskRef({ sourceType: 'project', sourceProjectId: projectId, taskId: taskId || item?.record.taskId || tasks[0][0] })),
       renderPreview: async (element, sheet) => opts.renderPreview(element, await readDocument(sheet)),

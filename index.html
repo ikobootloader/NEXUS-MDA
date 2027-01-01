@@ -19,7 +19,7 @@
   <script src="vendor/quill.min.js"></script>
   <script src="vendor/quill-image-resize.min.js"></script>
   <link rel="stylesheet" href="css/taskmda-palette.css?v=20261227-96">
-  <link rel="stylesheet" href="css/taskmda-team.css?v=20270101-04">
+  <link rel="stylesheet" href="css/taskmda-team.css?v=20270101-05">
   <link rel="stylesheet" href="vendor/pptxjs.css">
   <link rel="stylesheet" href="css/taskmda-workflow.css?v=20261231-10">
   <link rel="stylesheet" href="css/taskmda-utilities.css?v=20270101-02">
@@ -581,7 +581,6 @@
       </footer>
       <div id="task-sheet-dates" class="popup-menu task-sheet-dates" popover></div>
       <div id="task-sheet-more" class="popup-menu" popover></div>
-      <div id="task-sheet-link" class="popup-menu" popover></div>
       <datalist id="task-sheet-people-options"></datalist>
       <datalist id="task-sheet-theme-options"></datalist>
       <datalist id="task-sheet-software-options"></datalist>
@@ -757,9 +756,9 @@
             <button id="feed-sheet-all-tools" type="button" class="home-link" data-act="all-tools" aria-expanded="false" aria-controls="feed-sheet-editor">Plus de mise en forme</button>
           </div>
           <div id="feed-sheet-people" class="popup-menu" popover aria-label="Personnes à mentionner"></div>
-          <div id="feed-sheet-files"></div>
         </section>
         <section id="feed-sheet-infos" class="home-block task-sheet-infos" aria-label="Informations"></section>
+        <section id="feed-sheet-files" class="home-block" aria-label="Documents"></section>
         <section id="feed-sheet-more" class="home-block" aria-label="Ajouter une information"></section>
       </div>
       <footer id="feed-sheet-foot" class="task-sheet-foot hidden">
@@ -825,36 +824,36 @@
   <script src="js/taskmda-shell.js?v=20261231-12"></script>
   <script src="js/taskmda-project.js?v=20261231-12"></script>
   <script src="js/taskmda-core-utils.js?v=20261231-03"></script>
-  <script src="js/taskmda-project-screen.js?v=20261231-07"></script>
-  <script src="js/taskmda-task-sheet.js?v=20261231-12"></script>
-  <script src="js/taskmda-project-sheet.js?v=20261231-12"></script>
-  <script src="js/taskmda-lists.js?v=20261231-13"></script>
+  <script src="js/taskmda-project-screen.js?v=20270101-05"></script>
+  <script src="js/taskmda-task-sheet.js?v=20270101-05"></script>
+  <script src="js/taskmda-project-sheet.js?v=20270101-05"></script>
+  <script src="js/taskmda-lists.js?v=20270101-05"></script>
   <script src="js/taskmda-agenda.js?v=20261227-96"></script>
-  <script src="js/taskmda-library.js?v=20261231-02"></script>
-  <script src="js/taskmda-item-sheet.js?v=20261231-12"></script>
-  <script src="js/taskmda-feed-sheet.js?v=20270101-01"></script>
-  <script src="js/taskmda-feed.js?v=20261231-02"></script>
+  <script src="js/taskmda-library.js?v=20270101-05"></script>
+  <script src="js/taskmda-item-sheet.js?v=20270101-05"></script>
+  <script src="js/taskmda-feed-sheet.js?v=20270101-05"></script>
+  <script src="js/taskmda-feed.js?v=20270101-05"></script>
   <script src="js/taskmda-messenger.js?v=20261227-99"></script>
   <script src="js/taskmda-note-export.js?v=20270101-01"></script>
   <script src="js/taskmda-doc-editor.js?v=20261227-96"></script>
   <script src="js/taskmda-document-versions.js?v=20261231-12"></script>
-  <script src="js/taskmda-items.js?v=20261231-12"></script>
-  <script src="js/taskmda-side-sheet.js?v=20261230-04"></script>
+  <script src="js/taskmda-items.js?v=20270101-05"></script>
+  <script src="js/taskmda-side-sheet.js?v=20270101-05"></script>
   <script src="js/taskmda-rgpd.js?v=20261227-96"></script>
-  <script src="js/taskmda-proposals.js?v=20261231-02"></script>
+  <script src="js/taskmda-proposals.js?v=20270101-05"></script>
   <script src="js/taskmda-evolutions.js?v=20261227-96"></script>
-  <script src="js/taskmda-si.js?v=20261229-02"></script>
+  <script src="js/taskmda-si.js?v=20270101-05"></script>
   <script src="js/taskmda-project-members-domain.js?v=20261231-12"></script>
   <script src="js/taskmda-task-lifecycle-domain.js?v=20261231-12"></script>
   <script src="js/taskmda-reader.js?v=20270101-01"></script>
   <script src="js/taskmda-pdf-reader.js?v=20261231-04"></script>
   <script src="js/taskmda-word-reader.js?v=20261231-05"></script>
-  <script src="js/taskmda-doc.js?v=20261231-12"></script>
+  <script src="js/taskmda-doc.js?v=20270101-05"></script>
   <script src="js/taskmda-app-init.js?v=20261231-13"></script>
   <script src="js/taskmda-hierarchy.js?v=20261231-12"></script>
   <script src="js/taskmda-document-storage.js?v=20261231-12"></script>
   <script src="js/taskmda-email-generator.js?v=20261231-12"></script>
-  <script src="js/taskmda-help.js?v=20270101-04"></script>
+  <script src="js/taskmda-help.js?v=20270101-05"></script>
   <script src="js/taskmda-file-watcher.js?v=20261227-96"></script>
   <script src="js/taskmda-feed-digest-mime.js?v=20261230-09"></script>
   <script src="js/taskmda-feed-digest-pdf.js?v=20261227-96"></script>
@@ -897,21 +896,21 @@
   <script src="js/taskmda-team-richtext.js?v=20261228-111"></script>
   <script src="js/taskmda-team-rights.js?v=20261231-12"></script>
   <script src="js/taskmda-team-projects.js?v=20261231-12"></script>
-  <script src="js/taskmda-team-project-page.js?v=20261227-98"></script>
+  <script src="js/taskmda-team-project-page.js?v=20270101-05"></script>
   <script src="js/taskmda-team-hierarchy.js?v=20261231-03"></script>
   <script src="js/taskmda-team-notes.js?v=20261231-12"></script>
   <script src="js/taskmda-team-docx.js?v=20270101-01"></script>
   <script src="js/taskmda-team-tasks.js?v=20261231-12"></script>
-  <script src="js/taskmda-team-documents.js?v=20261231-12"></script>
+  <script src="js/taskmda-team-documents.js?v=20270101-05"></script>
   <script src="js/taskmda-team-messages.js?v=20261231-12"></script>
   <script src="js/taskmda-team-digest.js?v=20261231-04"></script>
   <script src="js/taskmda-team-feed.js?v=20261231-12"></script>
   <script src="js/taskmda-team-workflow.js?v=20261231-13"></script>
   <script src="js/taskmda-team-accounts.js?v=20261227-96"></script>
   <script src="js/taskmda-team-import.js?v=20261227-96"></script>
-  <script src="js/taskmda-team-attachments.js?v=20261231-03"></script>
+  <script src="js/taskmda-team-attachments.js?v=20270101-05"></script>
   <script src="js/taskmda-team-extensions.js?v=20261231-13"></script>
-  <script src="js/taskmda-team.js?v=20270101-02"></script>
+  <script src="js/taskmda-team.js?v=20270101-05"></script>
   <script src="js/taskmda-team-start.js?v=20270101-02"></script>
 </body>
 </html>

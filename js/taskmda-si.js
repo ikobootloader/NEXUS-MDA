@@ -446,13 +446,16 @@
       const line = (symbol, content, details, kind, id) => `<li>${icon(symbol)}<div class="project-task-main">${content}${details ? `<p class="list-details">${escapeHtml(details)}</p>` : ''}</div>${canEdit() ? ui.iconButton('close', 'Retirer', `data-act="remove-piece" data-kind="${kind}" data-value="${escapeHtml(id)}"`) : ''}</li>`;
       const signature = ({ createdAt, authorName }) => [authorName, createdAt && `le ${new Date(createdAt).toLocaleDateString('fr-FR')}`].filter(Boolean).join(', ');
       const pieces = [
-        ...listFiles(entry).map((doc) => line('description', ui.textButton(escapeHtml(doc.name || 'Document'), `data-act="open-file" data-value="${escapeHtml(doc.id)}"`), opts.formatFileSize(doc.size), 'docIds', doc.id)),
         ...listOf(entry.links).map((item) => line('link', SAFE_URL.test(item.url) ? `<a class="home-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.label || item.url)}</a>` : escapeHtml(item.label || ''), item.label ? item.url : '', 'links', item.id)),
         ...listOf(entry.workNotes).map((note) => line('sticky_note_2', `<p class="side-note">${escapeHtml(note.text)}</p>`, signature(note), 'workNotes', note.id))
       ];
-      if (ui.isNew()) return ui.block('Documents', `${ui.chosenFiles(entry.files)}${ui.fileZone}`);
-      const add = canEdit() ? `${ui.fileZone}<input class="project-input" id="side-piece" data-input="piece" placeholder="Coller un lien ou écrire une note, puis Entrée" aria-label="Ajouter un lien ou une note" autocomplete="off">` : '';
-      return ui.block('Documents', `${pieces.length ? `<ul class="side-rows">${pieces.join('')}</ul>` : ''}${add}`);
+      if (ui.isNew()) return ui.block('Documents', `${ui.fileRows(ui.chosenFiles(entry.files))}${ui.fileActions}`);
+      const files = listFiles(entry).map((file) => {
+        const value = `data-value="${escapeHtml(file.id)}"`;
+        return { file, symbol: 'description', open: `data-act="open-file" ${value}`, remove: canEdit() && `data-act="remove-piece" data-kind="docIds" ${value}` };
+      });
+      const add = canEdit() ? `${ui.fileActions}<input class="project-input" id="side-piece" data-input="piece" placeholder="Coller un lien ou écrire une note, puis Entrée" aria-label="Ajouter un lien ou une note" autocomplete="off">` : '';
+      return ui.block('Documents', `${ui.fileRows(files, pieces.join(''))}${add}`);
     }
 
     /** Une adresse devient un lien, tout autre texte une note. */
@@ -468,10 +471,7 @@
     }
 
     /** Fichiers choisis ou déposés sur une version déjà créée. */
-    async function addFiles(entry, field) {
-      const files = [...field.files];
-      field.value = '';
-      if (!files.length) return;
+    async function addFiles(entry, files) {
       const result = await sheet.saveWithFiles(files, DOCS_PLACE, (ids) => editVersion(entry.softwareId, (version) => ({ ...version, docIds: [...listOf(version.docIds), ...ids] })));
       if (result.ok) await offer(`${countOf(result.count, 'fichier')} ajouté${result.count > 1 ? 's' : ''}`, result);
     }
@@ -521,6 +521,7 @@
         check: ({ softwareName }) => (softwareName.trim() ? null : ['softwareName', 'Choisissez le logiciel']),
         load: (id) => loadIfNeeded(() => findVersion(id)),
         render: renderVersion,
+        addFiles,
         menu: versionActions,
         async save(id, changes) {
           const result = await editVersion(id, (entry) => ({ ...entry, ...changes }));
@@ -538,7 +539,7 @@
           'remove-piece': ({ softwareId }, { dataset: { kind, value } }) => void offer(kind === 'docIds' ? 'Fichier retiré ; il reste dans Documents' : kind === 'links' ? 'Lien retiré' : 'Note supprimée',
             editVersion(softwareId, (entry) => ({ ...entry, [kind]: listOf(entry[kind]).filter((piece) => String(piece.id ?? piece) !== value) })))
         },
-        inputs: { needs: ({ softwareId }, { dataset, value }) => void offer('Compatibilité enregistrée', editVersion(softwareId, (entry) => ({ ...entry, needs: { ...entry.needs, [dataset.value]: value.trim() } }))), piece: addPiece, files: (entry, field) => void addFiles(entry, field) }
+        inputs: { needs: ({ softwareId }, { dataset, value }) => void offer('Compatibilité enregistrée', editVersion(softwareId, (entry) => ({ ...entry, needs: { ...entry.needs, [dataset.value]: value.trim() } }))), piece: addPiece }
       }
     });
 

@@ -1,5 +1,15 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Janvier 2027 (section « Documents » des fiches)
+
+- **Même section partout** : tâche, note, projet, information, version de logiciel et proposition ont les mêmes boutons et la même liste. Sous chaque bouton, une phrase dit ce qu'il fait ; de même dans les menus **Ajouter un document**.
+- **Lier un fichier de ce poste** est aussi proposé dans une information, une version de logiciel et une proposition ; **Lier un document du projet**, dans une note de projet.
+- **Un fichier lié se reconnaît** : une icône, et « Fichier lié, sur le poste de … », dans les fiches et dans la rubrique Documents. Un fichier lié avant cette mise à jour n'indique pas de nom.
+- **Corrigé** : un fichier Word ou Excel lié ne s'ouvrait pas depuis la fiche d'une tâche.
+- **Corrigé** : après la fermeture de Chrome, NEXUS redemande l'accord de lire un fichier lié, au lieu d'afficher « Fichier illisible ».
+- Un fichier lié qui ne s'ouvre pas dit pourquoi : il est sur un autre poste, déplacé, ou l'accord a été refusé.
+- Code : une seule section (`fileRows` et `fileActions`, dans `taskmda-library.js`) remplace quatre présentations. Nouveau test : `fichiers-lies.test.js`.
+
 ## Mise à jour incrémentale - Janvier 2027 (taille du texte : la fiche seulement)
 
 - **Fil d'info** : agrandir le texte dans la fiche d'une information ne change plus la taille du texte dans le fil, ni sur l'accueil. Le choix reste gardé d'une fiche à l'autre.

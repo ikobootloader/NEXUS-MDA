@@ -67,7 +67,7 @@
       const local = documents.filter((doc) => ids.has(doc.id) || (noteId && (doc.linkedNoteIds || []).includes(noteId)));
       const known = new Set(local.map(({ id }) => id));
       return [
-        ...local.map((doc) => ({ id: doc.id, name: doc.name || 'Document', type: doc.type || '', size: Number(doc.size) || 0, storagePath: doc.storagePath || '', doc })),
+        ...local.map((doc) => ({ id: doc.id, name: doc.name || 'Document', type: doc.type || '', size: Number(doc.size) || 0, storagePath: doc.storagePath || '', storageMode: doc.storageMode, linked: doc.linked, doc })),
         ...(post.files || []).filter(({ id, storagePath }) => !known.has(id) && storagePath)
       ];
     }
@@ -213,7 +213,7 @@
       await refresh();
     }
 
-    const toDescriptor = ({ id, name, type, size, storagePath }) => ({ id, name, type, size, storagePath });
+    const toDescriptor = ({ id, name, type, size, storagePath, storageMode, linked }) => ({ id, name, type, size, storagePath, storageMode, linked });
 
     function listActions(item) {
       return [

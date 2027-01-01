@@ -139,8 +139,8 @@
       menuButton = button;
       menuButton.style.setProperty('anchor-name', '--project-item-menu');
       menuActions = actions;
-      byId('project-item-menu').innerHTML = actions.map(([name, label, , danger], index) => `
-        <button type="button" data-menu-action="${index}" popovertarget="project-item-menu" popovertargetaction="hide"${danger ? ' class="is-danger"' : ''}>${icon(name)}${escapeHtml(label)}</button>`).join('');
+      byId('project-item-menu').innerHTML = actions.map(([name, label, , danger, hint], index) => `
+        <button type="button" data-menu-action="${index}" popovertarget="project-item-menu" popovertargetaction="hide"${danger ? ' class="is-danger"' : ''}>${icon(name)}<span>${escapeHtml(label)}${hint ? `<small>${hint}</small>` : ''}</span></button>`).join('');
     }
 
     const menuButtonHtml = (data, name) => `<button type="button" class="project-icon-btn" ${data} popovertarget="project-item-menu" aria-label="Autres actions : ${name}" title="Autres actions">${icon('more_horiz')}</button>`;
@@ -541,10 +541,7 @@
     /** Fichiers déposés, choisis ou liés : ils sont rangés dans le projet, puis complétés dans leur fiche. */
     function bindDocumentInputs() {
       const input = byId('project-doc-files');
-      byId('btn-project-doc-new').addEventListener('click', ({ currentTarget }) => fillMenu(currentTarget, [
-        ['upload_file', 'Depuis cet ordinateur', () => input.click()],
-        ['link', 'Lier un fichier de ce poste', async () => addDocuments(await opts.pickLinkedFiles())]
-      ]));
+      byId('btn-project-doc-new').addEventListener('click', ({ currentTarget }) => fillMenu(currentTarget, window.TaskMDALibrary.addActions(() => input.click(), async () => addDocuments(await opts.pickLinkedFiles()))));
       input.addEventListener('change', () => {
         const files = [...input.files];
         input.value = '';
@@ -563,10 +560,10 @@
     }
 
     function renderLibraryItem(item) {
-      const { note, kind, theme, links, title, author, at, size, key } = item;
+      const { doc, note, kind, theme, links, title, author, at, size, key } = item;
       const details = [
         note ? 'Note' : FILE_KINDS[kind], theme, author, ...(item.tags || []), note?.shareToGlobalFeed && 'Publiée au fil d’info',
-        links.length && `Lié à : ${links.join(', ')}`
+        links.length && `Lié à : ${links.join(', ')}`, doc && window.TaskMDALibrary.describeLinkedFile(doc)
       ].filter(Boolean).join(' · ');
       return `<li id="project-${note ? 'note' : 'doc'}-${escapeHtml(key)}" class="project-file" data-library-key="${escapeHtml(key)}">
         ${renderLibraryIcon(item)}

@@ -639,7 +639,7 @@
       menuButton.style.setProperty('anchor-name', '--list-menu');
       menuActions = actions;
       byId(`${section.key}-menu`).innerHTML = actions.map((action, index) => (action
-        ? `<button type="button" data-menu-action="${index}" popovertarget="${section.key}-menu" popovertargetaction="hide"${action[3] ? ' class="is-danger"' : ''}>${icon(action[0])}${escapeHtml(action[1])}</button>`
+        ? `<button type="button" data-menu-action="${index}" popovertarget="${section.key}-menu" popovertargetaction="hide"${action[3] ? ' class="is-danger"' : ''}>${icon(action[0])}<span>${escapeHtml(action[1])}${action[4] ? `<small>${action[4]}</small>` : ''}</span></button>`
         : '<hr>')).join('');
     }
 

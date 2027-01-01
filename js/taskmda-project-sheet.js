@@ -291,7 +291,6 @@
       global.TaskMDAUI.showState(byId('state'), state);
     }
 
-    const textButton = (label, action) => `<button type="button" class="home-link" data-act="${action}">${label}</button>`;
     const info = (label, field, content) => `<div class="task-sheet-info"><div class="task-sheet-label">${field ? `<label for="project-sheet-${field}">${label}</label>` : `<span>${label}</span>`}</div>${content}</div>`;
 
     /** `items` : `[valeur, libellé, retirable, précision]`. */
@@ -376,10 +375,9 @@
       },
       themes: () => info('Thématiques', 'theme', `${pills('remove-theme', current.themes.map((name) => [name, name, true]))}
         <input id="project-sheet-theme" class="project-input" list="project-sheet-theme-options" placeholder="Choisir ou écrire, puis Entrée" autocomplete="off">`),
-      files: () => info('Documents', '', `${isDraft() ? pills('remove-file', current.files.map((file, index) => [index, file.name, true])) : ''}
+      files: () => info('Documents', '', `${isDraft() ? global.TaskMDALibrary.fileRows(current.files.map((file, index) => ({ file, remove: `data-act="remove-file" data-value="${index}"` }))) : ''}
         ${current.documentCount ? `<p class="task-sheet-empty">${current.documentCount} document${current.documentCount > 1 ? 's' : ''} dans le projet</p>` : ''}
-        <div class="task-sheet-links">${global.TaskMDALibrary.filePicker('project-sheet-files')}
-        ${textButton('Lier un fichier de ce poste', 'link-files')}</div>`),
+        ${global.TaskMDALibrary.fileActions('project-sheet-files', { link: 'data-act="link-files"' })}`),
       priority: () => info('Priorité', 'priority', `<select id="project-sheet-priority" class="project-input" data-field="priority">${optionsHtml(PRIORITIES.map((key) => [key, opts.getPriorityLabel(key)]), opts.normalizePriority(current.project.priority))}</select>`),
       status: () => info('Statut', 'status', `<select id="project-sheet-status" class="project-input">${optionsHtml(opts.statuses, current.project.status || 'en-cours')}</select>`),
       internalReference: () => info('Référence interne', 'internalReference', `<input id="project-sheet-internalReference" class="project-input" data-field="internalReference" value="${escapeHtml(current.project.internalReference || '')}" placeholder="PRJ-2027-01">`),
@@ -557,7 +555,7 @@
       },
       'link-files': async () => {
         const target = current;
-        const files = await opts.pickLinkedFiles(target.projectId);
+        const files = await opts.pickLinkedFiles();
         if (current === target) addFiles(files);
       }
     };

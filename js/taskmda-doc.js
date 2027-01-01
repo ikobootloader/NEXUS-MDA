@@ -61,10 +61,9 @@
     }
 
     /** Contenu d'un document, lu sur ce poste ou dans le dossier partagé ; vide s'il n'est pas accessible. */
-    async function readContent({ data, storageMode, storagePath, type, ...doc }) {
+    async function readContent({ data, storageMode, storagePath, type }) {
       if (data) return data;
       try {
-        if (storageMode === 'linked-file') return await opts.resolveLinkedDocumentDataForRuntime({ ...doc, storageMode, storagePath, type }) || '';
         if (storageMode === 'fs' && canUseSharedFilesystemDocumentStorage()) return await global.TaskMDADocumentStorage.readDataUrl(getSharedFolderHandle(), storagePath, type);
       } catch (error) {
         console.warn('Unable to load document content:', error);
@@ -72,7 +71,9 @@
       return '';
     }
 
+    /** Document avec son contenu, `data`. Un fichier lié qui ne s'ouvre pas dit pourquoi, dans `problem`. */
     async function hydrateDocumentDataForRuntime(doc) {
+      if (doc.storageMode === 'linked-file') return { ...doc, ...await opts.readLinkedFile(doc) };
       const data = await readContent(doc);
       return data ? { ...doc, data } : doc;
     }
@@ -100,15 +101,16 @@
       }
     }
 
-    /** Range des fichiers dans le dossier partagé ; renvoie les documents à enregistrer. */
+    /** Range des fichiers dans le dossier partagé ; renvoie les documents à enregistrer. Un fichier lié à un poste y reste. */
     async function storeDocumentFiles(files, { scope = 'project', projectId = getCurrentProjectId() || 'global', theme = 'General', rubric = 'document-upload' } = {}) {
-      if (!files.length) return [];
+      const linked = files.filter((file) => !(file instanceof File));
+      if (linked.length === files.length) return linked;
       if (!canUseSharedFilesystemDocumentStorage()) {
         opts.showToast('Reliez d’abord le dossier partagé dans Réglages : c’est là que les fichiers sont rangés');
-        return [];
+        return linked;
       }
-      const docs = [];
-      for (const file of files) {
+      const docs = linked;
+      for (const file of files.filter((item) => item instanceof File)) {
         try {
           docs.push({
             docId: opts.uuidv4(), name: file.name, type: file.type || 'application/octet-stream', size: file.size, uploadedAt: Date.now(), data: '',

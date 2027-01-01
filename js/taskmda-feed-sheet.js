@@ -151,7 +151,7 @@
       root.classList.remove('hidden', 'is-large');
       byId('large').setAttribute('aria-pressed', 'false');
       byId('body').scrollTop = 0;
-      ['text-block', 'infos', 'more', 'foot'].forEach((block) => byId(block).classList.toggle('hidden', !writes));
+      ['text-block', 'infos', 'files', 'more', 'foot'].forEach((block) => byId(block).classList.toggle('hidden', !writes));
       byId('read').classList.toggle('hidden', writes);
       byId('zoom').classList.toggle('hidden', writes);
       readingZoom.show(opts.getReadingZoom());
@@ -288,7 +288,9 @@
       }
       byId('publish').textContent = mode === 'edit' ? 'Publier la modification' : 'Publier';
       byId('hint').textContent = mode === 'edit' ? 'L’équipe voit l’ancienne version d’ici là.' : 'Rien ne part avant « Publier ».';
-      draw('files', renderPills('remove-file', current.draft.files.map(({ id, name }) => [id, name])));
+      draw('files', `<div class="home-block-head"><h2>Documents</h2></div>
+        ${global.TaskMDALibrary.fileRows(current.draft.files.map((file) => ({ file, remove: `data-act="remove-file" data-value="${escapeHtml(file.id)}"` })))}
+        ${global.TaskMDALibrary.fileActions('feed-sheet-file-input', { link: 'data-act="link-files"' })}`);
       draw('infos', renderImportance() + renderAudience() + renderOrigin() + Object.keys(LINKS).filter(isShown).map(renderLink).join(''));
       draw('more', renderMore());
     }
@@ -349,8 +351,9 @@
 
     function renderMore() {
       const button = (act, value, symbol, label) => `<button type="button" class="project-chip" data-act="${act}" data-value="${value}">${icon(symbol)}<span>${label}</span></button>`;
-      return `<div class="home-block-head"><h2>Ajouter</h2></div>${global.TaskMDALibrary.filePicker('feed-sheet-file-input')}
-        <div class="sheet-additions">${Object.keys(LINKS).filter((type) => !isShown(type)).map((type) => button('add-link', type, LINKS[type][0], LINKS[type][1])).join('')}</div>`;
+      const types = Object.keys(LINKS).filter((type) => !isShown(type));
+      byId('more').classList.toggle('hidden', !types.length);
+      return `<div class="home-block-head"><h2>Ajouter</h2></div><div class="sheet-additions">${types.map((type) => button('add-link', type, LINKS[type][0], LINKS[type][1])).join('')}</div>`;
     }
 
     function setAllTools(shown) {
@@ -458,6 +461,11 @@
       },
       'remove-unit': (key) => changeDraft((draft) => { draft.units = draft.units.filter((unit) => unit.key !== key); }),
       'remove-file': (id) => void removeFile(id),
+      async 'link-files'() {
+        const sheet = current;
+        const files = await opts.pickLinkedFiles();
+        if (current === sheet) void addFiles(files);
+      },
       'add-link'(type) {
         added.add(type);
         paint();

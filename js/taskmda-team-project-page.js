@@ -338,11 +338,11 @@ async function setProjectSharing(projectId, sharingMode, passphrase = '') {
 /** Ajoute des documents à un projet : fichiers à ranger dans le dossier partagé, ou fichiers liés de ce poste. */
 async function addFilesToProject(projectId, files, step = 'edit') {
   const { project } = await getProjectState(projectId, { ignoreAccessCheck: true });
-  const stored = await docStorageBindingRuntime.storeDocumentFiles(files.filter((file) => file instanceof File), {
+  const stored = await docStorageBindingRuntime.storeDocumentFiles(files, {
     projectId, scope: 'project', rubric: `project-${step}-upload`, theme: project.name || 'General'
   });
   const added = [];
-  for (const file of [...stored, ...files.filter((item) => !(item instanceof File))]) {
+  for (const file of stored) {
     const created = await nexusApi.documents.create({
       ...file,
       linkedTaskIds: [],
@@ -865,6 +865,7 @@ async function getGlobalDocumentsList({ withUnlisted = false } = {}) {
             storageProvider: file.storageProvider || '',
             storagePath: file.storagePath || '',
             storedAt: Number(file.storedAt || 0) || null,
+            linked: file.linked,
             theme: task.theme || state.project.name || 'Projet',
             sourceProjectName: state.project.name,
             sourceProjectId: state.project.projectId,

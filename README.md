@@ -109,7 +109,10 @@ Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'a
 - PDF lus en défilement continu, avec numéro de page, zoom, recherche, plein écran et texte à copier.
 - Notes enregistrées pendant la frappe, exportables en page web, PDF, Word ou texte.
 - Notes, informations du Fil d'info et propositions : niveau d'importance **Normale**, **Importante** ou **Urgente** ; les deux derniers sont signalés dans leur fiche et leur liste, qui se filtre aussi par importance.
-- Dans les fiches qui acceptent des documents, le lien **Joindre des fichiers** ouvre le sélecteur ; il est aussi possible de glisser-déposer les fichiers n'importe où dans la fiche.
+- La section **Documents** est la même dans une tâche, une note, un projet, une information, une version de logiciel et une proposition. Chaque bouton y dit ce qu'il fait :
+  - **Joindre des fichiers** : NEXUS en garde une copie. Il est aussi possible de glisser-déposer les fichiers n'importe où dans la fiche ;
+  - **Lier un fichier de ce poste** : sans copie, le fichier s'ouvre dans sa dernière version, mais seulement sur le poste où il a été lié. Son nom est suivi de la personne qui l'a ;
+  - **Lier un document du projet** : dans une tâche ou une note de projet, un document déjà rangé, sans le copier.
 - Événements, notes et documents hors projet : pour soi seul, ou pour toute l'équipe.
 
 ### Messagerie et Fil d'info

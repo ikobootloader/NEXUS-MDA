@@ -35,6 +35,7 @@
       'Liste ou cartes, tri, filtres et groupes ; une seule fiche avec aperçu.',
       'Un PDF se lit en défilant, au besoin en plein écran ; Ctrl + molette agrandit la page, Ctrl + F y cherche un mot, et son texte se copie.',
       'Plusieurs documents peuvent être choisis pour une même action.',
+      'Joindre un fichier en garde une copie pour l’équipe. Lier un fichier de ce poste ne copie rien : vous seul pouvez l’ouvrir, sur ce poste.',
       'Texte, tableur et CSS se modifient dans la fiche, avec « Modifier le contenu » ; le dossier partagé doit être relié.',
       '« Déposer une nouvelle version » remplace le fichier sans perdre l’ancien : les 10 dernières versions se consultent, se rétablissent ou s’effacent dans la fiche.'
     ]],

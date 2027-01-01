@@ -35,12 +35,18 @@ async function openTaskFile(file, { projectId, taskId, ...source }) {
     await openDocumentByRef(encodeDocumentPreviewRef({ ...source, taskId }, projectId), back);
     return;
   }
-  if (file.storagePath) {
+  await downloadStoredFile(file);
+}
+
+/** Télécharge un fichier rangé dans le dossier partagé, lié à ce poste, ou gardé dans la fiche. */
+async function downloadStoredFile(file) {
+  if (file.storagePath && file.storageMode !== 'linked-file') {
     await openStoredAttachmentFromPath(file.storagePath, file.name, file.type);
     return;
   }
-  const { data } = await hydrateDocumentDataForRuntime(file);
-  downloadDataUrl(data, file.name, file.type);
+  const { data, problem } = await hydrateDocumentDataForRuntime(file);
+  if (problem) showToast(problem);
+  else downloadDataUrl(data, file.name, file.type);
 }
 
 async function readMessageFiles(files, projectId) {
@@ -106,70 +112,50 @@ async function getHandlesDb() {
   });
 }
 
-async function pickLinkedDocuments(options = {}) {
+/** Fichiers choisis sur ce poste, à lier sans les copier : NEXUS ne garde que l'accès à chacun, dans ce navigateur. */
+async function pickLinkedDocuments() {
   if (typeof window.showOpenFilePicker !== 'function') {
     showToast('Votre navigateur ne supporte pas la liaison directe de fichiers');
     return [];
   }
-  let handles = [];
+  let handles;
   try {
     handles = await window.showOpenFilePicker({ multiple: true });
   } catch (error) {
-    // Cas normal: fermeture/annulation de la boite de dialogue par l utilisateur.
-    if (error?.name === 'AbortError') return [];
+    if (error.name === 'AbortError') return []; // choix abandonné
     throw error;
   }
-  if (!Array.isArray(handles) || handles.length === 0) return [];
-  const scope = String(options.scope || 'global').trim() || 'global';
-  const projectId = String(options.projectId || 'global').trim() || 'global';
-  const rubric = String(options.rubric || 'document-link').trim() || 'document-link';
-  const linkedDocs = [];
   const db = await getHandlesDb();
-  for (const handle of handles) {
-    if (!handle || handle.kind !== 'file') continue;
-    const file = await handle.getFile();
-    const handleKey = `linked-doc:${Date.now()}:${uuidv4()}`;
-    await db.put('handles', {
-      key: handleKey,
-      handle,
-      kind: 'linked-file',
-      scope,
-      projectId,
-      rubric,
-      updatedAt: Date.now()
-    });
-    linkedDocs.push({
-      name: String(file?.name || 'Document lié').trim() || 'Document lié',
-      type: String(file?.type || 'application/octet-stream').trim() || 'application/octet-stream',
-      size: Number(file?.size || 0) || 0,
-      data: '',
-      storageMode: 'linked-file',
-      storageProvider: 'local-fsa',
-      storagePath: String(file?.name || '').trim(),
-      storedAt: Date.now(),
-      linked: {
-        provider: 'local-fsa',
-        linkMode: 'handle',
-        handleKey,
-        relativePath: String(file?.name || '').trim(),
-        rootAlias: 'manual-file',
-        spaceId: 'local'
-      }
-    });
-  }
-  return linkedDocs;
+  return Promise.all(handles.map(async (handle) => {
+    const { name, type, size } = await handle.getFile();
+    const handleKey = `linked-doc:${uuidv4()}`;
+    await db.put('handles', { key: handleKey, handle, updatedAt: Date.now() });
+    return {
+      name, type: type || 'application/octet-stream', size, data: '', storageMode: 'linked-file', storagePath: name, storedAt: Date.now(),
+      linked: { handleKey, ownerId: currentUser.userId, ownerName: currentUser.name }
+    };
+  }));
 }
 
-async function resolveLinkedDocumentDataForRuntime(doc = {}) {
-  const linked = doc?.linked && typeof doc.linked === 'object' ? doc.linked : null;
-  const handleKey = String(linked?.handleKey || '').trim();
-  if (!handleKey) return '';
-  const db = await getHandlesDb();
-  const row = await db.get('handles', handleKey);
-  const handle = row?.handle;
-  if (!handle || handle.kind !== 'file') return '';
-  const file = await handle.getFile();
-  return String(await fileToDataUrl(file) || '');
+/** Contenu d'un fichier lié : `{ data }`, ou `{ problem }` qui dit pourquoi il ne s'ouvre pas et quoi faire. */
+async function readLinkedFile({ name, linked }) {
+  const row = linked?.handleKey && await (await getHandlesDb()).get('handles', linked.handleKey);
+  if (!row) {
+    return { problem: getCurrentUserIdAliases().has(linked?.ownerId)
+      ? `« ${name} » a été lié depuis un autre de vos postes. Pour l’ouvrir ici, joignez-le.`
+      : `« ${name} » est sur le poste de ${linked?.ownerName || 'la personne qui l’a ajouté'} : NEXUS n’en a que le lien. Demandez-lui de le joindre.` };
+  }
+  const { handle } = row;
+  const access = { mode: 'read' };
+  try {
+    // Chrome oublie cet accord à sa fermeture, et ne le redemande que dans les secondes qui suivent un clic.
+    const isAllowed = await handle.queryPermission(access) === 'granted' || await handle.requestPermission(access).catch(() => 'denied') === 'granted';
+    if (!isAllowed) return { problem: `Le navigateur demande votre accord pour lire « ${name} ». Ouvrez-le de nouveau, puis acceptez.` };
+    return { data: await fileToDataUrl(await handle.getFile()) };
+  } catch (error) {
+    console.warn('Fichier lié illisible:', error);
+    return { problem: error.name === 'NotFoundError' ? `« ${name} » a été déplacé, renommé ou supprimé. Liez-le de nouveau.` : `« ${name} » est illisible. Est-il ouvert dans un autre logiciel ?` };
+  }
 }
 
 // Fichier joint cité dans le texte d'une tâche: référence persistante dans la description.

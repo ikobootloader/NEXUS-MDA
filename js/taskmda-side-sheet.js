@@ -9,7 +9,7 @@
   const byId = (name) => document.getElementById(`side-sheet-${name}`);
   const isSame = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
 
-  /** `opts` : `notify`, `closeOthers()`, `setMenuCompact(compact)`, `offerUndo(message, result, refresh)`, `formatFileSize`, `addFiles(files, place)` : `{ ids, discard() }` ou `null`. */
+  /** `opts` : `notify`, `closeOthers()`, `setMenuCompact(compact)`, `offerUndo(message, result, refresh)`, `pickLinkedFiles()`, `addFiles(files, place)` : `{ ids, discard() }` ou `null`. */
   function createModule(opts) {
     const types = {};
     const menu = createMenu('side-sheet-menu');
@@ -57,14 +57,17 @@
 
     // --- Fichiers joints : zone de dépôt, puis rangement dans Documents ----------------------------------------------------
 
-    const fileZone = `${global.TaskMDALibrary.filePicker('side-files', 'data-input="files"')}<p class="task-sheet-file-hint">Ils sont aussi rangés dans Documents.</p>`;
+    const fileActions = global.TaskMDALibrary.fileActions('side-files', { inputAttributes: 'data-input="files"', link: 'data-act="link-files"' });
     /** Fichiers choisis avant la création : ils ne sont rangés qu'avec la fiche. */
-    const chosenFiles = (files) => (files.length ? `<ul class="side-rows">${files.map((file, index) => `<li>${icon('description')}<div class="project-task-main">${escapeHtml(file.name)}<p class="list-details">${escapeHtml(opts.formatFileSize(file.size))}</p></div>${iconButton('close', 'Retirer', `data-act="drop-chosen" data-value="${index}"`)}</li>`).join('')}</ul>` : '');
+    const chosenFiles = (files) => files.map((file, index) => ({ file, remove: `data-act="drop-chosen" data-value="${index}"` }));
 
-    function chooseFiles(input) {
-      current.draft.files = [...current.draft.files, ...input.files];
-      input.value = '';
-      paint();
+    /** Fichiers choisis, déposés ou liés. */
+    function takeFiles(files) {
+      if (!files.length) return;
+      if (isNew()) {
+        current.draft.files = [...current.draft.files, ...files];
+        paint();
+      } else void kind().addFiles(record(), files);
     }
 
     /** Range les fichiers, puis enregistre la fiche avec `write(ids)`. `place` : `{ rubric, theme }`. Un refus ou « Annuler » les retire. */
@@ -278,6 +281,11 @@
       close: () => void close(),
       back: goBack,
       create: () => void create(),
+      async 'link-files'() {
+        const sheet = current;
+        const files = await opts.pickLinkedFiles();
+        if (current === sheet) takeFiles(files);
+      },
       'drop-chosen'(draft, { dataset }) {
         draft.files = draft.files.filter((file, index) => index !== Number(dataset.value));
         paint();
@@ -310,7 +318,11 @@
       const { dataset } = input;
       if (input === byId('name')) saveName();
       else if (dataset.word) addWords(input);
-      else if (dataset.input === 'files' && isNew()) chooseFiles(input);
+      else if (dataset.input === 'files') {
+        const files = [...input.files];
+        input.value = '';
+        takeFiles(files);
+      }
       else if (dataset.input) kind().inputs[dataset.input](record(), input);
       else if (dataset.key) {
         const value = input.type === 'checkbox' ? input.checked : input.value.trim();
@@ -339,20 +351,14 @@
       root().addEventListener('input', ({ target }) => { if (current && target.dataset.live) kind().inputs[target.dataset.live](record(), target); });
       root().addEventListener('keydown', (event) => { if (current) onKeydown(event); });
       // Un fichier se dépose n'importe où sur une fiche qui en accepte ; il suit le même chemin qu'un fichier choisi.
-      global.TaskMDALibrary.bindFileDrop(root(), (files) => {
-        const input = document.getElementById('side-files');
-        const list = new DataTransfer();
-        files.forEach((file) => list.items.add(file));
-        input.files = list.files;
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-      }, () => Boolean(current && document.getElementById('side-files')));
+      global.TaskMDALibrary.bindFileDrop(root(), takeFiles, () => Boolean(current && document.getElementById('side-files')));
       root().addEventListener('focusout', () => setTimeout(paint, 0));
       document.addEventListener('visibilitychange', () => {
         if (current && document.visibilityState === 'hidden' && root().contains(document.activeElement)) document.activeElement.blur();
       });
     }
 
-    const tools = { ...fields, block, facts, folded, link, field, datalist, icon, escapeHtml, textButton, iconButton, fileZone, chosenFiles, isNew, track, save, paint };
+    const tools = { ...fields, block, facts, folded, link, field, datalist, icon, escapeHtml, textButton, iconButton, fileRows: global.TaskMDALibrary.fileRows, fileActions, chosenFiles, isNew, track, save, paint };
 
     return {
       bindDom, open, compose, close, refresh, track, saveWithFiles, addTypes: (added) => Object.assign(types, added),

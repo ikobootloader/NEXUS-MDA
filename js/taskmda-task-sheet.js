@@ -371,7 +371,6 @@
       draw('task-sheet-details', renderDetails(task));
       draw('task-sheet-dates', canEdit() ? renderDates(task) : '');
       draw('task-sheet-more', renderMore());
-      draw('task-sheet-link', renderLinkable());
       draw('task-sheet-actions', renderActions(task));
       if (focusNext) byId(focusNext)?.focus();
       focusNext = '';
@@ -1044,24 +1043,20 @@
       const files = task.attachments || [];
       const linked = projectDocuments().filter(isLinked);
       if (!files.length && !linked.length && !editable) return '';
-      const row = (name, size, symbol, openData, remove) => `<li>${icon(symbol)}<div class="project-task-main"><span class="home-row-title">${escapeHtml(name)}</span>${size ? `<span class="project-task-details">${escapeHtml(size)}</span>` : ''}</div>${textButton('Ouvrir', openData)}${editable ? remove : ''}</li>`;
       const rows = [
-        ...files.map((file, index) => row(file.name || 'Document', file.size ? opts.formatSize(file.size) : '', 'attach_file', `data-sheet="open-file" data-value="${index}"`, removeButton('remove-file', index, `Retirer ${file.name || 'le document'}`))),
-        ...linked.map((doc) => row(doc.name || 'Document', 'Document du projet', 'description', `data-sheet="open-document" data-value="${escapeHtml(doc.docId)}"`, removeButton('unlink-document', doc.docId, `Retirer ${doc.name || 'le document'}`)))
+        ...files.map((file, index) => ({ file, open: `data-sheet="open-file" data-value="${index}"`, remove: editable && `data-sheet="remove-file" data-value="${index}"` })),
+        ...linked.map((file) => {
+          const value = `data-value="${escapeHtml(file.docId)}"`;
+          return { file, symbol: 'description', details: 'Document du projet', open: `data-sheet="open-document" ${value}`, remove: editable && `data-sheet="unlink-document" ${value}` };
+        })
       ];
       return `<div class="home-block-head"><h2>Documents</h2></div>
-        ${rows.length ? `<ul class="task-sheet-rows">${rows.join('')}</ul>` : '<p class="task-sheet-empty">Aucun document joint.</p>'}
-        ${editable ? `<div class="task-sheet-links">
-          ${global.TaskMDALibrary.filePicker('task-sheet-file-input')}
-          ${textButton('Lier un fichier de ce poste', 'data-sheet="link-file"')}
-          ${projectDocuments().some((doc) => !isLinked(doc)) ? textButton('Lier un document du projet', 'id="task-sheet-link-button" popovertarget="task-sheet-link"') : ''}
-        </div>
+        ${global.TaskMDALibrary.fileRows(rows) || '<p class="task-sheet-empty">Aucun document joint.</p>'}
+        ${editable ? `${global.TaskMDALibrary.fileActions('task-sheet-file-input', {
+          link: 'data-sheet="link-file"', pick: 'data-sheet="link-document"', isListed: false,
+          documents: projectDocuments().filter((doc) => !isLinked(doc)).map(({ docId, name }) => [docId, name])
+        })}
         <label class="task-sheet-option"><input type="checkbox" id="task-sheet-share"${shareFiles ? ' checked' : ''}>Afficher aussi dans la rubrique Documents</label>` : ''}`;
-    }
-
-    function renderLinkable() {
-      if (!canEdit()) return '';
-      return projectDocuments().filter((doc) => !isLinked(doc)).map((doc) => `<button type="button" data-sheet="link-document" data-value="${escapeHtml(doc.docId)}" popovertarget="task-sheet-link" popovertargetaction="hide">${icon('description')}${escapeHtml(doc.name || 'Document')}</button>`).join('');
     }
 
     /** `ids` : identifiants des fichiers cités dans la description. */
@@ -1092,13 +1087,13 @@
 
     function attach(target, records) {
       void save({ attachments: [...(target.task.attachments || []), ...records] }, {
-        target, message: records.length > 1 ? `${records.length} fichiers joints` : `Fichier joint : ${records[0].name}`
+        target, message: records.length > 1 ? `${records.length} documents ajoutés` : `Document ajouté : ${records[0].name}`
       });
     }
 
     async function linkFile() {
       const target = current;
-      const records = await opts.pickLinkedFiles(target.projectId);
+      const records = await opts.pickLinkedFiles();
       if (records.length) attach(target, records.map((record) => ({ ...record, shareToDocs: shareFiles })));
     }
 

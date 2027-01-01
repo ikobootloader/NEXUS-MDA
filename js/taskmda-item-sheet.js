@@ -16,7 +16,7 @@
     remarks: ['notes', 'Précisions'],
     tags: ['sell', 'Étiquettes'],
     tasks: ['task_alt', 'Tâche liée'],
-    files: ['attach_file', 'Fichiers']
+    files: ['attach_file', 'Documents']
   };
   const FIRST_FIELDS = { hours: 'from', tags: 'tag', tasks: 'task' };
   const NAME_DELAY = 900;
@@ -283,6 +283,10 @@
       const sheet = current;
       const doc = draft || await opts.readDocument(sheet);
       if (current !== sheet) return;
+      if (doc.problem) {
+        opts.notify(doc.problem);
+        return;
+      }
       const host = document.createElement('div');
       byId('preview').replaceChildren(host);
       byId('preview').classList.remove('is-folded');
@@ -523,8 +527,11 @@
         return info('Tâches liées', current.canEdit ? 'task' : '', `${pills('remove-task', current.tasks.filter(([id]) => linked.includes(id)), 'open-task')}
           ${current.canEdit ? `<select id="item-sheet-task" class="project-input"><option value="">Lier une tâche</option>${optionsHtml(free)}</select>` : ''}`);
       },
-      files: () => info('Fichiers', '', `${pills('remove-file', current.files.map(({ id, name }) => [id, name]), 'open-file')}
-        ${current.canEdit ? `<div class="task-sheet-links">${global.TaskMDALibrary.filePicker('item-sheet-files')}${textButton('Lier un fichier de ce poste', 'link-files')}</div>` : ''}`)
+      files: () => info('Documents', '', `${global.TaskMDALibrary.fileRows(current.files.map((file) => {
+        const value = `data-value="${escapeHtml(file.id)}"`;
+        return { file, open: `data-act="open-file" ${value}`, remove: current.canEdit && `data-act="remove-file" ${value}` };
+      }))}
+        ${current.canEdit ? global.TaskMDALibrary.fileActions('item-sheet-files', { link: 'data-act="link-files"', pick: 'data-act="link-document"', documents: current.freeDocuments }) : ''}`)
     };
 
     function isFilled(name) {
@@ -606,7 +613,7 @@
         // Une note peut commencer par un fichier.
         const note = target ? { ok: true, target } : await opts.create('note', sheet.record, { hasFiles: true, projectId: sheet.projectId });
         return note.ok ? { ...await opts.addNoteFiles(note.target, files, sheet), target: note.target } : note;
-      }, files.length > 1 ? 'Fichiers joints' : 'Fichier joint');
+      }, files.length > 1 ? 'Documents ajoutés' : 'Document ajouté');
     }
 
     async function addVersion(file) {
@@ -713,14 +720,15 @@
         });
       },
       'open-task': (taskId) => opts.openTask(current, taskId),
-      'remove-file': (id) => void enqueue((target) => opts.removeNoteFile(target, id), 'Fichier retiré'),
+      'remove-file': (id) => void enqueue((target) => opts.removeNoteFile(target, id), 'Document retiré de la note'),
+      'link-document': (id) => void enqueue((target) => opts.linkNoteDocument(target, id), 'Document lié à la note'),
       'open-file'(id) {
         const { target } = current;
         void open('document', id, () => open('note', target));
       },
       async 'link-files'() {
         const sheet = current;
-        const files = await opts.pickLinkedFiles(sheet.projectId);
+        const files = await opts.pickLinkedFiles();
         if (current === sheet) addFiles(files);
       },
       download: () => opts.download(current),

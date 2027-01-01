@@ -3,6 +3,7 @@
   'use strict';
 
   const { countOf, icon, describeDate } = global.TaskMDAProjectScreen;
+  const { escapeHtml, formatFileSize } = global.TaskMDACoreUtils;
   const SHARING = [['me', 'Moi seulement'], ['team', 'Toute l’équipe']];
   const NO_THEME = 'none';
   const KINDS = {
@@ -38,12 +39,46 @@
     });
   }
 
-  function filePicker(inputId, inputAttributes = '') {
-    return `<div class="task-sheet-file-picker"><label class="home-link task-sheet-file">Joindre des fichiers<input type="file" id="${inputId}" class="sr-only" multiple ${inputAttributes}></label><p class="task-sheet-file-hint">Vous pouvez aussi glisser-déposer des fichiers n’importe où dans cette fiche.</p></div>`;
+  // --- Section « Documents » d'une fiche, la même partout -----------------------------------------------------------------
+
+  /** Où est un fichier lié, que NEXUS n'a pas copié ; vide pour les autres. */
+  const describeLinkedFile = ({ storageMode, linked }) => (storageMode === 'linked-file' ? `Fichier lié, sur le poste de ${linked?.ownerName || 'la personne qui l’a ajouté'}` : '');
+
+  /** Une ligne par document : `{ file, symbol, details, extra, open, remove }`. `open` et `remove` sont les attributs de leur bouton, `extra` du HTML ; `more`, d'autres lignes. */
+  function fileRows(rows, more = '') {
+    const lines = rows.map(({ file, symbol = 'attach_file', details = '', extra = '', open, remove }) => {
+      const name = escapeHtml(file.name || 'Document');
+      const linked = describeLinkedFile(file);
+      const about = [file.size > 0 && formatFileSize(file.size), linked, details].filter(Boolean).join(' · ');
+      return `<li>${icon(linked ? 'link' : symbol)}<div class="project-task-main"><span class="home-row-title">${name}</span>${about ? `<span class="project-task-details">${escapeHtml(about)}</span>` : ''}${extra}</div>
+        ${open ? `<button type="button" class="home-link" ${open}>Ouvrir</button>` : ''}${remove ? `<button type="button" class="project-icon-btn" ${remove} aria-label="Retirer ${name}" title="Retirer">${icon('close')}</button>` : ''}</li>`;
+    }).join('');
+    return lines || more ? `<ul class="task-sheet-rows">${lines}${more}</ul>` : '';
   }
 
+  /**
+   * Façons d'ajouter un document à une fiche, chacune avec ce qu'elle fait. `link` et `pick` : attributs des boutons ;
+   * `documents` : `[id, nom]` des documents du projet qui ne sont pas encore sur la fiche ; `isListed` : la copie est toujours dans la rubrique Documents.
+   */
+  function fileActions(inputId, { inputAttributes = '', link, pick = '', documents = [], isListed = true }) {
+    const action = (button, hint, menu = '') => `<div class="file-action">${button}<p class="task-sheet-file-hint">${hint}</p>${menu}</div>`;
+    const menuId = `${inputId}-documents`;
+    const choices = documents.map(([id, name]) => `<button type="button" ${pick} data-value="${escapeHtml(id)}" popovertarget="${menuId}" popovertargetaction="hide">${icon('description')}${escapeHtml(name || 'Document')}</button>`).join('');
+    return `<div class="file-actions">
+      ${action(`<label class="home-link task-sheet-file">Joindre des fichiers<input type="file" id="${inputId}" class="sr-only" multiple ${inputAttributes}></label>`,
+        `NEXUS en garde une copie, que peuvent ouvrir les personnes qui ont accès à cette fiche.${isListed ? ' Elle est aussi dans la rubrique Documents.' : ''} Vous pouvez aussi glisser-déposer des fichiers n’importe où dans cette fiche.`)}
+      ${action(`<button type="button" class="home-link" ${link}>Lier un fichier de ce poste</button>`, 'Sans copie : NEXUS ouvre le fichier là où il est, dans sa dernière version. Vous seul pouvez l’ouvrir, sur ce poste.')}
+      ${choices && action(`<button type="button" class="home-link file-documents-button" popovertarget="${menuId}">Lier un document du projet</button>`, 'Un document déjà rangé dans le projet, sans le copier.', `<div id="${menuId}" class="popup-menu file-documents" popover>${choices}</div>`)}
+    </div>`;
+  }
+
+  /** Les mêmes ajouts, pour le menu d'une rubrique. */
+  const addActions = (chooseFiles, linkFiles) => [
+    ['upload_file', 'Joindre des fichiers', chooseFiles, false, 'NEXUS en garde une copie.'],
+    ['link', 'Lier un fichier de ce poste', linkFiles, false, 'Sans copie : vous seul pouvez l’ouvrir, sur ce poste.']
+  ];
+
   function createSections(tools, opts) {
-    const { escapeHtml } = opts;
     const { importanceBadge } = global.TaskMDACoreUtils;
     const uniqueBy = (items, read) => [...new Map(items.map(read).filter(([key]) => key))].sort((a, b) => tools.byName(a[1], b[1]));
     const byDate = (a, b, direction = 1) => (b.at - a.at) * direction;
@@ -133,15 +168,12 @@
       ],
       summarize(items) {
         const size = items.reduce((total, item) => total + item.size, 0);
-        return `${countOf(items.length, 'document')}${size ? `, ${opts.formatFileSize(size)}` : ''}`;
+        return `${countOf(items.length, 'document')}${size ? `, ${formatFileSize(size)}` : ''}`;
       },
       emptyTitle: 'Votre premier document',
       emptyText: 'Déposez un fichier n’importe où sur cette page, ou choisissez-le. Il reste pour vous seul tant que vous ne le partagez pas.',
       emptyButton: 'Ajouter un document',
-      createActions: () => [
-        ['upload_file', 'Depuis cet ordinateur', () => document.getElementById('library-files').click()],
-        ['link', 'Lier un fichier de ce poste', async () => addFiles(await opts.pickLinkedFiles())]
-      ],
+      createActions: () => addActions(() => document.getElementById('library-files').click(), async () => addFiles(await opts.pickLinkedFiles())),
       async load() {
         const found = await opts.loadDocuments();
         ({ themes, removedCount } = found);
@@ -202,9 +234,10 @@
       const name = escapeHtml(item.name);
       const [kindLabel, symbol] = KINDS[item.kind];
       const choose = documents.chosen && tools.chooseHtml(documents, item, name);
+      const linked = describeLinkedFile(item.record);
       const tasks = item.tasks.length ? `${icon('task_alt')} ${escapeHtml(item.tasks.length > 1 ? `${item.tasks.length} tâches liées` : item.tasks[0].title)}` : '';
-      const info = details([escapeHtml(item.projectName || 'Hors projet'), tasks, personal(item), escapeHtml(item.author)]);
-      const size = item.size ? opts.formatFileSize(item.size) : '';
+      const info = details([escapeHtml(item.projectName || 'Hors projet'), tasks, personal(item), escapeHtml(item.author), linked && `${icon('link')} ${escapeHtml(linked)}`]);
+      const size = item.size ? formatFileSize(item.size) : '';
       const menu = tools.menuButtonHtml(documents, 'item-menu', item.id, name);
       const attributes = `class="library-item is-${isList ? 'row' : 'card'}${tools.chosenClass(documents, item)}" data-item="${escapeHtml(item.id)}"`;
       const picture = item.record.thumbnailDataUrl ? `<img src="${escapeHtml(item.record.thumbnailDataUrl)}" alt="" loading="lazy">` : icon(symbol);
@@ -307,5 +340,5 @@
     return [documents, notes];
   }
 
-  global.TaskMDALibrary = { createSections, readKind, bindFileDrop, filePicker, KINDS };
+  global.TaskMDALibrary = { createSections, readKind, bindFileDrop, describeLinkedFile, fileRows, fileActions, addActions, KINDS };
 }(window));

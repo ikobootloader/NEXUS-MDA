@@ -21,7 +21,8 @@ async function openDocumentByRef(refEncoded, back) {
 async function downloadDocumentByRef(refEncoded = '') {
   await runWithLoading(async () => {
     const doc = await resolveDocumentByRef(refEncoded);
-    if (doc) downloadDataUrl(doc.data, doc.name || 'document', doc.type || '');
+    if (doc?.problem) showToast(doc.problem);
+    else if (doc) downloadDataUrl(doc.data, doc.name || 'document', doc.type || '');
   });
 }
 

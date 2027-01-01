@@ -6073,11 +6073,40 @@ body:has(.project-screen.is-focus) :is(.content, .task-sheet) {
   margin-right: 0;
 }
 
-.task-sheet-file-picker {
+/* Façons d'ajouter un document, chacune avec ce qu'elle fait */
+.file-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.file-action {
   display: grid;
   justify-items: start;
-  gap: 4px;
   min-width: 0;
+}
+
+.file-action > .home-link {
+  margin-left: -10px;
+}
+
+.file-documents-button {
+  anchor-name: --file-documents;
+}
+
+.file-documents {
+  position-anchor: --file-documents;
+}
+
+.popup-menu button:has(small) {
+  padding-block: 8px;
+}
+
+.popup-menu small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .task-sheet-file-hint {
@@ -6322,10 +6351,6 @@ body:has(.project-screen.is-focus) :is(.content, .task-sheet) {
   anchor-name: --task-sheet-more;
 }
 
-#task-sheet-link-button {
-  anchor-name: --task-sheet-link;
-}
-
 #task-sheet-actions {
   position-anchor: --task-sheet-actions;
 }
@@ -6338,17 +6363,13 @@ body:has(.project-screen.is-focus) :is(.content, .task-sheet) {
   position-anchor: --task-sheet-more;
 }
 
-#task-sheet-link {
-  position-anchor: --task-sheet-link;
-}
-
 .task-sheet .popup-menu {
   position-try-fallbacks: flip-block;
 }
 
 @supports (anchor-name: --menu) {
   #task-sheet-more,
-  #task-sheet-link {
+  .task-sheet .file-documents {
     inset: calc(anchor(bottom) + 6px) auto auto anchor(left);
   }
 }
@@ -9009,10 +9030,6 @@ body:has(.list-screen:not(.hidden) > .list-choice:not(.hidden)) .undo-toast {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  margin-top: 8px;
-}
-
-#feed-sheet-files {
   margin-top: 8px;
 }
 
