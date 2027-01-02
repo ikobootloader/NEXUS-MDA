@@ -432,7 +432,7 @@
       const state = nextProjectId ? await opts.getProjectState(nextProjectId) : null;
       if (nextProjectId && !state?.project) return refuse('not-found', options, PROJECT_REFUSALS['not-found']);
       if (nextProjectId && !opts.canCreate(state)) return refuse('forbidden', options, 'Action non autorisée sur le projet cible');
-      const attachments = await opts.copyAttachments(task.attachments || [], nextProjectId || 'global');
+      const attachments = await opts.copyAttachments(task.attachments || [], nextProjectId || 'global', sourceProjectId);
       // Restée à sa place, une pièce jointe garde la clé de son projet d'origine, que les membres de l'autre n'ont pas.
       if (attachments.some(({ storageMode, storagePath }, index) => storageMode === 'fs' && storagePath === task.attachments[index].storagePath)) {
         return refuse('offline', options, 'Déplacement impossible : une pièce jointe du dossier partagé ne peut pas être recopiée');
@@ -714,13 +714,13 @@
       const state = projectId ? await opts.getProjectState(projectId) : null;
       if (projectId && (!state?.project || !opts.canCreateDocument(state))) return refuse('forbidden', options, 'Action non autorisée sur le projet cible');
       const { id, docId, createdAt, createdBy, updatedAt, linkedTaskIds, versions, ...content } = found.document;
-      const stored = await opts.relocateDocument(found.document, changes, projectId || null, true);
+      const stored = await opts.relocateDocument(found.document, changes, projectId || null, true, found.projectId);
       // Resté à sa place, le fichier garde la clé de son projet d'origine, que les membres de l'autre n'ont pas.
       if (content.storageMode === 'fs' && !stored.storagePath && found.projectId && state?.project.sharingMode === 'shared') {
         return refuse('offline', options, 'Déplacement impossible : le fichier n’est pas accessible dans le dossier partagé');
       }
       const moved = { ...content, ...changes, ...stored };
-      if (versions) moved.versions = await relocateVersions(found.document, stored, changes, projectId || null);
+      if (versions) moved.versions = await relocateVersions(found.document, stored, changes, projectId || null, found.projectId);
       const created = await createDocument(moved, { ...options, projectId: projectId || null });
       if (!created.ok) return created;
       const removed = await removeDocument(found, { ...options, system: true });
@@ -762,12 +762,12 @@
     }
 
     /** Les versions précédentes suivent le document dans son nouveau projet, avec la clé de celui-ci. */
-    async function relocateVersions(document, stored, changes, projectId) {
+    async function relocateVersions(document, stored, changes, projectId, sourceId) {
       const versions = stored.storagePath ? versionTools().follow(document, stored) : versionTools().read(document);
       const next = [];
       for (const version of versions) {
         const isPlaced = versionTools().isCurrent(stored.storagePath ? stored : document, version);
-        const place = isPlaced ? {} : await opts.relocateDocument({ ...version, name: document.name, theme: document.theme }, changes, projectId, true);
+        const place = isPlaced ? {} : await opts.relocateDocument({ ...version, name: document.name, theme: document.theme }, changes, projectId, true, sourceId);
         next.push({ ...version, ...versionTools().pickFile(place) });
       }
       return next;

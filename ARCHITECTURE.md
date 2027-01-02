@@ -106,7 +106,7 @@ global/
   invitations/events/          invitations aux projets, lisibles par la seule personne invitée *
 config/
   app-branding.json            réglages communs et administrateur, signés
-  team-key.json                clé d'équipe, chiffrée par le mot de passe d'équipe
+  team-key.json                clé d'équipe et clés d'avant, chiffrées par le mot de passe d'équipe
 documents/                     fichiers joints
 ```
 
@@ -138,13 +138,14 @@ Le modèle de confiance est décrit dans le [README](README.md#modèle-de-confia
 ### Projets
 
 - Une clé AES-256 par projet partagé, au format `v1-e2e-encrypted`. Elle n'est jamais écrite en clair dans le dossier, et rien n'est partagé si elle est indisponible.
-- Un événement en clair est refusé dans un projet chiffré. Il reste accepté pour les anciens projets sans clé ; un ancien événement en clair déjà accepté par un poste est rechiffré.
+- Un événement en clair est refusé, sauf si ce poste l'avait déjà accepté ; il est alors rechiffré.
 - Un ancien fichier `shared-key.json` est signalé sans être importé ; la notification permet de le marquer comme traité.
 - Un projet peut aussi se rejoindre sans invitation, par une phrase secrète facultative (PBKDF2, 600 000 itérations).
 - Avant janvier 2027, la phrase passait par 100 000 itérations. Elle ouvre encore ces projets, jusqu'à ce qu'un responsable, mot de passe d'équipe saisi, ouvre NEXUS : `retireFormerPassphraseKeys` remplace la clé par une clé tirée au hasard, puis `resealProjects` rechiffre en arrière-plan l'historique et les fichiers. Exceptions : un projet lisible par toute l'équipe, un fichier cité par deux projets, et l'annonce du départ d'un membre.
 
 ### Équipe et invitations
 
+- Aucun élément ne s'écrit en clair : sans mot de passe d'équipe, `write` refuse et la file d'envoi garde l'élément, chiffré, sur le poste. Les éléments en clair d'avant 2027 se lisent encore, jusqu'à leur conversion.
 - Le mot de passe d'équipe protège une clé AES-256 par PBKDF2 (600 000 itérations).
 - Une invitation transmet la clé du projet, chiffrée pour la seule personne invitée (ECDH P-256, puis AES-256). Une clé de collègue qui change demande une confirmation.
 - Au retrait d'un membre, une nouvelle clé de projet est transmise aux membres restants ; l'ancienne ne sert plus qu'à relire l'historique.
@@ -161,6 +162,9 @@ Le modèle de confiance est décrit dans le [README](README.md#modèle-de-confia
 - Chaque personne a une clé de signature ECDSA P-256, gardée chiffrée sur son poste et incluse dans ses sauvegardes.
 - Un changement dont la signature n'est pas valable est mis de côté et signalé. La première clé vue pour une personne est retenue.
 - Les changements sans signature sont acceptés d'une personne qui n'a jamais signé, ou s'ils datent d'avant sa première signature. Dans un projet déjà suivi par le poste (`isLate`), un changement non signé qui arrive ensuite est mis de côté quelle que soit sa date, car une date se choisit.
+- Ce qui est reçu ne dit jamais à qui il appartient : un changement de projet ne vaut que pour le dossier d'où il vient, l'identifiant d'un projet ne change pas, et l'auteur d'un élément d'équipe se lit sur ce poste (`KNOWN_TEAM_ITEMS`).
+- Sans signature et d'une personne sans clé connue, un changement arrivé dans un projet déjà suivi doit au moins respecter les droits de celui qu'il nomme.
+- Avant de recopier le fichier d'un document reçu, vérifier qu'il n'est pas chiffré pour un autre projet (`isSealedForOther`).
 - Une nouvelle clé de projet n'est retenue que si elle vient d'un responsable du projet, ou d'un autre ordinateur de la même personne.
 - Un enregistrement reçu dont une liste ou un texte est d'une autre nature est écarté (`isMalformed`) : il bloquerait toute la rubrique.
 - Les droits de l'auteur d'un changement de projet sont vérifiés à la réception. Un dépassement n'est pas appliqué, et il est noté. Le Workflow n'est pas encore vérifié.
@@ -174,7 +178,7 @@ Le modèle de confiance est décrit dans le [README](README.md#modèle-de-confia
 
 - Projet partagé : contenu, nom et thématique chiffrés avec la clé du projet, 300 Mo au maximum par fichier. Ces fichiers s'ouvrent depuis l'application, pas depuis l'Explorateur Windows.
 - Projet privé : même chiffrement, avec une clé propre au projet qui ne quitte pas le poste, sauf dans ses sauvegardes.
-- Hors projet : chiffrés avec la clé d'équipe si elle existe, en clair sinon.
+- Hors projet : chiffrés avec la clé d'équipe. Sans elle, une clé propre au poste la remplace ; dès que l'équipe a un mot de passe, `sealFilesForTeam` passe ces fichiers, et les anciens en clair, à la clé d'équipe.
 - Fichiers ajoutés avant décembre 2026 : ils se chiffrent depuis `Réglages › Dossier partagé`, « Chiffrer les anciens fichiers », et gardent leur nom visible.
 
 ### Sauvegardes et exports
@@ -262,7 +266,8 @@ Dans l'ordre de chargement.
 | `taskmda-shared-items.js` | Éléments « Toute l'équipe » : envoi, réception, retrait |
 | `taskmda-invitations.js` | Clés personnelles, invitations aux projets et chiffrement des messages privés |
 | `taskmda-signatures.js` | Signature, vérification et changements mis de côté |
-| `taskmda-rights.js` | Droits de l'auteur d'un changement reçu, et liste des refus |
+| `taskmda-rights.js` | Droits de l'auteur d'un changement de projet reçu, et liste des refus |
+| `taskmda-workflow-rights.js` | Droits de l'auteur d'un changement reçu de Workflow, de l'État du SI, d'une thématique ou d'un réglage d'équipe |
 | `taskmda-event-order.js` | Ordre des changements d'un projet, et décision de le relire |
 | `taskmda-admin-file.js` | Fichier signé de l'administrateur |
 | `taskmda-list-merge.js`, `taskmda-record-merge.js` | Fusion des listes et des fiches |

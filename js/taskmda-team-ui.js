@@ -228,10 +228,13 @@ function startIconButtonTitleObserver() {
   iconButtonTitleObserver.observe(document.body, { childList: true, subtree: true });
 }
 
+const printWindows = new Set();
+
 /** Imprime une page dans sa propre fenêtre ou, si le navigateur la bloque, dans un cadre caché. */
 function printHtml(html) {
   const popup = window.open('', '_blank', 'width=1100,height=800');
   if (popup) {
+    printWindows.add(popup);
     popup.document.open();
     popup.document.write(html);
     popup.document.close();

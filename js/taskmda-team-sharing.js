@@ -78,7 +78,7 @@ function showSharedOutboxState(status) {
 // Échanges hors projet du dossier partagé, chiffrés si l'équipe a choisi un mot de passe.
 const TEAM_KEY_PREFIX = 'team-key:';
 // Dossier pour lequel la protection a déjà été suggérée à l'administrateur : une seule fois par dossier.
-const TEAM_PASSWORD_SUGGESTED_KEY = 'taskmda_team_password_suggested';
+const TEAM_PASSWORD_SUGGESTED_KEY = 'taskmda_team_password_needed';
 const teamExchange = window.TaskMDATeamExchange.createModule({
   getRoot: () => sharedFolderHandle,
   getFolderName: getSharedFolderName,
@@ -86,7 +86,12 @@ const teamExchange = window.TaskMDATeamExchange.createModule({
   uuid: uuidv4,
   readKey: (folder) => getDecrypted('appSettings', TEAM_KEY_PREFIX + folder, 'key'),
   findKey: async (keyId) => (await getAllDecrypted('appSettings', 'key')).find((row) => String(row.key).startsWith(TEAM_KEY_PREFIX) && row.keyId === keyId),
-  saveKey: (record) => putEncrypted('appSettings', { ...record, key: TEAM_KEY_PREFIX + record.folder }, 'key'),
+  saveKey: async (record) => {
+    const key = TEAM_KEY_PREFIX + record.folder;
+    // Nouvelle clé : les fichiers hors projet suivent, dès que l'échange est prêt (`sealFilesForTeam`).
+    if (record.formerKeys?.length && (await getDecrypted('appSettings', key, 'key'))?.keyId !== record.keyId) await putEncrypted('appSettings', { key: TEAM_FILES_PENDING }, 'key');
+    await putEncrypted('appSettings', { ...record, key }, 'key');
+  },
   isUnsafe: isUnsafeSharedRecord,
   sign: (name, payload) => (name === 'messages' ? null : signatures.sign(name, payload)),
   verify: verifyTeamItem,
@@ -135,22 +140,36 @@ const teamExchange = window.TaskMDATeamExchange.createModule({
   })
 });
 
+/** Administrateur ou super-administrateur de l'application. */
+const isTeamManager = (userId) => !!userId && [appBranding?.adminUserId, appBranding?.superAdminUserId].includes(userId);
+
+const isInPeriod = (periods, userId, time) => !!periods?.some((item) => item.userId === userId && item.from <= time && (!item.to || time <= item.to));
+
 const signatures = window.TaskMDASignatures.createModule({
   crypto: window.TaskMDACrypto,
   getUserId: () => currentUser.userId,
   getMyKeys: () => invitations.getSigningKeys(),
   findSigner: (userId) => invitations.getSigner(userId),
   learnSigner: (userId, key, since) => invitations.learnSignKeys({ [userId]: key }, since),
-  isManager: (userId) => [appBranding?.adminUserId, appBranding?.superAdminUserId].includes(userId),
+  isManager: isTeamManager,
   onHeld: reportHeldChange
 });
 
-/** Qui dit avoir écrit cet élément (`author`), à qui il appartient (`owner`), et depuis quand il est ainsi (`time`). */
+/**
+ * Qui dit avoir écrit cet élément (`author`), à qui il appartient (`owner`), et depuis quand il est ainsi (`time`). `known` : le même
+ * sur ce poste ; il dit à qui il est, car ce qu'envoie un collègue peut mentir. `isLate` : plus récent que lui, il doit être signé.
+ */
 const TEAM_ITEM_AUTHORS = {
   // L'annonce d'une tâche ou d'une note se retire avec elle, quelle que soit la personne qui la supprime.
-  feed: (post) => ({ owner: post.authorUserId, time: getPostVersion(post), isOpen: !!post.deletedAt && (!!post.isAuto || isNotePost(post)) }),
-  workflow: ({ byUserId, createdAt }) => ({ author: byUserId, time: createdAt }),
-  items: ({ kind, version, byUserId, record }) => ({ author: byUserId, owner: record?.createdBy, time: version, isOpen: kind === 'activity' }),
+  feed: (post, known) => ({
+    owner: known?.authorUserId || post.authorUserId, time: getPostVersion(post), isOpen: !!post.deletedAt && (!!(known || post).isAuto || isNotePost(known || post)),
+    isLate: !!known && getPostVersion(post) > getPostVersion(known), itemId: `feed:${post.postId}`
+  }),
+  workflow: ({ byUserId, createdAt, updatedAt, entity }) => ({ author: byUserId, time: Math.max(createdAt || 0, updatedAt || 0, entity?.updatedAt || 0) }),
+  items: ({ kind, id, version, byUserId, record }, known) => ({
+    author: byUserId, owner: known?.createdBy || record?.createdBy, time: version, isOpen: kind === 'activity',
+    isLate: !!known && version > (known.sharedAt || 0), itemId: `items:${kind}:${id}`
+  }),
   // Sans signature, la fiche d'une personne qui signe d'habitude n'est jamais valable : elle porte ses clés.
   people: ({ userId }) => ({ author: userId, time: Infinity }),
   invitations: ({ fromUserId, toUserId, status, createdAt, answeredAt }) => ({
@@ -158,9 +177,64 @@ const TEAM_ITEM_AUTHORS = {
   })
 };
 
+/** Cet élément, tel qu'il est déjà sur ce poste. */
+const KNOWN_TEAM_ITEMS = {
+  feed: ({ postId }) => getDecrypted('globalPosts', postId, 'postId'),
+  items: ({ kind, id }) => sharedItems.find(kind, id)
+};
+
+/** Un avis ne compte que pour les voix de son auteur : son compte, sa fiche d'agent, une unité dont il est membre. */
+async function keepOwnVoices({ createdBy, voices }) {
+  const { agents, unitGroups } = await readWorkflowMembers();
+  const isOwn = (key) => {
+    if (key.startsWith('user:')) return key === `user:${createdBy}`;
+    if (key.startsWith('agent:')) return [createdBy, '', undefined].includes(agents.find(({ id }) => `agent:${id}` === key)?.metadata?.userId);
+    const group = unitGroups.find(({ groupKey }) => groupKey === key);
+    return !group || group.memberUserIds.includes(createdBy);
+  };
+  return voices.map(String).filter(isOwn);
+}
+
+const WORKFLOW_FORMER_EDITORS_KEY = 'workflow-former-editors';
+const workflowRights = window.TaskMDAWorkflowRights.createModule({
+  wasManager: (userId, time) => isTeamManager(userId) || isInPeriod(appBranding?.admins, userId, time) || isInPeriod(appBranding?.superAdmins, userId, time),
+  isUnconfirmed: (userId) => invitations.isUnconfirmed(userId),
+  read: (storeName) => getAllDecrypted(storeName, 'id'),
+  readFormer: async () => (await getDecrypted('appSettings', WORKFLOW_FORMER_EDITORS_KEY, 'key'))?.former || {},
+  saveFormer: (former) => putEncrypted('appSettings', { key: WORKFLOW_FORMER_EDITORS_KEY, former }, 'key')
+});
+// Poste qui lit ce dossier pour la première fois : il reçoit tout l'historique, dont celui d'avant les signatures.
+const WORKFLOW_READ_PREFIX = 'workflow-read:';
+let isFirstWorkflowReading = false;
+
+/** L'auteur pouvait-il faire ce changement de Workflow, de l'État du SI, d'une thématique ou d'un réglage d'équipe ? Un refus est noté. */
+async function isWorkflowChangeAllowed(change, signature) {
+  const { changeId, action, entityType, entity } = change;
+  const { storeName, idField, entityId } = readWorkflowTarget(change);
+  if (!storeName || (action !== 'delete' && !entity)) return true; // écarté à la lecture
+  if (!signature && isFirstWorkflowReading && entityType !== 'team_setting') return true;
+  const author = signature?.by || change.byUserId;
+  const record = await getDecrypted(storeName, entityId, idField);
+  const reason = await workflowRights.findProblem({ ...change, entityId, byUserId: author }, { record, deletedAt: getWorkflowSharedState(storeName, entityId).deletedAt });
+  // Sans signature, l'auteur n'est pas prouvé : rien n'est noté à son nom.
+  if (!signature) return !reason;
+  const { name, displayName, title, label } = entity || record || {};
+  const thing = { global_theme: 'THEME', team_setting: 'SETTING' }[entityType] || 'WORKFLOW';
+  await rights.note({
+    eventId: changeId, projectName: name || displayName || title || label || '', author, type: `${action === 'delete' ? 'DELETE' : 'UPDATE'}_${thing}`, at: change.createdAt
+  }, record || entity ? reason : null);
+  return !reason;
+}
+
 /** Élément reçu, ou `null` s'il est mis de côté. */
 async function verifyTeamItem(name, payload, signature) {
-  if (name !== 'messages') return await signatures.check({ context: name, content: payload, signature, ...TEAM_ITEM_AUTHORS[name](payload) }) ? payload : null;
+  if (name !== 'messages') {
+    const known = await KNOWN_TEAM_ITEMS[name]?.(payload);
+    if (!await signatures.check({ context: name, content: payload, signature, ...TEAM_ITEM_AUTHORS[name](payload, known) })) return null;
+    if (name === 'workflow' && !await isWorkflowChangeAllowed(payload, signature)) return null;
+    if (name === 'items' && payload.kind === 'answer' && Array.isArray(payload.record?.voices)) return { ...payload, record: { ...payload.record, voices: await keepOwnVoices(payload.record) } };
+    return payload;
+  }
   const known = await getDecrypted('globalMessages', payload.messageId, 'messageId');
   // Jusqu'en décembre 2026, chaque poste gardait aussi les messages privés des autres.
   if (known && !isMyMessage(known)) await deleteFromStore('globalMessages', known.messageId);
@@ -233,6 +307,22 @@ async function settlePendingKey(userId, ask) {
   return true;
 }
 
+/** Code affiché dans les Réglages de la nouvelle personne, à comparer avec elle. */
+const askPersonCode = ({ name, code, hasNamesake }) => window.TaskMDAUI.askConfirm(
+  `Le code de ${name} est-il bien ${code} ?\n\nDemandez-le à cette personne de vive voix : il s’affiche chez elle dans Réglages › Personnes et droits.${hasNamesake ? ' Attention, une autre personne de l’équipe porte déjà ce nom.' : ''}${isAppAdmin() ? ' Votre accord vaudra pour toute l’équipe.' : ''}`,
+  { confirmLabel: 'C’est le même code', cancelLabel: 'Pas maintenant' }
+);
+
+/** L'administrateur confirme pour toute l'équipe, dans le fichier qu'il signe. */
+async function shareConfirmedPeople() {
+  if (!sharedFolderHandle || !isAppAdmin() || !await adminFile.canSign()) return;
+  const { file } = await readAdminTrust() || {};
+  if (!file) return;
+  const missing = Object.entries(await invitations.listConfirmedKeys())
+    .filter(([userId, keys]) => !file.signers[userId] && !keys.every((key) => [].concat(file.confirmed?.[userId] || []).includes(key)));
+  if (missing.length) await adminFile.write(appBranding, { confirmed: Object.fromEntries(missing) });
+}
+
 const confirmInvitedKey = (name) => window.TaskMDAUI.askConfirm(
   `Inviter ${name} malgré le changement de sa clé ?\n\nCela arrive après une réinstallation. Vérifiez auprès de cette personne avant de lui donner accès au projet.`,
   { confirmLabel: 'Inviter', cancelLabel: 'Ne pas inviter' }
@@ -291,6 +381,9 @@ function canManageStandaloneItem(record) {
   return !record.createdBy || isMyUserId(record.createdBy) || isAppAdmin();
 }
 
+const ADMIN_FILE_PACE = 60000;
+let adminFileReadAt = 0;
+
 async function syncTeamExchanges() {
   await teamExchange.refresh();
   await readTeamSigners();
@@ -299,12 +392,16 @@ async function syncTeamExchanges() {
   await syncGlobalFeedFromSharedFolder();
   await syncWorkflowFromSharedFolder();
   await syncInvitations();
-  if (adminFile.mustConfirm()) await loadAppBrandingConfig();
+  // L'accord de l'administrateur pour une nouvelle personne arrive par son fichier.
+  const isWaiting = Date.now() - adminFileReadAt > ADMIN_FILE_PACE && (await invitations.listUnconfirmed()).length > 0;
+  if (!adminFile.mustConfirm() && !isWaiting) return;
+  adminFileReadAt = Date.now();
+  await loadAppBrandingConfig();
 }
 
 const RIGHTS_RECORD_KEY = 'rights-watch';
 const rights = window.TaskMDARights.createModule({
-  isSuperAdmin: (userId, time) => !!appBranding?.superAdmins?.some((item) => item.userId === userId && item.from <= time && (!item.to || time <= item.to)),
+  isSuperAdmin: (userId, time) => isInPeriod(appBranding?.superAdmins, userId, time),
   readRole: (member) => normalizeProjectRole(readMemberRole(member).role),
   getAssigneeIds: (task, state) => getTaskAssigneeEntries(task, state).map((entry) => entry.userId),
   isDone: (task) => normalizeTaskStatusValue(task.status) === 'termine',
@@ -313,8 +410,8 @@ const rights = window.TaskMDARights.createModule({
 });
 
 const INVITATION_RECORD_KEY = 'invitation-keys';
-// À augmenter quand un changement du partage oblige tous les postes à se mettre à jour. 2 : clé de projet remplaçable. 4 : messages privés. 5 : changements au-delà des droits refusés.
-const SHARING_VERSION = 5;
+// À augmenter quand un changement du partage oblige tous les postes à se mettre à jour. 2 : clé de projet remplaçable. 4 : messages privés. 5 : changements au-delà des droits refusés. 6 : Workflow compris, clé d'équipe remplaçable, nouvelles personnes confirmées.
+const SHARING_VERSION = 6;
 const invitations = window.TaskMDAInvitations.createModule({
   exchange: teamExchange,
   crypto: window.TaskMDACrypto,
@@ -335,7 +432,12 @@ const invitations = window.TaskMDAInvitations.createModule({
     const state = await getProjectState(projectId, { ignoreAccessCheck: true });
     return row?.sharedKey ? { sharedKey: row.sharedKey, previousKeys: row.previousKeys || [], creatorId: state?.project?.createdBy || null } : null;
   },
-  joinProject: (projectId, { sharedKey, previousKeys, creatorId }) => attachSharedProjectKey(projectId, sharedKey, { previousKeys, creatorId }),
+  joinProject: async (projectId, { sharedKey, previousKeys, creatorId }) => {
+    const own = (await getProjectState(projectId, { ignoreAccessCheck: true }))?.project;
+    // Une invitation ne fait pas d'un projet privé de ce poste un projet ouvert à celui qui invite.
+    if (own && normalizeSharingMode(own.sharingMode, 'private') !== 'shared') throw new Error('Invitation to a private project of this device');
+    return attachSharedProjectKey(projectId, sharedKey, { previousKeys, creatorId });
+  },
   adoptKeys: adoptProjectKey,
   canReplaceKey: async (projectId, userId) => {
     const state = await getProjectState(projectId, { ignoreAccessCheck: true });
@@ -346,7 +448,7 @@ const invitations = window.TaskMDAInvitations.createModule({
   listManagedProjects: async () => (await getAllProjectStates())
     .filter((state) => normalizeSharingMode(state.project.sharingMode, 'private') === 'shared' && isProjectManagerOrOwner(state))
     .map((state) => ({
-      projectId: state.project.projectId,
+      projectId: state.projectId,
       projectName: state.project.name,
       members: (state.members || [])
         .filter((member) => member.userId !== currentUser.userId)
@@ -357,6 +459,20 @@ const invitations = window.TaskMDAInvitations.createModule({
         }))
     })),
   confirmNewKey: confirmInvitedKey,
+  mustConfirmPeople: async () => !!await readAdminTrust(),
+  askCode: askPersonCode,
+  onConfirmed: async (userId) => {
+    updateNotifications(notifications.filter(({ dedupeKey }) => !dedupeKey?.startsWith(`new-person:${userId}:`)));
+    await shareConfirmedPeople();
+    releaseHeldChanges();
+  },
+  onNewPerson: async ({ userId, name, code, hasNamesake }) => {
+    if (!isAppAdmin() || !await adminFile.canSign()) return;
+    announceOnce('Nouvelle personne', `Première connexion de ${name}. Comparez de vive voix son code : ${code}. Il s’affiche chez elle dans Réglages › Personnes et droits. D’ici là, aucune clé de projet ne lui est envoyée.${hasNamesake ? ' Attention, une autre personne de l’équipe porte déjà ce nom.' : ''}`, {
+      actorName: 'Système', allowSelf: true, dedupeKey: `new-person:${userId}:${code}`,
+      actionType: 'confirm-person', actionLabel: 'Comparer le code', actionPayload: { userId, name }
+    });
+  },
   hasPendingKey: (userId) => !!signatures.getPendingKey(userId),
   settlePendingKey: (userId) => settlePendingKey(userId, confirmInvitedKey),
   onPerson: async ({ userId, name }, isNew) => {
@@ -395,6 +511,8 @@ const invitations = window.TaskMDAInvitations.createModule({
 });
 
 const ADMIN_TRUST_PREFIX = 'admin-trust:';
+/** Dernier fichier de l'administrateur accepté dans ce dossier. */
+const readAdminTrust = () => getDecrypted('appSettings', ADMIN_TRUST_PREFIX + getSharedFolderName(), 'key');
 const adminFile = window.TaskMDAAdminFile.createModule({
   getRoot: () => sharedFolderHandle,
   crypto: window.TaskMDACrypto,
@@ -402,7 +520,7 @@ const adminFile = window.TaskMDAAdminFile.createModule({
   getUserId: () => currentUser.userId,
   getMyKeys: invitations.getSigningKeys,
   findKey: async (userId) => (await invitations.getSigner(userId))?.keys[0] || null,
-  readTrust: () => getDecrypted('appSettings', ADMIN_TRUST_PREFIX + getSharedFolderName(), 'key'),
+  readTrust: readAdminTrust,
   saveTrust: async (trust) => {
     await putEncrypted('appSettings', { ...trust, key: ADMIN_TRUST_PREFIX + getSharedFolderName() }, 'key');
     await invitations.learnSignKeys(trust.file.confirmed || {});
@@ -423,6 +541,7 @@ async function syncAdminFile() {
   await saveAppBrandingConfig(appBranding, { sync: false });
   if (isManager && (keepsLocal || await adminFile.mustSign())) await adminFile.write(appBranding, { isFirst: found.status === 'absent' });
   else if (found.status === 'absent') await adminFile.writeUnsigned(appBranding);
+  await shareConfirmedPeople();
 }
 
 function reportAdminFile({ status, by, isRestored, id }) {
@@ -509,11 +628,12 @@ async function answerInvitation(event) {
 function showTeamPasswordState() {
   const state = sharedFolderHandle ? teamExchange.getState() : '';
   const alerts = {
-    locked: ['Mot de passe d’équipe', 'Les échanges de l’équipe sont maintenant protégés. Saisissez le mot de passe d’équipe dans Réglages › Dossier partagé ; d’ici là, vos messages restent en attente sur ce poste.'],
-    none: isAppAdmin() && localStorage.getItem(TEAM_PASSWORD_SUGGESTED_KEY) !== getSharedFolderName() && ['Échanges non chiffrés', 'Les messages, le fil d’info et Workflow sont lisibles par toute personne ayant accès au dossier partagé. Vous pouvez les protéger par un mot de passe d’équipe dans Réglages › Dossier partagé.']
+    locked: ['Mot de passe d’équipe', 'Un mot de passe d’équipe vient d’être choisi ou changé. Saisissez-le dans Réglages › Dossier partagé ; d’ici là, vos messages restent en attente sur ce poste.'],
+    none: localStorage.getItem(TEAM_PASSWORD_SUGGESTED_KEY) !== getSharedFolderName() && ['Échanges en attente', `Messages, fil d’info et Workflow ne partent plus que chiffrés. Ils attendent sur ce poste qu’un mot de passe d’équipe soit choisi${isAppAdmin() ? ', dans Réglages › Dossier partagé' : ' par l’administrateur'}.`]
   };
   if (state === 'ready') {
     updateNotifications(notifications.filter(({ dedupeKey }) => !dedupeKey?.startsWith('team-password:')));
+    void sealFilesForTeam().catch((error) => console.warn('Team files not sealed, retried at next connection:', error));
   }
   if (!alerts[state]) return;
   if (state === 'none') localStorage.setItem(TEAM_PASSWORD_SUGGESTED_KEY, getSharedFolderName());
@@ -553,13 +673,13 @@ async function openTeamPassword() {
   if (teamExchange.getState() === 'locked') return askTeamPassword();
   const isProtected = teamExchange.getState() === 'ready';
   if (!isAppAdmin()) {
-    return window.TaskMDAUI.tell('Mot de passe d’équipe', `${isProtected ? 'Les échanges de l’équipe sont protégés.' : 'Les échanges de l’équipe ne sont pas protégés.'} Seul l’administrateur peut choisir ou changer ce mot de passe.`);
+    return window.TaskMDAUI.tell('Mot de passe d’équipe', `${isProtected ? 'Les échanges de l’équipe sont protégés.' : 'Aucun mot de passe d’équipe n’est choisi : vos messages attendent sur ce poste.'} Seul l’administrateur peut choisir ou changer ce mot de passe.`);
   }
   const answer = await window.TaskMDAUI.ask({
-    title: isProtected ? 'Changer le mot de passe d’équipe' : 'Protéger les échanges de l’équipe',
+    title: isProtected ? 'Changer le mot de passe d’équipe' : 'Choisir le mot de passe d’équipe',
     text: `${isProtected
-      ? 'Les postes déjà autorisés continuent de fonctionner. Le nouveau mot de passe sera demandé sur les prochains postes.'
-      : 'Les messages, le fil d’info, Workflow et les événements, notes et documents de l’équipe seront chiffrés dans le dossier partagé. Chaque collègue saisira ce mot de passe une seule fois sur son poste.\n\nMettez d’abord tous les postes à jour : une version plus ancienne ne verrait plus ces échanges.'}\n\nAu moins ${window.TaskMDACrypto.PASSWORD_RULE}.`,
+      ? 'À faire au départ d’un collègue, ou si le mot de passe a circulé. Tous les échanges de l’équipe seront chiffrés de nouveau : l’ancien mot de passe n’ouvrira plus rien. Chaque collègue devra saisir le nouveau une fois ; d’ici là, ses messages attendent sur son poste.\n\nRetirez aussi cette personne de vos projets, et demandez à l’informatique de lui fermer le dossier. Gardez NEXUS ouvert jusqu’à la fin.'
+      : 'Les messages, le fil d’info, Workflow et les événements, notes et documents de l’équipe partiront, chiffrés, dans le dossier partagé. Chaque collègue saisira ce mot de passe une seule fois sur son poste.\n\nMettez d’abord tous les postes à jour : une version plus ancienne ne verrait plus ces échanges.'}\n\nAu moins ${window.TaskMDACrypto.PASSWORD_RULE}.`,
     fields: [
       { name: 'password', label: 'Mot de passe', type: 'password', required: true },
       { name: 'confirmation', label: 'Confirmez le mot de passe', type: 'password', required: true }
@@ -568,12 +688,18 @@ async function openTeamPassword() {
     confirmLabel: isProtected ? 'Changer' : 'Protéger'
   });
   if (!answer) return;
+  const readKeyId = async () => (await getDecrypted('appSettings', TEAM_KEY_PREFIX + getSharedFolderName(), 'key'))?.keyId;
+  const formerKeyId = await readKeyId();
   try {
+    if (!isProtected) await putEncrypted('appSettings', { key: TEAM_FILES_PENDING }, 'key'); // les anciens fichiers hors projet suivent
     const done = await runWithLoading(() => teamExchange.protect(answer.password));
+    void sharedOutbox.flush();
     showToast(done ? (isProtected ? 'Mot de passe d’équipe changé' : 'Échanges de l’équipe protégés') : 'Un autre mot de passe vient d’être choisi pour ce dossier');
   } catch (error) {
     console.error('Team password failed:', error);
-    showToast(isProtected ? 'Mot de passe non changé : le dossier partagé ne répond pas' : 'La protection se terminera dès que le dossier partagé répondra');
+    showToast(await readKeyId() === formerKeyId
+      ? 'Mot de passe non enregistré : le dossier partagé ne répond pas'
+      : 'Votre nouveau mot de passe est retenu. La protection se terminera dès que le dossier partagé répondra');
   }
 }
 

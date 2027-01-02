@@ -197,14 +197,18 @@ async function storeDocumentFiles(files, { scope = 'project', projectId = curren
   return docs;
 }
 
-/** Range le fichier d'un document selon sa thématique et son projet ; renvoie son nouvel emplacement, ou `{}` s'il reste où il est. */
-async function relocateDocumentFile(doc, changes, projectId, force = false) {
+/**
+ * Range le fichier d'un document selon sa thématique et son projet ; renvoie son nouvel emplacement, ou `{}` s'il reste où il est.
+ * `sourceId` : projet où se trouve ce document.
+ */
+async function relocateDocumentFile(doc, changes, projectId, force = false, sourceId = projectId) {
   if (!sharedFolderHandle || doc.storageMode !== 'fs' || !doc.storagePath) return {};
   const former = readStoragePath(doc.storagePath);
   const theme = changes.theme || doc.theme || 'General';
   const place = { rubric: former.rubric || (projectId ? 'project-doc-upload' : 'global-doc-upload'), scope: projectId ? 'project' : 'global', projectId: projectId || 'global', theme };
   const isSame = (a, b) => normalizeSearch(a) === normalizeSearch(b);
   if (!force && isSame(doc.theme || 'General', theme) && isSame(former.scope || 'project', place.scope) && isSame(former.projectId || 'global', place.projectId)) return {};
+  if (await window.TaskMDADocumentStorage.isSealedForOther(sharedFolderHandle, doc.storagePath, sourceId || 'global').catch(() => true)) return {};
   const content = await readDocumentContent(doc);
   if (!content) return {};
   try {

@@ -8,7 +8,7 @@
   const { describeFileRisk, normalizeSearch, parseDataUrl, readAsDataUrl, toYmd } = global.TaskMDACoreUtils;
 
   /**
-   * `encrypt(owner, fichier)` renvoie le contenu chiffré, ou `null` si rien ne le protège ;
+   * `encrypt(owner, fichier)` renvoie le contenu chiffré, ou échoue : rien ne s'écrit alors ;
    * `decrypt(owner, octets, onFormerKey)` renvoie le contenu d'origine, et appelle `onFormerKey` si une ancienne clé l'a ouvert.
    */
   let protection = null;
@@ -35,21 +35,10 @@
     return parts ? (await openFolder(root, parts.slice(0, -1))).getFileHandle(parts.at(-1)) : null;
   }
 
-  /** Nom encore libre dans ce dossier : « note.pdf », puis « note (2).pdf ». */
-  async function findFreeName(folder, name) {
-    const [, base, extension = ''] = /^(.+?)(\.[^.]+)?$/.exec(name);
-    for (let number = 1; number < 5000; number += 1) {
-      const candidate = number === 1 ? name : `${base} (${number})${extension}`;
-      if (await folder.getFileHandle(candidate).then(() => false, () => true)) return candidate;
-    }
-    return `${base}-${Date.now()}${extension}`;
-  }
-
   // --- Chiffrement -------------------------------------------------------------------------------------------------------
 
   async function seal(file, owner) {
-    const content = await protection?.encrypt(owner, file);
-    return content ? new Blob([`${SEAL_MARK}${owner}\n`, content]) : null;
+    return new Blob([`${SEAL_MARK}${owner}\n`, await protection.encrypt(owner, file)]);
   }
 
   async function readSealedOwner(file) {
@@ -65,20 +54,32 @@
     return new Blob([await protection.decrypt(owner, await file.slice(start).arrayBuffer(), onFormerKey)]);
   }
 
+  /** Ce fichier est-il chiffré pour un autre projet que `owner` ? Un chemin reçu d'un collègue peut mener n'importe où : à vérifier avant d'en recopier le contenu. */
+  async function isSealedForOther(root, path, owner) {
+    const handle = await findFile(root, path);
+    const sealedFor = handle && await readSealedOwner(await handle.getFile());
+    return Boolean(sealedFor) && sealedFor !== owner;
+  }
+
   async function isFileSealed(root, path) {
     const handle = await findFile(root, path);
     return !handle || Boolean(await readSealedOwner(await handle.getFile())); // hors de `documents/`, rien à chiffrer
   }
 
-  /** Chiffre sur place un fichier déjà présent avec la clé actuelle, s'il ne l'est pas déjà. Il est relu avec succès avant d'être remplacé. */
+  /**
+   * Chiffre sur place un fichier déjà présent avec la clé actuelle, s'il ne l'est pas déjà. Il est relu avec succès avant d'être remplacé.
+   * Celui d'un autre projet reste à lui : un chemin reçu d'un collègue le donnerait sinon à lire à d'autres.
+   */
   async function sealStoredFile(root, path, owner) {
     const handle = await findFile(root, path);
     if (!handle) return;
     const file = await handle.getFile();
-    let isCurrent = await readSealedOwner(file) === owner;
+    const sealedFor = await readSealedOwner(file);
+    if (sealedFor && sealedFor !== owner) return;
+    let isCurrent = !!sealedFor;
     const content = await openSealed(file, () => { isCurrent = false; });
-    const sealed = !isCurrent && await seal(content, owner);
-    if (!sealed) return;
+    if (isCurrent) return;
+    const sealed = await seal(content, owner);
     await openSealed(sealed);
     await writeContent(handle, sealed);
   }
@@ -97,20 +98,20 @@
     await writable.close();
   }
 
-  /** Range un fichier selon `{ rubric, scope, projectId, theme }`. Chiffré, il ne laisse voir ni son contenu, ni son nom, ni sa thématique. */
-  async function writeFile(root, file, { rubric, scope, projectId, theme } = {}) {
+  /** Range un fichier, chiffré, selon `{ rubric, scope, projectId }`. Il ne laisse voir ni son contenu, ni son nom, ni sa thématique. */
+  async function writeFile(root, file, { rubric, scope, projectId } = {}) {
     // Chiffré, il échapperait à l'antivirus du serveur.
     if (describeFileRisk(file.name) === 'program') {
       throw Object.assign(new Error(`« ${file.name} » est un programme : NEXUS n’en garde pas dans le dossier partagé.`), { name: 'FileRefusedError' });
     }
     const sealed = await seal(file, projectId || 'global');
     const folders = [
-      ROOT, toFolderName(rubric, 'misc'), toFolderName(scope, 'global'), toFolderName(projectId, 'none'), sealed ? 'chiffre' : toFolderName(theme, 'general'),
+      ROOT, toFolderName(rubric, 'misc'), toFolderName(scope, 'global'), toFolderName(projectId, 'none'), 'chiffre',
       ...toYmd(new Date()).split('-')
     ];
     const folder = await openFolder(root, folders, true);
-    const name = await findFreeName(folder, sealed ? `${crypto.randomUUID()}.nexus` : toFileName(file.name));
-    await writeContent(await folder.getFileHandle(name, { create: true }), sealed || file);
+    const name = `${crypto.randomUUID()}.nexus`;
+    await writeContent(await folder.getFileHandle(name, { create: true }), sealed);
     return { storageMode: 'fs', storageProvider: 'shared-folder', storagePath: [...folders, name].join('/'), storedAt: Date.now() };
   }
 
@@ -139,6 +140,6 @@
 
   global.TaskMDADocumentStorage = {
     useProtection(next) { protection = next; },
-    readFile, writeContent, isFileSealed, sealStoredFile, writeFile, writeDataUrl, readDataUrl, removeFile
+    readFile, writeContent, isFileSealed, isSealedForOther, sealStoredFile, writeFile, writeDataUrl, readDataUrl, removeFile
   };
 }(window));

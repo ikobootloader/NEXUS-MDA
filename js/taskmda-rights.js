@@ -132,21 +132,21 @@
       await opts.write(next);
     }
 
+    /** Note ce changement refusé ; sans `reason`, le retire de la liste. */
+    async function note(change, reason) {
+      items ||= await opts.read();
+      const known = items.find((item) => item.eventId === change.eventId);
+      if (known?.reason === (reason || undefined)) return;
+      const others = items.filter((item) => item !== known);
+      await save(reason ? [{ ...change, reason }, ...others].sort((a, b) => b.at - a.at).slice(0, MAX_ITEMS) : others);
+    }
+
     /** Même réponse que `findProblem`, notée dans la liste ; un projet relu dans l'ordre peut lever une note. */
     async function check(state, event) {
       if (!event.signature) return null;
       const { eventId, projectId, author, type, timestamp } = event;
       const reason = findProblem(state, event);
-      items ||= await opts.read();
-      const known = items.find((item) => item.eventId === eventId);
-      if (known?.reason === (reason || undefined)) return reason;
-      const others = items.filter((item) => item !== known);
-      if (!reason) {
-        await save(others);
-        return null;
-      }
-      const item = { eventId, projectId, projectName: state.project?.name || '', author, type, reason, at: timestamp };
-      await save([item, ...others].sort((a, b) => b.at - a.at).slice(0, MAX_ITEMS));
+      await note({ eventId, projectId, projectName: state.project?.name || '', author, type, at: timestamp }, reason);
       return reason;
     }
 
@@ -162,7 +162,7 @@
       await save(items.map((item) => ({ ...item, isHidden: true })));
     }
 
-    return { getRole, findProblem, check, keepFormerAssignees, list, clear };
+    return { getRole, findProblem, check, note, keepFormerAssignees, list, clear };
   }
 
   global.TaskMDARights = { createModule };

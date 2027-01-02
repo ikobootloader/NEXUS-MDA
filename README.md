@@ -36,9 +36,10 @@ L'aide intégrée, dans le menu du compte, détaille chaque rubrique.
 
 1. Dans l'en-tête, cliquer sur **Non connecté**, puis **Lier un dossier**, et choisir le dossier partagé de l'équipe. Si des projets existent déjà sur le poste, l'application propose de les partager.
 2. L'administrateur choisit un **mot de passe d'équipe** (même règle) dans `Réglages › Dossier partagé`. Chaque collègue le saisit une fois.
-3. Ajouter un collègue aux membres d'un projet lui envoie une invitation, qu'il accepte avec **Rejoindre**.
+3. À la première connexion d'un collègue, l'administrateur reçoit une notification : il lui demande son code de vive voix et le compare. Ce code s'affiche chez le collègue dans `Réglages › Personnes et droits`.
+4. Ajouter un collègue aux membres d'un projet lui envoie une invitation, qu'il accepte avec **Rejoindre**.
 
-Sans mot de passe d'équipe, les invitations sont indisponibles, les notes, événements, documents hors projet et fiches RGPD « Toute l'équipe » ainsi que les propositions ne partent pas, et les messages, le fil d'info et le Workflow circulent en clair dans le dossier.
+Sans mot de passe d'équipe, les invitations sont indisponibles, les notes, événements, documents hors projet et fiches RGPD « Toute l'équipe » ainsi que les propositions ne partent pas, et les messages, le fil d'info et le Workflow attendent, chiffrés, sur le poste de leur auteur. Rien ne s'écrit en clair dans le dossier.
 
 **Mises à jour** : installer la même version sur tous les postes. C'est indispensable avant de retirer un membre d'un projet, car un poste ancien ne sait pas recevoir la nouvelle clé.
 
@@ -49,13 +50,19 @@ Sans mot de passe d'équipe, les invitations sont indisponibles, les notes, év�
 | Propriétaire, manager, membre | Un projet. Des habilitations personnalisées se créent dans les Réglages |
 | Administrateur de l'application | Réglages communs, personnes et droits, dossier partagé |
 | Super-administrateur | Tous les droits sur les données présentes sur son poste ; désigné par compte dans `Réglages › Personnes et droits` |
-| « Peut modifier Workflow et l'État du SI » | Case de la fiche agent, cochée par une personne qui a déjà ce droit |
+| « Peut modifier Workflow et l'État du SI » | Case de la fiche agent, reliée à un compte NEXUS, cochée par une personne qui a déjà ce droit |
 
 ### Départ d'un membre
 
 Retirer une personne d'un projet partagé change la clé du projet : elle ne peut plus lire ce qui y est ajouté ensuite, et les autres membres reçoivent la nouvelle clé sans rien faire. Il faut un mot de passe d'équipe, et un projet qui n'est pas ouvert à tous en lecture.
 
-Ce que la personne a déjà reçu lui reste lisible. Pour couper réellement l'accès, retirer aussi ses droits sur le dossier partagé.
+Quand une personne quitte l'équipe :
+
+1. la retirer de chaque projet partagé, et décocher « Peut modifier Workflow » dans sa fiche agent ;
+2. changer le mot de passe d'équipe (`Réglages › Dossier partagé`), en gardant NEXUS ouvert jusqu'à la fin. Tous les échanges de l'équipe passent à une nouvelle clé. Chaque collègue saisit le nouveau mot de passe une fois ; d'ici là, ses messages attendent sur son poste ;
+3. demander au service informatique de lui fermer le dossier partagé.
+
+Ce que la personne a déjà reçu ou copié lui reste lisible.
 
 ## Fonctionnalités
 
@@ -197,7 +204,7 @@ Une sauvegarde est chiffrée par son propre mot de passe : sans lui, elle est ir
 | Absence | Session verrouillée après 30 minutes sans activité (15 minutes à 2 heures, dans `Réglages › Mot de passe et sauvegarde`). La fiche ou le message en cours est gardé, chiffré, et rouvert ensuite |
 | Traces du navigateur sur le poste | Chrome n'écrit en clair ni les champs affichés ni les fichiers ouverts en aperçu ; la déconnexion recharge la page ; les notifications de Windows ne citent aucun contenu |
 | Projets partagés et leurs fichiers | AES-256-GCM, une clé par projet |
-| Messages, fil d'info, Workflow, État du SI, thématiques et fichiers hors projet | Chiffrés avec le mot de passe d'équipe ; **en clair dans le dossier partagé s'il n'est pas choisi** |
+| Messages, fil d'info, Workflow, État du SI, thématiques et fichiers hors projet | Chiffrés avec le mot de passe d'équipe, **de poste à poste** ; tant qu'il n'est pas choisi, rien ne part, et les fichiers sont chiffrés par une clé propre au poste |
 | Notes, événements, documents hors projet, registre RGPD et propositions partagés | Toujours chiffrés : ils ne partent qu'avec un mot de passe d'équipe |
 | Messages à une personne ou à un groupe | Avec un mot de passe d'équipe : chiffrés pour leurs seuls participants, et absents des autres postes |
 | Changements partagés | Signés par leur auteur (ECDSA P-256) et vérifiés à la réception |
@@ -207,7 +214,7 @@ Une sauvegarde est chiffrée par son propre mot de passe : sans lui, elle est ir
 ### Installation sûre
 
 - **Ne jamais ranger l'application dans le dossier partagé, ni dans un dossier modifiable par tous** : un seul poste infecté pourrait la modifier pour toute l'équipe. Une copie par poste, ou un dossier réseau en lecture seule que seul l'administrateur modifie. NEXUS prévient s'il se trouve dans le dossier relié.
-- Choisir le **mot de passe d'équipe** avant le premier échange : sans lui, messages, fil d'info et Workflow circulent en clair.
+- Choisir le **mot de passe d'équipe** avant le premier échange : sans lui, messages, fil d'info et Workflow ne partent pas.
 - N'ajouter que des **extensions** dont l'auteur est connu, et dont le fichier vient directement de lui : une extension peut lire et modifier toutes les données du poste, comme NEXUS.
 - Limiter les droits d'accès au dossier partagé aux seuls membres de l'équipe, et en garder une sauvegarde hors ligne : aucun logiciel n'empêche un rançongiciel de chiffrer un dossier où le poste peut écrire.
 - Garder Chrome ou Edge à jour, et refermer sa session en quittant le poste.
@@ -229,7 +236,8 @@ Cet espace est vide au départ : faire d'abord une sauvegarde dans l'ancien NEXU
 
 - Toute personne qui a accès au dossier partagé peut y écrire ou y effacer des fichiers. **La sécurité de la collaboration repose d'abord sur les droits d'accès à ce dossier.**
 - Un changement écrit au nom d'un collègue, ou modifié dans le dossier, est mis de côté et signalé. Les changements d'une personne dont le poste n'a jamais été mis à jour restent acceptés sans signature. Ceux d'une personne qui signe ne le sont plus, même datés d'avant, dans un projet que le poste suit déjà.
-- Les droits de l'auteur d'un changement de projet sont vérifiés à la réception : un dépassement n'est pas appliqué, et il est noté dans `Réglages › Dossier partagé`. Tous les postes doivent avoir la même version de l'application.
+- Les droits de l'auteur d'un changement de projet, de Workflow ou de l'État du SI sont vérifiés à la réception : un dépassement n'est pas appliqué, et il est noté dans `Réglages › Dossier partagé`. Tous les postes doivent avoir la même version de l'application.
+- Une personne nouvelle ne reçoit ni clé de projet ni message privé avant que l'administrateur l'ait confirmée. Ses messages à toute l'équipe et ses informations, eux, s'affichent déjà : jusque-là, le nom affiché ne prouve rien. Un responsable de projet qui l'invite sans attendre compare lui-même le code.
 - La nouvelle clé d'une personne (réinstallation, second ordinateur) s'accepte depuis la notification : une fois par l'administrateur pour toute l'équipe, ou par chacun sur son poste.
 - Le fichier qui désigne l'administrateur est signé : modifié par quelqu'un d'autre, il est ignoré et signalé. Un poste neuf fait confiance au premier fichier signé qu'il lit.
 - Un administrateur qui a perdu sa clé et sa sauvegarde utilise **Reprendre l'administration**, dans `Réglages › Personnes et droits`, avec l'accord de chaque collègue ou de l'autre responsable. Pour administrer depuis deux ordinateurs, restaurer la même sauvegarde sur les deux.
@@ -270,6 +278,8 @@ Ne pas importer dans la Cartographie d'adresses de particuliers sans latitude ni
 | « Non connecté » dans l'en-tête | Cliquer dessus et relier le dossier, ou autoriser de nouveau l'accès si le navigateur le demande |
 | « Dossier non supporté » | Ouvrir l'application dans Chrome ou Edge |
 | Un nombre s'affiche sur l'indicateur de partage | Des modifications attendent d'être écrites dans le dossier ; l'envoi reprend tout seul dès qu'il est accessible |
+| « Mot de passe d'équipe » à saisir de nouveau | L'administrateur l'a changé : lui demander le nouveau |
+| Un collègue ajouté à un projet ne reçoit pas d'invitation | Sa première connexion reste à confirmer par l'administrateur, dans `Réglages › Personnes et droits` |
 | Notification « Changements mis de côté » | Vérifier avec la personne citée qu'elle a réinstallé l'application ou changé d'ordinateur avant de choisir **Accepter** |
 | Alerte de sauvegarde dans l'en-tête | Cliquer dessus pour relancer la sauvegarde ou autoriser de nouveau le dossier |
 

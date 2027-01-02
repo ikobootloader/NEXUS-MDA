@@ -108,7 +108,10 @@
       for (const record of await listUnsent(kind)) await save(kind, share ? record : { ...record, [KINDS[kind].mode]: 'private' });
     }
 
-    return { save, remove, sync, send, countUnsent, settleUnsent };
+    /** Élément de ce poste ; `null` si cette sorte n'existe pas. */
+    const find = (kind, id) => (Object.hasOwn(KINDS, kind) && id ? read(kind, id) : null);
+
+    return { save, remove, sync, send, countUnsent, settleUnsent, find };
   }
 
   global.TaskMDASharedItems = { createModule, idOf };

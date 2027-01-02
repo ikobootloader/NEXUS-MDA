@@ -90,7 +90,11 @@
     /** Message reçu, sans les réactions douteuses ; `null` s'il est mis de côté. `known` : le même sur ce poste. */
     async function checkMessage(message, known) {
       const isKnown = known && isSame(readContent(known), readContent(message));
-      if (!isKnown && !await check({ context: 'message', content: readContent(message), signature: message.signature, owner: message.fromUserId, time: contentTime(message) })) return null;
+      // Un message déjà reçu reste à son auteur, quoi que dise celui qui le remplace.
+      if (!isKnown && !await check({
+        context: 'message', content: readContent(message), signature: message.signature, owner: known?.fromUserId || message.fromUserId, time: contentTime(message),
+        isLate: !!known && contentTime(message) > contentTime(known), itemId: `messages:${message.messageId}`
+      })) return null;
       const checked = { ...message, ...(isKnown && { signature: known.signature || message.signature }) };
       if (message.deletedAt) return checked;
       const { getReaction, setReaction } = global.TaskMDAListMerge;

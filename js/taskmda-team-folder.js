@@ -167,18 +167,25 @@ function getPrivateFileKey(projectId) {
   });
 }
 
-async function getTeamFileKey() {
-  const { state, key } = await teamExchange.getKey();
+async function getTeamFileKeys() {
+  const { state, key, formerKeys } = await teamExchange.getKey();
   if (state === 'locked') throw refuseFile('Saisissez d’abord le mot de passe d’équipe (Réglages › Dossier partagé)');
-  return key;
+  return key && [key, ...formerKeys];
 }
 
+const TEAM_FILES_PENDING = 'team-files-pending';
+
 /**
- * Clé pour chiffrer un fichier : celle du projet, ou celle de l'équipe hors projet (`global`). `null` seulement hors
- * projet, si l'équipe n'a pas de mot de passe : un fichier de projet n'est jamais écrit en clair.
+ * Clé pour chiffrer un fichier : celle du projet, ou celle de l'équipe hors projet (`global`). Sans mot de passe d'équipe,
+ * une clé propre à ce poste la remplace, jusqu'à `sealFilesForTeam`. Aucun fichier n'est jamais écrit en clair.
  */
 async function getFileEncryptionKey(owner) {
-  if (owner === 'global') return getTeamFileKey();
+  if (owner === 'global') {
+    const teamKeys = await getTeamFileKeys();
+    if (teamKeys) return teamKeys[0];
+    await putEncrypted('appSettings', { key: TEAM_FILES_PENDING }, 'key');
+    return window.TaskMDACrypto.importSharedKey(await getPrivateFileKey(owner));
+  }
   const project = (await getProjectState(owner, { ignoreAccessCheck: true }))?.project;
   if (!project) throw refuseFile('Fichier non ajouté : projet introuvable sur ce poste');
   if (project.sharingMode !== 'shared') return window.TaskMDACrypto.importSharedKey(await getPrivateFileKey(owner));
@@ -187,12 +194,13 @@ async function getFileEncryptionKey(owner) {
   return window.TaskMDACrypto.importSharedKey(row.sharedKey);
 }
 
-/** Toutes les clés qui ont pu servir : un projet a pu changer de clé, ou passer de privé à partagé. */
+/** Toutes les clés qui ont pu servir : l'équipe ou un projet a pu changer de clé, un projet passer de privé à partagé. */
 async function getFileDecryptionKeys(owner) {
-  if (owner === 'global') return [await getTeamFileKey()].filter(Boolean);
+  const teamKeys = owner === 'global' && await getTeamFileKeys();
   const row = await getDecrypted('sharedKeys', owner, 'projectId');
   const privateKey = await readPrivateFileKey(owner);
   return [
+    ...(teamKeys || []),
     ...(row?.sharedKey ? await importProjectKeys(row) : []),
     ...(privateKey ? [await window.TaskMDACrypto.importSharedKey(privateKey)] : [])
   ];
@@ -201,7 +209,6 @@ async function getFileDecryptionKeys(owner) {
 window.TaskMDADocumentStorage.useProtection({
   async encrypt(owner, file) {
     const key = await getFileEncryptionKey(owner);
-    if (!key) return null;
     // Au-delà, l'application ne saurait plus rouvrir le fichier.
     if (file.size > MAX_ENCRYPTED_FILE_SIZE) throw refuseFile(`« ${file.name} » est trop volumineux pour être chiffré (300 Mo maximum)`);
     return window.TaskMDACrypto.encryptBytesWithSharedKey(await file.arrayBuffer(), key);
@@ -277,16 +284,23 @@ async function encryptFiles(files) {
   return failed;
 }
 
+/** L'équipe a un nouveau mot de passe : les fichiers hors projet versés avant, sous la clé de ce poste, une clé d'avant ou en clair, passent à la clé d'équipe. */
+async function sealFilesForTeam() {
+  if (!await getDecrypted('appSettings', TEAM_FILES_PENDING, 'key')) return;
+  if (!await encryptFiles((await readFileOwners()).files.filter((file) => file.owner === 'global'))) await deleteFromStore('appSettings', TEAM_FILES_PENDING);
+}
+
 /** Projet qui devient partagé : ses fichiers, chiffrés ou non jusqu'ici, passent à la clé que ses membres recevront. */
 async function prepareFilesForMembers(projectId) {
   return encryptFiles((await readFileOwners()).files.filter((file) => file.owner === projectId));
 }
 
-/** Pièces jointes recopiées pour un autre projet : ses membres n'ont pas la clé du projet d'origine. */
-function copyAttachmentsToProject(attachments, projectId) {
+/** Pièces jointes recopiées pour un autre projet : ses membres n'ont pas la clé du projet d'origine, `sourceId`. */
+function copyAttachmentsToProject(attachments, projectId, sourceId) {
   return Promise.all(attachments.map(async (attachment) => {
     if (attachment.storageMode !== 'fs' || !sharedFolderHandle) return attachment;
     try {
+      if (await window.TaskMDADocumentStorage.isSealedForOther(sharedFolderHandle, attachment.storagePath, sourceId || 'global')) throw new Error('File of another project');
       const content = await window.TaskMDADocumentStorage.readFile(sharedFolderHandle, attachment.storagePath);
       const file = new File([content], attachment.name, { type: attachment.type });
       return { ...attachment, ...await window.TaskMDADocumentStorage.writeFile(sharedFolderHandle, file, { rubric: 'task-attachment', scope: 'project', projectId }) };

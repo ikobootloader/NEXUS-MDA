@@ -224,7 +224,8 @@ const NOTIFICATION_ACTIONS = {
     return added > 0 ? `${added} projet(s) legacy marqué(s) comme traité(s)` : 'Aucun nouveau projet legacy a marquer';
   },
   'accept-admin': async (signer) => describeAcceptance(await acceptAdmin(signer), signer),
-  'accept-signer': async (signer) => describeAcceptance(await acceptSigner(signer), signer)
+  'accept-signer': async (signer) => describeAcceptance(await acceptSigner(signer), signer),
+  'confirm-person': async ({ userId, name }) => await invitations.confirmPerson(userId) && `Identité confirmée : ${name}`
 };
 const describeAcceptance = (isAccepted, { name }) => isAccepted !== null && (isAccepted ? `Ce poste reconnaît maintenant ${name}` : 'Le fichier a changé depuis : reconnectez le dossier partagé');
 

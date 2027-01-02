@@ -494,6 +494,14 @@
     return { signPrivateKey, signKey };
   }
 
+  const CODE_LETTERS = '023456789ABCDEFGHJKMNPQRSTUVWXYZ'; // sans I, L ni O, qui se confondent à l'oreille ou à l'œil
+
+  /** Code court d'un texte, à comparer de vive voix : « K7MP-3QXT-9DHA », trop long pour en fabriquer un semblable. */
+  async function makeSpokenCode(text) {
+    const bytes = new Uint8Array(await subtle.digest('SHA-256', toBytes(text)));
+    return [...bytes.slice(0, 12)].map((byte) => CODE_LETTERS[byte % 32]).join('').replace(/(.{4})(?=.)/g, '$1-');
+  }
+
   /**
    * Clé propre à deux personnes : chacune l'obtient avec sa clé privée et la clé publique de l'autre, et elles seules.
    * `purpose` : une clé différente pour chaque usage.
@@ -531,6 +539,6 @@
     generateSharedKey: generateKey, exportSharedKey: exportKey, importSharedKey: importKey,
     deriveSharedKeyFromPassphrase: (passphrase, projectId, isFormer = false) => derivePasswordKey(passphrase, toBytes(projectId), isFormer ? FORMER_PASSPHRASE_ITERATIONS : ITERATIONS),
     encryptWithSharedKey: encryptText, decryptWithSharedKey: decryptText, encryptBytesWithSharedKey, decryptBytesWithSharedKey,
-    generateIdentityKeys, derivePairKey, generateSigningKeys, signText, verifyText
+    generateIdentityKeys, derivePairKey, generateSigningKeys, signText, verifyText, makeSpokenCode
   };
 }());

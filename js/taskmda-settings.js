@@ -32,12 +32,12 @@
   const PLACES = [['menu', 'Dans le menu'], ['recherche', 'Par la recherche'], ['masquee', 'Masquée']];
   const RIGHT_REASONS = {
     member: 'réservé aux membres du projet', manager: 'réservé aux propriétaires et managers', owner: 'réservé aux propriétaires',
-    author: 'élément d’une autre personne', archived: 'projet archivé pour tous'
+    author: 'élément d’une autre personne', archived: 'projet archivé pour tous', editor: 'réservé à qui peut modifier Workflow', admin: 'réservé à l’administrateur'
   };
   const CHANGE_VERBS = { CREATE: 'création', UPDATE: 'modification', DELETE: 'suppression', ADD: 'ajout', REMOVE: 'retrait', MOVE: 'déplacement', SEND: 'envoi', LOCK: 'réservation', UNLOCK: 'fin de réservation' };
   const CHANGE_THINGS = {
     PROJECT: 'projet', TASK: 'tâche', MESSAGE: 'message', MEMBER: 'membre ou rôle', INVITE: 'invitation par e-mail', GROUP: 'groupe', USER_GROUP: 'membres d’un groupe',
-    THEME: 'thématique', DOCUMENT: 'document', NOTE: 'note', EPIC: 'chantier', FEATURE: 'lot', RESOURCE: 'élément', FEATURE_TO_EPIC: 'lot', TASK_TO_FEATURE: 'tâche'
+    THEME: 'thématique', DOCUMENT: 'document', NOTE: 'note', EPIC: 'chantier', FEATURE: 'lot', RESOURCE: 'élément', FEATURE_TO_EPIC: 'lot', TASK_TO_FEATURE: 'tâche', WORKFLOW: 'fiche de Workflow', SETTING: 'réglage d’équipe'
   };
   /** `DELETE_TASK` : « tâche, suppression ». */
   function describeChange(type) {
@@ -160,7 +160,7 @@
       },
 
       droits() {
-        const { isAdmin, canTakeOver, admin, superAdmin, people, lastSync, roles } = data;
+        const { isAdmin, canTakeOver, admin, superAdmin, people, lastSync, roles, code, newPeople } = data;
         const choices = people.map(({ userId, choice }) => [userId, choice]);
         const syncText = `Les remettre à jour partout, après un import.${lastSync ? ` Dernière fois le ${formatDate(lastSync)}.` : ''}`;
         const renderRole = ({ roleKey, label, baseRole, isSystem }) => {
@@ -178,6 +178,9 @@
             ? 'Ce poste n’a pas votre clé d’administrateur. Restaurez plutôt une sauvegarde récente, si vous en avez une.'
             : 'Seulement si l’administrateur ne peut plus utiliser l’application. Vos collègues devront l’accepter.', button('takeOver', 'Reprendre')) : '')
           + (isAdmin ? setting('Noms et e-mails', syncText, button('names', 'Mettre à jour') + (lastSync ? button('history', 'Historique') : '')) : ''))
+          + (newPeople.length ? block('Nouvelles personnes', 'Demandez à chacune son code de vive voix, puis comparez. D’ici là, aucune clé de projet ne lui est envoyée.', rows(newPeople.map((person) =>
+            `<li><div><span class="settings-name">${esc(person.name)}</span><p>${esc([person.code, person.hasNamesake && 'une autre personne porte déjà ce nom'].filter(Boolean).join(' · '))}</p></div><button type="button" class="home-link" data-confirm-person="${esc(person.userId)}" aria-label="Comparer le code de ${esc(person.name)}">Comparer le code</button></li>`))) : '')
+          + (code ? block('', '', setting('Votre code', 'L’administrateur vous le demande de vive voix après votre première connexion, pour s’assurer que c’est bien vous.', value(code))) : '')
           + block('Rôles dans les projets', `Chaque rôle donne les droits d’un des trois niveaux.${isAdmin ? ' Si vous changez un niveau, les membres qui ont déjà ce rôle gardent les droits reçus.' : ''}`,
             rows(roles.map(renderRole))
             + (isAdmin ? `<form class="settings-add" data-add="role"><input class="project-input" name="name" id="add-role" placeholder="Nouveau rôle" aria-label="Nouveau rôle" required maxlength="60"><select class="project-input" name="level" id="add-role-level" aria-label="Niveau">${listOptions(LEVELS, 'member')}</select><button class="home-link">Ajouter</button></form>` : ''));
@@ -190,7 +193,7 @@
         const teamTexts = {
           ready: ['Messages, fil d’info, Workflow, et événements, notes et documents partagés sont chiffrés dans le dossier.', 'Protégé', 'Changer'],
           locked: ['Demandez-le à votre administrateur. D’ici là, vos messages restent en attente sur ce poste.', 'À saisir', 'Saisir'],
-          none: ['Sans lui, les messages et le fil d’info restent lisibles dans le dossier.', 'À choisir', 'Choisir']
+          none: [`Rien ne part en clair : messages, fil d’info et Workflow attendent sur chaque poste que ${data.isAdmin ? 'vous le choisissiez' : 'l’administrateur le choisisse'}.`, 'À choisir', 'Choisir']
         }[team];
         const canSetTeam = data.isAdmin || team === 'locked';
         let older = 'Ceux ajoutés avant le chiffrement restent lisibles dans le dossier.';
@@ -201,7 +204,7 @@
             badge(folder.isConnected, folder.isConnected ? 'Relié' : linked ? 'À rouvrir' : 'Aucun') + (linked && !folder.isConnected ? button('reopen', 'Rouvrir') : '') + button('folder', linked ? 'Changer' : 'Choisir') + (linked ? button('unlink', 'Délier') : ''))
           + (folder.isConnected && teamTexts ? setting('Mot de passe d’équipe', teamTexts[0], badge(isProtected, teamTexts[1]) + (canSetTeam ? button('teamPassword', teamTexts[2]) : ''))
             + setting('Anciens fichiers', older, (olderFiles == null ? '' : badge(olderFiles === 0, olderFiles === 0 ? 'À jour' : 'À chiffrer')) + (olderFiles === 0 ? '' : button('encrypt', 'Les chiffrer'))) : ''))
-          + (folder.isConnected ? block('Droits des changements reçus', 'Un changement de projet qui dépasse les droits de son auteur n’est pas appliqué. Il est noté ici. Cela arrive aussi de bonne foi, à quelqu’un qui ignore encore que son rôle vient de changer.',
+          + (folder.isConnected ? block('Droits des changements reçus', 'Un changement de projet ou de Workflow qui dépasse les droits de son auteur n’est pas appliqué. Il est noté ici. Cela arrive aussi de bonne foi, à quelqu’un qui ignore encore que son rôle vient de changer.',
             overreach.length
               ? `${rows(overreach.map(({ name, type, reason, projectName, at }) => `<li><div><span class="settings-name">${esc(`${name} : ${describeChange(type)}`)}</span><p>${esc([projectName, RIGHT_REASONS[reason], formatDate(at)].filter(Boolean).join(' · '))}</p></div></li>`))}<div class="settings-foot">${button('forgetOverreach', 'Vider la liste')}</div>`
               : '<p class="settings-empty">Rien à signaler.</p>') : '')
@@ -542,7 +545,7 @@
     function onClick(event) {
       const node = event.target.closest('button');
       if (!node || node.disabled) return;
-      const { page: nextPage, openPage, openSetting, pick: field, value: choice, tone: nextTone, preset, act, remove, editLink: linkId, convertGroup } = node.dataset;
+      const { page: nextPage, openPage, openSetting, pick: field, value: choice, tone: nextTone, preset, act, remove, editLink: linkId, convertGroup, confirmPerson } = node.dataset;
       if (nextPage) void open(nextPage);
       else if (openPage) void open(openPage, openSetting);
       else if (field) {
@@ -560,6 +563,7 @@
         void run(() => REMOVE[kind](key.join(':')));
       } else if (linkId) void run(() => editLink(linkId));
       else if (convertGroup) void run(() => convertGroups([convertGroup]));
+      else if (confirmPerson) void run(() => actions.confirmPerson(confirmPerson));
       else if (act === 'photo') pickFile('image/png,image/jpeg', savePhoto);
       else if (act === 'restore') pickFile('application/json,.json', actions.restore);
       else if (act === 'extension') pickFile('.zip', actions.installExtension);

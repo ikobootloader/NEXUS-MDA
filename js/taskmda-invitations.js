@@ -22,6 +22,8 @@
    * - `listManagedProjects()` : projets dont l'utilisateur est responsable, avec leurs autres membres ;
    * - `canReplaceKey(projectId, userId)` : cette personne est-elle responsable du projet, ou moi ? `canOpen(projectId)`, `listUnreadableProjects()` : `{ projectId, count }`, projets dont des fichiers restent fermés ;
    * - `confirmNewKey(name)` : la clé d'un collègue a changé, faut-il l'accepter ?
+   * - `mustConfirmPeople()` : l'équipe a un administrateur, qui confirme chaque nouvelle personne ; `askCode({ name, code, hasNamesake })` : son
+   *   code est-il le bon ? `onConfirmed(userId)` ; `onNewPerson({ userId, name, code, hasNamesake })` : elle attend d'être confirmée ;
    * - `hasPendingKey(userId)` : une nouvelle clé de signature attend un accord ; `settlePendingKey(userId)` le demande, `false` s'il est refusé ;
    * - `onPerson(person, isNew)`, `onProposal(proposal)`, `onAnswer(answer)`, `onKeyRequested(projectId)`, `onKeyRequest(request)`, `onChange()`.
    */
@@ -32,6 +34,7 @@
     const proposals = new Map();
     const toReview = new Set();
     const newcomers = new Set();
+    const justConfirmed = new Set();
     const keyRequests = new Map();
     let membersToCheck = false;
     let creating = null;
@@ -40,7 +43,7 @@
 
     /** À appeler au changement de dossier. */
     function reset() {
-      [people, invitations, proposals, toReview, newcomers, keyRequests].forEach((items) => items.clear());
+      [people, invitations, proposals, toReview, newcomers, justConfirmed, keyRequests].forEach((items) => items.clear());
       cached = null;
       membersToCheck = true;
       opts.onChange();
@@ -94,14 +97,66 @@
       published = JSON.stringify(me);
     }
 
-    /** Retient la première clé vue de chaque collègue : un remplacement devra être confirmé. */
+    /**
+     * Retient la première clé vue de chaque collègue : un remplacement devra être confirmé. La première elle-même ne prouve rien :
+     * elle ne sert à rien envoyer de secret avant que cette personne soit confirmée (`unconfirmed`).
+     */
     async function welcomeNewcomers() {
       const { trusted } = await readRecord();
       const unknown = [...newcomers].filter((userId) => !trusted[userId]);
-      if (unknown.length) await updateRecord((record) => unknown.forEach((userId) => { record.trusted[userId] = people.get(userId).publicKey; }));
-      for (const userId of newcomers) await opts.onPerson(people.get(userId), unknown.includes(userId));
+      if (unknown.length) {
+        await updateRecord((record) => unknown.forEach((userId) => {
+          record.trusted[userId] = people.get(userId).publicKey;
+          if (!record.trustedSigners[userId]) record.unconfirmed = { ...record.unconfirmed, [userId]: true };
+        }));
+      }
+      for (const userId of new Set([...newcomers, ...justConfirmed])) {
+        const person = people.get(userId);
+        if (!person) continue;
+        const isWaiting = await isUnconfirmed(userId);
+        await opts.onPerson(person, !isWaiting && (unknown.includes(userId) || justConfirmed.has(userId)));
+        if (isWaiting) await opts.onNewPerson(await describePerson(userId));
+      }
       newcomers.clear();
+      justConfirmed.clear();
       membersToCheck = true;
+    }
+
+    // ------------------------------------------------- Nouvelles personnes
+
+    /** Vue pour la première fois sur ce poste, et pas encore confirmée par l'administrateur. */
+    async function isUnconfirmed(userId) {
+      return !!(await readRecord()).unconfirmed?.[userId] && await opts.mustConfirmPeople();
+    }
+
+    const codeOf = ({ userId, publicKey, signKey }) => crypto.makeSpokenCode(JSON.stringify([userId, publicKey, signKey || '']));
+
+    async function describePerson(userId) {
+      const person = people.get(userId);
+      const isMyName = opts.normalizeName(person.name) === opts.normalizeName(opts.getUser().name);
+      return { userId, name: person.name, code: await codeOf(person), hasNamesake: isMyName || findByName(person.name).some((other) => other.userId !== userId) };
+    }
+
+    async function listUnconfirmed() {
+      const waiting = Object.keys((await readRecord()).unconfirmed || {}).filter((userId) => people.has(userId));
+      return waiting.length && await opts.mustConfirmPeople() ? Promise.all(waiting.map(describePerson)) : [];
+    }
+
+    /** Après comparaison de son code ; `false` si la personne renonce. Les clés vues avant sous ce nom ne valent plus rien. */
+    async function confirmPerson(userId) {
+      const person = people.get(userId);
+      if (person && !await isUnconfirmed(userId)) return true;
+      if (!person || !await opts.askCode(await describePerson(userId))) return false;
+      await updateRecord((record) => {
+        delete record.unconfirmed[userId];
+        record.trusted[userId] = person.publicKey;
+        if (!person.signKey) return;
+        record.trustedSigners[userId] = person.signKey;
+        record.otherSignKeys[userId] = [];
+      });
+      justConfirmed.add(userId);
+      await opts.onConfirmed(userId);
+      return true;
     }
 
     /** À lire avant les changements des collègues : leurs clés servent à les vérifier. */
@@ -124,7 +179,7 @@
       await readPeople();
       let changed = false;
       await publishMe();
-      if (newcomers.size) await welcomeNewcomers();
+      if (newcomers.size || justConfirmed.size) await welcomeNewcomers();
       for await (const invitation of exchange.readNew('invitations')) {
         changed = true;
         invitations.set(idOf(invitation), invitation);
@@ -216,11 +271,11 @@
 
     // ----------------------------------------------------------------- Envoi
 
-    /** La clé publique de cette personne est-elle celle déjà retenue sur ce poste ? */
+    /** La clé publique de cette personne est-elle celle déjà retenue sur ce poste, et confirmée ? */
     async function isKnown(userId) {
       const person = people.get(userId);
       if (person && userId === opts.getUser().userId) return person.publicKey === (await readRecord()).publicKey;
-      return !!person && !opts.hasPendingKey(userId) && (await readRecord()).trusted[userId] === person.publicKey;
+      return !!person && !opts.hasPendingKey(userId) && !await isUnconfirmed(userId) && (await readRecord()).trusted[userId] === person.publicKey;
     }
 
     /** Renvoie `sent`, `unreachable` (collègue jamais connecté), `cancelled`, `failed`, ou l'état des échanges s'ils sont fermés. */
@@ -234,8 +289,12 @@
       const keys = await opts.readProjectKeys(projectId);
       if (!keys) return 'failed';
       if (!await isKnown(userId)) {
-        if (!await opts.confirmNewKey(person.name)) return 'cancelled';
-        await updateRecord((record) => { record.trusted[userId] = person.publicKey; });
+        if (await isUnconfirmed(userId)) {
+          if (!await confirmPerson(userId)) return 'cancelled';
+        } else {
+          if (!await opts.confirmNewKey(person.name)) return 'cancelled';
+          await updateRecord((record) => { record.trusted[userId] = person.publicKey; });
+        }
       }
       const invitation = { projectId, fromUserId: opts.getUser().userId, toUserId: userId };
       try {
@@ -308,6 +367,7 @@
       if (member && await isKnown(toUserId)) {
         return await send({ projectId, projectName: project.projectName, userId: toUserId, roleLabel: member.roleLabel }) !== 'failed';
       }
+      if (member && await isUnconfirmed(toUserId)) return false; // répondue dès qu'elle est confirmée
       opts.onKeyRequest({ projectId, projectName: project.projectName, userId: toUserId, name: people.get(toUserId).name });
       return true;
     }
@@ -366,7 +426,8 @@
 
     /**
      * Clés à reconnaître : `{ userId: signKey }`, ou plusieurs clés, la plus récente en premier. Elle sert à confier un rôle ;
-     * les autres restent valables, pour ce qu'elles ont déjà signé et pour une personne qui a deux ordinateurs.
+     * les autres restent valables, pour ce qu'elles ont déjà signé et pour une personne qui a deux ordinateurs. `since` : première clé
+     * vue, que rien ne garantit ; sans cette date, la clé vient d'un accord ou de l'administrateur, et la personne est confirmée.
      */
     async function learnSignKeys(signKeys, since) {
       const me = opts.getUser().userId;
@@ -374,12 +435,22 @@
       for (const [userId, value] of Object.entries(signKeys)) {
         const keys = [].concat(value || []);
         const known = await getSigner(userId);
-        const isKnown = keys.every((key) => known?.keys.includes(key)) && (userId === me || (known?.keys[0] === keys[0] && (!since || known.since)));
+        const isWaiting = !since && !!cached.unconfirmed?.[userId];
+        const isKnown = !isWaiting && keys.every((key) => known?.keys.includes(key)) && (userId === me || (known?.keys[0] === keys[0] && (!since || known.since)));
         if (keys.length && !isKnown) next.push([userId, keys]);
       }
       if (!next.length) return;
       await updateRecord((record) => next.forEach(([userId, keys]) => {
         const main = userId === me ? record.signKey : keys[0];
+        if (since && userId !== me && !record.trustedSigners[userId] && !record.trusted[userId]) record.unconfirmed = { ...record.unconfirmed, [userId]: true };
+        if (!since && record.unconfirmed?.[userId]) {
+          // Une clé vue avant celle-ci a pu être déposée par quelqu'un d'autre.
+          delete record.unconfirmed[userId];
+          delete record.otherSignKeys[userId];
+          if (record.trustedSigners[userId] !== main) delete record.trusted[userId];
+          delete record.trustedSigners[userId];
+          justConfirmed.add(userId);
+        }
         // Clé acceptée en connaissance de cause : la fiche qu'elle signe apporte aussi la nouvelle clé des invitations.
         if (!since && record.trustedSigners[userId] && record.trustedSigners[userId] !== main) delete record.trusted[userId];
         const all = new Set([...keys, record.trustedSigners[userId], ...(record.otherSignKeys[userId] || [])]);
@@ -407,7 +478,13 @@
 
     return {
       reset, sync, accept, decline, send, sealFor, openSealed, shareKeys, withdraw, getStatus, isUpToDate, findByName,
-      readPeople, learnSignKeys, getSigner, acceptUnsigned,
+      readPeople, learnSignKeys, getSigner, acceptUnsigned, isUnconfirmed, listUnconfirmed, confirmPerson,
+      getMyCode: async () => codeOf({ userId: opts.getUser().userId, ...await readRecord() }),
+      /** Clés de signature des collègues confirmés, la plus récente en premier. */
+      listConfirmedKeys: async () => {
+        const { trustedSigners, otherSignKeys, unconfirmed = {} } = await readRecord();
+        return Object.fromEntries(Object.entries(trustedSigners).filter(([userId]) => !unconfirmed[userId]).map(([userId, key]) => [userId, [key, ...(otherSignKeys[userId] || [])]]));
+      },
       getSigningKeys: async () => {
         const { signPrivateKey, signKey, signsSince } = await readRecord();
         return { signPrivateKey, signKey, signsSince };

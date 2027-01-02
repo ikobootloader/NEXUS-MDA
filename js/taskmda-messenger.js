@@ -278,7 +278,8 @@
     function renderContext() {
       const reply = replyId && findMessage(replyId);
       const files = joined.get(currentId) || [];
-      return `${reply ? `<div class="messenger-quote" id="messenger-reply"><span>Réponse à ${escapeHtml(`${reply.author} : ${describeText(reply)}`)}</span>${button('reply-end', '', 'close', 'Ne plus répondre à ce message')}</div>` : ''}
+      const issue = opts.getSharingIssue();
+      return `${issue ? `<p class="task-sheet-empty" id="messenger-issue" role="status">${escapeHtml(issue)}</p>` : ''}${reply ? `<div class="messenger-quote" id="messenger-reply"><span>Réponse à ${escapeHtml(`${reply.author} : ${describeText(reply)}`)}</span>${button('reply-end', '', 'close', 'Ne plus répondre à ce message')}</div>` : ''}
         ${files.length ? `<ul class="messenger-joined" id="messenger-joined">${files.map(({ name }, index) => `<li>${icon('attach_file')}${escapeHtml(name)}${button('detach', String(index), 'close', `Retirer ${name}`)}</li>`).join('')}</ul>` : ''}`;
     }
 

@@ -158,7 +158,7 @@ nexusApi = window.TaskMDANexusApi.createModule({
   readWorkflowRow: (storeName, id, keyField) => getDecrypted(storeName, id, keyField),
   writeWorkflow: putWorkflowRowAndShare,
   deleteWorkflow: removeWorkflowRowAndShare,
-  canEditWorkflow: (agents) => isAppAdmin() || window.TaskMDAWorkflow.isWorkflowManagerForIdentity(agents, currentUser?.userId, currentUser?.name),
+  canEditWorkflow: (agents) => isAppAdmin() || window.TaskMDAWorkflow.isWorkflowManagerForIdentity(agents, currentUser?.userId),
   canAgentEditWorkflow: window.TaskMDAWorkflow.canAgentEditWorkflow,
   canManageProposal: canManageStandaloneItem,
   isMe: isMyUserId,
@@ -402,7 +402,7 @@ listsRuntime = window.TaskMDALists.createModule({
 /** Ce qui empêche ou expose un partage avec l'équipe, à dire dans la fiche. */
 function getSharingIssue() {
   if (getSharedFolderName() === null) return 'Aucun dossier partagé n’est relié : vos collègues le recevront quand il le sera.';
-  return teamExchange.getState() === 'none' ? 'Aucun mot de passe d’équipe n’est choisi : toute personne ayant accès au dossier partagé pourra le lire.' : '';
+  return teamExchange.getState() === 'none' ? 'Aucun mot de passe d’équipe n’est choisi : vos collègues ne recevront rien avant que l’administrateur en choisisse un.' : '';
 }
 
 const exportTools = {
@@ -700,6 +700,7 @@ messengerRuntime = window.TaskMDAMessenger.createModule({
   getRecipientFields: buildMessageRecipientFields,
   getGroupName: getGroupConversationName,
 
+  getSharingIssue,
   getUserId: () => currentUser.userId,
   isMe: (userId) => userId === currentUser.userId,
   isAdmin: isSuperAdmin,
@@ -1150,6 +1151,8 @@ async function readSettings() {
     admin: { id: adminUserId, name: adminUserId ? choiceOf(adminUserId) : 'l’administrateur' },
     superAdmin: { id: superAdminUserId, name: superAdminUserId ? choiceOf(superAdminUserId) : 'Personne', savedName: superAdminName },
     people,
+    code: sharedFolderHandle && teamExchange.getState() === 'ready' ? await invitations.getMyCode() : '',
+    newPeople: isAdmin ? await invitations.listUnconfirmed() : [],
     lastSync: isAdmin ? (await getHardSyncGlobalAuditEntries()).find((entry) => entry.status === 'success')?.createdAt : 0,
     roles: getProjectRoleCatalog(),
     me: {
@@ -1228,6 +1231,7 @@ settingsRuntime = window.TaskMDASettings.createModule({
     wipe: resetAllLocalTestData,
     saveBrand: saveBranding,
     takeOver: takeOverAdministration,
+    confirmPerson: async (userId) => { if (await invitations.confirmPerson(userId)) showToast('Identité confirmée'); },
     originalBrand: DEFAULT_APP_BRANDING,
     names: refreshIdentitiesEverywhere,
     history: showIdentityRefreshHistory,

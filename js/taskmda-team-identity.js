@@ -112,16 +112,17 @@ function normalizeAppBrandingConfig(raw) {
     chromeMenuLight: color('chromeMenuLight'),
     chromeMenuDark: color('chromeMenuDark'),
     adminUserId: text('adminUserId'),
+    admins: keepManagerPeriods(raw?.admins, text('adminUserId'), updatedAt),
     superAdminName: text('superAdminName', DEFAULT_SUPER_ADMIN_DISPLAY_NAME),
     superAdminUserId,
-    superAdmins: keepSuperAdminPeriods(raw?.superAdmins, superAdminUserId, updatedAt),
+    superAdmins: keepManagerPeriods(raw?.superAdmins, superAdminUserId, updatedAt),
     roleCatalog: normalizeProjectRoleCatalog(raw?.roleCatalog),
     updatedAt
   };
 }
 
-/** Super-administrateurs successifs (`{ userId, from, to }`) : ce que chacun a fait en son temps reste valable après lui. */
-function keepSuperAdminPeriods(periods, userId, time) {
+/** Administrateurs ou super-administrateurs successifs (`{ userId, from, to }`) : ce que chacun a fait en son temps reste valable après lui. */
+function keepManagerPeriods(periods, userId, time) {
   if (!Array.isArray(periods)) return userId ? [{ userId, from: 0 }] : [];
   const last = periods.at(-1);
   if ((last && !last.to ? last.userId : '') === userId) return periods;

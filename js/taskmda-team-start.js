@@ -281,8 +281,9 @@ async function unlinkSharedFolder() {
   }
 }
 
-/** Rien de déchiffré ne reste dans la page ni en mémoire. */
+/** Rien de déchiffré ne reste dans la page, dans une fenêtre d'impression ni en mémoire. */
 function closeSession() {
+  printWindows.forEach((popup) => popup.close());
   stopBackgroundWork();
   window.TaskMDACrypto.lock();
   location.reload();

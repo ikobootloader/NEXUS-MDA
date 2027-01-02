@@ -1,5 +1,30 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Janvier 2027 (droits du Workflow, départ d'un collègue, nouvelles personnes)
+
+- **Workflow et État du SI : les droits de l'auteur sont vérifiés à la réception**, comme pour les projets. Un changement refusé est mis de côté et noté dans `Réglages › Dossier partagé`. Il s'applique de lui-même si son auteur reçoit ensuite le droit. Ce qu'une personne a fait tant qu'elle avait ce droit reste valable.
+- **Changer le mot de passe d'équipe change aussi la clé** : tous les échanges et les fichiers hors projet sont chiffrés de nouveau, et l'ancienne clé n'ouvre plus rien de ce qui reste dans le dossier. Chaque collègue saisit le nouveau mot de passe une fois.
+- **Nouvelle personne** : l'administrateur la confirme une fois, en comparant de vive voix un code de douze caractères affiché dans `Réglages › Personnes et droits`. D'ici là, aucune clé de projet ne lui est envoyée, et les messages privés qui lui sont destinés l'attendent. Les personnes déjà connues n'ont rien à faire.
+- **À savoir** : le droit de modifier Workflow demande une fiche d'agent reliée à un compte NEXUS ; porter le même nom ne suffit plus. Un rôle d'administrateur ne se confie plus à une personne qui ne s'est jamais connectée au dossier.
+- **À faire** : installer cette version sur tous les postes avant de changer le mot de passe d'équipe.
+- Technique : nouveau module `taskmda-workflow-rights.js`. `failles.test.js` : douze contrôles de plus. Détail et restes dans `DECISIONS_SECURITE.md`.
+
+## Mise à jour incrémentale - Janvier 2027 (seconde revue de sécurité)
+
+- **Corrigé, failles graves** : un membre d'un projet, en écrivant à la main dans le dossier partagé, pouvait s'en nommer propriétaire ou le supprimer, agir sur les autres projets de ses collègues, même privés, et se faire envoyer la clé d'un autre projet.
+- **Corrigé** : un document piégé pouvait faire recopier le fichier d'un autre projet, lisible par les membres du premier.
+- **Corrigé** : un collègue pouvait effacer ou réécrire l'information, l'événement, la note, le document ou le message d'un autre, voter à sa place, et changer les liens de l'équipe.
+- **Corrigé** : porter le nom d'un gestionnaire de Workflow ne donne plus ses droits, si sa fiche est reliée à son compte.
+- Un très ancien projet jamais chiffré n'est plus relu depuis le dossier par un poste qui ne le connaît pas.
+- `failles.test.js` : dix attaques de plus. Détail et restes dans `DECISIONS_SECURITE.md`.
+
+## Mise à jour incrémentale - Janvier 2027 (plus aucun échange en clair)
+
+- **Messages, fil d'info, Workflow, État du SI et thématiques ne s'écrivent plus jamais en clair** dans le dossier partagé. Sans mot de passe d'équipe, ils attendent, chiffrés, sur le poste, et partent dès qu'il est choisi. La messagerie, les fiches et les Réglages le disent.
+- **Fichiers hors projet** : toujours chiffrés. Sans mot de passe d'équipe, par une clé propre au poste ; ils passent à la clé d'équipe dès qu'elle existe, avec les anciens fichiers en clair de l'administrateur.
+- Les éléments en clair d'une version précédente restent lisibles, et sont chiffrés quand l'administrateur choisit le mot de passe.
+- **À faire avant la mise à jour** : si l'équipe n'a pas de mot de passe, en choisir un, sinon ses échanges s'arrêtent.
+
 ## Mise à jour incrémentale - Janvier 2027 (verrouillage après une absence)
 
 - **NEXUS se verrouille seul après 30 minutes sans activité.** Délai de 15 minutes à 2 heures dans `Réglages › Mot de passe et sauvegarde`. Pendant le verrouillage, pas de notification ni de sauvegarde automatique.

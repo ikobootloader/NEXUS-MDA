@@ -432,6 +432,13 @@ function resolveSharedWorkflowStore(entityType, entityId) {
 // Champ identifiant des stores partagés par le canal Workflow (« id » par défaut).
 const WORKFLOW_SHARED_ID_FIELDS = { softwareVersions: 'softwareId', globalThemes: 'themeKey', appSettings: 'key' };
 
+/** Fiche visée par un changement reçu ; `storeName` est absent si elle n'est pas de celles qui circulent. */
+function readWorkflowTarget({ entityType, entityId, entity }) {
+  const idField = WORKFLOW_SHARED_ID_FIELDS[WORKFLOW_SHARED_STORES[entityType]] || 'id';
+  const id = String(entityId || entity?.[idField] || '').trim();
+  return { storeName: id && resolveSharedWorkflowStore(entityType, id), idField, entityId: id };
+}
+
 async function syncWorkflowFromSharedFolder() {
   if (!sharedFolderHandle) return { loaded: 0 };
   let loaded = 0;
@@ -439,16 +446,14 @@ async function syncWorkflowFromSharedFolder() {
   const teamSettingsLoaded = new Set();
   let hasEvolutions = false;
   try {
+    const readKey = WORKFLOW_READ_PREFIX + getSharedFolderName();
+    isFirstWorkflowReading = !await getDecrypted('appSettings', readKey, 'key');
     for await (const payload of teamExchange.readNew('workflow')) {
       const changeId = String(payload.changeId || '').trim();
       if (!changeId || knownWorkflowChangeIds.has(changeId)) continue;
-      const entityType = String(payload.entityType || '').trim();
-      const action = String(payload.action || '').trim();
-      const entity = payload.entity || null;
-      const idField = WORKFLOW_SHARED_ID_FIELDS[WORKFLOW_SHARED_STORES[entityType]] || 'id';
-      const entityId = String(payload.entityId || entity?.[idField] || '').trim();
-      const storeName = resolveSharedWorkflowStore(entityType, entityId);
-      if (!storeName || !entityId) continue;
+      const { storeName, idField, entityId } = readWorkflowTarget(payload);
+      const { action, entity } = payload;
+      if (!storeName) continue;
 
       if (action !== 'delete' && (!entity || String(entity[idField] || '') !== entityId)) continue;
       const changed = await receiveWorkflowChange(storeName, entityId, idField, { action, updatedAt: payload.updatedAt, entity });
@@ -459,6 +464,9 @@ async function syncWorkflowFromSharedFolder() {
       else if (storeName === 'workflowEvolutions') hasEvolutions = true;
       else if (WORKFLOW_SHARED_ID_FIELDS[storeName]) referentialStoresLoaded.add(storeName);
     }
+    if (isFirstWorkflowReading && ['ready', 'none'].includes(teamExchange.getState())) await putEncrypted('appSettings', { key: readKey }, 'key');
+    // Un droit ou une fiche qui vient d'arriver peut rendre valable un changement mis de côté.
+    if (loaded) teamExchange.releaseHeld();
     await shareTeamSettingsOnce();
   } catch (error) {
     if (error?.name !== 'NotFoundError') {

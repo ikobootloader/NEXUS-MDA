@@ -21,8 +21,9 @@
     return (Array.isArray(agents) ? agents : []).filter((agent) => {
       const metadataUserId = String(agent?.metadata?.userId || '').trim();
       const handle = normalize(agent?.handle || '');
-      return (metadataUserId && metadataUserId === currentId)
-        || (currentName && handle === currentName)
+      // Une fiche reliée à un compte n'est qu'à lui : prendre le nom d'un collègue ne donne pas ses droits.
+      if (metadataUserId) return metadataUserId === currentId;
+      return (currentName && handle === currentName)
         || (currentId && handle === normalize(currentId));
     });
   }
@@ -40,8 +41,41 @@
       || title.includes('responsable');
   }
 
-  function isWorkflowManagerForIdentity(agents, rawUserId, rawUserName) {
-    return getWorkflowAgentsForIdentity(agents, rawUserId, rawUserName).some(canAgentEditWorkflow);
+  /** Ce droit demande une fiche reliée au compte : un nom se choisit, et ne prouve rien. */
+  function isWorkflowManagerForIdentity(agents, userId) {
+    return getWorkflowAgentsForIdentity(agents, userId).some(canAgentEditWorkflow);
+  }
+
+  /** Règles et accords d'un processus, complétés. */
+  function readValidation(source) {
+    const { validation = {} } = source || {};
+    const requiredLevels = Math.max(1, Number(validation?.requiredLevels) || 2);
+    const requiredRoleIds = idList(validation?.requiredRoleIds);
+    return {
+      level: Math.max(0, Math.min(requiredLevels, Number(validation?.level) || 0)),
+      requiredLevels,
+      requiredRoleIds,
+      levelRules: Array.from({ length: requiredLevels }, (_, index) => {
+        const rule = validation?.levelRules?.[index] || {};
+        const roleIds = idList(rule.requiredRoleIds);
+        return { level: index + 1, requiredRoleIds: roleIds.length ? roleIds : requiredRoleIds.slice(), quorum: Math.max(1, Number(rule.quorum) || 1) };
+      }),
+      approvers: (validation?.approvers || []).map(({ level, byUserId, roleId, at }) => ({ level: Math.max(1, Number(level) || 1), byUserId: String(byUserId || ''), roleId: roleId || null, at: Number(at) || 0 }))
+    };
+  }
+
+  const serviceIdsOf = (agent) => idList([agent.serviceId, ...idList(agent.serviceIds)]);
+
+  /** Rôles tenus par cette personne : ceux de sa fiche agent, et ceux de son service dont le nom ou les droits parlent d'approuver. */
+  function listRoleIds(agents, roles, userId) {
+    return idList(agents.filter((agent) => agent.metadata?.userId === userId).flatMap((agent) => [
+      ...idList(agent.roleIds),
+      ...roles.filter((role) => {
+        if (role.serviceId && !serviceIdsOf(agent).includes(role.serviceId)) return false;
+        const name = normalize(role.name);
+        return idList(role.permissionHints).some((hint) => ['approver', 'workflow_approver', 'validator'].includes(normalize(hint))) || name.includes('approb') || name.includes('valid');
+      }).map(({ id }) => id)
+    ]));
   }
 
   // --- Mots de l'application -------------------------------------------------------------------------------------------
@@ -318,7 +352,6 @@
     const myAgents = () => getWorkflowAgentsForIdentity(rows.agents, getUserId(), opts.getUserName());
     const isMe = (agentId) => Boolean(agentId) && myAgents().some((agent) => agent.id === agentId);
     const jobTitleOf = (agent) => nameOf('jobTitle', agent.titleRefId) || agent.title || '';
-    const serviceIdsOf = (agent) => idList([agent.serviceId, ...idList(agent.serviceIds)]);
     const groupsOf = (agent) => rows.groups.filter((group) => idList(group.memberAgentIds).includes(agent.id) || idList(agent.groupIds).includes(group.id));
 
     /** Tâche attribuée à moi, à l'un de mes groupes ou à l'un de mes services. */
@@ -375,35 +408,10 @@
     }
 
     /** Règles de validation complètes, quelle que soit l'ancienneté de la fiche. */
-    function validationOf(source) {
-      const { validation = {} } = source || {};
-      const requiredLevels = Math.max(1, Number(validation?.requiredLevels) || 2);
-      const requiredRoleIds = idList(validation?.requiredRoleIds);
-      return {
-        level: Math.max(0, Math.min(requiredLevels, Number(validation?.level) || 0)),
-        requiredLevels,
-        requiredRoleIds,
-        levelRules: Array.from({ length: requiredLevels }, (_, index) => {
-          const rule = validation?.levelRules?.[index] || {};
-          const roleIds = idList(rule.requiredRoleIds);
-          return { level: index + 1, requiredRoleIds: roleIds.length ? roleIds : requiredRoleIds.slice(), quorum: Math.max(1, Number(rule.quorum) || 1) };
-        }),
-        approvers: (validation?.approvers || []).map(({ level, byUserId, roleId, at }) => ({ level: Math.max(1, Number(level) || 1), byUserId: String(byUserId || ''), roleId: roleId || null, at: Number(at) || 0 }))
-      };
-    }
+    const validationOf = readValidation;
     const nextLevelOf = (validation) => Math.min(validation.requiredLevels, validation.level + 1);
 
-    /** Rôles tenus : ceux de la fiche agent, et ceux de son service dont le nom ou les droits parlent d'approuver. */
-    function myRoleIds() {
-      return idList(rows.agents.filter((agent) => agent.metadata?.userId === getUserId()).flatMap((agent) => [
-        ...idList(agent.roleIds),
-        ...rows.roles.filter((role) => {
-          if (role.serviceId && !serviceIdsOf(agent).includes(role.serviceId)) return false;
-          const name = normalize(role.name);
-          return idList(role.permissionHints).some((hint) => ['approver', 'workflow_approver', 'validator'].includes(normalize(hint))) || name.includes('approb') || name.includes('valid');
-        }).map(({ id }) => id)
-      ]));
-    }
+    const myRoleIds = () => listRoleIds(rows.agents, rows.roles, getUserId());
 
     /** Mon accord est attendu, et je peux le donner. */
     function canApprove(process) {
@@ -1229,7 +1237,7 @@
       await data.load();
       people = await opts.loadPeople();
       await fillJobTitles();
-      await mergeJobTitles();
+      if (canEdit()) await mergeJobTitles();
       if (!isPrepared && canEdit()) {
         isPrepared = true;
         if (localStorage.getItem(ACCOUNTS_LINKED_KEY) !== '1') {
@@ -1348,7 +1356,7 @@
   }
 
   global.TaskMDAWorkflow = {
-    createModule, isWorkflowManagerForIdentity, canAgentEditWorkflow, getWorkflowAgentsForIdentity,
+    createModule, isWorkflowManagerForIdentity, canAgentEditWorkflow, getWorkflowAgentsForIdentity, listRoleIds, readValidation,
     PROCEDURE_LINKS, normalize, idList, TYPES, FIELDS, STATUS_CODES, BLANK, CODES, labelOf, optionsOf, actionLabel, targetOf, readParty, isListKind, isEmpty, fieldOf, isSame, toYmd, parseYmd, formatDay, today, inDays, countOf, nameList, baseOf, groupByBase, newestFirst, describeCitingTasks
   };
 }(window));

@@ -119,6 +119,7 @@ async function putWorkflowRowAndShare(storeName, row, idField) {
     const record = await getDecrypted(storeName, id, idField);
     const next = window.TaskMDARecordMerge.stampChanges({ record, deletedAt }, row, Date.now(), received);
     await putEncrypted(storeName, next, idField);
+    if (storeName === 'workflowAgents') await workflowRights.noteAgent(record, next, Date.now());
     return next;
   });
   const entityType = WORKFLOW_ENTITY_TYPES[storeName];
@@ -144,6 +145,7 @@ async function removeWorkflowRowAndShare(storeName, key) {
     // Postérieure à la fiche, même si l'horloge du dernier auteur avance.
     state.deletedAt = Math.max(Date.now(), Number(record?.updatedAt || 0) + 1);
     await deleteFromStore(storeName, key);
+    if (storeName === 'workflowAgents') await workflowRights.noteAgent(record, null, Date.now());
     return state.deletedAt;
   });
   const entityType = WORKFLOW_ENTITY_TYPES[storeName];
@@ -171,6 +173,7 @@ function receiveWorkflowChange(storeName, id, idField, change) {
     state.received.push(...changed);
     if (current && !record) await deleteFromStore(storeName, id);
     else if (record && JSON.stringify(record) !== JSON.stringify(current)) await putEncrypted(storeName, { ...record, source: 'shared' }, idField);
+    if (storeName === 'workflowAgents' && changed.length) await workflowRights.noteAgent(current, record, window.TaskMDAWorkflowRights.timeOf(change));
     return changed.length > 0;
   });
 }

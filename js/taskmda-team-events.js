@@ -298,15 +298,16 @@ async function foldEvent(state, receivedEvent, isNew = true) {
   switch (event.type) {
     case EventTypes.CREATE_PROJECT:
       state.project = {
-        projectId: event.projectId,
         ...event.payload,
+        projectId: event.projectId,
         createdBy: event.author,
         createdAt: event.timestamp
       };
       break;
     case EventTypes.UPDATE_PROJECT:
       if (state.project) {
-        state.project = { ...state.project, ...event.payload.changes, updatedAt: Math.max(state.project.updatedAt || 0, event.timestamp) };
+        // L'identifiant désigne la clé du projet : changé, ce poste enverrait à ses membres celle d'un autre.
+        state.project = { ...state.project, ...event.payload.changes, projectId: state.project.projectId, updatedAt: Math.max(state.project.updatedAt || 0, event.timestamp) };
       }
       break;
 

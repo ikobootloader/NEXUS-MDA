@@ -301,7 +301,7 @@ async function convertTaskToProject(taskRef, { projectName = '', archiveSource =
         groupId,
         groupName: groupName || null,
         subtasks: normalizeTaskSubtasks(task),
-        attachments: await copyAttachmentsToProject(task.attachments || [], projectId)
+        attachments: await copyAttachmentsToProject(task.attachments || [], projectId, source?.projectId)
       }, { projectId, system: true, share: false });
       if (sharedKey) sending = syncProjectBootstrapToSharedSpace(projectId, sharedKey, [...created.events, event]);
       if (archiveSource) await nexusApi.tasks.archive(taskRef, { system: true, changes: { convertedProjectId: projectId, convertedAt: Date.now() } });

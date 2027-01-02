@@ -8,6 +8,7 @@ const ABSENCE_NOTE = 'taskmda_absence_lock';
 const TYPED_ROW = 'unfinishedTyping';
 const ABSENCE_CHECK_MS = 30000;
 const ABSENCE_CLOSE_MS = 20000;
+const ABSENCE_BUSY_MS = 600000;
 let lastActivity = 0;
 let isLockingSession = false;
 let presence = null; // présence devant l'ordinateur, lue par Chrome si la personne l'autorise
@@ -50,7 +51,8 @@ async function allowPresence() {
 async function lockAfterAbsence() {
   if (isLockingSession) return;
   document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
-  if (loadingCounter > 0) return; // un enregistrement se termine : nouvel essai à la vérification suivante
+  // Un enregistrement se termine : nouvel essai à la vérification suivante, mais un travail bloqué ne garde pas la session ouverte.
+  if (loadingCounter > 0 && Date.now() - lastActivity < viewOptions.ui.lockMinutes * 60000 + ABSENCE_BUSY_MS) return;
   isLockingSession = true;
   try {
     // Un dossier partagé qui ne répond plus ne doit pas laisser la session ouverte.

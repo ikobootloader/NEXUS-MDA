@@ -1,7 +1,8 @@
 /**
  * Échanges de l'équipe hors projet (messages, fil d'info, Workflow) dans le dossier partagé : un fichier par élément,
- * dans `global/<canal>/events`. Un mot de passe d'équipe facultatif les chiffre : une clé aléatoire protège les données,
- * et le dossier n'en contient qu'une copie chiffrée par le mot de passe (`config/team-key.json`).
+ * dans `global/<canal>/events`, toujours chiffré : sans mot de passe d'équipe, rien n'est écrit. Une clé aléatoire protège les données,
+ * et le dossier n'en contient qu'une copie chiffrée par le mot de passe (`config/team-key.json`). Changer le mot de passe change
+ * aussi la clé : tout est chiffré de nouveau, et qui n'a que l'ancienne ne lit plus rien et n'est plus lu.
  */
 (function (global) {
   'use strict';
@@ -17,12 +18,12 @@
    * - `readKey(folder)`, `findKey(keyId)`, `saveKey(record)` : clé conservée, chiffrée, sur ce poste ;
    * - `channels[nom]` : `type` et `idOf(payload)` ; `immutable` si un fichier n'est jamais modifié ; `resend(payload)` renvoie
    *   la version locale d'un élément écrit par la personne connectée, ou `false` s'il n'est pas d'elle ; `sealedOnly` pour un
-   *   canal fermé tant que l'équipe n'a pas de mot de passe, où chaque élément garde le même fichier ;
+   *   canal qui n'a jamais eu d'élément en clair, où chaque élément garde le même fichier ;
    * - `sign(name, payload)` : signature de la personne connectée, ou `null` ; `verify(name, payload, signature)` : contenu à
    *   lire, ou `null` s'il est mis de côté ;
    * - `isUnsafe(path, payload)` ; `onStateChange(state)` ; `onPlainIgnored()`.
    *
-   * États : `none` (dossier non protégé), `ready`, `locked` (mot de passe à saisir), `unknown` (pas encore lu).
+   * États : `none` (pas de mot de passe d'équipe : rien ne s'écrit, et les éléments en clair d'avant 2027 se lisent encore), `ready`, `locked` (mot de passe à saisir), `unknown` (pas encore lu).
    */
   function createModule(opts) {
     const { channels, crypto } = opts;
@@ -77,9 +78,9 @@
       }
     }
 
-    async function writeKeyFile({ keyId, wrapped, convertedAt }) {
+    async function writeKeyFile({ keyId, wrapped, convertedAt, resealedAt }) {
       const handle = await (await openConfig()).getFileHandle(KEY_FILE, { create: true });
-      await writeText(handle, JSON.stringify({ type: KEY_TYPE, version: 1, keyId, wrapped, convertedAt }));
+      await writeText(handle, JSON.stringify({ type: KEY_TYPE, version: 1, keyId, wrapped, convertedAt, resealedAt }));
     }
 
     function setStatus(next) {
@@ -101,17 +102,21 @@
         record = { ...known, folder: opts.getFolderName() };
         await opts.saveKey(record);
       }
-      if (record && file && !file.keyId) file = null;
+      // Fichier illisible, ou remplacé par celui d'un ancien mot de passe.
+      if (record && file && (!file.keyId || record.formerKeys?.some(({ keyId }) => keyId === file.keyId))) file = null;
       if (record && !file) {
         file = record;
         await writeKeyFile(record);
       }
       if (!file) return setStatus({ state: 'none' });
       if (record?.keyId !== file.keyId) return setStatus({ state: 'locked', keyId: file.keyId, file });
-      const current = { ...record, wrapped: file.wrapped, convertedAt: record.convertedAt || file.convertedAt || null };
+      const current = { ...record, wrapped: file.wrapped, convertedAt: record.convertedAt || file.convertedAt || null, resealedAt: record.resealedAt || file.resealedAt || null };
       if (JSON.stringify(current) !== JSON.stringify(record)) await opts.saveKey(current);
       const key = status.keyId === current.keyId && status.key ? status.key : await crypto.importSharedKey(current.keyHex);
-      return setStatus({ state: 'ready', keyId: current.keyId, key, record: current });
+      const formerKeys = status.keyId === current.keyId && status.formerKeys
+        ? status.formerKeys
+        : new Map(await Promise.all((current.formerKeys || []).map(async ({ keyId, keyHex }) => [keyId, await crypto.importSharedKey(keyHex)])));
+      return setStatus({ state: 'ready', keyId: current.keyId, key, formerKeys, record: current });
     }
 
     /** À appeler au changement de dossier. */
@@ -122,16 +127,17 @@
       heldFiles.clear();
     }
 
-    /** Protège le dossier par un mot de passe, ou change ce mot de passe. */
+    /** Protège le dossier par un mot de passe, ou change ce mot de passe et la clé : chacun devra saisir le nouveau. */
     async function protect(password) {
       await refresh();
       if (status.state === 'locked') return false;
-      const record = status.record || {
-        keyId: opts.uuid(),
-        keyHex: await crypto.exportSharedKey(await crypto.generateSharedKey()),
-        convertedAt: null
+      const { record } = status;
+      const keyHex = await crypto.exportSharedKey(await crypto.generateSharedKey());
+      const formerKeys = record ? [{ keyId: record.keyId, keyHex: record.keyHex }, ...(record.formerKeys || [])] : [];
+      const next = {
+        keyId: opts.uuid(), keyHex, formerKeys, convertedAt: record?.convertedAt || null, resealedAt: null,
+        folder: opts.getFolderName(), wrapped: await crypto.encryptWithPassword({ keyHex, formerKeys }, password)
       };
-      const next = { ...record, folder: opts.getFolderName(), wrapped: await crypto.encryptWithPassword({ keyHex: record.keyHex }, password) };
       await opts.saveKey(next);
       await writeKeyFile(next);
       await refresh();
@@ -143,30 +149,40 @@
     async function unlock(password) {
       await refresh();
       if (status.state !== 'locked') return status.state === 'ready';
-      const { keyId, wrapped, convertedAt = null } = status.file;
+      const { keyId, wrapped, convertedAt = null, resealedAt = null } = status.file;
       let keyHex;
+      let formerKeys;
       try {
-        ({ keyHex } = await crypto.decryptWithPassword(wrapped, password));
+        ({ keyHex, formerKeys = [] } = await crypto.decryptWithPassword(wrapped, password));
       } catch {
         return false;
       }
-      await opts.saveKey({ keyId, keyHex, convertedAt, folder: opts.getFolderName(), wrapped });
+      await opts.saveKey({ keyId, keyHex, formerKeys, convertedAt, resealedAt, folder: opts.getFolderName(), wrapped });
       await refresh();
       return status.state === 'ready';
     }
 
-    /** État du dossier et clé d'équipe, pour les fichiers hors projet. */
+    /** État du dossier, clé d'équipe et clés d'avant, pour les fichiers hors projet. */
     async function getKey() {
       if (Date.now() - checkedAt > RECHECK_MS) await refresh();
-      return { state: status.state, key: status.key || null };
+      return { state: status.state, key: status.key || null, formerKeys: [...(status.formerKeys?.values() || [])] };
+    }
+
+    /** Contenu d'un fichier à chiffrer de nouveau : encore en clair, ou sous une clé d'avant. Sinon `null`. */
+    async function readUnconverted(name, content) {
+      const { type, sealedOnly } = channels[name];
+      if (content?.type !== type) return null;
+      if (content.payload) return sealedOnly || status.record.convertedAt ? null : content;
+      const key = status.formerKeys.get(content.keyId);
+      const opened = key && await crypto.decryptWithSharedKey(content.encrypted, key).catch(() => null);
+      return opened?.type === type ? opened : null;
     }
 
     async function convertFile(name, entry) {
-      const { type } = channels[name];
       for (;;) {
         const file = await entry.getFile();
-        const content = parse(await file.text());
-        if (content?.type !== type || !content.payload) return;
+        const content = await readUnconverted(name, parse(await file.text()));
+        if (!content) return;
         const sealed = await seal(name, content.payload, content.signature);
         // Modifié entre-temps par un collègue : on repart de sa version.
         if ((await entry.getFile()).lastModified !== file.lastModified) continue;
@@ -175,17 +191,34 @@
       }
     }
 
-    /** Chiffre ce qui est encore en clair. Une fois terminé (`convertedAt`), tout nouveau fichier en clair est écarté. */
+    async function convertAll() {
+      for (const name of Object.keys(channels)) {
+        const entries = await listEntries(name);
+        for (let start = 0; start < entries.length; start += FILES_READ_TOGETHER) {
+          await Promise.all(entries.slice(start, start + FILES_READ_TOGETHER).map((entry) => convertFile(name, entry)));
+        }
+      }
+    }
+
+    const isConverted = () => status.state !== 'ready' || (status.record.convertedAt && (status.record.resealedAt || !status.formerKeys.size));
+
+    /**
+     * Chiffre avec la clé actuelle ce qui est encore en clair (`convertedAt`, une fois terminé) ou sous une clé d'avant
+     * (`resealedAt`). Ensuite, tout nouveau fichier en clair ou sous une clé d'avant est écarté.
+     */
     async function convert() {
-      if (status.state !== 'ready' || status.record.convertedAt) return;
+      if (isConverted()) return;
       await navigator.locks.request('taskmda-team-key', async () => {
         await refresh();
-        if (status.state !== 'ready' || status.record.convertedAt) return;
-        for (const name of Object.keys(channels)) {
-          if (channels[name].sealedOnly) continue;
-          for (const entry of await listEntries(name)) await convertFile(name, entry);
+        if (isConverted()) return;
+        await convertAll();
+        if (status.formerKeys.size) {
+          // Un collègue a pu écrire avec l'ancienne clé, le temps que son poste apprenne le changement.
+          await new Promise((resolve) => { setTimeout(resolve, 2 * RECHECK_MS); });
+          await convertAll();
         }
-        const done = { ...status.record, convertedAt: Date.now() };
+        const now = Date.now();
+        const done = { ...status.record, convertedAt: status.record.convertedAt || now, resealedAt: status.formerKeys.size ? now : null };
         await writeKeyFile(done);
         await opts.saveKey(done);
         await refresh();
@@ -196,18 +229,17 @@
 
     async function seal(name, payload, signature) {
       const { type } = channels[name];
-      if (status.state !== 'ready') return JSON.stringify({ type, version: 1, payload, signature });
       const encrypted = await crypto.encryptWithSharedKey({ type, payload, signature }, status.key);
       return JSON.stringify({ type, version: 2, keyId: status.keyId, encrypted });
     }
 
-    /** Écrit un élément ; `false` s'il doit attendre (dossier injoignable, mot de passe à saisir). */
+    /** Écrit un élément ; `false` s'il doit attendre (dossier injoignable, mot de passe à choisir ou à saisir). */
     async function write(name, payload) {
       if (!opts.getRoot()) return false;
       try {
         if (Date.now() - checkedAt > RECHECK_MS) await refresh();
         const { idOf, sealedOnly } = channels[name];
-        if (status.state !== 'ready' && (sealedOnly || status.state !== 'none')) return false;
+        if (status.state !== 'ready') return false;
         const fileName = `${sealedOnly ? '' : `${Number(payload.createdAt || Date.now())}_`}${idOf(payload)}.json`;
         await writeText(await (await openEvents(name)).getFileHandle(fileName, { create: true }), await seal(name, payload, await opts.sign(name, payload) || undefined));
         return true;
@@ -222,10 +254,15 @@
       const content = parse(text);
       if (content?.type !== type) return null;
       if (content.encrypted) {
-        if (status.state !== 'ready' || content.keyId !== status.keyId) return null;
+        const isCurrent = content.keyId === status.keyId;
+        const key = isCurrent ? status.key : status.formerKeys?.get(content.keyId);
+        if (status.state !== 'ready' || !key) return null;
         try {
-          const opened = await crypto.decryptWithSharedKey(content.encrypted, status.key);
-          return opened.type === type ? opened : null;
+          const opened = await crypto.decryptWithSharedKey(content.encrypted, key);
+          if (opened.type !== type) return null;
+          if (isCurrent || !status.record.resealedAt) return opened;
+          await resend?.(opened.payload);
+          return null;
         } catch (error) {
           console.warn('Team exchange unreadable:', name, error);
           return null;

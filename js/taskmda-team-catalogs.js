@@ -115,7 +115,14 @@ async function saveBranding(patch) {
       return false;
     }
     for (const role of ['adminUserId', 'superAdminUserId']) {
-      if (patch[role] && patch[role] !== appBranding[role] && !await settlePendingKey(patch[role], (name) => window.TaskMDAUI.askConfirm(
+      if (!patch[role] || patch[role] === appBranding[role]) continue;
+      // Sans clé connue, le rôle irait à la première personne qui se présente sous ce nom.
+      if (!isMyUserId(patch[role]) && teamExchange.getState() === 'ready' && !await invitations.getSigner(patch[role])) {
+        showToast('Cette personne doit d’abord se connecter une fois au dossier partagé');
+        return false;
+      }
+      if (await invitations.isUnconfirmed(patch[role]) && !await invitations.confirmPerson(patch[role])) return false;
+      if (!await settlePendingKey(patch[role], (name) => window.TaskMDAUI.askConfirm(
         `Confier ce rôle à ${name} malgré le changement de sa clé ?\n\nCela arrive après une réinstallation. Vérifiez auprès de cette personne avant de lui donner des droits.`,
         { confirmLabel: 'Confier', cancelLabel: 'Ne pas confier' }
       ))) return false;
@@ -184,7 +191,7 @@ async function removeGlobalGroup(groupKey) {
 async function canEditSiVersions() {
   if (isAppAdmin()) return true;
   const agents = await getAllDecrypted('workflowAgents', 'id');
-  return !!window.TaskMDAWorkflow.isWorkflowManagerForIdentity(agents, currentUser?.userId, currentUser?.name);
+  return !!window.TaskMDAWorkflow.isWorkflowManagerForIdentity(agents, currentUser?.userId);
 }
 
 /** Tâches ouvertes qui citent un logiciel : ni archivées, ni suspendues, ni terminées. */
@@ -301,7 +308,7 @@ async function saveTeamSetting(key, value) {
 /** Une fois par dossier relié, l'administrateur envoie les réglages d'équipe de son poste. */
 async function shareTeamSettingsOnce() {
   const folder = getSharedFolderName();
-  if (!isAppAdmin() || teamExchange.getState() === 'locked' || localStorage.getItem(TEAM_SETTINGS_SHARED_KEY) === folder) return;
+  if (!isAppAdmin() || teamExchange.getState() !== 'ready' || localStorage.getItem(TEAM_SETTINGS_SHARED_KEY) === folder) return;
   for (const [key, [formerKey]] of Object.entries(TEAM_SETTINGS)) {
     const former = await getDecrypted('appSettings', formerKey, 'key');
     // La date d'origine : un choix plus récent, venu d'un autre poste, garde la priorité.

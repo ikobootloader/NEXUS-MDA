@@ -51,8 +51,19 @@ async function writeEventToSharedFolderNow(projectId, event) {
   }
 }
 
-/** La signature couvre le projet : un changement recopié d'un autre projet n'est pas valable. */
-function isAuthenticEvent(projectId, { signature, ...content }, isLate) {
+/**
+ * La signature couvre le projet : un changement recopié d'un autre projet n'est pas valable. Sans signature, et d'une personne dont
+ * la clé n'est pas connue, l'auteur n'est qu'un nom écrit dans le fichier : dans un projet déjà suivi, il faut au moins qu'il ait ce droit.
+ */
+async function isAuthenticEvent(projectId, { signature, ...content }, isLate) {
+  if (!signature && isLate && !await invitations.getSigner(content.author)) {
+    const state = await getDecrypted('localState', projectId, 'projectId');
+    try {
+      if (rights.findProblem(state, content)) return false;
+    } catch {
+      return false; // mal formé
+    }
+  }
   return signatures.check({ context: `event:${projectId}`, content, signature, author: content.author, time: content.timestamp, isLate, itemId: content.eventId });
 }
 
@@ -192,7 +203,7 @@ function holdEventFile(projectId, fileName) {
 /**
  * Lit les événements depuis l'espace partagé d'un projet.
  * - déchiffre les payloads `v1-e2e-encrypted` si clé locale disponible,
- * - conserve une compatibilité legacy JSON clair,
+ * - un ancien événement en clair n'est relu que si ce poste l'a déjà accepté,
  * - essaie aussi les anciennes clés du projet, et retient les fichiers qu'aucune n'ouvre.
  * `failedIds` : reçoit les identifiants des fichiers illisibles pour le moment (verrouillés, en cours d'écriture), et `null` si le dossier lui-même ne répond pas.
  */
@@ -241,23 +252,26 @@ async function readEventsFromSharedFolder(projectId, onlyNew = true, { knownIds 
           }
           event = await decryptWithProjectKeys(wrapper.encrypted, projectKeys, { onFormerKey: ({ type }) => { if (type !== EventTypes.REMOVE_MEMBER) projectsToReseal.add(normalizedProjectId); } });
         } else if (wrapper.eventId && wrapper.type) {
-          // Ancien format : JSON clair. Accepté seulement pour un projet sans clé partagée : sinon, tout membre
-          // ayant accès au dossier pourrait injecter un événement en clair dans un projet chiffré.
-          if (!projectKeys) {
-            event = wrapper;
-          } else if (await getDecrypted('processedEvents', wrapper.eventId, 'eventId')) {
-            // Ancien événement clair déjà accepté par ce poste avant ce contrôle : re-chiffré pour les autres postes.
-            await migrateLegacyPlainEventFile(projectId, folders, entry.name, wrapper);
+          // Ancien format : JSON clair. Toute personne ayant accès au dossier pourrait en déposer un, même dans un projet privé
+          // dont elle voit l'identifiant : seul compte celui que ce poste a accepté avant ce contrôle.
+          if (await getDecrypted('processedEvents', wrapper.eventId, 'eventId')) {
+            if (projectKeys) await migrateLegacyPlainEventFile(projectId, folders, entry.name, wrapper); // re-chiffré pour les autres postes
             event = wrapper;
           } else {
             if (!rejectedPlainEventFiles.has(`${normalizedProjectId}/${entry.name}`)) {
               rejectedPlainEventFiles.add(`${normalizedProjectId}/${entry.name}`);
-              console.warn('[Sync] Evenement en clair ignore dans un projet chiffre:', normalizedProjectId, entry.name);
+              console.warn('[Sync] Evenement en clair ignore:', normalizedProjectId, entry.name);
             }
             continue;
           }
         }
         if (event && isUnsafeSharedRecord(`projects/${normalizedProjectId}/events/${entry.name}`, event)) continue;
+        // Un changement ne vaut que pour le projet dont il vient : sinon, le membre d'un projet agirait sur tous les autres.
+        if (event && event.projectId !== normalizedProjectId) {
+          console.warn('[Sync] Changement destine a un autre projet, ignore:', normalizedProjectId, entry.name);
+          holdEventFile(normalizedProjectId, entry.name);
+          continue;
+        }
         if (event && !await isAuthenticEvent(normalizedProjectId, event, isFollowed && !await getDatabase().getKey('processedEvents', event.eventId))) {
           holdEventFile(normalizedProjectId, entry.name);
           failedIds.push(fileEventId);
