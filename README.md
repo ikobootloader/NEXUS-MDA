@@ -289,6 +289,7 @@ Ne pas importer dans la Cartographie d'adresses de particuliers sans latitude ni
 | Constat | Que faire |
 |---|---|
 | « Non connecté » dans l'en-tête | Cliquer dessus et relier le dossier, ou autoriser de nouveau l'accès si le navigateur le demande |
+| « À rouvrir » dans l'en-tête | Cliquer dessus, puis **Rouvrir le dossier**, et autoriser l'accès. S'il est introuvable, NEXUS propose de le choisir à son nouvel emplacement |
 | « Dossier non supporté » | Ouvrir l'application dans Chrome ou Edge |
 | Un nombre s'affiche sur l'indicateur de partage | Des modifications attendent d'être écrites dans le dossier ; l'envoi reprend tout seul dès qu'il est accessible |
 | « Mot de passe d'équipe » à saisir de nouveau | L'administrateur l'a changé : lui demander le nouveau |

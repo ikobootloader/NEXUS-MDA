@@ -783,6 +783,7 @@ async function connectSharedFolderHandle(handle, showNotice = true, options = {}
     await syncInvitations();
     if (!isPolling) startPolling();
     updateSyncStatus('connected');
+    updateNotifications(notifications.filter(({ dedupeKey }) => dedupeKey !== 'shared-folder-missing'));
     await refreshHome();
     if (isProjectsListViewActive()) {
       await renderProjects();
@@ -909,7 +910,27 @@ async function offerFolderReopening() {
 
 async function reopenSharedFolder() {
   if (!await getSavedSharedFolderHandle()) return linkSharedFolder();
-  await runWithLoading(tryConnectSavedFolder);
+  if (!await runWithLoading(tryConnectSavedFolder)) await explainClosedFolder();
+}
+
+let closedReason = null; // dernier échec de la reconnexion : réponse du navigateur, ou erreur
+
+/** La personne a demandé l'ouverture : elle apprend toujours pourquoi le dossier reste fermé, et quoi faire. */
+async function explainClosedFolder() {
+  const name = `« ${getSharedFolderName()} »`;
+  if (closedReason === 'late') return; // `offerFolderReopening` pose déjà la question
+  if (closedReason === 'prompt') return showToast('Accès non accordé : le dossier partagé reste fermé');
+  if (closedReason === 'denied') {
+    await window.TaskMDAUI.tell(`Votre navigateur bloque l’accès au dossier ${name}`,
+      'Cliquez sur l’icône à gauche de l’adresse de la page, ouvrez les paramètres du site et autorisez la modification de fichiers. Rechargez ensuite NEXUS.\n\nVos changements restent sur ce poste d’ici là.');
+    return;
+  }
+  const accepted = await window.TaskMDAUI.askConfirm(
+    `${closedReason?.name === 'NotFoundError' ? `Le dossier partagé ${name} est introuvable` : `Le dossier partagé ${name} ne s’ouvre pas`}\n\n` +
+    'Il a peut-être été déplacé, renommé ou supprimé, ou le réseau est coupé. Vos changements restent sur ce poste.\n\nSi vous savez où il se trouve, choisissez-le. Sinon, NEXUS réessaie tout seul.',
+    { confirmLabel: 'Choisir le dossier', cancelLabel: 'Plus tard' }
+  );
+  if (accepted) await linkSharedFolder();
 }
 
 async function tryConnectSavedFolder() {
@@ -925,6 +946,7 @@ async function tryConnectSavedFolder() {
   try {
     const access = await (asked || askFolderAccess(savedHandle));
     if (access !== 'granted') {
+      closedReason = access;
       updateFolderButtons();
       if (access === 'late') void offerFolderReopening();
       return false;
@@ -932,9 +954,9 @@ async function tryConnectSavedFolder() {
     // En reconnexion automatique, ne pas reconstruire le local par défaut.
     // La reconstruction complète reste possible via liaison manuelle.
     await connectSharedFolderHandle(savedHandle, false, { rebuildLocal: false });
-    updateNotifications(notifications.filter(({ dedupeKey }) => dedupeKey !== 'shared-folder-missing'));
     return true;
   } catch (error) {
+    closedReason = error;
     console.warn('Saved folder re-connection failed:', error);
     updateFolderButtons();
     retryConnection();

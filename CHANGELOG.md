@@ -1,5 +1,11 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Janvier 2027 (« Rouvrir le dossier » ne reste plus muet)
+
+- **Corrigé** : si le dossier partagé avait été déplacé, renommé ou supprimé, ou si le navigateur en bloquait l'accès, « Rouvrir le dossier » ne faisait rien de visible. NEXUS dit maintenant pourquoi le dossier reste fermé, et propose de le choisir à son nouvel emplacement.
+- L'avis « Dossier partagé : il ne répond pas » disparaît aussi quand le dossier est choisi de nouveau à la main.
+- `robustesse.test.js` : un contrôle de plus.
+
 ## Mise à jour incrémentale - Janvier 2027 (droits du Workflow, départ d'un collègue, nouvelles personnes)
 
 - **Workflow et État du SI : les droits de l'auteur sont vérifiés à la réception**, comme pour les projets. Un changement refusé est mis de côté et noté dans `Réglages › Dossier partagé`. Il s'applique de lui-même si son auteur reçoit ensuite le droit. Ce qu'une personne a fait tant qu'elle avait ce droit reste valable.
