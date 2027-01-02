@@ -107,6 +107,11 @@
       'Dossiers surveillés : un nouveau fichier, une modification ou une suppression vous est signalé par la cloche.',
       'Extensions : des rubriques en plus, comme la Cartographie. Chacune s’active ou se coupe sur ce poste ; l’administrateur peut en ajouter depuis un fichier .zip.'
     ]],
+    ['security', 'Sécurité', [
+      'N’ouvrez pas une pièce jointe .html ou .htm reçue par e-mail, surtout dans le navigateur où vous utilisez NEXUS. Piégée, elle pourrait copier ou abîmer vos données, et atteindre le dossier de l’équipe. Un doute ? Demandez à votre service informatique.',
+      'Le plus sûr : réservez un navigateur à NEXUS, par exemple Edge si vos pièces jointes s’ouvrent dans Chrome, et n’y ouvrez rien d’autre. Un changement de navigateur demande d’abord une sauvegarde : voyez avec votre administrateur.',
+      'Gardez une sauvegarde récente hors du dossier partagé.'
+    ]],
     ['', 'Partout', [
       'Chaque changement est enregistré aussitôt et s’annule pendant 8 secondes.',
       'Ctrl + K ouvre la recherche générale.',
@@ -120,7 +125,7 @@
   /** `sheet` : fiche commune ; `getTopic()` : rubrique ouverte. */
   function createModule({ sheet, getTopic }) {
     const added = new Map(); // aide des extensions
-    const draw = (topic, query) => [...TOPICS.slice(0, -2), ...added.values(), ...TOPICS.slice(-2)]
+    const draw = (topic, query) => [...TOPICS.slice(0, -3), ...added.values(), ...TOPICS.slice(-3)]
       .map(([key, title, points]) => [key, title, points.filter((point) => matchesQuery([title, point], query))])
       .filter(([, , points]) => points.length)
       .sort((a, b) => (b[0] === topic) - (a[0] === topic))

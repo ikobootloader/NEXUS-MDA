@@ -7,6 +7,7 @@
 - **Nouvelle personne** : l'administrateur la confirme une fois, en comparant de vive voix un code de douze caractères affiché dans `Réglages › Personnes et droits`. D'ici là, aucune clé de projet ne lui est envoyée, et les messages privés qui lui sont destinés l'attendent. Les personnes déjà connues n'ont rien à faire.
 - **À savoir** : le droit de modifier Workflow demande une fiche d'agent reliée à un compte NEXUS ; porter le même nom ne suffit plus. Un rôle d'administrateur ne se confie plus à une personne qui ne s'est jamais connectée au dossier.
 - **À faire** : installer cette version sur tous les postes avant de changer le mot de passe d'équipe.
+- **Aide** : rubrique « Sécurité », sur les pièces jointes `.html` et le navigateur réservé à NEXUS. README complété sur le même sujet.
 - Technique : nouveau module `taskmda-workflow-rights.js`. `failles.test.js` : douze contrôles de plus. Détail et restes dans `DECISIONS_SECURITE.md`.
 
 ## Mise à jour incrémentale - Janvier 2027 (seconde revue de sécurité)

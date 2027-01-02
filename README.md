@@ -222,7 +222,20 @@ Une sauvegarde est chiffrée par son propre mot de passe : sans lui, elle est ir
 
 ### Un Chrome réservé à NEXUS
 
-Chrome range au même endroit les données de **toutes** les pages ouvertes depuis le disque. Une page HTML reçue par e-mail et ouverte d'un double-clic peut donc copier la base chiffrée de NEXUS, l'abîmer et, tant que NEXUS est ouvert, lire le dossier partagé. NEXUS ne peut pas l'empêcher ; un profil Chrome à part, si.
+Chrome range au même endroit les données de **toutes** les pages ouvertes depuis le disque. Une page HTML reçue par e-mail et ouverte d'un double-clic peut donc copier la base chiffrée de NEXUS, l'abîmer et, tant que NEXUS est ouvert, lire le dossier partagé. NEXUS ne peut pas l'empêcher ; un profil Chrome à part, si. Un site Internet ordinaire, lui, n'y a pas accès.
+
+| Ce que cette page pourrait faire | Gravité |
+|---|---|
+| Copier la base de NEXUS, ou lire le dossier partagé | Limitée : le contenu est chiffré. Un mot de passe faible finirait toutefois par être trouvé, car les essais se font sans limite sur une copie |
+| Effacer ou abîmer la base, et peut-être le dossier partagé (non essayé) | La plus sérieuse : le chiffrement ne protège pas d'une destruction |
+
+Une extension de Chrome autorisée à accéder aux fichiers du poste (réglage désactivé par défaut) peut, elle, lire NEXUS en clair. L'espace réservé n'en contient aucune.
+
+**En attendant de le mettre en place** : n'ouvrir aucune pièce jointe `.html` ou `.htm`, et garder une sauvegarde récente hors du dossier partagé.
+
+**Le plus simple** : utiliser NEXUS dans le navigateur qui n'ouvre pas les fichiers par défaut, et ne rien ouvrir d'autre dedans. Si les pièces jointes s'ouvrent dans Chrome, prendre Edge : leurs données sont séparées.
+
+**Avec Chrome seulement** :
 
 Il n'y a ni cache à vider ni réinstallation à faire : Chrome reste tel quel, et un raccourci ouvre NEXUS avec un second espace de données, séparé du premier. Clic droit sur le Bureau, **Nouveau › Raccourci**, puis cette cible, en adaptant le nom d'utilisateur et le chemin de NEXUS. N'ouvrir NEXUS que par ce raccourci :
 
@@ -230,7 +243,7 @@ Il n'y a ni cache à vider ni réinstallation à faire : Chrome reste tel quel, 
 "C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="C:\Users\prenom.nom\NEXUS-Chrome" --app="file:///C:/NEXUS-MDA/index.html"
 ```
 
-Cet espace est vide au départ : faire d'abord une sauvegarde dans l'ancien NEXUS, puis **Restaurer une sauvegarde** dans le nouveau, et relier de nouveau le dossier partagé. Sur un poste de travail, demander l'accord du service informatique.
+Dans les deux cas, cet espace est vide au départ : faire d'abord une sauvegarde dans l'ancien NEXUS, puis **Restaurer une sauvegarde** dans le nouveau, et relier de nouveau le dossier partagé. Sur un poste de travail, demander l'accord du service informatique.
 
 ### Modèle de confiance
 
