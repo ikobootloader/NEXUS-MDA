@@ -179,8 +179,11 @@
       const sheet = current;
       kind().onClose?.();
       current = null;
-      if (sheet.draft && types[sheet.type].nameOf(sheet.draft)) global.TaskMDAUI.showUndo(sheet.draft.id ? 'Modification abandonnée' : 'Création abandonnée', { undo: () => close().then(() => begin(sheet)) });
+      if (sheet.draft && types[sheet.type].nameOf(sheet.draft)) global.TaskMDAUI.showUndo(sheet.draft.id ? 'Modification abandonnée' : 'Création abandonnée', { undo: () => resume(sheet), typed: { kind: 'side', draft: sheet } });
     }
+
+    /** Rouvre une saisie abandonnée. */
+    const resume = (sheet) => close().then(() => begin(sheet));
 
     async function close() {
       if (!current) return;
@@ -361,7 +364,7 @@
     const tools = { ...fields, block, facts, folded, link, field, datalist, icon, escapeHtml, textButton, iconButton, fileRows: global.TaskMDALibrary.fileRows, fileActions, chosenFiles, isNew, track, save, paint };
 
     return {
-      bindDom, open, compose, close, refresh, track, saveWithFiles, addTypes: (added) => Object.assign(types, added),
+      bindDom, open, compose, resume, close, refresh, track, saveWithFiles, addTypes: (added) => Object.assign(types, added),
       /** Sorte et identifiant de la fiche affichée. */
       getShown: () => (current ? { type: current.type, id: current.id } : null)
     };

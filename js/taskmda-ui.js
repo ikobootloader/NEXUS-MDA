@@ -35,7 +35,12 @@
     return undoSettling;
   }
 
-  /** Propose d'annuler une action pendant quelques secondes ; `offer` : { undo, commit? }. */
+  /** Saisie abandonnée par la dernière fermeture d'une fiche, ou `null`. L'offre est close sans être validée : la saisie sera rouverte. */
+  function takeTyped() {
+    return undoOffer?.typed ? closeUndo().typed : null;
+  }
+
+  /** Propose d'annuler une action pendant quelques secondes ; `offer` : { undo, commit?, typed? }. `typed` : saisie abandonnée, `{ kind, draft }`. */
   function showUndo(message, offer) {
     void settleUndo();
     undoOffer = offer;
@@ -156,7 +161,7 @@
         <label class="task-export-option"><input type="radio" name="${escapeHtml(name)}" value="${escapeHtml(option.value)}" ${option.value === value ? 'checked' : ''}>
           <span><strong>${escapeHtml(option.label)}</strong><small>${escapeHtml(option.hint)}</small></span></label>`).join('')}</fieldset>`;
     }
-    let control = `<input type="${type}" ${common} ${FIELD_CLASS} value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" autocomplete="${type === 'password' ? 'new-password' : 'off'}" ${minlength ? `minlength="${minlength}"` : ''} ${readonly ? 'readonly' : ''}>`;
+    let control = `<input type="${type}" ${common} ${FIELD_CLASS} value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" autocomplete="${type === 'password' ? 'new-password' : 'off'}" ${type === 'password' || name === 'code' ? 'spellcheck="false"' : ''} ${minlength ? `minlength="${minlength}"` : ''} ${readonly ? 'readonly' : ''}>`;
     if (type === 'textarea') control = `<textarea ${common} ${FIELD_CLASS} rows="3">${escapeHtml(value)}</textarea>`;
     if (type === 'select') {
       control = `<select ${common} ${FIELD_CLASS}>${options.map((option) => `<option value="${escapeHtml(option.value)}"${option.value === value ? ' selected' : ''}>${escapeHtml(option.label)}</option>`).join('')}</select>`;
@@ -269,6 +274,7 @@
     showToast,
     showUndo,
     settleUndo,
+    takeTyped,
     createDialog,
     ask,
     askConfirm,

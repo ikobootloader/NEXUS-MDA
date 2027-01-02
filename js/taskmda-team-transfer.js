@@ -48,7 +48,7 @@ function showRecoveryKeyInstructions(recoveryCode, contextLabel = 'Clé de récu
 }
 
 /**
- * Demande le mot de passe d'une sauvegarde exportée (saisie masquée, 8 caractères minimum ; confirmation à l'export).
+ * Demande le mot de passe d'une sauvegarde exportée (saisie masquée ; règle des nouveaux mots de passe et confirmation à l'export).
  * Résout `null` si l'utilisateur annule.
  */
 function askBackupPassword({ title, confirm = false, error = '' }) {
@@ -59,10 +59,10 @@ function askBackupPassword({ title, confirm = false, error = '' }) {
     dialog.innerHTML = `
           <form method="dialog" class="p-5 space-y-3 w-[min(92vw,420px)]">
             <h3 class="font-bold text-slate-800">${escapeHtml(title)}</h3>
-            <input name="pwd" type="password" autocomplete="new-password" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Mot de passe (8 caractères minimum)">
+            <input name="pwd" type="password" autocomplete="new-password" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Mot de passe">
             ${confirm ? '<input name="confirmPwd" type="password" autocomplete="new-password" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Confirmer le mot de passe">' : ''}
             <p class="text-xs text-slate-500">${confirm
-          ? 'La sauvegarde contient toutes vos données et les clés des projets partagés. Sans ce mot de passe, elle est irrécupérable : conservez-le hors ligne.'
+          ? `Au moins ${window.TaskMDACrypto.PASSWORD_RULE}. La sauvegarde contient toutes vos données et les clés des projets partagés. Sans ce mot de passe, elle est irrécupérable : conservez-le hors ligne.`
           : 'Mot de passe choisi lors de l\'export de cette sauvegarde.'}</p>
             <p data-backup-error class="text-xs text-red-600${error ? '' : ' hidden'}">${escapeHtml(error)}</p>
             <div class="flex justify-end gap-2">
@@ -79,7 +79,8 @@ function askBackupPassword({ title, confirm = false, error = '' }) {
     };
     form.addEventListener('submit', (event) => {
       const pwd = String(form.elements.pwd.value || '');
-      if (pwd.length < 8) return fail(event, 'Le mot de passe doit contenir au moins 8 caractères.');
+      const weakness = confirm && window.TaskMDACrypto.explainWeakPassword(pwd);
+      if (!pwd || weakness) return fail(event, weakness || 'Saisissez le mot de passe.');
       if (confirm && pwd !== String(form.elements.confirmPwd.value || '')) return fail(event, 'Les mots de passe ne correspondent pas.');
       result = pwd;
     });

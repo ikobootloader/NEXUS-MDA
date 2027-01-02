@@ -1,5 +1,25 @@
 # Changelog - TaskMDA Team
 
+## Mise à jour incrémentale - Janvier 2027 (verrouillage après une absence)
+
+- **NEXUS se verrouille seul après 30 minutes sans activité.** Délai de 15 minutes à 2 heures dans `Réglages › Mot de passe et sauvegarde`. Pendant le verrouillage, pas de notification ni de sauvegarde automatique.
+- **Ce qui était en cours d'écriture est rouvert** : fiche pas encore créée, correction d'une information ou d'un document, message de projet. Les fichiers choisis mais pas encore enregistrés sont à joindre de nouveau.
+- **Travail dans un autre logiciel** : avec l'autorisation de Chrome, à donner une fois dans la même page, il ne compte plus comme une absence.
+- README : « Un Chrome réservé à NEXUS » réécrit. Nouveau module `taskmda-team-absence.js`, nouveau test `absence.test.js`.
+
+## Mise à jour incrémentale - Janvier 2027 (revue de sécurité du 2 janvier)
+
+- **Corrigé, faille grave** : ouvrir une tâche répétée, envoyée par une personne malveillante ayant accès au projet ou par son poste infecté, pouvait lancer du code dans NEXUS, session ouverte. Trois défauts s'enchaînaient, tous corrigés : une échéance reçue était affichée sans contrôle, la politique de la page admettait tout script du poste ou du réseau, et le mot de passe restait dans la page après l'ouverture de la session.
+- **Corrigé** : un membre d'un projet pouvait s'en nommer responsable, ou le supprimer, par un changement antidaté et non signé écrit au nom d'un responsable.
+- **Corrigé** : un simple membre pouvait remplacer la clé d'un projet chez les autres.
+- **Corrigé** : si la vérification orthographique avancée de Chrome était activée, le mot de passe affiché avec l'œil pouvait partir chez Google.
+- **Corrigé** : une ligne en clair déposée dans la base par une autre page du poste était prise pour une donnée de NEXUS.
+- **Corrigé** : un enregistrement mal formé d'un collègue pouvait bloquer toute une rubrique.
+- **Mots de passe** : règle de la CNIL pour tout nouveau secret (session, sauvegarde, équipe, phrase d'un projet). Les mots de passe actuels ouvrent toujours ; un mot de passe trop faible est signalé.
+- **Notifications de Windows** : elles ne citent plus ni tâche, ni projet, ni personne, car elles s'affichent écran verrouillé. Le détail est dans NEXUS.
+- **Fichiers joints** : la liste des programmes refusés suit celle d'Outlook (`.rdp`, `.search-ms`, `.theme`, `.py`…), et le téléchargement d'une page web explique son risque.
+- README : **un Chrome réservé à NEXUS**, à mettre en place. Nouveau test : `failles.test.js`. Détail dans `DECISIONS_SECURITE.md`.
+
 ## Mise à jour incrémentale - Janvier 2027 (Correcteur 1.1.1, barre de progression)
 
 - **Corrigé** : la barre restait grise pendant le travail de l'IA. Elle se remplit à mesure que le texte est traité ; un reflet la parcourt quand la durée n'est pas connue (préparation de l'IA, rédaction d'un texte).

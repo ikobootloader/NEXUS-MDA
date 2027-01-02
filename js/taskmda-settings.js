@@ -19,7 +19,7 @@
   const PAGES = {
     profil: { scope: 'me', title: 'Mon profil', icon: 'person', also: 'nom email photo compte identité' },
     affichage: { scope: 'me', title: 'Affichage', icon: 'palette', also: 'thème sombre clair largeur plein écran icônes vulgarité langage résumé' },
-    protection: { scope: 'me', title: 'Mot de passe et sauvegarde', icon: 'shield_lock', also: 'clé export import json csv excel restaurer réinitialiser' },
+    protection: { scope: 'me', title: 'Mot de passe et sauvegarde', icon: 'shield_lock', also: 'clé verrouillage absence verrouiller export import json csv excel restaurer réinitialiser' },
     marque: { scope: 'team', title: 'Nom et couleurs', icon: 'brush', also: 'logo identité couleur bandeau' },
     droits: { scope: 'team', title: 'Personnes et droits', icon: 'admin_panel_settings', also: 'admin habilitation rôle super' },
     partage: { scope: 'mixed', title: 'Dossier partagé', icon: 'folder_shared', also: 'chiffrer invitation phrase secrète équipe' },
@@ -123,11 +123,13 @@
       },
 
       protection() {
-        const { backup, hasRecovery } = data;
+        const { backup, hasRecovery, lock } = data;
         const last = backup.lastSuccessAt ? `Dernière sauvegarde le ${formatDate(backup.lastSuccessAt)}.` : 'Aucune sauvegarde sur ce poste pour le moment.';
         return block('Accès', '',
           setting('Mot de passe', '', button('password', 'Changer'))
-          + setting('Clé de récupération', `Elle ouvre vos données si vous oubliez le mot de passe. Gardez-la hors de cet ordinateur.${hasRecovery ? ' Elle ne peut pas être affichée une seconde fois.' : ''}`, button('recovery', hasRecovery ? 'Renouveler' : 'Créer')))
+          + setting('Clé de récupération', `Elle ouvre vos données si vous oubliez le mot de passe. Gardez-la hors de cet ordinateur.${hasRecovery ? ' Elle ne peut pas être affichée une seconde fois.' : ''}`, button('recovery', hasRecovery ? 'Renouveler' : 'Créer'))
+          + setting('Verrouillage après une absence', 'Ce que vous écriviez est gardé. Les notifications et la sauvegarde automatique reprennent quand vous rouvrez NEXUS.', select('lock', [['15', '15 minutes'], ['30', '30 minutes'], ['60', '1 heure'], ['120', '2 heures']], String(lock.minutes)), 'set-lock')
+          + (lock.canAskPresence ? setting('Travail dans un autre logiciel', 'Il compte aujourd’hui comme une absence. Pour l’éviter, autorisez NEXUS à savoir si vous êtes devant l’ordinateur.', button('presence', 'Autoriser')) : ''))
           + block('Sauvegarde automatique', '',
             setting('Sauvegarder automatiquement', backup.active ? `${backup.problem ? `${esc(backup.problem)}. ` : ''}${last}` : 'Sans sauvegarde, une panne de cet ordinateur peut tout effacer. Une copie chiffrée est faite chaque jour, dans le dossier de votre choix.', toggle('backup', 'Sauvegarder automatiquement', backup.active))
             + (backup.active ? setting('Dossier', backup.folder ? esc(backup.folder) : 'À choisir sur ce poste.', button('backupFolder', backup.folder ? 'Changer' : 'Choisir') + (backup.folder ? button('backupNow', 'Sauvegarder maintenant') : ''))
@@ -425,6 +427,7 @@
       wide: (wide) => change('Largeur changée', actions.saveDisplay, { wide: wide === 'true' }, { wide: data.display.wide }),
       summary: (isOn) => change(isOn ? 'Longs messages résumés' : 'Messages affichés en entier', actions.saveDisplay, { feedSummaryAutoEnabled: isOn }, { feedSummaryAutoEnabled: data.display.summary }),
       words: (words) => change('Choix enregistré', actions.saveWords, words, data.display.words),
+      lock: (minutes) => change('Délai enregistré', actions.saveDisplay, { lockMinutes: Number(minutes) }, { lockMinutes: data.lock.minutes }),
       backup: (isOn) => (isOn ? actions.enableBackup() : actions.disableBackup()),
       appName: (appName) => change('Nom enregistré', actions.saveBrand, { appName }, { appName: data.brand.appName }),
       appSubtitle: (appSubtitle) => change('Sous-titre enregistré', actions.saveBrand, { appSubtitle }, { appSubtitle: data.brand.appSubtitle }),

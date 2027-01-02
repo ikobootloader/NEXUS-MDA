@@ -52,8 +52,8 @@ async function writeEventToSharedFolderNow(projectId, event) {
 }
 
 /** La signature couvre le projet : un changement recopié d'un autre projet n'est pas valable. */
-function isAuthenticEvent(projectId, { signature, ...content }) {
-  return signatures.check({ context: `event:${projectId}`, content, signature, author: content.author, time: content.timestamp });
+function isAuthenticEvent(projectId, { signature, ...content }, isLate) {
+  return signatures.check({ context: `event:${projectId}`, content, signature, author: content.author, time: content.timestamp, isLate, itemId: content.eventId });
 }
 
 /**
@@ -106,11 +106,18 @@ async function queueProjectEvents(projectId, events) {
 // fréquente dans les clés de thématiques, est donc acceptée).
 const SHARED_ID_KEY_PATTERN = /^(id|mentions)$|Id$|Ids$/;
 const UNSAFE_SHARED_ID_CHARS = /["`\\<>\u0000-\u001f\u2028\u2029]/;
+// Une liste ou un texte d'une autre nature ferait échouer l'affichage de toute la rubrique.
+const SHARED_LIST_KEY_PATTERN = /^(subtasks|attachments|files|assignees|tags|validators|voices|audienceUnits|checklist|steps|versions|mentions|refs|inputs|outputs)$|Ids$/;
+const SHARED_TEXT_KEY_PATTERN = /^(title|name|displayName|content|contentHtml|description|descriptionHtml|theme|version)$|Date$/;
 const rejectedSharedRecordFiles = new Set();
+
+const isMalformed = (key, value) => (value ?? null) !== null
+  && ((SHARED_LIST_KEY_PATTERN.test(key) && !Array.isArray(value)) || (SHARED_TEXT_KEY_PATTERN.test(key) && typeof value === 'object'));
 
 function findUnsafeSharedIdentifier(value, depth = 0) {
   if (!value || typeof value !== 'object' || depth > 8) return '';
   for (const [key, child] of Object.entries(value)) {
+    if (isMalformed(key, child)) return key;
     if (SHARED_ID_KEY_PATTERN.test(key)) {
       const ids = Array.isArray(child) ? child : [child];
       if (ids.some((id) => typeof id === 'string' && UNSAFE_SHARED_ID_CHARS.test(id))) return key;
@@ -126,7 +133,7 @@ function isUnsafeSharedRecord(filePath, record) {
   if (!key) return false;
   if (!rejectedSharedRecordFiles.has(filePath)) {
     rejectedSharedRecordFiles.add(filePath);
-    console.warn(`[Sync] Fichier partagé ignoré (identifiant "${key}" invalide):`, filePath);
+    console.warn(`[Sync] Fichier partagé ignoré (champ "${key}" invalide):`, filePath);
   }
   return true;
 }
@@ -203,6 +210,7 @@ async function readEventsFromSharedFolder(projectId, onlyNew = true, { knownIds 
   // Récupérer la clé partagée du projet
   const sharedKeyData = await chooseProjectKey(await getDecrypted('sharedKeys', projectId, 'projectId'));
   const projectKeys = sharedKeyData?.sharedKey ? await importProjectKeys(sharedKeyData) : null;
+  const isFollowed = Boolean(await getDatabase().getKey('localState', projectId));
 
   try {
     const entries = [];
@@ -250,7 +258,7 @@ async function readEventsFromSharedFolder(projectId, onlyNew = true, { knownIds 
           }
         }
         if (event && isUnsafeSharedRecord(`projects/${normalizedProjectId}/events/${entry.name}`, event)) continue;
-        if (event && !await isAuthenticEvent(normalizedProjectId, event)) {
+        if (event && !await isAuthenticEvent(normalizedProjectId, event, isFollowed && !await getDatabase().getKey('processedEvents', event.eventId))) {
           holdEventFile(normalizedProjectId, entry.name);
           failedIds.push(fileEventId);
           continue;

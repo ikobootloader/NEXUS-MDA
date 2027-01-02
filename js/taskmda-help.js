@@ -103,6 +103,7 @@
       'Onze pages avec une recherche ; les pages de l’équipe sont modifiables par l’administrateur.',
       'Administrateur : gardez une sauvegarde récente. Sans elle, une réinstallation oblige vos collègues à vous accepter de nouveau.',
       'Mon profil, et Mot de passe et sauvegarde : photo, mot de passe, clé de récupération, sauvegarde, export et restauration.',
+      'NEXUS se verrouille après 30 minutes d’absence. Le délai se règle dans Mot de passe et sauvegarde, et ce que vous écriviez est rouvert ensuite.',
       'Dossiers surveillés : un nouveau fichier, une modification ou une suppression vous est signalé par la cloche.',
       'Extensions : des rubriques en plus, comme la Cartographie. Chacune s’active ou se coupe sur ce poste ; l’administrateur peut en ajouter depuis un fichier .zip.'
     ]],

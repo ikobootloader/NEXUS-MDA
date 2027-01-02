@@ -267,15 +267,16 @@
       current = null;
       const { task } = draft;
       if (task.title || task.descriptionHtml || task.subtasks.length || task.attachments.length) {
-        opts.showUndo('Brouillon abandonné', {
-          async undo() {
-            leave();
-            await opts.closeOthers();
-            begin(draft);
-            byId('task-sheet-title').focus();
-          }
-        });
+        opts.showUndo('Brouillon abandonné', { undo: () => resume(draft), typed: { kind: 'task', draft } });
       }
+    }
+
+    /** Rouvre un brouillon abandonné. */
+    async function resume(draft) {
+      leave();
+      await opts.closeOthers();
+      begin({ ...draft, state: draft.projectId ? await opts.getState(draft.projectId) : null });
+      byId('task-sheet-title').focus();
     }
 
     /** La fiche se ferme aussitôt ; la promesse se termine quand tout est enregistré. */
@@ -573,7 +574,7 @@
       const deadline = opts.readDeadline(task, task.dueDate);
       const mode = task.recurring?.enabled ? 'date' : deadlineMode;
       const valueOf = (wanted, value) => escapeHtml((deadline.mode === wanted && value) || '');
-      const day = task.recurring?.enabled ? task.dueDate || '' : valueOf('date', deadline.date || deadline.dueDate);
+      const day = task.recurring?.enabled ? escapeHtml(task.dueDate) : valueOf('date', deadline.date || deadline.dueDate);
       const field = (label, type, part, value) => `<label class="project-field">${label}<input id="task-sheet-date-${part}" class="project-input" type="${type}" data-date="${part}" value="${value}"${type === 'number' ? ' min="1900" max="2200"' : ''}></label>`;
       const quick = [[inDays(0), 'Aujourd’hui'], [inDays(1), 'Demain'], [inDays(((8 - new Date().getDay()) % 7) || 7), 'Lundi'], [inDays(14), 'Dans 2 semaines']];
       const fields = {
@@ -1346,7 +1347,7 @@
       });
     }
 
-    return { bindDom, open, compose, close, escape, appendText, findDraftFile, refreshRgpd, isOpen: () => Boolean(current) };
+    return { bindDom, open, compose, resume, close, escape, appendText, findDraftFile, refreshRgpd, isOpen: () => Boolean(current) };
   }
 
   global.TaskMDATaskSheet = { createModule };

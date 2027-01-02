@@ -246,6 +246,7 @@ async function acceptSigner({ userId, name, key }) {
   )) return null;
   if (key) await acceptSignKey(userId, key);
   else {
+    signatures.acceptUnsigned(userId);
     await invitations.acceptUnsigned(userId);
     releaseHeldChanges();
   }
@@ -336,7 +337,10 @@ const invitations = window.TaskMDAInvitations.createModule({
   },
   joinProject: (projectId, { sharedKey, previousKeys, creatorId }) => attachSharedProjectKey(projectId, sharedKey, { previousKeys, creatorId }),
   adoptKeys: adoptProjectKey,
-  isMember: async (projectId, userId) => isProjectMember(await getProjectState(projectId, { ignoreAccessCheck: true }), userId),
+  canReplaceKey: async (projectId, userId) => {
+    const state = await getProjectState(projectId, { ignoreAccessCheck: true });
+    return isMyUserId(userId) || (!!state?.project && ['owner', 'manager'].includes(rights.getRole(state, { author: userId, timestamp: Date.now() })));
+  },
   canOpen: async (projectId) => !!await getProjectState(projectId),
   listUnreadableProjects: () => [...unreadableEventFiles].map(([projectId, files]) => ({ projectId, count: files.size })),
   listManagedProjects: async () => (await getAllProjectStates())
@@ -553,14 +557,14 @@ async function openTeamPassword() {
   }
   const answer = await window.TaskMDAUI.ask({
     title: isProtected ? 'Changer le mot de passe d’équipe' : 'Protéger les échanges de l’équipe',
-    text: isProtected
+    text: `${isProtected
       ? 'Les postes déjà autorisés continuent de fonctionner. Le nouveau mot de passe sera demandé sur les prochains postes.'
-      : 'Les messages, le fil d’info, Workflow et les événements, notes et documents de l’équipe seront chiffrés dans le dossier partagé. Chaque collègue saisira ce mot de passe une seule fois sur son poste.\n\nMettez d’abord tous les postes à jour : une version plus ancienne ne verrait plus ces échanges.',
+      : 'Les messages, le fil d’info, Workflow et les événements, notes et documents de l’équipe seront chiffrés dans le dossier partagé. Chaque collègue saisira ce mot de passe une seule fois sur son poste.\n\nMettez d’abord tous les postes à jour : une version plus ancienne ne verrait plus ces échanges.'}\n\nAu moins ${window.TaskMDACrypto.PASSWORD_RULE}.`,
     fields: [
-      { name: 'password', label: 'Mot de passe (12 caractères minimum)', type: 'password', required: true, minlength: 12 },
+      { name: 'password', label: 'Mot de passe', type: 'password', required: true },
       { name: 'confirmation', label: 'Confirmez le mot de passe', type: 'password', required: true }
     ],
-    validate: ({ password, confirmation }) => (password === confirmation ? '' : 'Les mots de passe ne correspondent pas'),
+    validate: ({ password, confirmation }) => (password === confirmation ? window.TaskMDACrypto.explainWeakPassword(password) : 'Les mots de passe ne correspondent pas'),
     confirmLabel: isProtected ? 'Changer' : 'Protéger'
   });
   if (!answer) return;

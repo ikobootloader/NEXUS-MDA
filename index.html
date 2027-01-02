@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none';
     script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src data: blob:;
-    img-src 'self' data: blob: https://data.geopf.fr https://tiles.openfreemap.org;
+    img-src data: blob: https://data.geopf.fr https://tiles.openfreemap.org;
     connect-src 'self' data: blob: https://*.gouv.fr https://data.geopf.fr https://data.opendatasoft.com https://tiles.openfreemap.org;
-    frame-src data: blob: https://www.youtube.com https://youtube.com https://m.youtube.com https://www.youtube-nocookie.com https://youtube-nocookie.com https://player.vimeo.com https://www.dailymotion.com https://dailymotion.com https://www.loom.com https://loom.com">
+    frame-src blob: https://www.youtube.com https://youtube.com https://m.youtube.com https://www.youtube-nocookie.com https://youtube-nocookie.com https://player.vimeo.com https://www.dailymotion.com https://dailymotion.com https://www.loom.com https://loom.com">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>NEXUS MDA | Privée et Collaborative</title>
   <link href="vendor/fonts/fonts.css" rel="stylesheet">
@@ -23,7 +23,7 @@
   <link rel="stylesheet" href="vendor/pptxjs.css">
   <link rel="stylesheet" href="css/taskmda-workflow.css?v=20270101-10">
   <link rel="stylesheet" href="css/taskmda-utilities.css?v=20270101-02">
-  <script src="js/taskmda-crypto.js?v=20270101-11"></script>
+  <script src="js/taskmda-crypto.js?v=20270102-01"></script>
 </head>
 <body>
   <header class="topbar">
@@ -783,11 +783,11 @@
         <div>
           <label class="block text-sm font-semibold mb-2 text-gray-700">Mot de passe</label>
           <div class="relative">
-            <input id="lockPassword" type="password" class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-primary transition-colors">
+            <input id="lockPassword" type="password" spellcheck="false" class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-primary transition-colors">
             <button id="toggleLockPassword" type="button" aria-label="Afficher ou masquer le mot de passe" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-primary"><span class="material-symbols-outlined">visibility</span></button>
           </div>
         </div>
-        <div id="lockConfirmWrap" class="hidden"><label class="block text-sm font-semibold mb-2 text-gray-700">Confirmer</label><input id="lockConfirm" type="password" class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-primary transition-colors"></div>
+        <div id="lockConfirmWrap" class="hidden"><label class="block text-sm font-semibold mb-2 text-gray-700">Confirmer</label><input id="lockConfirm" type="password" spellcheck="false" class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-primary transition-colors"></div>
         <p id="lockError" class="text-red-600 text-sm font-semibold hidden"></p>
         <button id="lockBtn" class="btn-primary w-full py-4 text-white font-bold rounded-lg transition-all flex items-center justify-center gap-3"><span class="material-symbols-outlined">lock_open</span><span>Déverrouiller</span></button>
         <button id="lockForgotBtn" type="button" class="w-full mt-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold bg-white hover:bg-slate-50">Mot de passe oublié ?</button>
@@ -807,9 +807,9 @@
     <button id="undo-toast-action" type="button">Annuler</button>
   </div>
 
-  <script src="js/taskmda-libraries.js?v=20261231-13"></script>
-  <script src="js/taskmda-core-utils.js?v=20270101-10"></script>
-  <script src="js/taskmda-ui.js?v=20261231-12"></script>
+  <script src="js/taskmda-libraries.js?v=20270102-01"></script>
+  <script src="js/taskmda-core-utils.js?v=20270102-01"></script>
+  <script src="js/taskmda-ui.js?v=20270102-02"></script>
   <script src="js/taskmda-extensions.js?v=20270101-13"></script>
   <script src="extensions/liste.js?v=20270101-15"></script>
   <script src="js/taskmda-recurrence.js?v=20270101-10"></script>
@@ -819,23 +819,23 @@
   <script src="js/taskmda-workflow.js?v=20261231-03"></script>
   <script src="js/taskmda-workflow-sample.js?v=20261227-96"></script>
   <script src="js/taskmda-workflow-screen.js?v=20261231-03"></script>
-  <script src="js/taskmda-workflow-sheet.js?v=20261231-12"></script>
+  <script src="js/taskmda-workflow-sheet.js?v=20270102-02"></script>
   <script src="js/taskmda-workflow-exports.js?v=20261231-02"></script>
   <script src="js/taskmda-project-screen.js?v=20270101-12"></script>
-  <script src="js/taskmda-task-sheet.js?v=20270101-10"></script>
-  <script src="js/taskmda-project-sheet.js?v=20270101-05"></script>
+  <script src="js/taskmda-task-sheet.js?v=20270102-02"></script>
+  <script src="js/taskmda-project-sheet.js?v=20270102-02"></script>
   <script src="js/taskmda-lists.js?v=20270101-05"></script>
   <script src="js/taskmda-agenda.js?v=20261227-96"></script>
   <script src="js/taskmda-library.js?v=20270101-05"></script>
-  <script src="js/taskmda-item-sheet.js?v=20270101-05"></script>
-  <script src="js/taskmda-feed-sheet.js?v=20270101-05"></script>
+  <script src="js/taskmda-item-sheet.js?v=20270102-02"></script>
+  <script src="js/taskmda-feed-sheet.js?v=20270102-02"></script>
   <script src="js/taskmda-feed.js?v=20270101-05"></script>
   <script src="js/taskmda-messenger.js?v=20261227-99"></script>
   <script src="js/taskmda-note-export.js?v=20270101-01"></script>
   <script src="js/taskmda-doc-editor.js?v=20261227-96"></script>
   <script src="js/taskmda-document-versions.js?v=20261231-12"></script>
   <script src="js/taskmda-items.js?v=20270101-05"></script>
-  <script src="js/taskmda-side-sheet.js?v=20270101-05"></script>
+  <script src="js/taskmda-side-sheet.js?v=20270102-02"></script>
   <script src="js/taskmda-rgpd.js?v=20261227-96"></script>
   <script src="js/taskmda-proposals.js?v=20270101-05"></script>
   <script src="js/taskmda-evolutions.js?v=20261227-96"></script>
@@ -847,18 +847,18 @@
   <script src="js/taskmda-hierarchy.js?v=20261231-12"></script>
   <script src="js/taskmda-document-storage.js?v=20270101-11"></script>
   <script src="js/taskmda-email-generator.js?v=20261231-12"></script>
-  <script src="js/taskmda-help.js?v=20270101-05"></script>
+  <script src="js/taskmda-help.js?v=20270102-02"></script>
   <script src="js/taskmda-file-watcher.js?v=20261227-96"></script>
   <script src="js/taskmda-feed-digest-mime.js?v=20261230-09"></script>
   <script src="js/taskmda-feed-digest-pdf.js?v=20261227-96"></script>
   <script src="js/taskmda-backup.js?v=20261231-01"></script>
   <script src="js/taskmda-outbox.js?v=20261226-40"></script>
   <script src="js/taskmda-team-exchange.js?v=20261227-96"></script>
-  <script src="js/taskmda-invitations.js?v=20270101-11"></script>
+  <script src="js/taskmda-invitations.js?v=20270102-01"></script>
   <script src="js/taskmda-admin-file.js?v=20261226-07"></script>
-  <script src="js/taskmda-signatures.js?v=20261226-06"></script>
+  <script src="js/taskmda-signatures.js?v=20270102-01"></script>
   <script src="js/taskmda-event-order.js?v=20261231-01"></script>
-  <script src="js/taskmda-rights.js?v=20261226-40"></script>
+  <script src="js/taskmda-rights.js?v=20270102-01"></script>
   <script src="js/taskmda-shared-items.js?v=20261229-02"></script>
   <script src="js/taskmda-list-merge.js?v=20261226-06"></script>
   <script src="js/taskmda-text-merge.js?v=20261226-01"></script>
@@ -871,27 +871,27 @@
   <script src="js/taskmda-home.js?v=20261231-09"></script>
   <script src="js/taskmda-task-export.js?v=20261227-96"></script>
   <script src="js/taskmda-document-trash.js?v=20261227-96"></script>
-  <script src="js/taskmda-settings.js?v=20270101-02"></script>
-  <script src="js/taskmda-team-base.js?v=20270101-10"></script>
+  <script src="js/taskmda-settings.js?v=20270102-02"></script>
+  <script src="js/taskmda-team-base.js?v=20270102-01"></script>
   <script src="js/taskmda-team-state.js?v=20270101-10"></script>
   <script src="js/taskmda-team-events.js?v=20270101-10"></script>
   <script src="js/taskmda-team-identity.js?v=20261231-12"></script>
   <script src="js/taskmda-team-folder.js?v=20270101-11"></script>
-  <script src="js/taskmda-team-sync.js?v=20270101-11"></script>
-  <script src="js/taskmda-team-sharing.js?v=20270101-11"></script>
-  <script src="js/taskmda-team-views.js?v=20270101-10"></script>
+  <script src="js/taskmda-team-sync.js?v=20270102-01"></script>
+  <script src="js/taskmda-team-sharing.js?v=20270102-01"></script>
+  <script src="js/taskmda-team-views.js?v=20270102-02"></script>
   <script src="js/taskmda-team-shell.js?v=20270101-10"></script>
   <script src="js/taskmda-team-ui.js?v=20270101-10"></script>
-  <script src="js/taskmda-team-transfer.js?v=20261231-01"></script>
+  <script src="js/taskmda-team-transfer.js?v=20270102-01"></script>
   <script src="js/taskmda-team-catalogs.js?v=20270101-10"></script>
   <script src="js/taskmda-team-search.js?v=20270101-10"></script>
   <script src="js/taskmda-team-home.js?v=20270101-10"></script>
-  <script src="js/taskmda-team-notifications.js?v=20270101-10"></script>
+  <script src="js/taskmda-team-notifications.js?v=20270102-01"></script>
   <script src="js/taskmda-team-deadlines.js?v=20261231-12"></script>
   <script src="js/taskmda-team-richtext.js?v=20270101-10"></script>
   <script src="js/taskmda-team-rights.js?v=20261231-12"></script>
   <script src="js/taskmda-team-projects.js?v=20270101-10"></script>
-  <script src="js/taskmda-team-project-page.js?v=20270101-10"></script>
+  <script src="js/taskmda-team-project-page.js?v=20270102-02"></script>
   <script src="js/taskmda-team-hierarchy.js?v=20261231-03"></script>
   <script src="js/taskmda-team-notes.js?v=20270101-10"></script>
   <script src="js/taskmda-team-docx.js?v=20270101-01"></script>
@@ -902,11 +902,12 @@
   <script src="js/taskmda-team-digest.js?v=20261231-04"></script>
   <script src="js/taskmda-team-feed.js?v=20270101-10"></script>
   <script src="js/taskmda-team-workflow.js?v=20270101-10"></script>
-  <script src="js/taskmda-team-accounts.js?v=20270101-10"></script>
+  <script src="js/taskmda-team-accounts.js?v=20270102-01"></script>
   <script src="js/taskmda-team-import.js?v=20270101-10"></script>
-  <script src="js/taskmda-team-attachments.js?v=20270101-10"></script>
+  <script src="js/taskmda-team-attachments.js?v=20270102-01"></script>
   <script src="js/taskmda-team-extensions.js?v=20261231-13"></script>
-  <script src="js/taskmda-team.js?v=20270101-10"></script>
-  <script src="js/taskmda-team-start.js?v=20270101-12"></script>
+  <script src="js/taskmda-team-absence.js?v=20270102-02"></script>
+  <script src="js/taskmda-team.js?v=20270102-02"></script>
+  <script src="js/taskmda-team-start.js?v=20270102-02"></script>
 </body>
 </html>

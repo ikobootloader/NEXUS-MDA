@@ -227,7 +227,10 @@ async function confirmDownload(name) {
     await window.TaskMDAUI.tell('Téléchargement bloqué', `« ${name} » est un programme. Un programme reçu peut prendre le contrôle du poste : NEXUS ne le télécharge pas.`);
     return false;
   }
-  return !risk || window.TaskMDAUI.askConfirm(`Télécharger « ${name} » ?\nCe type de fichier peut contenir du code. Ne l’ouvrez que si vous l’attendiez, et n’activez pas ses macros sans avoir demandé à la personne qui l’a joint.`, { confirmLabel: 'Télécharger' });
+  const advice = risk === 'page'
+    ? 'Ouvert dans le navigateur, ce fichier peut se comporter comme une page web, et lire l’espace où sont gardées les données de NEXUS. Regardez-le plutôt dans l’aperçu de NEXUS, où il ne peut rien faire ; ne l’ouvrez que si vous savez d’où il vient.'
+    : 'Ce type de fichier peut contenir du code. Ne l’ouvrez que si vous l’attendiez, et n’activez pas ses macros sans avoir demandé à la personne qui l’a joint.';
+  return !risk || window.TaskMDAUI.askConfirm(`Télécharger « ${name} » ?\n${advice}`, { confirmLabel: 'Télécharger' });
 }
 
 /** Enregistre un fichier sur ce poste, après le contrôle de `confirmDownload`. `href` : adresse `data:` ou `blob:` déjà vérifiée. */

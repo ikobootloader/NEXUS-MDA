@@ -17,11 +17,13 @@
     grid: ['tabulator.min.js']
   };
   const loading = new Map();
+  const pass = crypto.randomUUID(); // tiré au hasard à chaque ouverture : un contenu piégé ne peut pas le connaître
 
   /** Charge un script du dossier de l'application. */
   global.loadScript = (path) => new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = path;
+    script.nonce = pass;
     script.onload = resolve;
     script.onerror = () => {
       script.remove();
@@ -29,6 +31,16 @@
     };
     document.head.append(script);
   });
+
+  /**
+   * Pour une page ouverte sans serveur, `script-src 'self'` admet tout fichier du poste ou du réseau. Une fois les scripts de la page lancés,
+   * cette seconde règle s'ajoute à la première : seul `loadScript` peut encore en charger, y compris dans un cadre.
+   */
+  global.closeScripts = () => {
+    const rule = Object.assign(document.createElement('meta'), { httpEquiv: 'Content-Security-Policy', content: `script-src 'nonce-${pass}'; worker-src 'self' blob:` });
+    document.head.append(rule);
+    rule.remove(); // la règle reste, le jeton n'est plus lisible dans la page
+  };
 
   global.loadLibrary = (name) => {
     if (!loading.has(name)) {

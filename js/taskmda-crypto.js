@@ -14,9 +14,9 @@
   const FORMER_PASSPHRASE_ITERATIONS = 100_000; // projets partagés par phrase secrète avant janvier 2027 : sert à les rejoindre, et à les reconnaître pour changer leur clé
   // Bornes du nombre d'itérations lu dans un fichier importé : sans plafond, un fichier modifié occuperait le processeur des dizaines de minutes.
   const IMPORT_ITERATIONS = [100_000, 1_000_000];
-  // Un mot de passe existant plus court reste accepté au déverrouillage, pour ne bloquer personne.
-  const MIN_NEW_PASSWORD_LENGTH = 8;
+  // Un mot de passe plus ancien et plus faible reste accepté au déverrouillage, pour ne bloquer personne : il est signalé.
   const MIN_PASSWORD_LENGTH = 4;
+  const PASSWORD_RULE = '12 caractères avec majuscule, minuscule, chiffre et signe\u00a0; 14 sans signe\u00a0; ou une phrase de 20 caractères';
   const AES = { name: 'AES-GCM', length: 256 };
   const AES_USES = ['encrypt', 'decrypt'];
   const ECDH_CURVE = { name: 'ECDH', namedCurve: 'P-256' };
@@ -25,6 +25,17 @@
 
   const { subtle } = crypto;
   const byId = (id) => document.getElementById(id);
+
+  /**
+   * Règle de la CNIL pour un mot de passe seul (80 bits, délibération 2022-100). Une copie des données s'attaque hors ligne, sans limite d'essais :
+   * elle vaut pour tout secret nouveau. Renvoie ce qui ne va pas, ou rien.
+   */
+  function explainWeakPassword(password) {
+    const kinds = [/\p{Lu}/u, /\p{Ll}/u, /\d/, /[^\p{L}\d]/u].filter((kind) => kind.test(password)).length;
+    const isLongEnough = password.length >= ({ 4: 12, 3: 14 }[kinds] || (/^\d+$/.test(password) ? 25 : 20));
+    const isObvious = password.length < 20 && /motdepasse|password|azerty|qwerty|12345|nexus|mdph/i.test(password.replace(/[^\p{L}\d]/gu, ''));
+    return isLongEnough && !isObvious && new Set(password.toLowerCase()).size >= 8 ? '' : `Trop facile à deviner. Il faut : ${PASSWORD_RULE}.`;
+  }
   const toBytes = (text) => new TextEncoder().encode(text);
   const randomBytes = (length) => crypto.getRandomValues(new Uint8Array(length));
 
@@ -233,7 +244,8 @@
   async function rotatePassword(newPassword) {
     if (!cryptoKey) throw new Error('Crypto key not initialized');
     const password = String(newPassword || '');
-    if (password.length < MIN_NEW_PASSWORD_LENGTH) throw new Error(`Le mot de passe doit contenir au moins ${MIN_NEW_PASSWORD_LENGTH} caractères`);
+    const weakness = explainWeakPassword(password);
+    if (weakness) throw new Error(weakness);
     await changeKey(password, await loadEncryptedData() || { config: {}, version: '1.0-encrypted', updatedAt: Date.now() });
     return { recoveryCode: await setupRecoveryForCurrentKey() };
   }
@@ -271,14 +283,24 @@
     byId('lockForgotBtn').classList.toggle('hidden', isNew);
     byId('lockTitle').textContent = isNew ? 'Créer un mot de passe' : 'Déverrouiller';
     byId('lockSub').textContent = isNew
-      ? 'Vos données seront chiffrées (AES-256-GCM). Sans ce mot de passe, elles sont illisibles.'
+      ? `Il chiffre vos données : sans lui, elles sont illisibles. Au moins ${PASSWORD_RULE}.`
       : 'Entrez votre mot de passe pour déchiffrer vos données localement.';
     byId('lockBtn').lastElementChild.textContent = isNew ? 'Créer & déverrouiller' : 'Déverrouiller';
     screen.classList.replace('hidden', 'flex');
     setTimeout(() => byId('lockPassword').focus(), 150);
   }
 
-  const hideLockScreen = () => byId('lockScreen').classList.replace('flex', 'hidden');
+  function showPassword(isShown) {
+    byId('lockPassword').type = isShown ? 'text' : 'password';
+    byId('toggleLockPassword').querySelector('.material-symbols-outlined').textContent = isShown ? 'visibility_off' : 'visibility';
+  }
+
+  /** Le mot de passe ne reste pas dans la page : une extension du navigateur, ou un code injecté, l'y lirait toute la session. */
+  function hideLockScreen() {
+    ['lockPassword', 'lockConfirm'].forEach((id) => { byId(id).value = ''; });
+    showPassword(false);
+    byId('lockScreen').classList.replace('flex', 'hidden');
+  }
 
   function lock() {
     useKey(null, '');
@@ -295,14 +317,15 @@
     try {
       const isNew = byId('lockScreen').dataset.mode === 'create';
       const password = byId('lockPassword').value;
-      const minLength = isNew ? MIN_NEW_PASSWORD_LENGTH : MIN_PASSWORD_LENGTH;
-      if (password.length < minLength) showLockError(`Le mot de passe doit contenir au moins ${minLength} caractères`);
+      const weakness = explainWeakPassword(password);
+      if (isNew && weakness) showLockError('Trop facile à deviner. Voir la règle ci-dessus.');
+      else if (password.length < MIN_PASSWORD_LENGTH) showLockError(`Le mot de passe doit contenir au moins ${MIN_PASSWORD_LENGTH} caractères`);
       else if (isNew && password !== byId('lockConfirm').value) showLockError('Les mots de passe ne correspondent pas');
       else {
         const result = await (isNew ? createSession(password) : openSession(password));
         if (!result) return;
         hideLockScreen();
-        onSuccess(result);
+        onSuccess({ ...result, isWeak: !!weakness });
       }
     } finally {
       isSubmitting = false;
@@ -360,10 +383,10 @@
       title: 'Mot de passe oublié',
       fields: [
         { name: 'code', label: 'Clé de récupération', required: true },
-        { name: 'password', label: `Nouveau mot de passe (${MIN_NEW_PASSWORD_LENGTH} caractères minimum)`, type: 'password', required: true, minlength: MIN_NEW_PASSWORD_LENGTH },
+        { name: 'password', label: 'Nouveau mot de passe', type: 'password', required: true },
         { name: 'confirmation', label: 'Confirmez le nouveau mot de passe', type: 'password', required: true }
       ],
-      validate: ({ password, confirmation }) => (password === confirmation ? '' : 'Les mots de passe ne correspondent pas'),
+      validate: ({ password, confirmation }) => (password === confirmation ? explainWeakPassword(password) : 'Les mots de passe ne correspondent pas'),
       confirmLabel: "Retrouver l'accès"
     });
     if (!answer) return;
@@ -388,11 +411,7 @@
 
   function initCryptoUI() {
     const field = byId('lockPassword');
-    byId('toggleLockPassword').addEventListener('click', ({ currentTarget }) => {
-      const isShown = field.type === 'password';
-      field.type = isShown ? 'text' : 'password';
-      currentTarget.querySelector('.material-symbols-outlined').textContent = isShown ? 'visibility_off' : 'visibility';
-    });
+    byId('toggleLockPassword').addEventListener('click', () => showPassword(field.type === 'password'));
     const onEnter = (input, action) => input.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter') return;
       event.preventDefault();
@@ -412,9 +431,10 @@
     return { [idField]: id, _encrypted: await encryptText(content, key), _isEncrypted: true };
   }
 
-  /** Une ligne écrite avant le chiffrement est rendue telle quelle. */
+  /** Une ligne en clair est refusée : toute page ouverte depuis le disque partage cette base et pourrait y en déposer une. */
   async function decryptFromDB(row, idField) {
-    if (!row?._isEncrypted) return row || null;
+    if (!row) return null;
+    if (!row._isEncrypted) throw new Error('Plain row refused');
     return { [idField]: row[idField], ...await decryptStored(row._encrypted) }; // l'identifiant en premier, comme avant le chiffrement
   }
 
@@ -504,7 +524,7 @@
     // Clé de cette session, et onglet dont le mot de passe vient d'être changé ailleurs
     getKeyId: () => keyId,
     isSaltKey: (storageKey) => storageKey === SALT_KEY,
-    initCryptoUI, showLockScreen, submitPassword, lock,
+    initCryptoUI, showLockScreen, submitPassword, lock, explainWeakPassword, PASSWORD_RULE,
     verifyPassword, rotatePassword, setupRecoveryForCurrentKey, isRecoveryKeyCurrent,
     saveEncryptedData, loadEncryptedData, encryptForDB, decryptFromDB,
     createBackupKey, encryptWithBackupKey, encryptWithPassword, decryptWithPassword, base64ToBytes,

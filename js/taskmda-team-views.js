@@ -101,6 +101,7 @@ const VIEW_SECTION_META = {
 const OPENING_TABS = { project: 'kanban' };
 
 const READING_ZOOMS = [1, 1.25, 1.5, 1.75, 2];
+const LOCK_DELAYS = [15, 30, 60, 120]; // minutes
 
 let viewOptions = normalizeViewOptions();
 
@@ -152,6 +153,7 @@ function normalizeViewOptions({ sections, ui } = {}) {
       feedSummaryAutoEnabled: ui?.feedSummaryAutoEnabled !== false,
       // Avant, une case par page : celle des projets vaut pour toutes.
       wide: ui?.wide ?? (ui?.workspaceWideSections?.projects !== false),
+      lockMinutes: LOCK_DELAYS.includes(ui?.lockMinutes) ? ui.lockMinutes : 30,
       // Taille du texte des informations : 1 à 2.
       readingZoom: READING_ZOOMS.includes(ui?.readingZoom) ? ui.readingZoom : 1
     }

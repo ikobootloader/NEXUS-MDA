@@ -212,26 +212,26 @@ async function writeRows(storeNames, queue) {
   await Promise.all([...requests, tx.done]);
 }
 
-const ROWS_CHECKED_KEY = 'taskmda_rows_checked';
+const ROWS_CHECKED_KEY = 'taskmda_rows_checked'; // jusqu'en janvier 2027
 // Les trois derniers étaient laissés en clair jusqu'en décembre 2026.
 const PLAIN_ROW_FIELDS = ['_encrypted', '_isEncrypted', 'projectId', 'timestamp', 'type', 'author'];
 
 /**
  * Jusqu'en décembre 2026, une déconnexion pendant une réception pouvait laisser des lignes en clair : chiffrées une fois pour toutes.
  * La clé d'accès à l'Annuaire Santé, dont la page n'existe plus depuis janvier 2027, est effacée.
+ * `isDone` vient de la configuration chiffrée : un repère en clair, qu'une autre page effacerait, ferait adopter les lignes qu'elle a déposées.
  */
-async function encryptPlainRows() {
+async function encryptPlainRows(isDone) {
   await getDatabase().delete('appSettings', 'viaAnnuaireRorSettings');
-  if (localStorage.getItem(ROWS_CHECKED_KEY)) return;
+  if (isDone || localStorage.getItem(ROWS_CHECKED_KEY)) return localStorage.removeItem(ROWS_CHECKED_KEY);
   for (const [storeName, idField] of Object.entries(DATA_EXPORT_STORES)) {
     for (const stored of await getDatabase().getAll(storeName)) {
       const isPlain = !stored._isEncrypted || Object.keys(stored).some((field) => field !== idField && !PLAIN_ROW_FIELDS.includes(field));
       if (!isPlain || stored.key === KEY_CONFIG_ROW) continue;
-      const row = await window.TaskMDACrypto.decryptFromDB(stored, idField).catch(() => null);
+      const row = stored._isEncrypted ? await window.TaskMDACrypto.decryptFromDB(stored, idField).catch(() => null) : stored;
       if (row) await putEncrypted(storeName, row, idField);
     }
   }
-  localStorage.setItem(ROWS_CHECKED_KEY, '1');
 }
 
 /**

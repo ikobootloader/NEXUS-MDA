@@ -618,13 +618,13 @@ async function sendTaskEmailByRef(taskRef, template = '') {
 
 let replacedSheet = null; // { element, isClosed } : fiche fermée, montrée jusqu'à ce que la suivante prenne sa place
 
-/** Une seule fiche est ouverte à la fois : ferme les autres que `kept`, qui s'ouvre dès la fin de l'attente. */
-async function closeOtherSheets(kept = null) {
+/** Une seule fiche est ouverte à la fois : ferme les autres que `kept`, qui s'ouvre dès la fin de l'attente. `isAway` : sans poser de question. */
+async function closeOtherSheets(kept = null, { isAway = false } = {}) {
   const element = document.querySelector('.task-sheet:not(.hidden)');
   if (kept && element && !replacedSheet) replacedSheet = { element, isClosed: false };
   const sheets = [taskSheetRuntime, projectSheetRuntime, itemsRuntime.sheet, feedRuntime.sheet, workflowRuntime?.sheet, sideSheet];
   try {
-    await Promise.all(sheets.filter((sheet) => sheet && sheet !== kept).map((sheet) => sheet.close()));
+    await Promise.all(sheets.filter((sheet) => sheet && sheet !== kept).map((sheet) => sheet.close({ isAway })));
   } finally {
     const replaced = replacedSheet;
     replacedSheet = null;

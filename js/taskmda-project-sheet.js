@@ -193,12 +193,15 @@
       if (!isReplaced) hide();
       if (!target.projectId) {
         if (JSON.stringify(target) !== JSON.stringify(blank()) || target.files.length) {
-          opts.showUndo('Création abandonnée', { undo: () => leave().then(() => begin(target)) });
+          opts.showUndo('Création abandonnée', { undo: () => resume(target), typed: { kind: 'project', draft: target } });
         }
         return;
       }
       await queue;
     }
+
+    /** Rouvre une création abandonnée. */
+    const resume = (target) => leave().then(() => begin(target));
 
     function hide() {
       document.getElementById('project-sheet').classList.add('hidden');
@@ -381,7 +384,7 @@
       priority: () => info('Priorité', 'priority', `<select id="project-sheet-priority" class="project-input" data-field="priority">${optionsHtml(PRIORITIES.map((key) => [key, opts.getPriorityLabel(key)]), opts.normalizePriority(current.project.priority))}</select>`),
       status: () => info('Statut', 'status', `<select id="project-sheet-status" class="project-input">${optionsHtml(opts.statuses, current.project.status || 'en-cours')}</select>`),
       internalReference: () => info('Référence interne', 'internalReference', `<input id="project-sheet-internalReference" class="project-input" data-field="internalReference" value="${escapeHtml(current.project.internalReference || '')}" placeholder="PRJ-2027-01">`),
-      phrase: () => info('Phrase secrète', 'phrase', `<input id="project-sheet-phrase" class="project-input" value="${escapeHtml(current.phrase)}" autocomplete="off"${current.hasKey ? ' readonly' : ''}>
+      phrase: () => info('Phrase secrète', 'phrase', `<input id="project-sheet-phrase" class="project-input" value="${escapeHtml(current.phrase)}" autocomplete="off" spellcheck="false"${current.hasKey ? ' readonly' : ''}>
         <p class="task-sheet-empty">Pour rejoindre le projet sans invitation. ${current.hasKey ? 'Choisie au premier partage, elle ne change plus.' : 'À choisir avant le premier partage : elle ne change plus ensuite.'}</p>`)
     };
 
@@ -570,8 +573,12 @@
       else if (name === 'status') {
         current.project = { ...current.project, status: field.value };
         if (!isDraft()) void enqueue((projectId) => opts.setStatus(projectId, field.value));
-      } else if (name === 'phrase') current.phrase = field.value.trim();
-      else if (name === 'files') {
+      } else if (name === 'phrase') {
+        const weakness = field.value.trim() && global.TaskMDACrypto.explainWeakPassword(field.value.trim());
+        if (weakness) opts.notify(weakness);
+        current.phrase = weakness ? '' : field.value.trim();
+        field.value = current.phrase;
+      } else if (name === 'files') {
         const files = Array.from(field.files);
         field.value = '';
         if (opts.canStoreFiles()) addFiles(files);
@@ -643,7 +650,7 @@
       });
     }
 
-    return { bindDom, compose, open, close: leave, escape };
+    return { bindDom, compose, open, resume, close: leave, escape };
   }
 
   global.TaskMDAProjectSheet = { createModule };

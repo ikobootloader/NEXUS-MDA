@@ -1,7 +1,8 @@
 /**
  * Signature des changements écrits dans le dossier partagé, et vérification à la réception. Un changement douteux n'est pas
  * appliqué : il est mis de côté et signalé. Une personne dont ce poste ne connaît pas encore la clé est crue sans signature,
- * comme avant ; dès que sa clé est connue, ce qu'elle a fait depuis doit être signé.
+ * comme avant ; dès que sa clé est connue, ce qu'elle a fait depuis doit être signé. Une date se choisit : sans signature, un
+ * changement ancien n'est donc cru que s'il arrive avec le reste de l'historique, pas dans un projet que ce poste suit déjà.
  * Signature : `{ by, since, key, value }`, la personne, la date depuis laquelle elle signe, sa clé publique et la valeur. Les versions précédentes de l'application l'ignorent.
  */
 (function (global) {
@@ -21,6 +22,9 @@
     const { crypto } = opts;
     // Clés inconnues rencontrées depuis l'ouverture, en attente d'un accord.
     const pendingKeys = new Map();
+    // Éléments sans signature mis de côté, par personne, et ceux qui ont été acceptés depuis l'ouverture.
+    const unsignedItems = new Map();
+    const acceptedItems = new Set();
 
     async function sign(context, content) {
       const { signPrivateKey, signKey, signsSince } = await opts.getMyKeys();
@@ -32,19 +36,21 @@
 
     function hold(userId, reason, details = {}) {
       if (reason === 'key') pendingKeys.set(userId, details.key);
+      if (details.itemId) unsignedItems.set(userId, [...(unsignedItems.get(userId) || []), details.itemId]);
       opts.onHeld({ userId, reason, ...details });
       return false;
     }
 
     /**
      * `author` : la personne qui dit avoir fait ce changement ; `owner` : celle à qui l'élément appartient ; `time` : sa date ;
-     * `isOpen` : tout le monde peut modifier cet élément.
+     * `isOpen` : tout le monde peut modifier cet élément ; `isLate` : il arrive alors que ce poste suivait déjà ce projet, `itemId` le désigne.
      */
-    async function check({ context, content, signature, author, owner, time, isOpen = false }) {
+    async function check({ context, content, signature, author, owner, time, isOpen = false, isLate = false, itemId }) {
       if (!signature) {
         const userId = author || owner;
         const known = userId && await opts.findSigner(userId);
-        return !known || !(time >= known.since) || hold(userId, 'unsigned');
+        const isBefore = !(time >= known?.since) && !(isLate && known?.since);
+        return !known || isBefore || acceptedItems.has(itemId) || hold(userId, 'unsigned', { itemId });
       }
       const { by, since, key } = signature;
       if (!await verify(context, content, signature)) return hold(author || owner || by, 'altered');
@@ -118,7 +124,9 @@
       sign, check, signMessage, checkMessage, isMineUnsigned,
       getPendingKey: (userId) => pendingKeys.get(userId) || null,
       settle: (userId) => pendingKeys.delete(userId),
-      reset: () => pendingKeys.clear()
+      /** La personne confirme ce qui a été mis de côté sans signature : ces éléments, et pas les suivants. */
+      acceptUnsigned: (userId) => unsignedItems.get(userId)?.forEach((itemId) => acceptedItems.add(itemId)),
+      reset: () => [pendingKeys, unsignedItems, acceptedItems].forEach((items) => items.clear())
     };
   }
 

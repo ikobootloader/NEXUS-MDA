@@ -186,8 +186,11 @@
       saveName();
       saveText();
       current = null;
-      if (sheet.draft && nameIn(sheet.kind, sheet.draft)) global.TaskMDAUI.showUndo('Création abandonnée', { undo: () => close().then(() => begin(sheet)) });
+      if (sheet.draft && nameIn(sheet.kind, sheet.draft)) global.TaskMDAUI.showUndo('Création abandonnée', { undo: () => resume(sheet), typed: { kind: 'workflow', draft: { kind: sheet.kind, id: '', draft: sheet.draft } } });
     }
+
+    /** Rouvre une création abandonnée. */
+    const resume = (sheet) => close().then(() => begin(sheet));
 
     async function close() {
       if (!current) return;
@@ -812,7 +815,7 @@
       });
     }
 
-    return { bindDom, open, compose, close, refresh, refreshRgpd };
+    return { bindDom, open, compose, resume, close, refresh, refreshRgpd };
   }
 
   global.TaskMDAWorkflowSheet = { createModule };

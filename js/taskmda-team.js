@@ -90,7 +90,8 @@ async function saveEncryptedConfig() {
       userId: currentId,
       userIdHistory,
       clientId: getCurrentClientId(),
-      userName: currentUser ? currentUser.name : ''
+      userName: currentUser ? currentUser.name : '',
+      hasPlainRowsDone: true // seulement appelé une fois la session ouverte, donc après `encryptPlainRows`
     },
     version: '1.0-encrypted',
     lastSaved: Date.now()
@@ -1168,6 +1169,7 @@ async function readSettings() {
     },
     backup: autoBackupRuntime.getState(),
     hasRecovery: window.TaskMDACrypto.hasRecoveryKey(),
+    lock: { minutes: viewOptions.ui.lockMinutes, canAskPresence: await canAskPresence() },
     brand: {
       appName: brand.appName,
       appSubtitle: brand.appSubtitle,
@@ -1219,6 +1221,7 @@ settingsRuntime = window.TaskMDASettings.createModule({
     backupPassword: autoBackupRuntime.changePassword,
     password: changePassword,
     recovery: renewRecoveryKey,
+    presence: allowPresence,
     export: exportUserDataJson,
     restore: importBackupFromSettings,
     csv: exportProjectsAndTasksCsv,

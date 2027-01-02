@@ -253,15 +253,15 @@ async function saveUserProfile({ name, email, job, photo }) {
 async function changePassword() {
   const answer = await window.TaskMDAUI.ask({
     title: 'Changer de mot de passe',
-    text: 'Une nouvelle clé de récupération vous sera donnée ensuite : l’ancienne ne fonctionnera plus.',
+    text: `Au moins ${window.TaskMDACrypto.PASSWORD_RULE}. Une nouvelle clé de récupération vous sera donnée ensuite : l’ancienne ne fonctionnera plus.`,
     fields: [
       { name: 'current', label: 'Mot de passe actuel', type: 'password', required: true },
-      { name: 'password', label: 'Nouveau mot de passe (8 caractères au moins)', type: 'password', required: true },
+      { name: 'password', label: 'Nouveau mot de passe', type: 'password', required: true },
       { name: 'confirmation', label: 'Nouveau mot de passe, une seconde fois', type: 'password', required: true }
     ],
     validate: ({ password, confirmation }) => {
-      if (password.length < 8) return 'Le nouveau mot de passe doit contenir au moins 8 caractères.';
-      return password === confirmation ? '' : 'Les deux nouveaux mots de passe ne sont pas identiques.';
+      if (password !== confirmation) return 'Les deux nouveaux mots de passe ne sont pas identiques.';
+      return window.TaskMDACrypto.explainWeakPassword(password);
     },
     confirmLabel: 'Changer'
   });
@@ -272,7 +272,7 @@ async function changePassword() {
       return;
     }
     const { recoveryCode } = await window.TaskMDACrypto.rotatePassword(answer.password);
-    dismissRecoveryKeyWarning();
+    dismissWarnings(RECOVERY_KEY_WARNING, WEAK_PASSWORD_WARNING);
     showRecoveryKeyInstructions(recoveryCode, 'Mot de passe changé : nouvelle clé de récupération');
   });
 }
@@ -282,7 +282,7 @@ async function renewRecoveryKey() {
     'Créer une nouvelle clé de récupération ?\n\nL’ancienne ne fonctionnera plus.', { confirmLabel: 'Créer' }
   )) return;
   showRecoveryKeyInstructions(await window.TaskMDACrypto.setupRecoveryForCurrentKey(), 'Nouvelle clé de récupération');
-  dismissRecoveryKeyWarning();
+  dismissWarnings(RECOVERY_KEY_WARNING);
 }
 
 const RECOVERY_KEY_WARNING = 'recovery-key';
@@ -296,8 +296,18 @@ function warnAboutRecoveryKey() {
   });
 }
 
-function dismissRecoveryKeyWarning() {
-  updateNotifications(notifications.filter(({ dedupeKey }) => dedupeKey !== RECOVERY_KEY_WARNING));
+const WEAK_PASSWORD_WARNING = 'weak-password';
+
+/** Mot de passe choisi avant la règle actuelle : il ouvre toujours la session, mais se devinerait sur une copie des données. */
+function warnAboutWeakPassword() {
+  if (notifications.some((item) => item.dedupeKey === WEAK_PASSWORD_WARNING)) return;
+  addNotification('Mot de passe à renforcer', `Le vôtre est trop facile à deviner. Changez-le dans Réglages › Mot de passe et sauvegarde : au moins ${window.TaskMDACrypto.PASSWORD_RULE}.`, null, {
+    actorName: 'Système', allowSelf: true, targetView: 'profile', dedupeKey: WEAK_PASSWORD_WARNING
+  });
+}
+
+function dismissWarnings(...keys) {
+  updateNotifications(notifications.filter(({ dedupeKey }) => !keys.includes(dedupeKey)));
 }
 
 async function importBackupFromSettings(file) {

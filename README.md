@@ -26,7 +26,7 @@ Application web de gestion de projets, de tâches et d'organisation, pour une pe
 
 1. Télécharger ou cloner le projet dans un dossier du poste.
 2. Ouvrir [`index.html`](index.html) dans le navigateur.
-3. Créer son mot de passe (8 caractères minimum).
+3. Créer son mot de passe : 12 caractères avec majuscule, minuscule, chiffre et signe ; 14 sans signe ; ou une phrase de 20 caractères.
 4. Noter la clé de récupération, affichée une seule fois, et la garder hors de l'ordinateur.
 5. Activer la sauvegarde automatique : voir [Sauvegarde et récupération](#sauvegarde-et-récupération).
 
@@ -35,7 +35,7 @@ L'aide intégrée, dans le menu du compte, détaille chaque rubrique.
 ## Travailler à plusieurs
 
 1. Dans l'en-tête, cliquer sur **Non connecté**, puis **Lier un dossier**, et choisir le dossier partagé de l'équipe. Si des projets existent déjà sur le poste, l'application propose de les partager.
-2. L'administrateur choisit un **mot de passe d'équipe** (12 caractères minimum) dans `Réglages › Dossier partagé`. Chaque collègue le saisit une fois.
+2. L'administrateur choisit un **mot de passe d'équipe** (même règle) dans `Réglages › Dossier partagé`. Chaque collègue le saisit une fois.
 3. Ajouter un collègue aux membres d'un projet lui envoie une invitation, qu'il accepte avec **Rejoindre**.
 
 Sans mot de passe d'équipe, les invitations sont indisponibles, les notes, événements, documents hors projet et fiches RGPD « Toute l'équipe » ainsi que les propositions ne partent pas, et les messages, le fil d'info et le Workflow circulent en clair dans le dossier.
@@ -193,13 +193,15 @@ Une sauvegarde est chiffrée par son propre mot de passe : sans lui, elle est ir
 | Élément | Protection |
 |---|---|
 | Données du poste | AES-256-GCM, clé dérivée du mot de passe (PBKDF2-SHA256, 600 000 itérations) et gardée en mémoire seulement |
-| Traces du navigateur sur le poste | Chrome n'écrit en clair ni les champs affichés ni les fichiers ouverts en aperçu ; la déconnexion recharge la page |
+| Mot de passe du poste | Règle de la CNIL pour un mot de passe seul ; effacé de la page dès l'ouverture de la session. Un ancien mot de passe trop faible est signalé |
+| Absence | Session verrouillée après 30 minutes sans activité (15 minutes à 2 heures, dans `Réglages › Mot de passe et sauvegarde`). La fiche ou le message en cours est gardé, chiffré, et rouvert ensuite |
+| Traces du navigateur sur le poste | Chrome n'écrit en clair ni les champs affichés ni les fichiers ouverts en aperçu ; la déconnexion recharge la page ; les notifications de Windows ne citent aucun contenu |
 | Projets partagés et leurs fichiers | AES-256-GCM, une clé par projet |
 | Messages, fil d'info, Workflow, État du SI, thématiques et fichiers hors projet | Chiffrés avec le mot de passe d'équipe ; **en clair dans le dossier partagé s'il n'est pas choisi** |
 | Notes, événements, documents hors projet, registre RGPD et propositions partagés | Toujours chiffrés : ils ne partent qu'avec un mot de passe d'équipe |
 | Messages à une personne ou à un groupe | Avec un mot de passe d'équipe : chiffrés pour leurs seuls participants, et absents des autres postes |
 | Changements partagés | Signés par leur auteur (ECDSA P-256) et vérifiés à la réception |
-| Contenu piégé (texte, page, fichier reçu) | Affiché comme du texte ; la politique de sécurité de la page (CSP) interdit tout code hors des fichiers de l'application, et tout envoi hors des services listés |
+| Contenu piégé (texte, page, fichier reçu) | Affiché comme du texte ; la politique de sécurité de la page (CSP) interdit tout code que NEXUS ne charge pas lui-même, et tout envoi hors des services listés |
 | Fichiers joints | Programmes (`.exe`, `.bat`, `.js`, `.lnk`…) ni joints ni téléchargés ; confirmation pour un fichier à macros ou une page HTML |
 
 ### Installation sûre
@@ -211,10 +213,22 @@ Une sauvegarde est chiffrée par son propre mot de passe : sans lui, elle est ir
 - Garder Chrome ou Edge à jour, et refermer sa session en quittant le poste.
 - Laisser la vérification orthographique de Chrome sur « de base » (`chrome://settings/languages`) : la version avancée envoie à Google ce qui est tapé.
 
+### Un Chrome réservé à NEXUS
+
+Chrome range au même endroit les données de **toutes** les pages ouvertes depuis le disque. Une page HTML reçue par e-mail et ouverte d'un double-clic peut donc copier la base chiffrée de NEXUS, l'abîmer et, tant que NEXUS est ouvert, lire le dossier partagé. NEXUS ne peut pas l'empêcher ; un profil Chrome à part, si.
+
+Il n'y a ni cache à vider ni réinstallation à faire : Chrome reste tel quel, et un raccourci ouvre NEXUS avec un second espace de données, séparé du premier. Clic droit sur le Bureau, **Nouveau › Raccourci**, puis cette cible, en adaptant le nom d'utilisateur et le chemin de NEXUS. N'ouvrir NEXUS que par ce raccourci :
+
+```text
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="C:\Users\prenom.nom\NEXUS-Chrome" --app="file:///C:/NEXUS-MDA/index.html"
+```
+
+Cet espace est vide au départ : faire d'abord une sauvegarde dans l'ancien NEXUS, puis **Restaurer une sauvegarde** dans le nouveau, et relier de nouveau le dossier partagé. Sur un poste de travail, demander l'accord du service informatique.
+
 ### Modèle de confiance
 
 - Toute personne qui a accès au dossier partagé peut y écrire ou y effacer des fichiers. **La sécurité de la collaboration repose d'abord sur les droits d'accès à ce dossier.**
-- Un changement écrit au nom d'un collègue, ou modifié dans le dossier, est mis de côté et signalé. Les changements d'une personne dont le poste n'a jamais été mis à jour restent acceptés sans signature.
+- Un changement écrit au nom d'un collègue, ou modifié dans le dossier, est mis de côté et signalé. Les changements d'une personne dont le poste n'a jamais été mis à jour restent acceptés sans signature. Ceux d'une personne qui signe ne le sont plus, même datés d'avant, dans un projet que le poste suit déjà.
 - Les droits de l'auteur d'un changement de projet sont vérifiés à la réception : un dépassement n'est pas appliqué, et il est noté dans `Réglages › Dossier partagé`. Tous les postes doivent avoir la même version de l'application.
 - La nouvelle clé d'une personne (réinstallation, second ordinateur) s'accepte depuis la notification : une fois par l'administrateur pour toute l'équipe, ou par chacun sur son poste.
 - Le fichier qui désigne l'administrateur est signé : modifié par quelqu'un d'autre, il est ignoré et signalé. Un poste neuf fait confiance au premier fichier signé qu'il lit.

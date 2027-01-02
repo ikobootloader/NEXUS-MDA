@@ -341,24 +341,25 @@
       const value = isChanged && editor.read();
       closeContent();
       if (value?.dataUrl) {
-        opts.showUndo('Changements non enregistrés', {
-          async undo() {
-            await open('document', target);
-            await editContent({ ...doc, data: value.dataUrl, size: value.size });
-          }
-        });
+        const draft = { target, doc: { ...doc, data: value.dataUrl, size: value.size } };
+        opts.showUndo('Changements non enregistrés', { undo: () => resumeContent(draft), typed: { kind: 'content', draft } });
       }
     }
 
-    /** Termine la saisie en cours ; un événement commencé reste récupérable. `isReplaced` : la fiche reste affichée, un autre élément la remplit. */
-    async function leave({ isReplaced = false } = {}) {
+    async function resumeContent({ target, doc }) {
+      await open('document', target);
+      await editContent(doc);
+    }
+
+    /** Termine la saisie en cours ; un événement commencé reste récupérable. `isReplaced` : la fiche reste affichée, un autre élément la remplit. `isAway` : personne pour répondre, rien n'est demandé. */
+    async function leave({ isReplaced = false, isAway = false } = {}) {
       const isClosing = !isReplaced && !document.getElementById('item-sheet').classList.contains('hidden');
       if (isClosing) turn += 1; // une ouverture encore en lecture est abandonnée
       if (!current) {
         if (isClosing) hide();
         return;
       }
-      if (content?.isChanged && await opts.askConfirm(`Enregistrer vos changements dans « ${current.record.name} » ?`, { confirmLabel: 'Enregistrer', cancelLabel: 'Ne pas enregistrer' })) await saveContent();
+      if (content?.isChanged && !isAway && await opts.askConfirm(`Enregistrer vos changements dans « ${current.record.name} » ?`, { confirmLabel: 'Enregistrer', cancelLabel: 'Ne pas enregistrer' })) await saveContent();
       if (!current) return;
       if (content) dropContent();
       const sheet = current;
@@ -368,11 +369,14 @@
       current = null;
       if (!isReplaced) hide();
       if (sheet.kind === 'event' && !sheet.target) {
-        if (sheet.record.title) opts.showUndo('Création abandonnée', { undo: () => leave().then(() => begin(sheet)) });
+        if (sheet.record.title) opts.showUndo('Création abandonnée', { undo: () => resume(sheet), typed: { kind: 'item', draft: sheet } });
         return;
       }
       await queue;
     }
+
+    /** Rouvre une création abandonnée. */
+    const resume = (sheet) => leave().then(() => begin(sheet));
 
     function hide() {
       if (content) closeContent();
@@ -826,7 +830,7 @@
       });
     }
 
-    return { bindDom, compose, open, editContent, close: leave };
+    return { bindDom, compose, open, resume, resumeContent, editContent, close: leave };
   }
 
   global.TaskMDAItemSheet = { createModule };

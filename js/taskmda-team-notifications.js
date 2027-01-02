@@ -120,7 +120,7 @@ function maybeNotifyCollaboratorEvent(event, state) {
   const [title, body, { isOutside, ...details } = {}] = describeCollaboratorEvent(event, state) || [];
   if (!title) return;
   addNotification(title, body, isOutside ? null : event.projectId, { ...details, actorUserId: event.author, dedupeKey: `event:${event.eventId}` });
-  emitBrowserNotification(title, body, event.eventId);
+  emitBrowserNotification(title, event.eventId);
   notifiedCollaboratorEventIds = new Set([...notifiedCollaboratorEventIds, event.eventId].slice(-NOTIFIED_EVENT_IDS_MAX));
   keepLocalJson(NOTIFIED_EVENT_IDS_STORAGE_KEY, [...notifiedCollaboratorEventIds]);
 }
@@ -263,10 +263,11 @@ async function ensureBrowserNotificationPermission() {
   await Notification.requestPermission().catch((error) => console.warn('Browser notification permission failed:', error));
 }
 
-function emitBrowserNotification(title, body, tag) {
+/** Windows l'affiche par-dessus tout, même écran verrouillé, et la garde dans son historique : elle ne cite ni tâche, ni projet, ni personne. */
+function emitBrowserNotification(title, tag) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {
-    const shown = new Notification(title, { body, tag });
+    const shown = new Notification('NEXUS MDA', { body: `${title}. Ouvrez NEXUS pour en savoir plus.`, tag });
     setTimeout(() => shown.close(), 9000);
   } catch (error) {
     console.warn('Browser notification failed:', error);
@@ -289,7 +290,7 @@ async function runDueReminderCheck() {
       targetView: 'my-tasks',
       linkLabel: MY_TASKS_LINK
     });
-    emitBrowserNotification(title, body, `due:${day}`);
+    emitBrowserNotification(title, `due:${day}`);
     // Les repères des jours passés, et ceux de l'ancien rappel par tâche, ne servent plus.
     dueReminderMemory = Object.fromEntries(Object.entries(dueReminderMemory).filter(([, sentOn]) => sentOn === day));
     dueReminderMemory[userId] = day;

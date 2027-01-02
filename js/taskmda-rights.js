@@ -28,6 +28,7 @@
   function createModule(opts) {
     let items = null;
 
+    /** `owner`, `manager`, `member`, ou `null` si la personne n'est pas du projet. */
     function getRole(state, { author: userId, timestamp }) {
       if (opts.isSuperAdmin(userId, timestamp)) return 'owner';
       const member = state.members.find((item) => item.userId === userId);
@@ -161,7 +162,7 @@
       await save(items.map((item) => ({ ...item, isHidden: true })));
     }
 
-    return { findProblem, check, keepFormerAssignees, list, clear };
+    return { getRole, findProblem, check, keepFormerAssignees, list, clear };
   }
 
   global.TaskMDARights = { createModule };

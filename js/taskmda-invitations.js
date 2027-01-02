@@ -20,7 +20,7 @@
    * - `getUser()`, `isMe(userId)`, `normalizeName(name)` ;
    * - `readProjectKeys(projectId)` : `{ sharedKey, previousKeys, creatorId }` ou `null` ; `joinProject(projectId, keys)`, `adoptKeys(projectId, keys)` ;
    * - `listManagedProjects()` : projets dont l'utilisateur est responsable, avec leurs autres membres ;
-   * - `isMember(projectId, userId)`, `canOpen(projectId)`, `listUnreadableProjects()` : `{ projectId, count }`, projets dont des fichiers restent fermés ;
+   * - `canReplaceKey(projectId, userId)` : cette personne est-elle responsable du projet, ou moi ? `canOpen(projectId)`, `listUnreadableProjects()` : `{ projectId, count }`, projets dont des fichiers restent fermés ;
    * - `confirmNewKey(name)` : la clé d'un collègue a changé, faut-il l'accepter ?
    * - `hasPendingKey(userId)` : une nouvelle clé de signature attend un accord ; `settlePendingKey(userId)` le demande, `false` s'il est refusé ;
    * - `onPerson(person, isNew)`, `onProposal(proposal)`, `onAnswer(answer)`, `onKeyRequested(projectId)`, `onKeyRequest(request)`, `onChange()`.
@@ -163,8 +163,8 @@
         }
         if (!people.has(fromUserId)) return false;
         const alreadyIn = !!await opts.readProjectKeys(projectId);
-        // Une clé ne remplace celle d'un projet déjà ouvert que si elle vient bien d'un de ses membres.
-        if (alreadyIn && !(await isKnown(fromUserId) && await opts.isMember(projectId, fromUserId))) return false;
+        // Une clé ne remplace celle d'un projet déjà ouvert que si elle vient bien d'un de ses responsables, ou de mon autre ordinateur.
+        if (alreadyIn && !(await isKnown(fromUserId) && await opts.canReplaceKey(projectId, fromUserId))) return false;
         const content = await open(invitation);
         if (!content) return true;
         if (alreadyIn) {

@@ -216,6 +216,8 @@ async function openApp() {
     startIconButtonTitleObserver();
     showDashboard();
     updateSyncStatus('disconnected');
+    startAbsenceWatch();
+    await resumeTyped();
     await tryConnectSavedFolder();
     if (!isFileSystemSupported()) showToast('Ce navigateur ne sait pas relier un dossier partagé : vos données restent sur ce poste');
   } catch (error) {
@@ -230,7 +232,7 @@ async function prepareSession() {
   const { config = {} } = await window.TaskMDACrypto.loadEncryptedData() || {};
   ['userId', 'clientId'].forEach((key) => { if (config[key]) localStorage.setItem(key, config[key]); });
   await initDatabase();
-  await encryptPlainRows();
+  await encryptPlainRows(config.hasPlainRowsDone);
   await refreshGlobalTaxonomyCache();
   currentUser = await initializeCurrentUser();
   // Avant tout affichage : un projet peut n'être accessible que par sa clé partagée.
@@ -279,14 +281,19 @@ async function unlinkSharedFolder() {
   }
 }
 
+/** Rien de déchiffré ne reste dans la page ni en mémoire. */
+function closeSession() {
+  stopBackgroundWork();
+  window.TaskMDACrypto.lock();
+  location.reload();
+}
+
 async function logout() {
   if (!await window.TaskMDAUI.askConfirm("Se déconnecter de l'application maintenant ?", { confirmLabel: 'Se déconnecter' })) return;
   try {
     await closeOtherSheets(); // elles terminent leurs enregistrements
     await window.TaskMDAUI.settleUndo();
-    stopBackgroundWork();
-    window.TaskMDACrypto.lock();
-    location.reload(); // rien de déchiffré ne reste dans la page ni en mémoire
+    closeSession();
   } catch (error) {
     console.error('Logout error:', error);
     showToast(`Erreur déconnexion: ${error.message}`);
@@ -303,15 +310,17 @@ function bindLockScreen() {
     info.textContent = file ? `${file.name} sera restaurée. Créez d'abord ci-dessus le mot de passe de ce poste ; celui de la sauvegarde sera demandé ensuite.` : '';
     info.classList.toggle('hidden', !file);
   });
-  document.getElementById('lockBtn').onclick = () => window.TaskMDACrypto.submitPassword(async ({ isNewUser, recoveryCode }) => {
+  document.getElementById('lockBtn').onclick = () => window.TaskMDACrypto.submitPassword(async ({ isNewUser, recoveryCode, isWeak }) => {
     askFolderAccessOnLogin();
     if (isNewUser) showRecoveryKeyInstructions(recoveryCode, 'Clé de récupération initiale');
     await openApp();
+    if (isWeak) warnAboutWeakPassword();
     if (isNewUser && restoreInput.files[0]) await restoreBackupFile(restoreInput.files[0]);
   });
   window.addEventListener('taskmda-crypto-recovered', openApp);
   window.TaskMDACrypto.initCryptoUI();
   window.TaskMDACrypto.showLockScreen(window.TaskMDACrypto.hasSalt() ? 'unlock' : 'create');
+  explainAbsenceLock();
 }
 
 // La base est lue avant le déverrouillage : elle porte la configuration de la clé qui l'a chiffrée.
@@ -340,6 +349,7 @@ function keepFieldsOffDisk() {
   new MutationObserver((changes) => new Set(changes.map(({ target }) => target)).forEach(protect)).observe(document, { childList: true, subtree: true });
 }
 
+window.closeScripts();
 keepFieldsOffDisk();
 initTheme();
 bindLockScreen();

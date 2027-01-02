@@ -195,10 +195,13 @@
         await storeDraft(sheet.draft);
         if (stored) opts.notify('Brouillon gardé sur ce poste');
       } else if (sheet.mode === 'edit' && sheet.before && JSON.stringify(sheet.draft) !== sheet.before) {
-        global.TaskMDAUI.showUndo('Modification abandonnée', { undo: () => leave().then(() => begin(sheet)), commit: () => eraseFiles(sheet.draft) });
+        global.TaskMDAUI.showUndo('Modification abandonnée', { undo: () => resume(sheet), commit: () => eraseFiles(sheet.draft), typed: { kind: 'feed', draft: sheet } });
       }
       opts.redraw();
     }
+
+    /** Rouvre une modification abandonnée. */
+    const resume = (sheet) => leave().then(() => begin(sheet));
 
     function hide() {
       hidePeople();
@@ -543,7 +546,7 @@
     }
 
     return {
-      bindDom, open, compose, edit, composeFromFile, dropDraft, escape, isWriting, close: leave,
+      bindDom, open, compose, edit, resume, composeFromFile, dropDraft, escape, isWriting, close: leave,
       loadDraft, getDraft: () => stored
     };
   }

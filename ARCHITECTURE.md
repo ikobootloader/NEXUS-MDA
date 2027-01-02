@@ -118,16 +118,19 @@ Le modèle de confiance est décrit dans le [README](README.md#modèle-de-confia
 
 ### Contenu piégé
 
-- `index.html` porte une politique de sécurité (CSP) : aucun code en ligne (`onclick`, `<script>`), ni `eval`, ni script distant ; connexions limitées aux services de la carte. Un nouveau service en ligne s'ajoute dans `connect-src` ou `img-src`.
+- `index.html` porte une politique de sécurité (CSP) : aucun code en ligne (`onclick`, `<script>`), ni `eval`, ni script distant ; connexions limitées aux services de la carte. Pour une page ouverte sans serveur, `'self'` admet tout fichier du poste ou du réseau : une fois les scripts de la page lancés, `closeScripts` (`taskmda-libraries.js`) ajoute une seconde règle, et seul `loadScript` peut encore charger un script. Un nouveau service en ligne s'ajoute dans `connect-src` ou `img-src`.
 - Un champ n'a rien à faire pour rester hors du disque (`keepFieldsOffDisk`). Un fichier montré dans un cadre passe par une adresse `blob:`, jamais `data:`.
 - Un bouton écrit dans du HTML s'écrit avec `callAttrs('action', …)` ; l'action figure dans `PAGE_ACTIONS` (`taskmda-team-start.js`).
-- Toute valeur insérée dans du HTML passe par `escapeHtml` ; un texte mis en forme, par `sanitizeProjectDescriptionHtml`.
+- Toute valeur insérée dans du HTML passe par `escapeHtml`, même une date ou un nombre : un collègue peut envoyer autre chose que ce que l'écran permet de saisir ; un texte mis en forme, par `sanitizeProjectDescriptionHtml`.
 - Une page HTML jointe s'affiche dans un cadre `sandbox`, sans script. Les fichiers à risque sont décrits par `describeFileRisk` (`taskmda-core-utils.js`).
 
 ### Données du poste
 
+- Tout secret nouveau passe par `explainWeakPassword` (règle de la CNIL, 80 bits).
+- Une ligne en clair dans la base est refusée : toute page ouverte depuis le disque partage cette base. Les anciennes lignes sont reprises une seule fois (`encryptPlainRows`), ce que retient la configuration chiffrée.
 - La clé maître vient du mot de passe (PBKDF2-SHA256, 600 000 itérations). Le sel et la configuration sont dans `localStorage`, et en double dans la base (ligne `key-config` de `appSettings`, jamais exportée).
 - Changement de clé : les données rechiffrées et `key-config` entrent dans la base en une seule transaction, puis `localStorage` suit. Si l'application se ferme entre les deux, la configuration la plus récente est reprise au déverrouillage.
+- Absence (`taskmda-team-absence.js`) : après le délai, les fenêtres se ferment, les fiches aussi sans poser de question, la saisie abandonnée (`typed`, donnée à `showUndo`) est chiffrée dans la ligne `unfinishedTyping` de `appSettings`, puis la session se ferme comme à la déconnexion. À l'ouverture suivante, le `resume` de la fiche la rouvre. Une nouvelle fiche qui peut contenir une saisie non enregistrée doit donner `typed` et `resume`.
 - Notifications : ligne `notifications` de `appSettings`, chiffrée comme le reste.
 - `putEncrypted` et `deleteFromStore` attendent la fin d'un changement de clé (verrou `taskmda-key`), et échouent si la session est verrouillée ou si un autre onglet a changé la clé.
 - Clé de récupération : elle ouvre la clé maître du jour où elle a été créée. Si le chiffrement est renforcé ensuite, un maillon (`links`) mène de l'ancienne clé maître à la nouvelle.
@@ -157,8 +160,10 @@ Le modèle de confiance est décrit dans le [README](README.md#modèle-de-confia
 
 - Chaque personne a une clé de signature ECDSA P-256, gardée chiffrée sur son poste et incluse dans ses sauvegardes.
 - Un changement dont la signature n'est pas valable est mis de côté et signalé. La première clé vue pour une personne est retenue.
-- Les changements sans signature sont acceptés d'une personne qui n'a jamais signé, ou s'ils datent d'avant sa première signature.
-- Les droits de l'auteur d'un changement de projet sont vérifiés à la réception. Un dépassement n'est pas appliqué, et il est noté. Le Workflow et le remplacement de la clé d'un projet ne sont pas encore vérifiés.
+- Les changements sans signature sont acceptés d'une personne qui n'a jamais signé, ou s'ils datent d'avant sa première signature. Dans un projet déjà suivi par le poste (`isLate`), un changement non signé qui arrive ensuite est mis de côté quelle que soit sa date, car une date se choisit.
+- Une nouvelle clé de projet n'est retenue que si elle vient d'un responsable du projet, ou d'un autre ordinateur de la même personne.
+- Un enregistrement reçu dont une liste ou un texte est d'une autre nature est écarté (`isMalformed`) : il bloquerait toute la rubrique.
+- Les droits de l'auteur d'un changement de projet sont vérifiés à la réception. Un dépassement n'est pas appliqué, et il est noté. Le Workflow n'est pas encore vérifié.
 - Les droits sont jugés dans l'ordre des dates. Un changement est daté après ce dont il dépend, même si l'horloge d'un collègue avance. Quand un retardataire change ce qui a été décidé, le projet est relu en entier (`replayProject`).
 - Un changement qui vise un élément encore inconnu est mis de côté jusqu'à l'arrivée de sa création.
 - Le créateur d'un projet est celui que le poste connaît déjà, ou celui qu'indique l'invitation. Rien de ce qui est daté d'avant la création n'est appliqué.
@@ -245,6 +250,7 @@ Dans l'ordre de chargement.
 | `taskmda-team-import.js` | Import de tâches (.json) |
 | `taskmda-team-attachments.js` | Fichiers joints aux tâches et images dans les textes |
 | `taskmda-team-extensions.js` | Ce que NEXUS donne aux extensions, et leur place dans la page |
+| `taskmda-team-absence.js` | Verrouillage après une absence ; saisies gardées et rouvertes |
 | `taskmda-team-start.js` | Dernier script : relie les boutons et les raccourcis, démarre l'application, ouvre et ferme la session |
 
 ### Partage
